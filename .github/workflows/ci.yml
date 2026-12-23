@@ -69,8 +69,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-      - name: Cache Rust build
-        uses: actions/cache@v6
+      - name: Restore Rust build
+        uses: actions/cache/restore@v6
+        id: rust
         with:
           path: |
             ~/.cargo/registry
@@ -82,6 +83,15 @@ jobs:
       - name: Build
         working-directory: apps/desktop
         run: npm ci --no-audit --no-fund && npm run bundle
+      # Now, so that a failing step below does not make the next run compile everything again.
+      - name: Save Rust build
+        if: steps.rust.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.rust.outputs.cache-primary-key }}
       # New computers do not have the Visual C++ runtime.
       - name: Check that nothing else has to be installed
         shell: bash
@@ -91,6 +101,12 @@ jobs:
           $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe
           Start-Process $setup -ArgumentList /S -Wait
           Get-ChildItem -Recurse $env:LOCALAPPDATA/Fuku
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuku-installer
+          path: target/release/bundle/nsis/*-setup.exe
+          retention-days: 30
       - name: Write documents with the installed app
         working-directory: apps/desktop
         run: npm run test:e2e -- $env:LOCALAPPDATA/Fuku/Fuku.exe $env:EDGEWEBDRIVER/msedgedriver.exe pictures
@@ -106,12 +122,6 @@ jobs:
           name: pictures
           path: apps/desktop/pictures
           retention-days: 14
-      - name: Upload installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: fuku-installer
-          path: target/release/bundle/nsis/*-setup.exe
-          retention-days: 30
 
       # For labelling samples, which the app cannot do yet.
       - name: Build command line program
