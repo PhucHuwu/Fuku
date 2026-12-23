@@ -31,7 +31,7 @@ jobs:
       - name: Type check
         run: npm run typecheck
       - name: Unit tests
-        run: npm test --if-present
+        run: npm test
 
       # The engines weigh several hundred MB, so download them only when a pinned version changes.
       - name: Cache engines
