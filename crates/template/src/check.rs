@@ -1,0 +1,460 @@
+//! Builds a template from a sample and proves that it works: the sample's own content is extracted,
+//! filled back in and compared with the original, and the template is searched for leftovers of the old project.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashSet},
+    sync::LazyLock,
+};
+
+use regex::Regex;
+use serde::Serialize;
+use similar::{Algorithm, DiffOp, capture_diff_slices};
+use unicode_normalization::UnicodeNormalization;
+
+use crate::{
+    compile::{Compiled, FieldInfo, Range, compile},
+    format::{build, read_outline, render},
+    labels::{Issue, Labels},
+    matching::match_outline,
+    model::{Fixed, Item, Outline, Result, Row, clean, loose, paragraphs, shorten},
+    ooxml::package::Package,
+    segments::{Segment, stands_alone},
+    template::{Data, Template, Value},
+};
+
+pub struct CheckResult {
+    pub outline: Outline,
+    pub issues: Vec<Issue>,
+    /// Number of instances found for each repeat.
+    pub counts: BTreeMap<String, usize>,
+    /// Fixed text that will appear in every new document. People should look it over once.
+    pub kept: Vec<Kept>,
+    /// Only present when there are no errors.
+    pub success: Option<Success>,
+}
+
+pub struct Success {
+    pub template: Template,
+    /// Content extracted from the sample.
+    pub data: Data,
+    /// The template filled with the sample's own content. Should look like the sample.
+    pub refilled: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Kept {
+    pub id: String,
+    pub text: String,
+}
+
+impl CheckResult {
+    pub fn errors(&self) -> impl Iterator<Item = &Issue> {
+        self.issues.iter().filter(|issue| issue.is_error())
+    }
+
+    fn failed(&self) -> bool {
+        self.errors().next().is_some()
+    }
+}
+
+/// Fails only when the sample cannot be used at all. Problems with the labels are in `issues`.
+pub fn check_labels(sample: &[u8], labels: &Labels) -> Result<CheckResult> {
+    let outline = read_outline(sample)?;
+    let mut compiled = compile(&outline, labels);
+    let kept = kept_text(&outline, &compiled);
+    let mut result = CheckResult {
+        outline: outline.clone(),
+        issues: std::mem::take(&mut compiled.issues),
+        counts: BTreeMap::new(),
+        kept,
+        success: None,
+    };
+    if compiled.broken {
+        return Ok(result);
+    }
+    let matched = match_outline(&outline, &compiled);
+    result.issues.extend(matched.issues);
+    result.counts = compiled
+        .repeats
+        .iter()
+        .map(|repeat| repeat.name.clone())
+        .zip(matched.counts)
+        .collect();
+    if result.failed() {
+        return Ok(result);
+    }
+    let template = build(sample, outline.kind, &compiled)?;
+    let refilled = render(&template, &matched.data)?;
+    result
+        .issues
+        .extend(compare(&outline, &read_outline(&refilled)?, &compiled));
+    result
+        .issues
+        .extend(find_leaks(&template, &compiled, &matched.data)?);
+    result.issues.extend(find_suspects(&result.kept));
+    if !result.failed() {
+        result.success = Some(Success {
+            template,
+            data: matched.data,
+            refilled,
+        });
+    }
+    Ok(result)
+}
+
+/// Fixed text that stays in the template, in document order.
+fn kept_text(outline: &Outline, compiled: &Compiled) -> Vec<Kept> {
+    let mut kept = Vec::new();
+    for part in &outline.parts {
+        for paragraph in paragraphs(&part.items) {
+            let text = match compiled.segments.get(paragraph.id.as_str()) {
+                Some(segments) if paragraph.fixed.is_none() => {
+                    let fixed = segments.list.iter().any(|segment| matches!(segment, Segment::Text(text) if text.contains(char::is_alphanumeric)));
+                    fixed.then(|| segments.show())
+                }
+                None if paragraph.fixed == Some(Fixed::Image)
+                    && is_kept(&paragraph.id, &part.items, compiled) =>
+                {
+                    Some(paragraph.plain())
+                }
+                _ => None,
+            };
+            kept.extend(text.map(|text| Kept {
+                id: paragraph.id.clone(),
+                text,
+            }));
+        }
+    }
+    kept
+}
+
+/// Whether an item at the top level of a part stays in the template.
+fn is_kept(id: &str, siblings: &[Item], compiled: &Compiled) -> bool {
+    let Some(index) = siblings.iter().position(|item| item.id() == id) else {
+        return false;
+    };
+    let inside = |range: &Range| range.contains(siblings, index);
+    !compiled.removed.iter().any(inside)
+        && !compiled.contents.iter().any(|(_, range)| inside(range))
+        && compiled
+            .repeats
+            .iter()
+            .all(|repeat| !inside(&repeat.region) || inside(&repeat.example))
+}
+
+struct Line {
+    id: String,
+    key: String,
+    text: String,
+    look: String,
+    /// For rows: all filled cells are bold (true), or none of them (false).
+    bold: Option<bool>,
+}
+
+/// Compares the sample with the refilled template, line by line.
+fn compare(before: &Outline, after: &Outline, compiled: &Compiled) -> Vec<Issue> {
+    let mut dropped: HashSet<&str> = compiled.ignored.clone();
+    dropped.extend(compiled.removed.iter().flat_map(Range::items).map(Item::id));
+    // Pictures inside free-form content are not carried over.
+    let contents = compiled
+        .contents
+        .iter()
+        .flat_map(|(_, range)| range.items());
+    dropped.extend(
+        contents
+            .filter(|item| {
+                item.paragraph()
+                    .is_some_and(|paragraph| paragraph.fixed.is_some())
+            })
+            .map(Item::id),
+    );
+
+    let expected = to_lines(before, &dropped, |id| {
+        compiled.field(compiled.segments.get(id)?.only_field()?)
+    });
+    let actual = to_lines(after, &HashSet::new(), |_| None);
+    let (missing, extra, pairs) = diff(&expected, &actual);
+    let mut issues = Vec::new();
+    for (lines, what) in [(missing, "Thiếu"), (extra, "Thừa")] {
+        for line in lines.iter().take(8) {
+            let id = if what == "Thiếu" {
+                format!(" ({})", line.id)
+            } else {
+                String::new()
+            };
+            issues.push(Issue::error(
+                Some(&line.id),
+                format!(
+                    "{what} so với bản gốc khi điền lại nội dung cũ: \"{}\"{id}.",
+                    shorten(&line.text, 90)
+                ),
+            ));
+        }
+        if lines.len() > 8 {
+            issues.push(Issue::error(
+                None,
+                format!(
+                    "{what} so với bản gốc khi điền lại nội dung cũ: {} chỗ khác.",
+                    lines.len() - 8
+                ),
+            ));
+        }
+    }
+    for (a, b) in pairs.iter().filter(|(a, b)| a.look != b.look).take(5) {
+        issues.push(Issue::warning(
+            Some(&a.id),
+            format!(
+                "{} \"{}\" đổi kiểu trình bày từ \"{}\" sang \"{}\".",
+                a.id,
+                shorten(&a.text, 50),
+                a.look,
+                b.look
+            ),
+        ));
+    }
+    // A pattern made of fields only matches any row, including a header row that was put into the region by mistake.
+    for (a, _) in pairs
+        .iter()
+        .filter(|(a, b)| a.bold == Some(true) && b.bold == Some(false))
+        .take(5)
+    {
+        let message = format!(
+            "Dòng {} \"{}\" in đậm, khác với bản mẫu của phần lặp chứa nó. Nếu đây là dòng tiêu đề hay dòng nhóm, hãy đưa nó ra ngoài vùng lặp. Nếu chỉ là một lần lặp được tô đậm, hãy dùng remove cho riêng dòng này.",
+            a.id,
+            shorten(&a.text, 60)
+        );
+        issues.push(Issue::error(Some(&a.id), message));
+    }
+    issues
+}
+
+fn to_lines<'f>(
+    outline: &Outline,
+    dropped: &HashSet<&str>,
+    picture: impl Fn(&str) -> Option<&'f FieldInfo>,
+) -> Vec<Line> {
+    let mut lines = Vec::new();
+    for part in &outline.parts {
+        // Text boxes are renumbered when a repeat copies them, so they only share a prefix.
+        let place = if part.id.starts_with('x') {
+            "x"
+        } else {
+            &part.id
+        };
+        let rows = part
+            .items
+            .iter()
+            .filter(|item| !dropped.contains(item.id()))
+            .flat_map(|item| match item {
+                Item::Table(table) => table.rows.as_slice(),
+                other => std::slice::from_ref(other),
+            });
+        for item in rows.filter(|item| !dropped.contains(item.id()) && !item.is_blank()) {
+            let field = item
+                .paragraph()
+                .filter(|paragraph| paragraph.fixed == Some(Fixed::Image))
+                .and_then(|paragraph| picture(&paragraph.id));
+            let text = field.map_or_else(
+                || item.plain().replace('\n', " ⏎ "),
+                |field| format!("[Chèn hình: {}]", field.label),
+            );
+            lines.push(Line {
+                id: item.id().into(),
+                key: format!("{place} {}", loose(&text)),
+                text,
+                look: item
+                    .paragraph()
+                    .map_or(String::new(), |paragraph| paragraph.look.clone()),
+                bold: if let Item::Row(row) = item {
+                    weight(row)
+                } else {
+                    None
+                },
+            });
+        }
+    }
+    lines
+}
+
+fn weight(row: &Row) -> Option<bool> {
+    let filled: Vec<bool> = row
+        .cells
+        .iter()
+        .flat_map(|cell| paragraphs(&cell.items))
+        .filter(|paragraph| paragraph.fixed.is_none() && !paragraph.is_blank())
+        .map(|paragraph| paragraph.bold)
+        .collect();
+    let first = *filled.first()?;
+    filled.iter().all(|&bold| bold == first).then_some(first)
+}
+
+type Diff<'l> = (Vec<&'l Line>, Vec<&'l Line>, Vec<(&'l Line, &'l Line)>);
+
+/// Lines only in `a`, lines only in `b`, and pairs of equal lines.
+fn diff<'l>(a: &'l [Line], b: &'l [Line]) -> Diff<'l> {
+    let keys = |lines: &'l [Line]| {
+        lines
+            .iter()
+            .map(|line| line.key.as_str())
+            .collect::<Vec<_>>()
+    };
+    let (mut missing, mut extra, mut pairs) = (Vec::new(), Vec::new(), Vec::new());
+    for change in capture_diff_slices(Algorithm::Myers, &keys(a), &keys(b)) {
+        let (left, right) = (&a[change.old_range()], &b[change.new_range()]);
+        if matches!(change, DiffOp::Equal { .. }) {
+            pairs.extend(left.iter().zip(right));
+        } else {
+            missing.extend(left);
+            extra.extend(right);
+        }
+    }
+    (missing, extra, pairs)
+}
+
+/// Searches every part of the template, including hidden ones, for content of the old project.
+fn find_leaks(template: &Template, compiled: &Compiled, data: &Data) -> Result<Vec<Issue>> {
+    let package = Package::open(&template.file)?;
+    let texts: Vec<(String, String)> = package
+        .xml_names()
+        .into_iter()
+        .map(|name| (searchable(&package.text(&name)), name))
+        .collect();
+    let find = |value: &str| {
+        let needle = squeeze(&clean(value));
+        texts
+            .iter()
+            .find(|(text, _)| {
+                text.match_indices(&needle)
+                    .any(|(at, _)| stands_alone(text, at, at + needle.len()))
+            })
+            .map(|(_, name)| name)
+    };
+    let mut issues = Vec::new();
+    for text in compiled
+        .fields
+        .iter()
+        .filter_map(|field| field.everywhere.as_deref())
+        .filter(|text| !text.is_empty())
+    {
+        if let Some(name) = find(text) {
+            issues.push(Issue::error(
+                None,
+                format!(
+                    "Template còn sót thông tin của dự án cũ \"{}\" (trong {name}).",
+                    shorten(text, 60)
+                ),
+            ));
+        }
+    }
+    let mut values = BTreeSet::new();
+    collect_values(data, compiled, &mut values);
+    // Short values such as "Cao" or "Email" are often part of the fixed text for good reasons.
+    for value in values
+        .into_iter()
+        .filter(|value| clean(value).chars().count() >= 20)
+    {
+        if let Some(name) = find(value) {
+            issues.push(Issue::warning(
+                None,
+                format!(
+                    "Template còn sót nội dung cũ \"{}\" (trong {name}).",
+                    shorten(value, 60)
+                ),
+            ));
+        }
+    }
+    Ok(issues)
+}
+
+fn collect_values<'d>(data: &'d Data, compiled: &Compiled, out: &mut BTreeSet<&'d str>) {
+    for (name, value) in data {
+        match value {
+            _ if compiled
+                .field(name)
+                .is_some_and(|field| field.everywhere.is_some()) => {}
+            Value::Text(text) => drop(out.insert(text)),
+            Value::Content(blocks) => out.extend(blocks.iter().map(|block| block.text.as_str())),
+            Value::List(entries) => entries
+                .iter()
+                .for_each(|entry| collect_values(entry, compiled, out)),
+        }
+    }
+}
+
+/// Text of a part, and attributes that can hold old content too, such as alternative text of pictures or link targets.
+fn searchable(xml: &str) -> String {
+    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
+    static SPEAKING: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"\s(?:descr|title|Target|tooltip|name)="([^"]*)""#).unwrap());
+    static BREAK: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^</(?:\w+:)?(?:p|si|c|row|Relationship)>$").unwrap());
+    let text = TAG.replace_all(xml, |tag: &regex::Captures| {
+        let values: Vec<&str> = SPEAKING
+            .captures_iter(&tag[0])
+            .map(|found| found.get(1).map_or("", |value| value.as_str()))
+            .collect();
+        if values.is_empty() {
+            if BREAK.is_match(&tag[0]) {
+                "\n".into()
+            } else {
+                String::new()
+            }
+        } else {
+            format!("\n{}\n", values.join("\n"))
+        }
+    });
+    let text = text
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&");
+    squeeze(&text.nfc().collect::<String>())
+}
+
+fn squeeze(text: &str) -> String {
+    text.to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Fixed text that looks like data of one project.
+fn find_suspects(kept: &[Kept]) -> Vec<Issue> {
+    static SUSPECTS: LazyLock<[(Regex, &str); 4]> = LazyLock::new(|| {
+        let pattern = |source: &str| Regex::new(source).unwrap();
+        [
+            (
+                pattern(
+                    r"(?i)\b\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b|tháng\s+\d{1,2}(?:\s*[/,]?\s*(?:năm\s*)?\d{4})",
+                ),
+                "ngày tháng",
+            ),
+            (pattern(r"[\w.+-]+@[\w-]+\.[\w.]+"), "email"),
+            (pattern(r"(?i)(?:https?://|www\.)\S+"), "địa chỉ web"),
+            (
+                pattern(r"(?:^|\D)(?:\+84|0)(?:[\s.-]?\d){8,10}(?:\D|$)"),
+                "số điện thoại",
+            ),
+        ]
+    });
+    let mut issues = Vec::new();
+    for Kept { id, text } in kept {
+        let what: Vec<&str> = SUSPECTS
+            .iter()
+            .filter(|(pattern, _)| pattern.is_match(text))
+            .map(|&(_, name)| name)
+            .collect();
+        if !what.is_empty() {
+            issues.push(Issue::warning(
+                Some(id),
+                format!(
+                    "{id} có {} nhưng đang được giữ nguyên cho mọi tài liệu mới: \"{}\".",
+                    what.join(", "),
+                    shorten(text, 90)
+                ),
+            ));
+        }
+    }
+    issues
+}
