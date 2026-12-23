@@ -188,6 +188,14 @@ impl Dom {
             .map(|(_, value)| value.as_str())
     }
 
+    /// Full name of an attribute that leads to another part, such as `r:id`.
+    pub fn link_name(&self, node: Node) -> Option<String> {
+        let mut names = self.attributes(node).iter().map(|(name, _)| name);
+        names
+            .find(|name| name.ends_with(":id"))
+            .map(|name| name.to_string())
+    }
+
     pub fn parent(&self, node: Node) -> Option<Node> {
         self.slot(node).parent
     }

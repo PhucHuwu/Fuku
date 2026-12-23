@@ -70,7 +70,7 @@ pub struct ContentLabel {
 pub struct RepeatLabel {
     #[schemars(
         regex(pattern = "^[a-z][a-z0-9_]*$"),
-        description = "Tên riêng của phần lặp, viết như tên trường"
+        description = "Tên của phần lặp, viết như tên trường. Khi cùng một danh sách xuất hiện ở nhiều nơi với cùng thứ tự, ví dụ bảng tổng hợp và phần chi tiết, hãy khai báo mỗi nơi một phần lặp nhưng dùng chung tên và chung tên trường"
     )]
     pub name: String,
     #[schemars(description = "Tên hiển thị của một lần lặp, ví dụ Use case")]

@@ -9,7 +9,10 @@ use std::{
 use crate::{
     compile::{Compiled, Content, Pattern, RepeatInfo},
     labels::Issue,
-    model::{Cell, Fixed, Item, ListKind, Outline, Paragraph, Row, clean, loose, shorten},
+    model::{
+        Cell, Fixed, Item, Kind, ListKind, Outline, Paragraph, Row, clean, loose, paragraphs,
+        shorten,
+    },
     segments::{Segment, Segments, same_ignoring_case},
     template::{BlockKind, ContentBlock, Data, Value},
 };
@@ -18,6 +21,8 @@ pub struct Matched {
     pub data: Data,
     /// How many instances of each repeat were found, in the order of `Compiled::repeats`.
     pub counts: Vec<usize>,
+    /// Excel cells in which a value takes the place of a formula.
+    pub replaced: HashSet<String>,
     pub issues: Vec<Issue>,
 }
 
@@ -30,22 +35,40 @@ pub fn match_outline(outline: &Outline, compiled: &Compiled) -> Matched {
     let mut issues = Vec::new();
     let mut events = Vec::new();
     for (part, patterns) in outline.parts.iter().zip(&compiled.parts) {
-        match matcher.sequence(patterns, &part.items, Context::default()) {
-            Ok(found) => events.extend(found),
-            Err(failure) => issues.push(Issue::error(
-                failure.id.as_deref(),
-                matcher.explain(&failure, &part.title),
-            )),
+        let mut failures = Vec::new();
+        if outline.kind == Kind::Xlsx {
+            matcher.sheets(patterns, &mut events, &mut failures);
+        } else {
+            match matcher.sequence(patterns, &part.items, Context::default()) {
+                Ok(found) => events.extend(found),
+                Err(failure) => failures.push(failure),
+            }
         }
+        issues.extend(failures.iter().map(|failure| {
+            let message = matcher.explain(failure, &part.title);
+            Issue::error(failure.id.as_deref(), message)
+        }));
     }
     let (data, counts) = collect(&events, compiled, &mut issues);
     if issues.is_empty() {
         check_examples(&events, compiled, &mut issues);
         matcher.find_strays(outline, &mut issues);
     }
+    let formulas: HashSet<&str> = outline
+        .parts
+        .iter()
+        .flat_map(|part| paragraphs(&part.items))
+        .filter(|paragraph| paragraph.formula.is_some())
+        .map(|paragraph| paragraph.id.as_str())
+        .collect();
+    let replaced = events.iter().filter_map(|event| match event {
+        Event::Value { id, .. } if formulas.contains(id.as_str()) => Some(id.clone()),
+        _ => None,
+    });
     Matched {
         data,
         counts,
+        replaced: replaced.collect(),
         issues,
     }
 }
@@ -84,6 +107,21 @@ struct Context {
     in_cell: bool,
     /// Only the beginning has to match.
     prefix: bool,
+    look: Look,
+}
+
+/// How much rows of an Excel sheet have to look like the example. A heading above some rows often differs from them
+/// in nothing but its look. On the other hand, people highlight single rows as they like.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Look {
+    #[default]
+    Any,
+    /// Merged over the same number of columns.
+    Width,
+    /// Also bold or not.
+    Weight,
+    /// Also the same background.
+    Same,
 }
 
 enum Step<'p, 'a> {
@@ -160,10 +198,95 @@ impl<'p, 'a> Matcher<'p, 'a> {
                     {
                         program.landmarks.insert(loose(&segments.show()));
                     }
+                    // An empty line to fill in: other instances may not have one.
+                    if is_blank(pattern) {
+                        program.push(Step::Split(start + 1, start + 2), owner);
+                    }
                     program.push(Step::One(pattern), owner);
                 }
             }
         }
+    }
+
+    /// Matches every sheet on its own, because the labels already tell which sheets belong to a repeat.
+    fn sheets(
+        &self,
+        patterns: &'p [Pattern<'a>],
+        events: &mut Vec<Event<'p>>,
+        failures: &mut Vec<Failure>,
+    ) {
+        let mut add = |outcome: Outcome<'p>| match outcome {
+            Ok(found) => found,
+            Err(failure) => {
+                failures.push(failure);
+                Vec::new()
+            }
+        };
+        for pattern in patterns {
+            match pattern {
+                Pattern::Table(table, rows) => events.extend(add(self.sheet(rows, &table.rows))),
+                Pattern::Repeat(repeat, body) => {
+                    let sheets: Vec<&Item> =
+                        self.items(self.compiled.repeats[*repeat].region.items());
+                    for sheets in sheets.chunks(body.len()) {
+                        let ends = [sheets.first(), sheets.last()];
+                        let [from, to] = ends.map(|sheet| sheet.map_or("", |sheet| sheet.id()));
+                        events.push(Event::Enter {
+                            repeat: *repeat,
+                            id: from.into(),
+                        });
+                        for (index, pattern) in body.iter().enumerate() {
+                            events.extend(add(match (pattern, sheets.get(index)) {
+                                (Pattern::Table(_, rows), Some(Item::Table(table))) => {
+                                    self.sheet(rows, &table.rows).map_err(|mut failure| {
+                                        failure.repeat = failure.repeat.or(Some(*repeat));
+                                        failure
+                                    })
+                                }
+                                _ => Err(Failure {
+                                    repeat: Some(*repeat),
+                                    ..mismatch(to, to.into(), self.describe(pattern))
+                                }),
+                            }));
+                        }
+                        events.push(Event::Leave {
+                            repeat: *repeat,
+                            id: to.into(),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Matches a sheet, first as strictly as possible.
+    fn sheet(&self, patterns: &'p [Pattern<'a>], rows: &[Item]) -> Outcome<'p> {
+        let attempt = |look| {
+            let context = Context {
+                look,
+                ..Context::default()
+            };
+            self.sequence(patterns, rows, context)
+        };
+        [Look::Same, Look::Weight, Look::Width]
+            .into_iter()
+            .find_map(|look| attempt(look).ok())
+            .map_or_else(|| attempt(Look::Any), Ok)
+    }
+
+    /// Items that take part in matching.
+    fn items<'i>(&self, items: &'i [Item]) -> Vec<&'i Item> {
+        let labelled = |item: &Item| {
+            let labelled = |id: &str| self.compiled.segments.contains_key(id);
+            labelled(item.id())
+                || matches!(item, Item::Row(row) if row.cells.iter().any(|cell| labelled(&cell.id)))
+        };
+        items
+            .iter()
+            .filter(|item| !self.compiled.ignored.contains(item.id()))
+            .filter(|item| !item.is_blank() || labelled(item))
+            .collect()
     }
 
     /// Matches a list of items against a list of patterns, like a regular expression over paragraphs.
@@ -175,10 +298,7 @@ impl<'p, 'a> Matcher<'p, 'a> {
         context: Context,
     ) -> Outcome<'p> {
         let program = self.program(patterns);
-        let items: Vec<&Item> = items
-            .iter()
-            .filter(|item| !item.is_blank() && !self.compiled.ignored.contains(item.id()))
-            .collect();
+        let items = self.items(items);
         let mut parents: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
         let mut inner: HashMap<(usize, usize), Vec<Event<'p>>> = HashMap::new();
         let mut stack = vec![((0, 0), (0, 0))];
@@ -280,6 +400,11 @@ impl<'p, 'a> Matcher<'p, 'a> {
                 format!("dòng có {} ô như {}", cells.len(), example.id),
             ));
         }
+        if !looks_like(row, example, context.look) {
+            let found = Item::Row(row.clone()).plain();
+            let expected = format!("dòng được trình bày như {}", example.id);
+            return Err(mismatch(&row.id, found, expected));
+        }
         let mut events = Vec::new();
         for (index, (patterns, cell)) in cells.iter().zip(&row.cells).enumerate() {
             let found = self
@@ -335,14 +460,20 @@ impl<'p, 'a> Matcher<'p, 'a> {
                 id: cell.id.clone(),
             }]);
         }
-        self.sequence(
-            patterns,
-            &cell.items,
-            Context {
-                in_cell: true,
-                ..context
-            },
-        )
+        let context = Context {
+            in_cell: true,
+            ..context
+        };
+        self.sequence(patterns, &cell.items, context)
+            .map_err(|mut failure| {
+                if failure.id.is_none() {
+                    failure.id = Some(cell.id.clone());
+                    if filled.is_empty() {
+                        failure.found = "(ô trống)".into();
+                    }
+                }
+                failure
+            })
     }
 
     fn paragraph(
@@ -354,7 +485,8 @@ impl<'p, 'a> Matcher<'p, 'a> {
     ) -> Outcome<'p> {
         let failed = |expected: String| Err(mismatch(&item.id, item.plain(), expected));
         let segments = self.compiled.segments.get(example.id.as_str());
-        if example.fixed.is_some() {
+        let value = example.fixed == Some(Fixed::Formula) && segments.is_some();
+        if example.fixed.is_some() && !value {
             if item.fixed != example.fixed {
                 return failed(self.describe(pattern));
             }
@@ -403,7 +535,15 @@ impl<'p, 'a> Matcher<'p, 'a> {
     fn describe(&self, pattern: &Pattern) -> String {
         match pattern {
             Pattern::Paragraph(paragraph) if paragraph.fixed.is_some() => {
-                format!("{} như ở {}", paragraph.plain(), paragraph.id)
+                let id = &paragraph.id;
+                let advice = if paragraph.fixed == Some(Fixed::Formula) {
+                    format!(
+                        " (nếu có lần lặp gõ sẵn giá trị thay cho công thức, hãy gán cả ô {id} là một trường)"
+                    )
+                } else {
+                    String::new()
+                };
+                format!("{} như ở {id}{advice}", paragraph.plain())
             }
             Pattern::Paragraph(paragraph) => {
                 let text = self
@@ -457,7 +597,82 @@ impl<'p, 'a> Matcher<'p, 'a> {
         bodies.retain(|(_, body)| self.fixed_letters(body) >= 4);
         for (part, patterns) in outline.parts.iter().zip(&self.compiled.parts) {
             self.find_strays_in(&part.items, patterns, &bodies, issues);
+            if issues.is_empty() {
+                self.check_neighbours(&part.items, patterns, issues);
+            }
         }
+    }
+
+    /// Rows without fixed text cannot be recognized elsewhere, but one that directly follows a repeat and looks the
+    /// same was probably forgotten.
+    fn check_neighbours(
+        &self,
+        siblings: &[Item],
+        patterns: &'p [Pattern<'a>],
+        issues: &mut Vec<Issue>,
+    ) {
+        for (index, pattern) in patterns.iter().enumerate() {
+            match pattern {
+                Pattern::Table(table, rows) => self.check_neighbours(&table.rows, rows, issues),
+                Pattern::Row(row, cells) => {
+                    for (cell, patterns) in row.cells.iter().zip(cells) {
+                        self.check_neighbours(&cell.items, patterns, issues);
+                    }
+                }
+                Pattern::Repeat(repeat, body) => {
+                    let repeat = &self.compiled.repeats[*repeat];
+                    self.check_neighbours(repeat.example.siblings, body, issues);
+                    let before = repeat.region.from.checked_sub(1);
+                    let before = before.filter(|_| body.len() == 1 && index > 0);
+                    for at in [before, Some(repeat.region.to + 1)].into_iter().flatten() {
+                        let kept = |pattern| {
+                            let item = siblings.get(at).map(Item::id);
+                            item.is_some() && pattern_id(pattern) == item
+                        };
+                        if patterns.iter().any(kept) && self.continues(repeat, body, siblings, at) {
+                            let item = &siblings[at];
+                            let message = format!(
+                                "Dòng {} \"{}\" nằm sát vùng lặp \"{}\" ({}–{}) và giống hệt bản mẫu. Nếu dòng này thuộc danh sách, hãy mở rộng vùng lặp, nếu không nó sẽ nằm lại trong mọi tài liệu mới.",
+                                item.id(),
+                                shorten(&item.plain(), 60),
+                                repeat.name,
+                                repeat.region.first().id(),
+                                repeat.region.last().id()
+                            );
+                            issues.push(Issue::warning(Some(item.id()), message));
+                        }
+                    }
+                }
+                Pattern::Paragraph(_) | Pattern::Content(_) => {}
+            }
+        }
+    }
+
+    /// Whether a row looks like the next instance of a repeat, with most of the cells filled.
+    fn continues(
+        &self,
+        repeat: &RepeatInfo,
+        body: &'p [Pattern<'a>],
+        siblings: &[Item],
+        at: usize,
+    ) -> bool {
+        let (Item::Row(row), Item::Row(example)) = (&siblings[at], repeat.example.first()) else {
+            return false;
+        };
+        let filled = |row: &Row| row.cells.iter().filter(|cell| !cell.is_blank()).count();
+        let context = Context {
+            prefix: true,
+            look: Look::Same,
+            ..Context::default()
+        };
+        let alike = filled(row) * 3 >= filled(example) * 2
+            && self.sequence(body, &siblings[at..], context).is_ok();
+        // The last group can go on, too.
+        let inner = match body.last() {
+            Some(Pattern::Repeat(inner, body)) => Some((&self.compiled.repeats[*inner], body)),
+            _ => None,
+        };
+        alike || inner.is_some_and(|(inner, body)| self.continues(inner, body, siblings, at))
     }
 
     fn find_strays_in(
@@ -613,14 +828,42 @@ fn trace<'p>(
     events
 }
 
+fn is_blank(pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Paragraph(paragraph) => paragraph.is_blank(),
+        Pattern::Row(row, _) => row.cells.iter().all(Cell::is_blank),
+        _ => false,
+    }
+}
+
+/// Compares the first cells that have content in both rows.
+fn looks_like(row: &Row, example: &Row, look: Look) -> bool {
+    let mut pairs = row.cells.iter().zip(&example.cells);
+    let Some((a, b)) = pairs.find(|(a, b)| !a.is_blank() && !b.is_blank()) else {
+        return look == Look::Any;
+    };
+    let text = |cell: &Cell| {
+        let paragraph = cell.items.first().and_then(Item::paragraph);
+        paragraph.map(|paragraph| (paragraph.bold, paragraph.look.clone()))
+    };
+    let ((a_bold, a_look), (b_bold, b_look)) =
+        (text(a).unwrap_or_default(), text(b).unwrap_or_default());
+    (look < Look::Width || a.columns == b.columns)
+        && (look < Look::Weight || a_bold == b_bold)
+        && (look < Look::Same || a_look == b_look)
+}
+
 fn is_upper_field(segments: &Segments, index: usize) -> bool {
     matches!(segments.list[index], Segment::Field { upper: true, .. })
 }
 
 fn accepts(content: &Content, item: &Item, landmarks: &HashSet<String>) -> bool {
     let Some(paragraph) = item.paragraph() else {
-        return false;
+        return content.field.is_none() && content.kinds.contains(&std::mem::discriminant(item));
     };
+    if !content.kinds.contains(&std::mem::discriminant(item)) {
+        return false;
+    }
     if paragraph
         .heading
         .is_some_and(|heading| !content.headings.contains(&heading))
@@ -702,8 +945,10 @@ fn repeats_in<'p, 'a>(patterns: &'p [Pattern<'a>], out: &mut Vec<(usize, &'p [Pa
 #[derive(Default)]
 struct Instance<'e> {
     data: Data,
-    /// Repeat → indexes of its instances.
-    lists: Vec<(usize, Vec<usize>)>,
+    /// Name of a repeat → indexes of its instances.
+    lists: Vec<(&'e str, Vec<usize>)>,
+    /// How many instances were found in each place of a repeat, by index in `Compiled::repeats`.
+    found: HashMap<usize, usize>,
     /// Where each value came from and whether it was in ALL CAPS.
     origins: HashMap<&'e str, (&'e str, bool)>,
 }
@@ -716,13 +961,27 @@ fn collect(events: &[Event], compiled: &Compiled, issues: &mut Vec<Issue>) -> (D
     for event in events {
         match event {
             &Event::Enter { repeat, .. } => {
-                let child = instances.len();
+                let name = compiled.repeats[repeat].name.as_str();
+                let new = instances.len();
                 let parent = &mut instances[scopes[scopes.len() - 1]];
-                match parent.lists.iter_mut().find(|(id, _)| *id == repeat) {
-                    Some((_, list)) => list.push(child),
-                    None => parent.lists.push((repeat, vec![child])),
+                let at = parent.found.entry(repeat).or_default();
+                let list = match parent.lists.iter().position(|(other, _)| *other == name) {
+                    Some(list) => list,
+                    None => {
+                        parent.lists.push((name, Vec::new()));
+                        parent.lists.len() - 1
+                    }
+                };
+                let list = &mut parent.lists[list].1;
+                // The same list in another place: its third row belongs to the third instance.
+                if *at == list.len() {
+                    list.push(new);
                 }
-                instances.push(Instance::default());
+                let child = list[*at];
+                *at += 1;
+                if child == new {
+                    instances.push(Instance::default());
+                }
                 scopes.push(child);
                 counts[repeat] += 1;
             }
@@ -741,13 +1000,44 @@ fn collect(events: &[Event], compiled: &Compiled, issues: &mut Vec<Issue>) -> (D
             }
         }
     }
-    let mut data = assemble(&mut instances, 0, compiled);
+    if issues.is_empty() {
+        for instance in &instances {
+            issues.extend(compare_places(instance, compiled));
+        }
+    }
+    let mut data = assemble(&mut instances, 0);
     for field in &compiled.fields {
         if let (Some(text), Some(value)) = (&field.everywhere, data.get_mut(&field.name)) {
             *value = text.as_str().into();
         }
     }
     (data, counts)
+}
+
+/// A list that occurs in several places has the same length everywhere.
+fn compare_places(instance: &Instance, compiled: &Compiled) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    for (name, list) in &instance.lists {
+        let places = compiled.repeats.iter().enumerate();
+        let mut places = places
+            .filter(|(_, repeat)| repeat.name == *name)
+            .map(|(index, repeat)| (instance.found.get(&index).copied().unwrap_or(0), repeat));
+        let full = places.clone().find(|(count, _)| *count == list.len());
+        let short = places.find(|(count, _)| *count < list.len());
+        if let (Some((most, full)), Some((count, short))) = (full, short) {
+            let place = |repeat: &RepeatInfo| {
+                let [from, to] = [repeat.region.first(), repeat.region.last()].map(Item::id);
+                format!("{from}–{to}")
+            };
+            let message = format!(
+                "Phần lặp \"{name}\" có {most} lần ở {} nhưng {count} lần ở {}. Nếu là cùng một danh sách thì hãy kiểm tra lại các vùng, nếu không thì đặt tên khác nhau.",
+                place(full),
+                place(short)
+            );
+            issues.push(Issue::error(Some(short.region.first().id()), message));
+        }
+    }
+    issues
 }
 
 fn add_value<'e>(
@@ -795,14 +1085,11 @@ fn add_value<'e>(
     }
 }
 
-fn assemble(instances: &mut [Instance], index: usize, compiled: &Compiled) -> Data {
+fn assemble(instances: &mut [Instance], index: usize) -> Data {
     let mut data = std::mem::take(&mut instances[index].data);
-    for (repeat, list) in std::mem::take(&mut instances[index].lists) {
-        let entries = list
-            .into_iter()
-            .map(|child| assemble(instances, child, compiled))
-            .collect();
-        data.insert(compiled.repeats[repeat].name.clone(), Value::List(entries));
+    for (name, list) in std::mem::take(&mut instances[index].lists) {
+        let entries = list.into_iter().map(|child| assemble(instances, child));
+        data.insert(name.into(), Value::List(entries.collect()));
     }
     data
 }

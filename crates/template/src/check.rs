@@ -16,10 +16,11 @@ use crate::{
     format::{build, read_outline, render},
     labels::{Issue, Labels},
     matching::match_outline,
-    model::{Fixed, Item, Outline, Result, Row, clean, loose, paragraphs, shorten},
+    model::{Fixed, Item, Kind, Outline, Result, Row, clean, loose, paragraphs, shorten},
     ooxml::package::Package,
     segments::{Segment, stands_alone},
     template::{Data, Template, Value},
+    xlsx,
 };
 
 pub struct CheckResult {
@@ -83,11 +84,14 @@ pub fn check_labels(sample: &[u8], labels: &Labels) -> Result<CheckResult> {
     if result.failed() {
         return Ok(result);
     }
-    let template = build(sample, outline.kind, &compiled)?;
+    let (template, losses) = build(sample, outline.kind, &compiled)?;
+    result.issues.extend(losses);
     let refilled = render(&template, &matched.data)?;
+    let mut expected = outline.clone();
+    replace_formulas(&mut expected, &matched.replaced);
     result
         .issues
-        .extend(compare(&outline, &read_outline(&refilled)?, &compiled));
+        .extend(compare(&expected, &read_outline(&refilled)?, &compiled));
     result
         .issues
         .extend(find_leaks(&template, &compiled, &matched.data)?);
@@ -100,6 +104,28 @@ pub fn check_labels(sample: &[u8], labels: &Labels) -> Result<CheckResult> {
         });
     }
     Ok(result)
+}
+
+/// Cells whose formula gave way to a value are compared by their text.
+fn replace_formulas(outline: &mut Outline, replaced: &HashSet<String>) {
+    fn visit(items: &mut [Item], replaced: &HashSet<String>) {
+        for item in items {
+            match item {
+                Item::Paragraph(paragraph) if replaced.contains(&paragraph.id) => {
+                    (paragraph.fixed, paragraph.formula) = (None, None);
+                }
+                Item::Paragraph(_) => {}
+                Item::Table(table) => visit(&mut table.rows, replaced),
+                Item::Row(row) => {
+                    let cells = row.cells.iter_mut();
+                    cells.for_each(|cell| visit(&mut cell.items, replaced));
+                }
+            }
+        }
+    }
+    for part in &mut outline.parts {
+        visit(&mut part.items, replaced);
+    }
 }
 
 /// Fixed text that stays in the template, in document order.
@@ -224,6 +250,15 @@ fn compare(before: &Outline, after: &Outline, compiled: &Compiled) -> Vec<Issue>
             shorten(&a.text, 60)
         );
         issues.push(Issue::error(Some(&a.id), message));
+    }
+    if before.kind == Kind::Xlsx {
+        let pairs = pairs.iter().map(|(a, b)| (a.id.as_str(), b.id.as_str()));
+        issues.extend(xlsx::compare::compare(
+            before,
+            after,
+            &dropped,
+            &pairs.collect::<Vec<_>>(),
+        ));
     }
     issues
 }
@@ -384,8 +419,9 @@ fn collect_values<'d>(data: &'d Data, compiled: &Compiled, out: &mut BTreeSet<&'
 /// Text of a part, and attributes that can hold old content too, such as alternative text of pictures or link targets.
 fn searchable(xml: &str) -> String {
     static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
-    static SPEAKING: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"\s(?:descr|title|Target|tooltip|name)="([^"]*)""#).unwrap());
+    static SPEAKING: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"\s(?:descr|title|Target|tooltip|name|promptTitle|prompt|errorTitle|error|text|display|location)="([^"]*)""#).unwrap()
+    });
     static BREAK: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^</(?:\w+:)?(?:p|si|c|row|Relationship)>$").unwrap());
     let text = TAG.replace_all(xml, |tag: &regex::Captures| {
