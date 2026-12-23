@@ -32,6 +32,8 @@ pub struct Passage {
     pub heading: bool,
     /// Page or sheet, when the file has them.
     pub place: Option<String>,
+    /// Row in the sheet, as Excel shows it.
+    pub row: Option<u32>,
 }
 
 /// The message can be shown to the user as is.
@@ -143,10 +145,16 @@ fn office(outline: &Outline) -> Vec<Passage> {
                     Item::Row(row) => (cells(row.cells.iter().map(|cell| cell.plain())), false),
                     Item::Table(table) => (table.rows.iter().map(Item::plain).collect(), false),
                 };
+                // The id of a row ends with its number, as in "s2!5".
+                let number = match row {
+                    Item::Row(row) if sheets => row.id.rsplit('!').next(),
+                    _ => None,
+                };
                 if !text.trim().is_empty() {
                     passages.push(Passage {
                         heading,
                         place: place.clone(),
+                        row: number.and_then(|number| number.parse().ok()),
                         ..passage(text)
                     });
                 }
@@ -165,11 +173,13 @@ fn workbook(data: &[u8]) -> Option<Vec<Passage>> {
     let mut book = open_workbook_auto_from_rs(Cursor::new(data)).ok()?;
     let mut passages = Vec::new();
     for (sheet, range) in book.worksheets() {
-        for row in range.rows() {
+        let top = range.start().map_or(0, |(row, _)| row);
+        for (number, row) in (top + 1..).zip(range.rows()) {
             let text = cells(row.iter().map(show));
             if !text.is_empty() {
                 passages.push(Passage {
                     place: Some(sheet.clone()),
+                    row: Some(number),
                     ..passage(text)
                 });
             }
@@ -313,6 +323,7 @@ mod tests {
         let excel = read("tc.xlsx", &fixture("testcase-flat.xlsx")).unwrap();
         let row = find(&excel, "KHO-NK-02");
         assert_eq!(row.place.as_deref(), Some("Test case"));
+        assert!(row.row.is_some_and(|row| row > 1), "{row:?}");
         // The other reader, for files that cannot be a sample, finds the same rows.
         let again = workbook(&fixture("testcase-flat.xlsx")).unwrap();
         assert!(

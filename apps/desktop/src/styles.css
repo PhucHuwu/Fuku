@@ -276,8 +276,13 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .paper, .grid { color-scheme: light; color: #18181b; background: #ffffff; }
 .paper { max-width: 800px; margin: 20px auto; padding: clamp(24px, 9cqi, 56px); border-radius: 3px; box-shadow: 0 1px 3px #0000001f, 0 4px 18px #00000012; font-family: "Times New Roman", "Liberation Serif", serif; font-size: 16.5px; }
 .preview .paper { width: calc(100% - 40px); }
-.paper > h1:first-child { text-align: center; font-size: 25px; letter-spacing: 0; margin-bottom: 18px; }
-.ask { position: absolute; z-index: 2; display: flex; gap: 6px; }
+.paper:not(:has(> h1 ~ h1)) > p:has(~ h1):not(h1 ~ p) { text-align: center; }
+.paper > h1:first-child, .paper:not(:has(> h1 ~ h1)) > h1 { text-align: center; font-size: 25px; letter-spacing: 0; margin-bottom: 18px; }
+.rich .signed { width: 100%; }
+.rich .signed :is(th, td) { border: 0; background: none; text-align: center; }
+.rich .signed tbody tr:first-child td { font-style: italic; padding-bottom: 72px; }
+/* Above the number of the page, which lies at the bottom. */
+.ask { position: absolute; z-index: 4; display: flex; gap: 6px; }
 .ask > button { box-shadow: var(--shadow); }
 .ask.noting { display: grid; width: 280px; padding: 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--raised); box-shadow: var(--shadow); }
 ::highlight(comments) { background: #ffd85c80; }

@@ -16,7 +16,7 @@ use fuku_latex::{Latex, Outside, Pdf, Problem, STYLE, Source, escape, main_file,
 use regex::Regex;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use crate::{Citation, Files, Result, checks::Line, documents::CITATION, files::unit};
+use crate::{Citation, Files, Result, checks::Line, documents::CITATION, files::whereabouts};
 
 /// What the agent has to know before it writes such a document.
 pub const GUIDE: &str = include_str!("latex-guide.md");
@@ -54,18 +54,11 @@ impl Outside for Links<'_> {
         if !places.contains(&place) {
             places.push(place.clone());
         }
-        let unit = self
-            .files
-            .read(&path)
-            .map_or("đoạn", |reading| unit(&reading));
-        let range = if last > first {
-            format!("{first}–{last}")
-        } else {
-            first.to_string()
-        };
+        let words = whereabouts(self.files.read(&path).ok().as_deref(), first, last);
         Some(format!(
-            "\\fukucite{{{}}}{{{place}}}{{{unit} {range}}}",
-            index + 1
+            "\\fukucite{{{}}}{{{place}}}{{{}}}",
+            index + 1,
+            escape(&words)
         ))
     }
 

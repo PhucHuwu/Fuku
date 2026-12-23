@@ -90,12 +90,12 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
       setProblem(String(error));
     }
   };
-  const exportIt = () =>
+  const exportIt = (sources: boolean) =>
     attempt(async () => {
       const filters = [{ name: KINDS[end]!, extensions: [end.slice(1)] }];
       const file = await save({ defaultPath: name, filters });
       if (!file) return;
-      await api.exportDocument(folder, name, version, file);
+      await api.exportDocument(folder, name, version, sources, file);
       setExported(file);
     });
   const exportCode = () =>
@@ -126,6 +126,8 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
   };
   const items: Item[] = [
     { text: "Kiểm tra tài liệu", icon: "inspect", act: () => setMode("check") },
+    // For customers, who do not have the files of the project.
+    { text: "Xuất không kèm nguồn", icon: "export", act: () => void exportIt(false) },
     ...(pdf
       ? [
           { text: "Xuất mã LaTeX", icon: "code" as const, act: () => void exportCode() },
@@ -185,7 +187,7 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
         <Menu label="Thêm việc với tài liệu" items={items}>
           <Icon name="more" />
         </Menu>
-        <button className="primary" disabled={!document} onClick={() => void exportIt()}>
+        <button className="primary" disabled={!document} onClick={() => void exportIt(true)}>
           Xuất {KINDS[end]}
         </button>
         <Close onShow={onShow} />

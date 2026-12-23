@@ -65,7 +65,7 @@ import {
 } from "lucide-react";
 import { Diagram } from "./Diagram";
 import { api } from "./api";
-import { citationOf, documentMarks, fileName, isPicture, withPictures, type Citation } from "./logic";
+import { citationOf, documentMarks, fileName, isPicture, isSigned, withPictures, type Citation } from "./logic";
 
 export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -280,9 +280,9 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
         const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children.props : {};
         return code.className === "language-usecase" ? <Diagram text={String(code.children).trimEnd()} /> : <pre>{children}</pre>;
       },
-      table: ({ children }) => (
+      table: ({ node, children }) => (
         <div className="scroll">
-          <table>{children}</table>
+          <table className={node && isSigned(node) ? "signed" : undefined}>{children}</table>
         </div>
       ),
     }),

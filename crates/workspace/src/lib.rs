@@ -2,6 +2,7 @@
 
 mod agent;
 mod checks;
+mod columns;
 mod conversation;
 mod documents;
 mod excel;
