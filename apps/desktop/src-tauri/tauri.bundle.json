@@ -1,5 +1,9 @@
 {
   "bundle": {
-    "resources": { "../../../engines/opencode/": "engines/opencode/" }
+    "resources": {
+      "../../../engines/opencode/": "engines/opencode/",
+      "../../../engines/tectonic/": "engines/tectonic/",
+      "../../../engines/latex/": "engines/latex/"
+    }
   }
 }
