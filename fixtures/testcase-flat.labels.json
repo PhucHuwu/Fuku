@@ -1,0 +1,41 @@
+{
+  "fields": [
+    { "name": "ten_du_an", "label": "Tên dự án", "guide": "Ghi tên dự án", "everywhere": "Phần mềm quản lý kho" },
+    { "name": "khach_hang", "label": "Khách hàng", "guide": "Ghi khách hàng", "everywhere": "Công ty Thực phẩm Sông Xanh" },
+    { "name": "phien_ban", "label": "Phiên bản", "guide": "Ghi phiên bản" },
+    { "name": "ngay_viet", "label": "Ngày viết", "guide": "Ghi ngày viết" },
+    { "name": "nguoi_lap", "label": "Người lập", "guide": "Ghi người lập" },
+    { "name": "ten_nhom", "label": "Tên nhóm", "guide": "Ghi tên nhóm" },
+    { "name": "man_hinh", "label": "Màn hình", "guide": "Ghi màn hình" },
+    { "name": "ma_tc", "label": "Mã test case", "guide": "Ghi mã test case" },
+    { "name": "mo_ta", "label": "Mô tả", "guide": "Ghi mô tả" },
+    { "name": "cac_buoc", "label": "Các bước", "guide": "Ghi các bước" },
+    { "name": "mong_doi", "label": "Kết quả mong đợi", "guide": "Ghi kết quả mong đợi" },
+    { "name": "ket_qua_1", "label": "Kết quả lần 1", "guide": "Ghi kết quả lần 1" },
+    { "name": "ngay_1", "label": "Ngày chạy lần 1", "guide": "Ghi ngày chạy lần 1" },
+    { "name": "nguoi_chay", "label": "Người chạy", "guide": "Ghi người chạy" },
+    { "name": "ket_qua_2", "label": "Kết quả lần 2", "guide": "Ghi kết quả lần 2" },
+    { "name": "ngay_2", "label": "Ngày chạy lần 2", "guide": "Ghi ngày chạy lần 2" },
+    { "name": "uu_tien", "label": "Ưu tiên", "guide": "Ghi ưu tiên" }
+  ],
+  "blocks": [
+    { "id": "s1!E4", "text": "Phiên bản: {{phien_ban}} – Ngày: {{ngay_viet}}" },
+    { "id": "s1!A21", "text": "Người lập: {{nguoi_lap}}" },
+    { "id": "s1!A9", "text": "{{ten_nhom}}" },
+    { "id": "s1!B10", "text": "{{man_hinh}}" },
+    { "id": "s1!C10", "text": "{{ma_tc}}" },
+    { "id": "s1!D10", "text": "{{mo_ta}}" },
+    { "id": "s1!E10", "text": "{{cac_buoc}}" },
+    { "id": "s1!F10", "text": "{{mong_doi}}" },
+    { "id": "s1!G10", "text": "{{ket_qua_1}}" },
+    { "id": "s1!H10", "text": "{{ngay_1}}" },
+    { "id": "s1!I10", "text": "{{nguoi_chay}}" },
+    { "id": "s1!J10", "text": "{{ket_qua_2}}" },
+    { "id": "s1!K10", "text": "{{ngay_2}}" },
+    { "id": "s1!L10", "text": "{{uu_tien}}" }
+  ],
+  "repeats": [
+    { "name": "nhom", "label": "Nhóm chức năng", "region_from": "s1!9", "region_to": "s1!19", "example_from": "s1!9", "example_to": "s1!13" },
+    { "name": "test_case", "label": "Test case", "region_from": "s1!10", "region_to": "s1!13", "example_from": "s1!10", "example_to": "s1!10" }
+  ]
+}

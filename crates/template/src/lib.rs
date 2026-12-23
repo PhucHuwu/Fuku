@@ -6,6 +6,7 @@
 mod check;
 mod compile;
 mod docx;
+mod fonts;
 mod format;
 mod labels;
 mod matching;
@@ -14,6 +15,7 @@ mod ooxml;
 mod segments;
 mod tags;
 mod template;
+mod xlsx;
 
 pub use check::{CheckResult, Kept, Success, check_labels};
 pub use compile::{FieldInfo, FieldType};
@@ -26,4 +28,6 @@ pub use model::{
     TemplateError,
 };
 pub use tags::Delimiters;
-pub use template::{BlockKind, ContentBlock, Data, Manifest, RepeatSpec, Template, Value};
+pub use template::{
+    BlockKind, ContentBlock, Data, Manifest, RepeatSpec, SheetSpec, Template, Value,
+};

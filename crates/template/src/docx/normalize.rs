@@ -5,6 +5,7 @@ use crate::{
     model::Result,
     ooxml::{
         dom::{Dom, Node},
+        drawing::forget_descriptions,
         package::Package,
     },
 };
@@ -60,23 +61,16 @@ const KEPT_FIELDS: [&str; 10] = [
     "=",
 ];
 
-const CONTENTS_PLACEHOLDER: &str = "Nhấn chuột phải vào đây và chọn Update Field để tạo mục lục.";
+const DOCUMENT: &str =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
 
-/// Properties that say nothing about the content.
-const KEPT_PROPERTIES: [&str; 7] = [
-    "Application",
-    "AppVersion",
-    "DocSecurity",
-    "ScaleCrop",
-    "LinksUpToDate",
-    "SharedDoc",
-    "HyperlinksChanged",
-];
+const CONTENTS_PLACEHOLDER: &str = "Nhấn chuột phải vào đây và chọn Update Field để tạo mục lục.";
 
 /// Cleans one story of the document: body, header, footer or notes.
 pub fn normalize_story(dom: &mut Dom, root: Node) {
     drop_fallbacks(dom, root);
     accept_revisions(dom, root);
+    forget_descriptions(dom, root);
     for marker in dom.find(root, MARKERS) {
         dom.detach(marker);
     }
@@ -118,8 +112,7 @@ pub fn normalize_package(package: &mut Package, main: &str) -> Result<()> {
             "glossaryDocument",
         ];
         if private.contains(&rel.kind.as_str()) {
-            package.dom.detach(rel.element);
-            package.delete(&rel.target);
+            package.forget(&rel);
         }
     }
     if let Some(settings) = package.related(main, "settings") {
@@ -137,28 +130,8 @@ pub fn normalize_package(package: &mut Package, main: &str) -> Result<()> {
             package.dom.detach(setting);
         }
     }
-    clean_properties(package)
-}
-
-/// Title, author, dates and so on belong to the old project.
-pub fn clean_properties(package: &mut Package) -> Result<()> {
-    for rel in package.relationships("") {
-        match rel.kind.as_str() {
-            "core-properties" | "extended-properties" if package.has(&rel.target) => {
-                let root = package.root(&rel.target)?;
-                for property in package.dom.children(root) {
-                    if !KEPT_PROPERTIES.contains(&package.dom.name(property)) {
-                        package.dom.detach(property);
-                    }
-                }
-            }
-            "custom-properties" | "thumbnail" => {
-                package.dom.detach(rel.element);
-                package.delete(&rel.target);
-            }
-            _ => {}
-        }
-    }
+    package.forget_properties()?;
+    package.make_plain(main, DOCUMENT);
     Ok(())
 }
 

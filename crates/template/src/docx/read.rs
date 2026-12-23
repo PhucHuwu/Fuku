@@ -1,11 +1,6 @@
 //! Splits a Word file into items with ids.
 
-use std::{
-    collections::{BTreeSet, HashMap},
-    sync::LazyLock,
-};
-
-use regex::Regex;
+use std::collections::{BTreeSet, HashMap};
 
 use super::{
     normalize::{field_type, normalize_package, normalize_story},
@@ -13,6 +8,7 @@ use super::{
     text::{DETACHED, read_text},
 };
 use crate::{
+    fonts,
     model::{
         Cell, Fixed, Item, Kind, List, ListKind, Outline, Paragraph, Part, Result, Row, Table,
         TemplateError,
@@ -236,7 +232,7 @@ impl Reader<'_> {
                 let cell_id = format!("{row_id}.c{}", index + 1);
                 let items = self.blocks(cell, &format!("{cell_id}."), 0);
                 self.nodes.insert(cell_id.clone(), cell);
-                cells.push(Cell { id: cell_id, items });
+                cells.push(Cell::new(cell_id, items));
             }
             self.nodes.insert(row_id.clone(), row);
             rows.push(Item::Row(Row { id: row_id, cells }));
@@ -299,6 +295,7 @@ impl Reader<'_> {
             list,
             bold,
             fixed,
+            formula: None,
             anchor: None,
         }
     }
@@ -340,25 +337,18 @@ fn is_bold(dom: &Dom, paragraph: Node, style_bold: bool) -> bool {
 }
 
 fn font_warning(package: &mut Package, main: &str) -> Result<Option<String>> {
-    static OLD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(\.Vn|VNI-)").unwrap());
-    let mut fonts = BTreeSet::new();
+    let mut names = BTreeSet::new();
     for part in [Some(main.to_string()), package.related(main, "styles")]
         .into_iter()
         .flatten()
     {
         let root = package.root(&part)?;
         for element in package.dom.find(root, &["rFonts"]) {
-            let names = ["ascii", "hAnsi"]
+            let used = ["ascii", "hAnsi"]
                 .into_iter()
                 .filter_map(|key| package.dom.attr(element, key));
-            fonts.extend(names.filter(|name| OLD.is_match(name)).map(String::from));
+            names.extend(used.filter(|name| fonts::is_old(name)).map(String::from));
         }
     }
-    if fonts.is_empty() {
-        return Ok(None);
-    }
-    let names = fonts.into_iter().take(3).collect::<Vec<_>>().join(", ");
-    Ok(Some(format!(
-        "File dùng font kiểu cũ ({names}). Chữ tiếng Việt có thể bị sai. Hãy chuyển sang font Unicode như Times New Roman trước khi dùng làm mẫu."
-    )))
+    Ok(fonts::warning(names))
 }

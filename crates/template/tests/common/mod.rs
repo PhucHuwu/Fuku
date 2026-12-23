@@ -1,7 +1,7 @@
 //! Helpers shared by the tests of Word and Excel templates.
 #![allow(dead_code)]
 
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 
 use fuku_template::{CheckResult, Data, Item, Labels, Success, check_labels, read_outline};
 
@@ -83,14 +83,51 @@ pub fn part(file: &[u8], name: &str) -> String {
     text
 }
 
-/// Text of every part without XML tags, for finding what is not visible in the document.
+/// Changes the XML of one part, to make files that Office programs would write but the generated samples lack.
+pub fn edit_part(file: &[u8], name: &str, change: impl Fn(String) -> String) -> Vec<u8> {
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for other in part_names(file) {
+        let mut archive = zip::ZipArchive::new(Cursor::new(file)).unwrap();
+        let mut data = Vec::new();
+        let mut entry = archive.by_name(&other).unwrap();
+        entry.read_to_end(&mut data).unwrap();
+        if other == name {
+            let old = String::from_utf8(data).unwrap();
+            let new = change(old.clone());
+            assert_ne!(old, new, "nothing changed in {name}");
+            data = new.into_bytes();
+        }
+        let options = zip::write::SimpleFileOptions::default();
+        out.start_file(other, options).unwrap();
+        out.write_all(&data).unwrap();
+    }
+    out.finish().unwrap().into_inner()
+}
+
+pub fn add_part(file: &[u8], name: &str, content: &str) -> Vec<u8> {
+    let mut out = zip::ZipWriter::new_append(Cursor::new(file.to_vec())).unwrap();
+    let options = zip::write::SimpleFileOptions::default();
+    out.start_file(name, options).unwrap();
+    out.write_all(content.as_bytes()).unwrap();
+    out.finish().unwrap().into_inner()
+}
+
+/// Text and attributes of every part, for finding what is not visible in the document.
 pub fn hidden_text(file: &[u8]) -> String {
     let tags = regex::Regex::new("<[^>]*>").unwrap();
-    let names = part_names(file)
-        .into_iter()
-        .filter(|name| name.ends_with(".xml") || name.ends_with(".rels"));
-    names
-        .map(|name| tags.replace_all(&part(file, &name), "").into_owned())
-        .collect::<Vec<_>>()
-        .join("\n")
+    let values = regex::Regex::new(r#"="([^"]*)""#).unwrap();
+    let mut out = String::new();
+    for name in part_names(file) {
+        if !name.ends_with(".xml") && !name.ends_with(".rels") {
+            continue;
+        }
+        let xml = part(file, &name);
+        out.push_str(&tags.replace_all(&xml, ""));
+        for value in values.captures_iter(&xml) {
+            out.push('\n');
+            out.push_str(&value[1]);
+        }
+        out.push('\n');
+    }
+    out
 }
