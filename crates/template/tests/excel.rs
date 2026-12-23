@@ -1009,7 +1009,7 @@ mod wrong_labels {
     #[test]
     fn doubts_are_explained() {
         type Doubt = (&'static str, fn(&mut Labels), &'static str);
-        let doubts: [Doubt; 4] = [
+        let doubts: [Doubt; 5] = [
             (
                 FLAT,
                 |labels| labels.repeats[0].region_to = "s1!18".into(),
@@ -1037,6 +1037,22 @@ mod wrong_labels {
                     labels.fields.retain(|field| field.name != "ngay_phat_hanh");
                 },
                 "s1!C9 có ngày tháng nhưng đang được giữ nguyên",
+            ),
+            (
+                MODULES,
+                |labels| {
+                    labels.fields.push(FieldLabel {
+                        name: "ten_viet_hoa".into(),
+                        label: "Tên viết hoa".into(),
+                        guide: String::new(),
+                        everywhere: None,
+                    });
+                    labels.blocks.push(BlockLabel {
+                        id: "s2!A1".into(),
+                        text: "DANH SÁCH CHỨC NĂNG – {{ten_viet_hoa}}".into(),
+                    });
+                },
+                "Trường \"ten_viet_hoa\" chỉ là \"ten_du_an\" viết hoa. Hãy bỏ \"ten_viet_hoa\" và dùng {{ten_du_an}}",
             ),
         ];
         for (sample, change, expected) in doubts {
