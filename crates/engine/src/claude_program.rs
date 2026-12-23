@@ -54,7 +54,9 @@ pub async fn install_claude(home: Option<&Path>) -> Result<()> {
     };
     command
         .env_clear()
-        .envs(base_environment(std::env::vars_os()));
+        .envs(base_environment(std::env::vars_os()))
+        // Set by PowerShell 7 when Fuku was started from there. The one that comes with Windows then misses commands.
+        .env_remove("PSModulePath");
     if let Some(home) = home {
         command.env("HOME", home).env("USERPROFILE", home);
     }
