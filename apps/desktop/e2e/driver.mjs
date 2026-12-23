@@ -24,7 +24,9 @@ export async function openApp(app, driver, env) {
     if (!response.ok) throw new Error(`${path}: ${value.message}`);
     return value;
   };
-  const webview = windows ? { browserName: "webview2", "ms:edgeOptions": { debuggerAddress: `127.0.0.1:${DEBUG_PORT}` } } : { "webkitgtk:browserOptions": { binary: app, args: [] } };
+  const webview = windows
+    ? { browserName: "webview2", "ms:edgeOptions": { debuggerAddress: `127.0.0.1:${DEBUG_PORT}` } }
+    : { "webkitgtk:browserOptions": { binary: app, args: [] } };
   let session;
   for (const end = Date.now() + WAIT; !session; ) {
     try {
@@ -43,7 +45,11 @@ export async function openApp(app, driver, env) {
 
   const find = async (xpath) => {
     for (const end = Date.now() + WAIT; ; ) {
-      const [found] = await call("POST", `${path}/elements`, { using: "xpath", value: xpath });
+      // The page may be loading again at this moment.
+      const [found] = await call("POST", `${path}/elements`, { using: "xpath", value: xpath }).catch((error) => {
+        if (String(error).includes("unload")) return [];
+        throw error;
+      });
       if (found) return `${path}/element/${found[ELEMENT]}`;
       if (Date.now() > end) throw new Error(`not found: ${xpath}`);
       await sleep(100);
@@ -53,12 +59,19 @@ export async function openApp(app, driver, env) {
   return {
     find,
     see: (text) => find(`//*[contains(normalize-space(.), "${text}")][not(*[contains(normalize-space(.), "${text}")])]`),
+    gone: async (text) => {
+      const script = "return !document.body.innerText.includes(arguments[0])";
+      for (const end = Date.now() + WAIT; !(await call("POST", `${path}/execute/sync`, { script, args: [text] })); await sleep(100)) {
+        if (Date.now() > end) throw new Error(`still there: ${text}`);
+      }
+    },
     click: async (text) => call("POST", `${await find(`//button[not(@disabled)][contains(normalize-space(.), "${text}")]`)}/click`, {}),
     clickOn: async (xpath) => call("POST", `${await find(xpath)}/click`, {}),
     type: async (field, text) => call("POST", `${await find(field.startsWith("//") ? field : label(field))}/value`, { text }),
     /** Runs a command of the app. For what lies behind the file dialogs of the system. */
     command: async (name, input) => {
-      const script = "const done = arguments[2]; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then((value) => done({ value }), (error) => done({ error }));";
+      const script =
+        "const done = arguments[2]; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then((value) => done({ value }), (error) => done({ error }));";
       const { value, error } = await call("POST", `${path}/execute/async`, { script, args: [name, input] });
       if (error) throw new Error(`${name}: ${error}`);
       return value;

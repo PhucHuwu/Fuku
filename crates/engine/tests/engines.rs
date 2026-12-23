@@ -54,6 +54,7 @@ impl Machine {
     fn options(&self, engine: Engine, provider: Option<Provider>) -> Options {
         let engines = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engines");
         Options {
+            model: None,
             engine,
             program: find_engine(engine, &engines).expect("run `node engines/install.mjs` first"),
             work_dir: self
@@ -426,6 +427,7 @@ async fn explains_which_servers_an_engine_can_use() {
         model: "m".into(),
     };
     let options = Options {
+        model: None,
         engine: Engine::Claude,
         program: "claude".into(),
         work_dir: "unused".into(),
@@ -443,6 +445,7 @@ async fn explains_which_servers_an_engine_can_use() {
 async fn explains_that_an_engine_is_missing() {
     let folder = tempfile::tempdir().unwrap();
     let options = Options {
+        model: None,
         engine: Engine::Claude,
         program: folder.path().join("claude"),
         work_dir: folder.path().join("w"),

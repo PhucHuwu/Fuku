@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ConversationView, Event } from "./api";
-import { ago, blocks, citationOf, documentMarks, follow, sheets, splitCitations, summary, written } from "./logic";
+import { ago, blocks, citationOf, documentMarks, follow, sheets, compare, fold, mention, splitCitations, summary, written } from "./logic";
 
 const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [] }, number: 5, running: true };
 
@@ -58,4 +58,24 @@ test("what the agent did fits on one line", () => {
   expect(summary([did("search", "24")])).toBe("Xem qua dự án");
   expect(summary([did("edit", "x.docx", false)])).toBe("Có việc chưa làm được");
   expect(written(tools)).toEqual(["SRS.docx"]);
+});
+
+test("words are found without accents", () => {
+  expect(fold("ĐẶT Lịch")).toBe("dat lich");
+});
+
+test("a file is offered after an @", () => {
+  expect(mention("Xem @bien ban", 13)).toEqual({ start: 4, words: "bien ban" });
+  expect(mention("Xem @bien ban", 7)).toEqual({ start: 4, words: "bi" });
+  expect(mention("an@example.com", 14)).toBeNull();
+});
+
+test("versions are compared word by word", () => {
+  const before = "# SRS\n\nMột\n\nHai\n\nBa\n\n| UC01 | Đặt lịch |\n|---|---|\n| UC02 | Hủy trước 24 giờ [[a.txt:1]] |";
+  const after = before.replace("24 giờ", "12 giờ") + "\n\nThêm mới";
+  const found = compare(before, after);
+  const text = found.map(({ mark, parts }) => `${mark ?? ""}:${parts.map((part) => (part.mark ? `<${part.mark} ${part.text}>` : part.text)).join("")}`);
+  expect(text).toEqual([":", ":Ba", ":UC01 | Đặt lịch", "changed:UC02 | Hủy trước <removed 24><added 12> giờ (a.txt:1)", "added:Thêm mới"]);
+  expect(compare(before, before)).toEqual([]);
+  expect(compare("Bệnh nhân chọn ca", "Kết quả").map((change) => change.mark)).toEqual(["removed", "added"]);
 });

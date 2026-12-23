@@ -181,6 +181,52 @@ impl Documents {
         Ok(())
     }
 
+    /// The user has changed the text, starting from `version`.
+    pub fn rewrite(&self, name: &str, version: u32, text: &str, files: &Files) -> Result<()> {
+        if self.load(name, None)?.version != version {
+            return Err(
+                "Tài liệu đã có bản mới hơn. Hãy chép phần bạn vừa sửa, đóng khung sửa rồi mở lại."
+                    .into(),
+            );
+        }
+        self.next_turn();
+        self.save(name, text, files)?;
+        self.next_turn();
+        Ok(())
+    }
+
+    /// Keeps all versions.
+    pub fn rename(&self, name: &str, new: &str) -> Result<()> {
+        check_name(name)?;
+        check_name(new)?;
+        if name.ends_with(".docx") != new.ends_with(".docx") {
+            return Err("Không đổi được giữa Word và Excel.".into());
+        }
+        if self.folder.join(new).exists() {
+            return Err(format!("Đã có tài liệu tên \"{new}\"."));
+        }
+        self.next_turn();
+        fs::rename(self.folder.join(name), self.folder.join(new))
+            .map_err(|error| format!("Không đổi được tên: {error}"))
+    }
+
+    /// Copies the newest version. Returns the name of the copy.
+    pub fn duplicate(&self, name: &str, files: &Files) -> Result<String> {
+        let text = self.load(name, None)?.text;
+        let (stem, end) = name.rsplit_once('.').expect("the name has been checked");
+        let names = (1..).map(|number| match number {
+            1 => format!("{stem} (bản sao).{end}"),
+            _ => format!("{stem} (bản sao {number}).{end}"),
+        });
+        let copy = names
+            .into_iter()
+            .find(|copy| !self.folder.join(copy).exists())
+            .expect("there is always another number");
+        self.save(&copy, &text, files)?;
+        self.next_turn();
+        Ok(copy)
+    }
+
     pub fn delete(&self, name: &str) -> Result<()> {
         check_name(name)?;
         fs::remove_dir_all(self.folder.join(name))
@@ -249,6 +295,25 @@ mod tests {
             (3, "# SRS\n\nHủy lịch [[a.txt:2]]\n")
         );
         assert_eq!(documents.list(), [name]);
+    }
+
+    #[test]
+    fn the_user_changes_documents_too() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let documents = Documents::new(folder.path().join("d"));
+        documents.save("a.docx", "một", &files).unwrap();
+        documents.rewrite("a.docx", 1, "hai", &files).unwrap();
+        assert!(documents.rewrite("a.docx", 1, "ba", &files).is_err());
+        let copies = [(); 2].map(|()| documents.duplicate("a.docx", &files).unwrap());
+        assert_eq!(copies, ["a (bản sao).docx", "a (bản sao 2).docx"]);
+        for new in ["a (bản sao).docx", "b.xlsx", "../b.docx"] {
+            assert!(documents.rename("a.docx", new).is_err(), "{new}");
+        }
+        documents.rename("a.docx", "b.docx").unwrap();
+        let now = documents.load("b.docx", None).unwrap();
+        assert_eq!((&now.text[..], now.latest), ("hai", 2));
+        assert!(documents.load("a.docx", None).is_err());
     }
 
     #[test]

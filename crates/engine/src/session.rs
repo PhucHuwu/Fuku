@@ -30,6 +30,8 @@ pub struct Options {
     pub work_dir: PathBuf,
     /// Where Fuku keeps the engine's own files, separate from the user's personal ones.
     pub state_dir: PathBuf,
+    /// Model of the signed in account, such as `opus`. When missing, the engine chooses. Only for Claude Code.
+    pub model: Option<String>,
     /// When missing, the account signed in to the engine is used.
     pub provider: Option<Provider>,
 }

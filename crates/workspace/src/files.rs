@@ -311,6 +311,15 @@ impl Files {
     }
 }
 
+/// Without case and accents, so that "dat lich" finds "Đặt lịch".
+pub(crate) fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .nfd()
+        .filter(|char| !unicode_normalization::char::is_combining_mark(*char))
+        .map(|char| if char == 'đ' { 'd' } else { char })
+        .collect()
+}
+
 pub(crate) fn unit(reading: &Reading) -> &'static str {
     if reading.lines { "dòng" } else { "đoạn" }
 }

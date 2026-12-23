@@ -45,7 +45,7 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 
 | Trái: thanh bên | Giữa: trò chuyện | Phải: xem trước |
 |---|---|---|
-| Lịch sử trò chuyện; liên kết tới Tài liệu, Kỹ năng, Dự án, Kết nối AI | Nhắn tin, đính kèm file, chọn kỹ năng, xem AI đang đọc và viết gì, dừng giữa chừng | Tài liệu Word/Excel đang viết, các phiên bản, file nguồn được trích dẫn, nút xuất |
+| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Dự án, Kết nối AI, Cài đặt | Nhắn tin, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng và model, xem AI đang đọc và viết gì, dừng, thử lại, sửa tin nhắn cũ | Tài liệu Word/Excel đang viết, mục lục, tự sửa, so sánh các bản, kiểm tra không cần AI, file nguồn được trích dẫn, nút xuất |
 
 **Một buổi làm việc**
 
@@ -80,7 +80,7 @@ Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
 | Xuất file | Word có mục lục, đánh số chương, danh sách nguồn; Excel mỗi mục một sheet |
 
-**Sẽ làm thêm:** sơ đồ (use case, quy trình, trạng thái), bản mẫu giao diện đơn giản, so sánh hai phiên bản tài liệu, cảnh báo test case lỗi thời, sinh dữ liệu test theo biên và tổ hợp, đọc ảnh chụp màn hình, chia sẻ bộ kỹ năng trong nhóm.
+**Sẽ làm thêm:** sơ đồ (use case, quy trình, trạng thái), bản mẫu giao diện đơn giản, cảnh báo test case lỗi thời, sinh dữ liệu test theo biên và tổ hợp, đọc ảnh chụp màn hình, chia sẻ bộ kỹ năng trong nhóm.
 
 ## 5. Trích xuất template
 

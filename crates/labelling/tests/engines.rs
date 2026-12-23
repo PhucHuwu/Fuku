@@ -33,6 +33,7 @@ async fn run(
 ) -> (Result<Labelled, LabellingError>, Vec<Progress>) {
     let folder = tempfile::tempdir().unwrap();
     let options = Options {
+        model: None,
         engine,
         program: find_engine(engine, &root().join("engines"))
             .expect("run `node engines/install.mjs` first"),

@@ -3,5 +3,5 @@
   "identifier": "main",
   "description": "What the user interface may do besides calling Fuku's own commands",
   "windows": ["main"],
-  "permissions": ["core:event:default", "core:webview:default", "core:window:allow-destroy", "dialog:allow-open", "dialog:allow-save", "dialog:allow-ask"]
+  "permissions": ["core:event:default", "core:webview:default", "core:webview:allow-set-webview-zoom", "core:window:allow-destroy", "core:window:allow-request-user-attention", "core:window:allow-set-theme", "dialog:allow-open", "dialog:allow-save", "dialog:allow-ask"]
 }
