@@ -1,0 +1,142 @@
+use thiserror::Error;
+
+use crate::Engine;
+
+pub type Result<T, E = EngineError> = std::result::Result<T, E>;
+
+/// A failure whose message can be shown to the user as is.
+#[derive(Clone, Debug, Error, PartialEq, Eq)]
+pub enum EngineError {
+    #[error("Chưa tìm thấy {0} trên máy này.")]
+    NotInstalled(Engine),
+    #[error("Bạn chưa đăng nhập {0}.")]
+    NotSignedIn(Engine),
+    #[error("{engine} không dùng được máy chủ kiểu {protocol}, chỉ dùng được {usable}.")]
+    WrongProtocol {
+        engine: Engine,
+        protocol: &'static str,
+        usable: String,
+    },
+    #[error("Máy chủ AI không chấp nhận tài khoản hoặc khóa API này.")]
+    Rejected,
+    #[error("Tài khoản AI đã hết lượt dùng hoặc đang bị giới hạn. Hãy thử lại sau.")]
+    LimitReached,
+    #[error("Máy chủ AI đang quá tải hoặc gặp sự cố. Hãy thử lại sau.")]
+    Unavailable,
+    #[error("Không kết nối được tới máy chủ AI. Hãy kiểm tra mạng và địa chỉ máy chủ.")]
+    Unreachable,
+    #[error("{engine} gặp lỗi: {detail}")]
+    Failed { engine: Engine, detail: String },
+}
+
+impl EngineError {
+    /// Turns the error text of an engine into something a non-technical user can act on.
+    pub(crate) fn explain(engine: Engine, text: &str) -> Self {
+        let lower = text.to_lowercase();
+        let says = |phrases: &[&str]| phrases.iter().any(|phrase| lower.contains(phrase));
+        if says(&[
+            "not logged in",
+            "/login",
+            "authentication required",
+            "no models are available",
+        ]) {
+            return Self::NotSignedIn(engine);
+        }
+        let status = lower
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .find_map(|word| Self::from_status(word.parse().ok()?));
+        if let Some(error) = status {
+            error
+        } else if says(&["rate limit", "usage limit", "hit your limit", "quota"]) {
+            Self::LimitReached
+        } else if says(&["overloaded"]) {
+            Self::Unavailable
+        } else if says(&[
+            "econnrefused",
+            "enotfound",
+            "error sending request",
+            "unable to connect",
+            "waiting for network",
+        ]) {
+            Self::Unreachable
+        } else {
+            let text = text.trim();
+            Self::Failed {
+                engine,
+                detail: if text.is_empty() {
+                    "không rõ nguyên nhân"
+                } else {
+                    text
+                }
+                .into(),
+            }
+        }
+    }
+
+    /// Reads an HTTP status.
+    pub(crate) fn from_status(status: u64) -> Option<Self> {
+        match status {
+            401 | 403 => Some(Self::Rejected),
+            429 => Some(Self::LimitReached),
+            500..600 => Some(Self::Unavailable),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explains_messages_seen_from_engines() {
+        for (text, expected) in [
+            (
+                "Error: Not logged in. Run `codex login` or set CODEX_API_KEY.",
+                EngineError::NotSignedIn(Engine::Codex),
+            ),
+            (
+                "Invalid API key · Please run /login",
+                EngineError::NotSignedIn(Engine::Codex),
+            ),
+            (
+                "Authentication required: provider authentication required: {}",
+                EngineError::NotSignedIn(Engine::Codex),
+            ),
+            (
+                "unexpected status 401 Unauthorized: invalid x-api-key, url: http://127.0.0.1:41637/v1/responses",
+                EngineError::Rejected,
+            ),
+            (
+                "exceeded retry limit, last status: 429 Too Many Requests. Try again at 2026-12-23 03:05:17 UTC.",
+                EngineError::LimitReached,
+            ),
+            (
+                "You've hit your limit · resets 3pm",
+                EngineError::LimitReached,
+            ),
+            ("API Error: 529 Overloaded", EngineError::Unavailable),
+            (
+                "Reconnecting... waiting for network (Connection failed: error sending request)",
+                EngineError::Unreachable,
+            ),
+            (
+                "ECONNREFUSED: Unable to connect. Is the computer able to access the url?",
+                EngineError::Unreachable,
+            ),
+            (
+                "API Error: 400 model: unknown-model",
+                EngineError::Failed {
+                    engine: Engine::Codex,
+                    detail: "API Error: 400 model: unknown-model".into(),
+                },
+            ),
+        ] {
+            assert_eq!(
+                EngineError::explain(Engine::Codex, text),
+                expected,
+                "{text}"
+            );
+        }
+    }
+}
