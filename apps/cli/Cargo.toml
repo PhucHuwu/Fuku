@@ -1,0 +1,23 @@
+[package]
+name = "fuku-cli"
+description = "Tries Fuku's engines and template extraction from a terminal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "fuku"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+fuku-engine.workspace = true
+fuku-labelling.workspace = true
+fuku-template.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

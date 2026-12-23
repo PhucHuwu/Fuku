@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*"]
+members = ["apps/cli", "crates/*"]
 resolver = "3"
 
 [workspace.package]
@@ -10,9 +10,11 @@ publish = false
 
 [workspace.dependencies]
 fuku-engine = { path = "crates/engine" }
+fuku-labelling = { path = "crates/labelling" }
 fuku-template = { path = "crates/template" }
 
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+clap = { version = "4.5", features = ["derive"] }
 process-wrap = { version = "11.1", default-features = false, features = ["creation-flags", "job-object", "process-group", "tokio1"] }
 quick-xml = "0.43"
 rand = "0.10"

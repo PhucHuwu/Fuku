@@ -49,4 +49,16 @@ jobs:
         if: steps.engines.outputs.cache-hit != 'true'
         run: node engines/install.mjs
       - name: Engine tests
-        run: cargo test -p fuku-engine --test engines -- --ignored
+        run: cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored
+
+      # For trying Fuku on a real computer before there is an installer.
+      - name: Build command line program
+        if: matrix.os == 'windows-latest' && github.ref == 'refs/heads/main'
+        run: cargo build --release -p fuku-cli
+      - name: Upload command line program
+        if: matrix.os == 'windows-latest' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuku-windows
+          path: target/release/fuku.exe
+          retention-days: 30
