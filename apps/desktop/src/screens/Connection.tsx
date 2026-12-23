@@ -22,7 +22,7 @@ export function connectionName(connection: Connection): string {
   if (connection.kind === "claude") return "Claude";
   if (connection.kind === "chatgpt") return "ChatGPT";
   const preset = PRESETS.find((one) => one.url && one.url === connection.url);
-  return preset?.name ?? new URL(connection.url).host;
+  return preset?.name ?? URL.parse(connection.url)?.host ?? connection.url;
 }
 
 export function ConnectionScreen({ view, onChange, onDone }: { view: ConnectionView; onChange: () => Promise<void>; onDone?: () => void }) {
