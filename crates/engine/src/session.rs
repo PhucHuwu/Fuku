@@ -40,6 +40,23 @@ impl Options {
         command
     }
 
+    /// The engine's own sign-in, to be run in a terminal. None for Claude Code: Fuku uses the account that the user
+    /// signed in to there, and never handles that sign-in itself.
+    pub fn sign_in(&self) -> Result<Option<std::process::Command>> {
+        for folder in [&self.work_dir, &self.state_dir.join(".codex")] {
+            fs::create_dir_all(folder).map_err(|error| self.failed(error))?;
+        }
+        let mut command = self.isolated_command();
+        match self.engine {
+            Engine::Claude => return Ok(None),
+            Engine::Codex => command
+                .env("CODEX_HOME", self.state_dir.join(".codex"))
+                .arg("login"),
+            Engine::OpenCode => command.args(["auth", "login"]),
+        };
+        Ok(Some(command.into_std()))
+    }
+
     /// With a server of the user's own there is nothing to sign in to. The problem is the key.
     fn clarify(&self, error: EngineError) -> EngineError {
         if self.provider.is_some() && matches!(error, EngineError::NotSignedIn(_)) {
