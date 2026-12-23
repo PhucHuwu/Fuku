@@ -66,11 +66,12 @@
 \titlespacing*{\subsection}{0pt}{14pt plus 3pt}{5pt}
 \titlespacing*{\subsubsection}{0pt}{11pt plus 2pt}{4pt}
 \titlespacing*{\paragraph}{0pt}{9pt plus 2pt}{3pt}
-% A heading goes to the next page together with the start of what it is about.
-\newcommand\sectionbreak{\needspace{8\baselineskip}}
-\newcommand\subsectionbreak{\needspace{6\baselineskip}}
-\newcommand\subsubsectionbreak{\needspace{5\baselineskip}}
-\newcommand\paragraphbreak{\needspace{4\baselineskip}}
+% A heading goes to the next page together with the start of what it is about. This is decided here and not when the page
+% is full, because a table that has begun by then would put its header above the heading.
+\newcommand\sectionbreak{\Needspace{11\baselineskip}}
+\newcommand\subsectionbreak{\Needspace{9\baselineskip}}
+\newcommand\subsubsectionbreak{\Needspace{8\baselineskip}}
+\newcommand\paragraphbreak{\Needspace{6\baselineskip}}
 \setlength\cftbeforesecskip{5pt}
 \renewcommand\cftsecleader{\cftdotfill{\cftdotsep}}
 \renewcommand\cfttoctitlefont{\Large\bfseries\color{accent}}
@@ -132,8 +133,6 @@
 \arrayrulecolor{black!35}
 \setlength\LTpre{6pt}
 \setlength\LTpost{8pt}
-\patchcmd\LT@start{\penalty\z@}{\penalty\if@nobreak\@M\else\z@\fi}{}{\PackageWarning{fuku}{Tables may be parted from their headings}}
-\AfterEndEnvironment{datatable}{\@nobreakfalse}
 \newcommand\fuku@liststart{\ifvmode\leavevmode\par\vskip-\baselineskip\nobreak\else\par\fi}
 \newcommand\fuku@listend{\par\vspace{-\baselineskip}}
 \newenvironment{datatable}[2]{%
@@ -143,6 +142,18 @@
   \setlist[enumerate]{nosep,leftmargin=1.6em,before=\fuku@liststart,after=\fuku@listend}%
   \xltabular{\linewidth}{|#1|}\hline\rowcolor{soft}#2\\\hline\endhead}{\endxltabular}
 
+% Without this, the line that ends a table can go to the next page all by itself.
+\AtBeginDocument{\makeatletter
+  \pretocmd\LT@@hline{\global\let\fuku@next\@let@token}{}{}%
+  \patchcmd\LT@@hline{\penalty-\@lowpenalty}{\penalty\ifx\fuku@next\endlongtable\@M\else-\@lowpenalty\fi}{}{%
+    \PackageWarning{fuku}{Tables can be parted from their last line}}%
+  \makeatother}
+% A heading right after one of these is not right after another heading, so a page may end in between.
+\AfterEndEnvironment{datatable}{\@nobreakfalse}
+\AfterEndEnvironment{figure}{\@nobreakfalse}
+\AfterEndEnvironment{table}{\@nobreakfalse}
+\AfterEndEnvironment{callout}{\@nobreakfalse}
+
 % A box for what the reader must not miss.
 \newtcolorbox{callout}[1][Lưu ý]{enhanced,breakable,colback=soft,colframe=accent,boxrule=0pt,leftrule=2.5pt,arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
   fonttitle=\bfseries,coltitle=accent,attach title to upper={\par\smallskip},title={#1}}
@@ -151,7 +162,7 @@
 \newcommand\fukucode[1]{\VerbatimInput[fontsize=\small,breaklines,breakanywhere,frame=single,rulecolor=\color{black!20},framesep=6pt,numbers=none]{#1}}
 
 % Fuku writes these for its citations and diagrams.
-\newenvironment{sources}{\section*{Nguồn trích dẫn}\description[style=sameline,leftmargin=2.2em,font=\normalfont]\small}{\enddescription}
+\newenvironment{sources}{\renewcommand\sectionbreak{\Needspace{6\baselineskip}}\section*{Nguồn trích dẫn}\description[style=sameline,leftmargin=2.2em,font=\normalfont]\small}{\enddescription}
 \newcommand\fukucite[3]{\hyperlink{cite-#1-#2}{\textcolor{accent}{\footnotesize[#1, #3]}}}
 \newcommand\fukusource[3]{\item[{[#1]}] \forcsvlist{\fuku@anchor{#1}}{#2}#3}
 \newcommand\fuku@anchor[2]{\raisebox{1em}[0pt][0pt]{\hypertarget{cite-#1-#2}{}}}
