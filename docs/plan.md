@@ -14,25 +14,27 @@ Cập nhật: 23/12/2026
 | Mạng | Không bắt buộc nội bộ | Được dùng model trên cloud |
 | Nền tảng | Windows trước, macOS sau | Mọi mốc đều nghiệm thu trên Windows |
 | Ngôn ngữ | Tiếng Việt | Giao diện và tài liệu đều bằng tiếng Việt |
+| Công nghệ | Tauri 2, lõi Rust, giao diện React + TypeScript | Bộ cài nhẹ, không cần Node trên máy người dùng |
 | Template | Người dùng đưa file mẫu, agent trích xuất | Là tính năng lõi của bản đầu, không phải phần mở rộng |
 | Thời hạn | Không giới hạn | Đi theo điều kiện nghiệm thu, không theo ngày |
 
 ## 2. Những gì đã thử
 
-Thử trên Linux, dùng model giả lập (trả lời theo kịch bản) và file mẫu tự tạo.
+Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm trong [phase-0.md](phase-0.md).
 
 | Câu hỏi | Kết quả |
 |---|---|
-| Một chương trình có điều khiển được nhiều engine không? | **Được.** Cùng một đoạn code qua giao thức ACP chạy được OpenCode 2.6.7, Claude Code 2.1.356 và Codex. Chỉ khác phần cấu hình khởi động |
+| Một chương trình có điều khiển được nhiều engine không? | **Được**, trên cả Windows và Linux. Claude Code và Codex được gọi thẳng qua chế độ dòng lệnh, OpenCode qua giao thức ACP |
 | Custom provider có dùng được không? | **Được** với cả ba, nhưng mỗi engine cần một chuẩn API khác nhau (mục 6) |
 | Có chặn được agent chạy lệnh trên máy không? | **Được.** Cả ba đều không ghi được file khi model cố chạy lệnh. Codex phải tắt thêm vài công cụ trong cấu hình |
 | App có từ chối được nội dung thiếu nguồn không? | **Được.** Agent chỉ lưu được qua công cụ của app, và công cụ này trả lỗi khi thiếu nguồn |
+| Model thật có gán nhãn đúng không? | **Được với 4 file mẫu tự tạo.** Chưa biết với tài liệu thật |
 | Đăng nhập không cần terminal được không? | **Có đường làm.** OpenCode có API cho đăng nhập ChatGPT, GitHub Copilot và nhập API key. Chưa thử với tài khoản thật |
 | File Word mẫu có thành template được không? | **Được.** Giữ nguyên logo, đầu trang, chân trang, kiểu chữ, bảng; nhân được số use case và số dòng |
 | File Excel mẫu thì sao? | **Được, nếu sửa trực tiếp bên trong file.** Thư viện phổ biến ExcelJS làm mất biểu đồ, thậm chí lỗi khi mở |
 | Antigravity | Mới thử bắt tay kết nối: có hỗ trợ ACP, đăng nhập bằng Google hoặc Gemini API key. Không thấy khai báo custom provider |
 
-**Chưa thử, và là việc của giai đoạn 0:** chạy trên Windows, đăng nhập tài khoản thật, chất lượng nhận diện template của model thật, tài liệu thật của công ty.
+**Còn lại của giai đoạn 0:** đăng nhập tài khoản thật trên máy Windows và gán nhãn tài liệu thật của công ty.
 
 ## 3. Người dùng sẽ thao tác thế nào
 
@@ -68,27 +70,28 @@ Bước 5 giúp phát hiện nhãn sai bằng code, không phải tin vào lời
 ## 5. Kiến trúc
 
 ```
-Giao diện (Electron + React + TypeScript)
+Giao diện (Tauri 2 + React + TypeScript)
    Kết nối │ Template │ Tài liệu nguồn │ Soạn SRS │ Test case │ Ma trận truy vết
         │
-Lõi ứng dụng
+Lõi ứng dụng (Rust)
    ├─ Quy trình      đọc nguồn → hỏi rõ → dàn ý → viết từng mục → kiểm tra → duyệt
    ├─ Template       tách, gán nhãn, dựng, tự kiểm, điền
    ├─ Tài liệu       yêu cầu, use case, test case, liên kết, phiên bản (SQLite)
    ├─ Công cụ cho agent (MCP): đọc nguồn, hỏi người dùng, lưu nhãn, lưu nội dung
    └─ Khóa API       lưu bằng kho khóa của hệ điều hành
         │
-Lớp engine (ACP) → OpenCode │ Claude Code │ Codex │ Antigravity
+Lớp engine → Claude Code │ Codex │ OpenCode (ACP) │ Antigravity (ACP)
 ```
 
 **Cách tổ chức repo**
 
 ```
-apps/desktop          ứng dụng Electron
-packages/engine       kết nối ACP và cấu hình từng engine
-packages/template     tách, dựng và điền Word/Excel
-packages/documents    cấu trúc SRS, test case, luật kiểm tra, truy vết
-packages/tools        công cụ MCP cho agent
+apps/cli              bản dòng lệnh để thử nghiệm (đã có)
+apps/desktop          ứng dụng Tauri
+crates/engine         chạy từng engine và công cụ MCP cho agent (đã có)
+crates/template       tách, dựng, tự kiểm và điền Word/Excel (đã có)
+crates/labelling      cho agent gán nhãn file mẫu (đã có)
+crates/documents      cấu trúc SRS, test case, luật kiểm tra, truy vết
 packs/                mẫu dựng sẵn
 evals/                bộ chấm chất lượng (chỉ dữ liệu giả)
 ```
@@ -99,7 +102,7 @@ evals/                bộ chấm chất lượng (chỉ dữ liệu giả)
 - **Truy vết bằng mã cố định.** Mỗi yêu cầu có mã không đổi. Test case ghi nhớ phiên bản yêu cầu lúc được tạo, nên app biết khi nào nó lỗi thời.
 - **Lưu từng mục.** Hết hạn mức hoặc mất mạng giữa chừng thì chạy tiếp từ mục dang dở.
 
-**Thư viện chính:** docxtemplater, PizZip, xmldom (MIT); docx-preview (Apache-2.0); mammoth (BSD-2); TipTap (MIT). Không dùng SuperDoc vì là AGPL.
+**Thư viện chính:** quick-xml, zip, rmcp, axum, tokio ở phần lõi; docx-preview (Apache-2.0) và TipTap (MIT) ở giao diện. Phần dựng và điền template là code của Fuku, sửa trực tiếp XML bên trong file nên không làm mất định dạng. Không dùng SuperDoc vì là AGPL.
 
 **Vì sao không fork ứng dụng có sẵn:** [AionUi](https://github.com/iOfficeAI/AionUi) (Apache-2.0) và [OpenWork](https://github.com/different-ai/openwork) (MIT, trừ thư mục `ee/`) đã làm tốt phần chat với agent. Cả hai xoay quanh khung chat và có codebase lớn, trong khi giá trị của Fuku là quy trình, template và truy vết. Nên xây mới và tham khảo cách họ đóng gói, cập nhật, kết nối engine.
 
@@ -127,7 +130,7 @@ Mỗi giai đoạn chỉ bắt đầu khi giai đoạn trước đạt điều k
 
 ### Giai đoạn 0 – Loại bỏ rủi ro
 
-- Chạy lại các phép thử ở mục 2 trên Windows bằng GitHub Actions.
+- ~~Chạy lại các phép thử ở mục 2 trên Windows bằng GitHub Actions.~~ Đã xong.
 - Đăng nhập tài khoản ChatGPT và Claude thật trên một máy Windows không có quyền admin.
 - Cho model thật gán nhãn 5 file SRS và 5 file test case thật.
 - Cho 1–2 BA dùng thử OpenWork để ghi lại chỗ một app chat thông thường chưa đáp ứng.
@@ -187,6 +190,8 @@ Chạy lại mỗi khi đổi prompt, model hoặc phiên bản engine:
 | **Lộ tài liệu công ty:** repo Fuku đang công khai | Không đưa tài liệu thật vào repo. `evals/` chỉ chứa dữ liệu giả, dữ liệu thật để ngoài và chặn bằng `.gitignore` |
 | Agent gán nhãn template sai | So nhiều file mẫu, tự kiểm bằng code, người dùng duyệt |
 | CLI cập nhật làm hỏng kết nối | Cố định phiên bản đã thử; chạy bộ kiểm tra trước khi nâng |
+| Engine tự chuyển sang model miễn phí của bên thứ ba khi chưa đăng nhập (gặp ở OpenCode), làm lộ tài liệu | Tắt model miễn phí, từ chối chạy nếu thấy model ngoài máy chủ đã chọn |
+| Codex và OpenCode giữ lại nội dung hội thoại trong thư mục của Fuku | Xoá sau mỗi phiên trước khi phát hành |
 | Hãng đổi quy định tài khoản | Luôn có đường API key và custom provider |
 | Hết hạn mức gói cá nhân | Lưu từng mục, chạy tiếp hoặc đổi engine |
 | Model yếu qua custom provider | Bài kiểm tra ngắn khi kết nối, cảnh báo nếu không đạt |
