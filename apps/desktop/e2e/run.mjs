@@ -104,7 +104,11 @@ try {
   await page.gone("Đây là bản cũ");
   await page.clickOn(document);
   await item("Tự sửa");
-  await page.type('//textarea[@aria-label="Nội dung tài liệu"]', "\uE007\uE007Ban giám đốc đã duyệt.");
+  const editor = '//textarea[@aria-label="Nội dung tài liệu"]';
+  await page.find(editor);
+  // Drivers do not agree where typing starts in a field that has the focus already.
+  await page.script("const field = document.activeElement; field.setSelectionRange(field.value.length, field.value.length);");
+  await page.type(editor, "\uE007\uE007Ban giám đốc đã duyệt.");
   await picture("editor");
   await page.click("Lưu bản mới");
   await page.see("Bản 3/3");
