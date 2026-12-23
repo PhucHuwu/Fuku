@@ -124,7 +124,7 @@ try {
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.see("src/booking.ts");
   await picture("library");
-  await page.clickOn('//nav//button[contains(., "Dự án")]');
+  await page.clickOn('//nav//button[@aria-label="Dự án"]');
   await page.see("Đang mở");
   await picture("projects");
   await page.clickOn('//nav//button[@title="Viết SRS cho dự án này"]');

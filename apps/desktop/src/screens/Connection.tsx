@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Api, type Connection, type ConnectionView } from "../api";
 import { Problem, Spinner } from "../ui";
 
@@ -33,6 +33,12 @@ export function ConnectionScreen({ view, onChange, onDone }: { view: ConnectionV
   const [key, setKey] = useState("");
   const [state, setState] = useState<{ busy?: string; problem?: string; good?: boolean }>({});
   const preset = PRESETS.find((one) => one.url === form.url) ?? PRESETS.at(-1)!;
+
+  // The form is longer than a small window.
+  const next = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.good) next.current?.scrollIntoView({ block: "end" });
+  }, [state.good]);
 
   async function connect() {
     setState({ busy: "Đang lưu…" });
@@ -150,7 +156,7 @@ export function ConnectionScreen({ view, onChange, onDone }: { view: ConnectionV
 
       {state.problem && <Problem>{state.problem}</Problem>}
       {state.good && <div className="notice good">Kết nối tốt. Bạn có thể bắt đầu.</div>}
-      <div className="actions">
+      <div className="actions" ref={next}>
         {state.busy ? (
           <>
             <Spinner /> <span>{state.busy}</span>

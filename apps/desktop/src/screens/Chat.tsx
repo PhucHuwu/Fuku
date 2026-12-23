@@ -2,8 +2,8 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, type ConversationView, type Progress, type Role, type Skill, type ToolEntry } from "../api";
-import { blocks, fileName, follow, type Block } from "../logic";
-import { Icon, Problem, Rich, Spinner } from "../ui";
+import { blocks, fileName, follow, summary, written, type Block } from "../logic";
+import { FileIcon, Icon, Problem, Rich, SkillIcon, type IconName } from "../ui";
 import type { Shown } from "./Preview";
 import { ROLES } from "./Skills";
 
@@ -22,12 +22,13 @@ type Props = {
   document: string | null;
   answering: string | null;
   engine: string;
+  onEngine: () => void;
   onDraft: (change: (draft: Draft) => Draft) => void;
   onStarted: (id: string) => void;
   onShow: (shown: Shown) => void;
 };
 
-export function Chat({ folder, id, draft, skills, document, answering, engine, onDraft, onStarted, onShow }: Props) {
+export function Chat({ folder, id, draft, skills, document, answering, engine, onEngine, onDraft, onStarted, onShow }: Props) {
   const [view, setView] = useState<ConversationView | null>(null);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
@@ -64,6 +65,13 @@ export function Chat({ folder, id, draft, skills, document, answering, engine, o
   useEffect(() => {
     if (atEnd.current) scroll.current?.scrollTo({ top: scroll.current.scrollHeight });
   }, [view]);
+  // The preview takes room from the chat when it opens.
+  useEffect(() => {
+    const box = scroll.current!;
+    const observer = new ResizeObserver(() => atEnd.current && box.scrollTo({ top: box.scrollHeight }));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
 
   const running = view?.running ?? false;
   const send = async () => {
@@ -84,17 +92,9 @@ export function Chat({ folder, id, draft, skills, document, answering, engine, o
   const elsewhere = answering && answering !== id;
 
   return (
-    <div className="chat">
-      <div
-        className="messages"
-        ref={scroll}
-        onScroll={({ currentTarget: box }) => (atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60)}
-      >
-        {id ? (
-          view && <Messages view={view} onShow={onShow} />
-        ) : (
-          <Welcome project={fileName(folder)} skills={skills} onPick={pick} />
-        )}
+    <div className={id ? "chat" : "chat fresh"}>
+      <div className="messages" ref={scroll} onScroll={({ currentTarget: box }) => (atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60)}>
+        {id ? view && <Messages view={view} onShow={onShow} /> : <h1>Bạn cần tài liệu gì cho {fileName(folder)}?</h1>}
       </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       <Composer
@@ -102,24 +102,30 @@ export function Chat({ folder, id, draft, skills, document, answering, engine, o
         draft={draft}
         skills={skills}
         engine={engine}
-        note={elsewhere ? "AI đang trả lời ở cuộc trò chuyện khác." : "Enter để gửi, Shift + Enter để xuống dòng, / để chọn kỹ năng"}
+        onEngine={onEngine}
         running={running}
         sending={sending}
         onDraft={onDraft}
         onProblem={setProblem}
         onSend={() => void send()}
       />
+      <p className="hint">
+        {elsewhere
+          ? "AI đang trả lời ở cuộc trò chuyện khác."
+          : id
+            ? "AI có thể sai. Hãy đọc lại tài liệu trước khi dùng."
+            : "Enter để gửi, Shift + Enter để xuống dòng, / để chọn kỹ năng"}
+      </p>
+      {!id && <Starts skills={skills} onPick={pick} />}
     </div>
   );
 }
 
-function Welcome({ project, skills, onPick }: { project: string; skills: Skill[]; onPick: (skill: Skill) => void }) {
+function Starts({ skills, onPick }: { skills: Skill[]; onPick: (skill: Skill) => void }) {
   const [role, setRole] = useState<Role>("ba");
   const own = skills.filter((skill) => skill.own);
   return (
-    <div className="welcome">
-      <h1>Bạn cần tài liệu gì cho {project}?</h1>
-      <p className="lead">Mô tả bằng lời của bạn, hoặc bắt đầu từ một kỹ năng.</p>
+    <div className="offers">
       <div className="roles" role="tablist">
         {ROLES.map((one) => (
           <button key={one.role} role="tab" aria-selected={role === one.role} onClick={() => setRole(one.role)}>
@@ -131,9 +137,12 @@ function Welcome({ project, skills, onPick }: { project: string; skills: Skill[]
         {[...own, ...skills.filter((skill) => !skill.own)]
           .filter((skill) => skill.role === role)
           .map((skill) => (
-            <button key={skill.id} onClick={() => onPick(skill)}>
-              <strong>{skill.title}</strong>
-              <span className="muted">{skill.description}</span>
+            <button key={skill.id} title={skill.description} onClick={() => onPick(skill)}>
+              <SkillIcon id={skill.id} />
+              <span>
+                <strong>{skill.title}</strong>
+                <span className="muted">{skill.description}</span>
+              </span>
             </button>
           ))}
       </div>
@@ -147,36 +156,43 @@ function Messages({ view, onShow }: { view: ConversationView; onShow: (shown: Sh
   return (
     <div className="thread">
       {all.map((block, index) => (
-        <Message key={index} block={block} onShow={onShow} />
+        <Message key={index} block={block} busy={view.running && block === last} onShow={onShow} />
       ))}
-      {view.running && (
+      {view.running && last?.kind !== "agent" && (
         <div className="thinking" role="status">
-          <Spinner /> {last?.kind === "agent" ? "Đang viết…" : "Đang làm…"}
+          Đang làm…
         </div>
       )}
     </div>
   );
 }
 
-function Message({ block, onShow }: { block: Block; onShow: (shown: Shown) => void }) {
+function Message({ block, busy, onShow }: { block: Block; busy: boolean; onShow: (shown: Shown) => void }) {
   switch (block.kind) {
     case "user":
       return (
         <div className="bubble">
-          {block.skill && <span className="tag">{block.skill}</span>}
+          {block.skill && (
+            <span className="tag">
+              <Icon name="skill" /> {block.skill}
+            </span>
+          )}
           {block.quote && <blockquote>{block.quote}</blockquote>}
           <div>{block.text}</div>
           {block.files.map((file) => (
             <button key={file} className="chip" onClick={() => onShow({ kind: "file", path: file })}>
-              {fileName(file)}
+              <FileIcon path={file} /> {fileName(file)}
             </button>
           ))}
         </div>
       );
     case "agent":
       return (
-        <div className="rich">
-          <Rich text={block.text} onCite={(cited) => onShow({ kind: "file", ...cited })} />
+        <div className="answer">
+          <div className="rich">
+            <Rich text={block.text} onCite={(cited) => onShow({ kind: "file", ...cited })} />
+          </div>
+          {!busy && <CopyText text={block.text} />}
         </div>
       );
     case "tools":
@@ -188,52 +204,78 @@ function Message({ block, onShow }: { block: Block; onShow: (shown: Shown) => vo
   }
 }
 
-const ACTIONS: Record<string, string> = {
-  list: "Xem danh sách file",
-  search: "Tìm",
-  read: "Đọc",
-  reread: "Đọc lại",
-  write: "Viết",
-  edit: "Sửa",
-  check: "Kiểm tra",
-  trace: "Đối chiếu",
-  skill: "Dùng kỹ năng",
-  learn: "Lưu kỹ năng",
-};
-/** More than this is folded, except for the end. */
-const MOST_TOOLS = 4;
-
-function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) => void }) {
-  const [open, setOpen] = useState(false);
-  const folded = open || tools.length <= MOST_TOOLS ? 0 : tools.length - MOST_TOOLS + 1;
+function CopyText({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
   return (
-    <ul className="tools">
-      {folded > 0 && (
-        <li>
-          <button className="quiet" onClick={() => setOpen(true)}>
-            Xem {folded} việc trước đó
-          </button>
-        </li>
-      )}
-      {tools.slice(folded).map(({ action, target, ok }, index) => {
-        const written = action === "write" || action === "edit" || action === "reread";
-        const opens = ok && target && (written || action === "read");
-        const show = () => onShow(written ? { kind: "document", name: target, version: null } : { kind: "file", path: target });
-        return (
-          <li key={folded + index} className={ok ? undefined : "failed"}>
-            {ACTIONS[action] ?? action}{" "}
-            {opens ? (
-              <button className="quiet" title={target} onClick={show}>
-                {fileName(target)}
-              </button>
-            ) : (
-              target && <span>{action === "search" ? `“${target}”` : target}</span>
-            )}
-            {!ok && " (không được)"}
-          </li>
-        );
-      })}
-    </ul>
+    <button className="icon copy" aria-label="Chép câu trả lời" title="Chép câu trả lời" onClick={() => void copy().catch(() => undefined)}>
+      <Icon name={copied ? "check" : "copy"} />
+    </button>
+  );
+}
+
+const ACTIONS: Record<string, [string, IconName]> = {
+  list: ["Xem danh sách file", "open"],
+  search: ["Tìm", "search"],
+  read: ["Đọc", "read"],
+  reread: ["Đọc lại", "read"],
+  write: ["Viết", "write"],
+  edit: ["Sửa", "write"],
+  check: ["Kiểm tra", "check"],
+  trace: ["Đối chiếu", "check"],
+  skill: ["Dùng kỹ năng", "skill"],
+  learn: ["Lưu kỹ năng", "skill"],
+};
+
+/** What the agent did, in one line that opens, and the documents that came out of it. */
+function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) => void }) {
+  return (
+    <div className="work">
+      <details>
+        <summary>
+          <span>{summary(tools)}</span>
+          <Icon name="forward" />
+        </summary>
+        <ul className="tools">
+          {tools.map(({ action, target, ok }, index) => {
+            const [name, icon] = ACTIONS[action] ?? [action, "check" as const];
+            const document = action === "write" || action === "edit" || action === "reread";
+            const opens = ok && target && (document || action === "read");
+            const show = () => onShow(document ? { kind: "document", name: target, version: null } : { kind: "file", path: target });
+            return (
+              <li key={index} className={ok ? undefined : "failed"}>
+                <Icon name={icon} />
+                <span>
+                  {name}{" "}
+                  {opens ? (
+                    <button className="quiet" title={target} onClick={show}>
+                      {fileName(target)}
+                    </button>
+                  ) : (
+                    target && (action === "search" ? `“${target}”` : target)
+                  )}
+                  {!ok && " (không được)"}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+      {written(tools).map((name) => (
+        <button key={name} className="made" onClick={() => onShow({ kind: "document", name, version: null })}>
+          <FileIcon path={name} />
+          <span>
+            <strong>{name}</strong>
+            <span className="muted">{name.endsWith(".xlsx") ? "Bảng tính Excel" : "Tài liệu Word"}</span>
+          </span>
+          <span className="look">Xem</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -242,7 +284,7 @@ type ComposerProps = {
   draft: Draft;
   skills: Skill[];
   engine: string;
-  note: string;
+  onEngine: () => void;
   running: boolean;
   sending: boolean;
   onDraft: Props["onDraft"];
@@ -250,7 +292,7 @@ type ComposerProps = {
   onSend: () => void;
 };
 
-function Composer({ folder, draft, skills, engine, note, running, sending, onDraft, onProblem, onSend }: ComposerProps) {
+function Composer({ folder, draft, skills, engine, onEngine, running, sending, onDraft, onProblem, onSend }: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [marked, setMarked] = useState(0);
   const [hovering, setHovering] = useState(false);
@@ -294,6 +336,7 @@ function Composer({ folder, draft, skills, engine, note, running, sending, onDra
 
   return (
     <div className={hovering ? "composer hovering" : "composer"}>
+      {hovering && <div className="drop">Thả file để đính kèm</div>}
       {offered.length > 0 && (
         <ul className="offer" role="listbox" aria-label="Kỹ năng">
           {offered.map((skill, index) => (
@@ -307,7 +350,11 @@ function Composer({ folder, draft, skills, engine, note, running, sending, onDra
                 pick(skill);
               }}
             >
-              <strong>{skill.title}</strong> <span className="muted">{skill.description}</span>
+              <SkillIcon id={skill.id} />
+              <span>
+                <strong>{skill.title}</strong>
+                <span className="muted">{skill.description}</span>
+              </span>
             </li>
           ))}
         </ul>
@@ -349,10 +396,12 @@ function Composer({ folder, draft, skills, engine, note, running, sending, onDra
           <Icon name="attach" />
         </button>
         <button className="quiet" onClick={() => change({ text: "/" })}>
-          Kỹ năng
+          <Icon name="skill" /> Kỹ năng
         </button>
-        <small className="muted">{hovering ? "Thả file để đính kèm" : note}</small>
-        <span className="tag">{engine}</span>
+        <span className="gap" />
+        <button className="quiet engine" title="Đổi AI" onClick={onEngine}>
+          <span>{engine}</span> <Icon name="down" />
+        </button>
         {running ? (
           <button className="round" aria-label="Dừng" title="Dừng" onClick={() => void api.cancel()}>
             <Icon name="stop" />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Found } from "../api";
-import { Delete, Icon, Problem } from "../ui";
+import { Delete, FileIcon, Problem } from "../ui";
 import type { Shown } from "./Preview";
 
 const MOST_SHOWN = 300;
@@ -37,8 +37,8 @@ export function Library({ folder, documents, shown, onShow, onChange }: Props) {
         <ul className="list">
           {documents.map((name) => (
             <li key={name}>
-              <button className="open row" onClick={() => onShow({ kind: "document", name, version: null })}>
-                <Icon name="document" /> <strong>{name}</strong>
+              <button className="open" onClick={() => onShow({ kind: "document", name, version: null })}>
+                <FileIcon path={name} /> <strong>{name}</strong>
               </button>
               <Delete label={`Xóa ${name}`} onDelete={() => void remove(name)} />
             </li>
@@ -53,7 +53,7 @@ export function Library({ folder, documents, shown, onShow, onChange }: Props) {
           {found.slice(0, MOST_SHOWN).map(({ path }) => (
             <li key={path}>
               <button className="quiet" onClick={() => onShow({ kind: "file", path })}>
-                {path}
+                <FileIcon path={path} /> <span>{path}</span>
               </button>
             </li>
           ))}

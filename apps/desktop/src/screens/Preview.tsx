@@ -2,11 +2,9 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Document, type Reading } from "../api";
 import { fileName, sheets } from "../logic";
-import { Icon, Problem, Rich } from "../ui";
+import { FileIcon, Icon, Problem, Rich } from "../ui";
 
-export type Shown =
-  | { kind: "document"; name: string; version: number | null }
-  | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
+export type Shown = { kind: "document"; name: string; version: number | null } | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
 
 type Props = { folder: string; shown: Shown; change: number; onShow: (shown: Shown | null) => void; onQuote: (text: string) => void };
 
@@ -70,6 +68,7 @@ function DocumentView({ folder, shown, change, onShow, onQuote }: Props & { show
   return (
     <>
       <header>
+        <FileIcon path={name} />
         <strong title={name}>{name}</strong>
         {document && document.latest > 1 && (
           <span className="versions">
@@ -119,7 +118,10 @@ function DocumentView({ folder, shown, change, onShow, onQuote }: Props & { show
             <Workbook text={document.text} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
           ) : (
             <div className="paper rich">
-              <Rich text={document.text.replace(/^\[TOC\]$/gim, "*(Mục lục được tạo khi xuất Word)*")} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+              <Rich
+                text={document.text.replace(/^\[TOC\]$/gim, "*(Mục lục được tạo khi xuất Word)*")}
+                onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
+              />
             </div>
           )}
         </Quotable>
@@ -134,6 +136,7 @@ function Workbook({ text, onCite }: { text: string; onCite: Parameters<typeof Ri
   const sheet = all[Math.min(chosen, all.length - 1)];
   return (
     <div className="workbook">
+      <div className="rich grid">{sheet && <Rich text={sheet.text} onCite={onCite} />}</div>
       {all.length > 1 && (
         <div className="sheets" role="tablist">
           {all.map(({ name }, index) => (
@@ -143,7 +146,6 @@ function Workbook({ text, onCite }: { text: string; onCite: Parameters<typeof Ri
           ))}
         </div>
       )}
-      <div className="rich grid">{sheet && <Rich text={sheet.text} onCite={onCite} />}</div>
     </div>
   );
 }
@@ -208,6 +210,7 @@ function FileView({ folder, shown, onShow }: Props & { shown: Extract<Shown, { k
             <Icon name="back" /> Tài liệu
           </button>
         )}
+        <FileIcon path={path} />
         <strong title={path}>{fileName(path)}</strong>
         <Close onShow={onShow} />
       </header>
