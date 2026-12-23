@@ -1,0 +1,8 @@
+{
+  "version": "0.17.0",
+  "url": "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/",
+  "files": {
+    "win32-x64": { "name": "tectonic-0.17.0-x86_64-pc-windows-msvc.zip", "sha256": "?" },
+    "linux-x64": { "name": "tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz", "sha256": "?" }
+  }
+}

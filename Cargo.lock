@@ -1425,6 +1425,7 @@ name = "fuku-desktop"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "fuku-engine",
  "fuku-workspace",
  "keyring",
@@ -1485,6 +1486,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "fuku-latex"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "tempfile",
+]
+
+[[package]]
 name = "fuku-template"
 version = "0.0.0"
 dependencies = [
@@ -1506,6 +1515,7 @@ dependencies = [
  "calamine",
  "fuku-diagram",
  "fuku-engine",
+ "fuku-latex",
  "fuku-template",
  "pdf-extract",
  "pulldown-cmark",
