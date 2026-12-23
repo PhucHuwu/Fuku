@@ -1,0 +1,27 @@
+[package]
+name = "fuku-documents"
+description = "Writes documents from the user's sources: questions, outline, sections, citations and export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+calamine.workspace = true
+fuku-engine.workspace = true
+fuku-template.workspace = true
+pdf-extract.workspace = true
+rand.workspace = true
+regex.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

@@ -1,5 +1,6 @@
 node_modules/
 target/
+__pycache__/
 engines/opencode/
 dist/
 *.log

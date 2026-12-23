@@ -17,7 +17,7 @@ node engines/install.mjs
 ```
 
 ```bash
-cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored
+cargo test -p fuku-engine -p fuku-labelling -p fuku-documents --test engines -- --ignored
 ```
 
 To label a sample with a real account, which sends its content to the AI service:

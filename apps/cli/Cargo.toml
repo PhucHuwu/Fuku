@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+fuku-documents.workspace = true
 fuku-engine.workspace = true
 fuku-labelling.workspace = true
 fuku-template.workspace = true

@@ -9,12 +9,15 @@ rust-version = "1.97"
 publish = false
 
 [workspace.dependencies]
+fuku-documents = { path = "crates/documents" }
 fuku-engine = { path = "crates/engine" }
 fuku-labelling = { path = "crates/labelling" }
 fuku-template = { path = "crates/template" }
 
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+calamine = "0.40"
 clap = { version = "4.5", features = ["derive"] }
+pdf-extract = "0.12"
 process-wrap = { version = "11.1", default-features = false, features = ["creation-flags", "job-object", "process-group", "tokio1"] }
 quick-xml = "0.43"
 rand = "0.10"
