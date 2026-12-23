@@ -1,4 +1,5 @@
 use std::{
+    future::pending,
     io,
     process::Stdio,
     sync::{Arc, Mutex},
@@ -158,8 +159,16 @@ impl Process {
     /// Waits for a program that has nothing to say but whether it worked. Fails with what it wrote about that.
     pub async fn finish(mut self) -> Result<(), String> {
         self.end_input();
-        while let Ok(Some(_)) = self.output.next_line().await {}
-        match self.child.wait().await {
+        let reading = async {
+            while let Ok(Some(_)) = self.output.next_line().await {}
+            pending().await
+        };
+        // It may leave others running, and those can also keep its output open. Only its own end counts.
+        let end = tokio::select! {
+            end = self.child.inner_mut().wait() => end,
+            end = reading => end,
+        };
+        match end {
             Ok(status) if status.success() => Ok(()),
             _ => Err(self.last_words().await),
         }
@@ -199,5 +208,24 @@ async fn keep_last(mut stderr: ChildStderr, errors: Arc<Mutex<Vec<u8>>>) {
         errors.extend_from_slice(&chunk[..length]);
         let extra = errors.len().saturating_sub(ERRORS_KEPT);
         errors.drain(..extra);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn what_an_installer_leaves_running_is_not_waited_for() {
+        let (shell, script) = if cfg!(windows) {
+            (["cmd", "/C"], "start /b ping -n 60 127.0.0.1")
+        } else {
+            (["sh", "-c"], "sleep 60 &")
+        };
+        let mut command = Command::new(shell[0]);
+        command.args([shell[1], script]);
+        let process = Process::start(Engine::Claude, command).unwrap();
+        let end = timeout(Duration::from_secs(20), process.finish()).await;
+        assert_eq!(end, Ok(Ok(())));
     }
 }
