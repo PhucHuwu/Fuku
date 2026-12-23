@@ -64,7 +64,7 @@ fn build(sheets: &[(String, Vec<Block>)]) -> std::result::Result<Vec<u8>, XlsxEr
     let head = body
         .clone()
         .set_bold()
-        .set_background_color(Color::RGB(0xE3_EE_E8))
+        .set_background_color(Color::RGB(0xEE_F0_F3))
         .set_align(FormatAlign::VerticalCenter);
     let mut book = Workbook::new();
     let mut names = Vec::new();

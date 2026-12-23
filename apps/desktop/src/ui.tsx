@@ -1,6 +1,47 @@
 import { Component, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import {
+  ArrowUp,
+  BookOpen,
+  Bug,
+  ChartNoAxesColumn,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Copy,
+  File,
+  FileCode,
+  FileSearch,
+  FileSpreadsheet,
+  FileText,
+  Files,
+  Folder,
+  FolderOpen,
+  GitCompare,
+  ListChecks,
+  type LucideIcon,
+  MessageCircleQuestionMark,
+  NotebookPen,
+  PanelLeft,
+  PanelRight,
+  PenLine,
+  Plus,
+  Search,
+  SearchCheck,
+  Sparkles,
+  Square,
+  SquarePen,
+  Trash2,
+  TriangleAlert,
+  Users,
+  WandSparkles,
+  Waypoints,
+  Workflow,
+  X,
+} from "lucide-react";
 import { citationOf, documentMarks, fileName, type Citation } from "./logic";
 
 export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
@@ -11,6 +52,7 @@ export function Problem({ children, onClose }: { children: ReactNode; onClose?: 
   }, [children]);
   return (
     <div className="notice problem" role="alert" ref={box}>
+      <Icon name="warning" />
       <div>{children}</div>
       {onClose && (
         <button className="quiet" onClick={onClose}>
@@ -64,26 +106,78 @@ export function Delete({ label, onDelete }: { label: string; onDelete: () => voi
 }
 
 const ICONS = {
-  plus: "M12 5v14M5 12h14",
-  chat: "M4 5h16v11H9l-5 4z",
-  document: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6",
-  skill: "M12 3l2.6 5.6 6 .7-4.4 4.2 1.1 6L12 16.6 6.7 19.500l1.1-6L3.4 9.300l6-.7z",
-  folder: "M3 6h6l2 2h10v11H3z",
-  plug: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",
-  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
-  attach: "M19 11l-7.5 7.500a4.5 4.5 0 0 1-6.4-6.400L13 4.300a3 3 0 0 1 4.2 4.200l-7.7 7.700a1.5 1.5 0 0 1-2.1-2.100L14 7.5",
-  send: "M12 19V5M6 11l6-6 6 6",
-  stop: "M7 7h10v10H7z",
-  close: "M6 6l12 12M18 6L6 18",
-  back: "M15 5l-7 7 7 7",
-  forward: "M9 5l7 7-7 7",
+  attach: Plus,
+  back: ChevronLeft,
+  chat: SquarePen,
+  check: Check,
+  close: X,
+  copy: Copy,
+  document: Files,
+  down: ChevronDown,
+  folder: Folder,
+  forward: ChevronRight,
+  open: FolderOpen,
+  panel: PanelLeft,
+  preview: PanelRight,
+  read: FileSearch,
+  search: Search,
+  send: ArrowUp,
+  skill: Sparkles,
+  stop: Square,
+  trash: Trash2,
+  warning: TriangleAlert,
+  write: PenLine,
 };
 
-export function Icon({ name }: { name: keyof typeof ICONS }) {
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name }: { name: IconName }) {
+  const Glyph = ICONS[name];
+  return <Glyph className="glyph" strokeWidth={1.75} fill={name === "stop" ? "currentColor" : "none"} aria-hidden />;
+}
+
+const SKILL_ICONS: Record<string, LucideIcon> = {
+  srs: FileText,
+  "user-stories": Users,
+  "clarify-requirements": MessageCircleQuestionMark,
+  "process-description": Workflow,
+  "change-impact": GitCompare,
+  "code-to-spec": FileCode,
+  "review-requirements": SearchCheck,
+  "test-plan": ClipboardList,
+  "test-cases": ListChecks,
+  traceability: Waypoints,
+  "bug-report": Bug,
+  "test-report": ChartNoAxesColumn,
+  "meeting-minutes": NotebookPen,
+  "user-guide": BookOpen,
+  "learn-sample": WandSparkles,
+};
+
+export function SkillIcon({ id }: { id: string }) {
+  const Glyph = SKILL_ICONS[id] ?? Sparkles;
   return (
-    <svg className="glyph" viewBox="0 0 24 24" fill={name === "stop" ? "currentColor" : "none"} aria-hidden>
-      <path d={ICONS[name]} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <span className="tile">
+      <Glyph className="glyph" strokeWidth={1.75} aria-hidden />
+    </span>
+  );
+}
+
+const CODE = /\.(c|cpp|cs|css|go|html?|java|jsx?|json|kt|php|py|rb|rs|scss|sh|sql|swift|tsx?|vue|xml|ya?ml)$/i;
+
+/** Word files are blue and Excel files green, as people know them. */
+export function FileIcon({ path }: { path: string }) {
+  const [kind, Glyph] = /\.(xlsx?|csv)$/i.test(path)
+    ? (["sheet", FileSpreadsheet] as const)
+    : /\.docx?$/i.test(path)
+      ? (["word", FileText] as const)
+      : /\.pdf$/i.test(path)
+        ? (["pdf", FileText] as const)
+        : (["other", CODE.test(path) ? FileCode : File] as const);
+  return (
+    <span className={`file ${kind}`}>
+      <Glyph className="glyph" strokeWidth={1.75} aria-hidden />
+    </span>
   );
 }
 
