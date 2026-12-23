@@ -1,0 +1,31 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[workspace.dependencies]
+fuku-template = { path = "crates/template" }
+
+quick-xml = "0.43"
+regex = "1.13"
+schemars = "1.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+similar = "2.7"
+unicode-normalization = "0.1"
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "warn"
+
+# Documents are parsed and matched by dependencies, so tests are much faster with those optimised.
+[profile.dev.package."*"]
+opt-level = 2
