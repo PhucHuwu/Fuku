@@ -1,0 +1,31 @@
+{
+  "fields": [
+    { "name": "ten_du_an", "label": "Tên dự án", "guide": "Ghi tên dự án", "everywhere": "Phần mềm quản lý kho" },
+    { "name": "khach_hang", "label": "Khách hàng", "guide": "Ghi khách hàng", "everywhere": "Công ty Thực phẩm Sông Xanh" },
+    { "name": "nguoi_viet", "label": "Người viết", "guide": "Ghi người viết" },
+    { "name": "ngay_viet", "label": "Ngày viết", "guide": "Ghi ngày viết" },
+    { "name": "tong_quan", "label": "Tổng quan", "guide": "Ghi tổng quan" },
+    { "name": "so_muc", "label": "Số mục", "guide": "Ghi số mục" },
+    { "name": "ten_yeu_cau", "label": "Tên yêu cầu", "guide": "Ghi tên yêu cầu" },
+    { "name": "ma_yeu_cau", "label": "Mã yêu cầu", "guide": "Ghi mã yêu cầu" },
+    { "name": "do_uu_tien", "label": "Độ ưu tiên", "guide": "Ghi độ ưu tiên" },
+    { "name": "cac_buoc", "label": "Các bước", "guide": "Ghi các bước" },
+    { "name": "rang_buoc", "label": "Ràng buộc", "guide": "Ghi ràng buộc" },
+    { "name": "nghiem_thu", "label": "Tiêu chí nghiệm thu", "guide": "Ghi tiêu chí nghiệm thu" }
+  ],
+  "blocks": [
+    { "id": "b3", "text": "Người viết: {{nguoi_viet}} – Ngày: {{ngay_viet}}" },
+    { "id": "b8", "text": "2.{{so_muc}}. {{ten_yeu_cau}}" },
+    { "id": "b9", "text": "Mã yêu cầu: {{ma_yeu_cau}}" },
+    { "id": "b10", "text": "Độ ưu tiên: {{do_uu_tien}}" },
+    { "id": "b15", "text": "Ràng buộc: {{rang_buoc}}" }
+  ],
+  "contents": [
+    { "field": "tong_quan", "from": "b5", "to": "b6" },
+    { "field": "cac_buoc", "from": "b12", "to": "b14" },
+    { "field": "nghiem_thu", "from": "b33", "to": "b34" }
+  ],
+  "repeats": [
+    { "name": "yeu_cau", "label": "Yêu cầu", "region_from": "b8", "region_to": "b31", "example_from": "b8", "example_to": "b15" }
+  ]
+}

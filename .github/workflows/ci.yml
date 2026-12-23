@@ -30,8 +30,19 @@ jobs:
         run: npm ci
       - name: Type check
         run: npm run typecheck
-      - name: Unit tests
-        run: npm test
+      - name: Cache Rust build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        run: cargo test
 
       # The engines weigh several hundred MB, so download them only when a pinned version changes.
       - name: Cache engines

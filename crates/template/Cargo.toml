@@ -1,0 +1,20 @@
+[package]
+name = "fuku-template"
+description = "Turns sample Word and Excel documents into templates and fills them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+quick-xml.workspace = true
+regex.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+similar.workspace = true
+unicode-normalization.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true
