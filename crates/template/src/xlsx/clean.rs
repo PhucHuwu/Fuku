@@ -168,7 +168,7 @@ impl<'p> Cleaner<'p> {
         self.values(root);
         let dom = &mut self.package.dom;
         unshare_formulas(dom, root);
-        clear_covered(dom, root);
+        clear_covered(dom, root, &merged(dom, root));
         for filter in dom.children_named(root, "autoFilter") {
             show_all(dom, filter, root);
         }
@@ -484,10 +484,10 @@ fn unshare_formulas(dom: &mut Dom, sheet: Node) {
     }
 }
 
-/// Some programs leave content in cells that are covered by merged ones. Nobody can see it.
-fn clear_covered(dom: &mut Dom, sheet: Node) {
+/// Clears the cells of merged areas except for the first one. Some programs leave content there that nobody can see.
+pub fn clear_covered(dom: &mut Dom, sheet: Node, areas: &[Area]) {
     let lines: BTreeMap<u32, Node> = rows(dom, sheet).into_iter().collect();
-    for area in merged(dom, sheet) {
+    for area in areas {
         let (Some((left, right)), Some((top, bottom))) = (area.columns, area.rows) else {
             continue;
         };

@@ -648,8 +648,8 @@ impl<'a> Compiler<'a> {
             SpanKind::Remove => {
                 self.out.removed.push(range);
                 if scope.is_empty() {
-                    let ids = range.items().iter().map(Item::id);
-                    self.out.ignored.extend(ids);
+                    let items = range.items().iter();
+                    items.for_each(|item| all_ids(item, &mut self.out.ignored));
                     return None;
                 }
                 return Some(Pattern::Content(content(range.first().id(), None, range)));
@@ -693,31 +693,52 @@ impl<'a> Compiler<'a> {
             region: range,
             example,
         });
-        // Irregular instances the agent marked for removal are not used for matching.
-        for other in &mut self.spans {
-            let inside = matches!(other.kind, SpanKind::Remove)
-                && other.range.is_among(range.siblings)
-                && other.range.from >= range.from
-                && other.range.to <= range.to;
-            let in_example = other.range.to >= example.from && other.range.from <= example.to;
-            if inside && !in_example {
-                other.opened = true;
-                self.out
-                    .ignored
-                    .extend(other.range.items().iter().map(Item::id));
-            }
-        }
+        self.ignore_removed_instances(range, example);
         let mut scope = scope.to_vec();
         scope.push(label.name.clone());
         let body = self.sequence(range.siblings, example.from, example.to + 1, &scope);
-        if body.is_empty() {
-            self.error(
-                Some(range.first().id()),
-                format!("Phần lặp \"{}\": bản mẫu không có nội dung.", label.name),
-            );
-            return None;
+        let is_empty = |pattern: &Pattern| {
+            let nothing = |content: &Content| content.field.is_none();
+            matches!(pattern, Pattern::Content(content) if nothing(content))
+        };
+        let nested = |pattern: &Pattern| matches!(pattern, Pattern::Repeat(..));
+        let is_sheet = |item: &Item| matches!(item, Item::Table(_));
+        let problem = if body.iter().all(is_empty) {
+            "bản mẫu không có nội dung, hoặc đã bị bỏ hết. Hãy chọn một lần lặp khác làm bản mẫu."
+        } else if self.outline.kind == Kind::Xlsx
+            && is_sheet(range.first())
+            && body.iter().any(nested)
+        {
+            "các trang tính lặp lại không được chứa một phần lặp trang tính khác. Hãy dùng một phần lặp cho mọi trang tính giống nhau."
+        } else {
+            return Some(Pattern::Repeat(index, body));
+        };
+        let message = format!("Phần lặp \"{}\": {problem}", label.name);
+        self.error(Some(range.first().id()), message);
+        None
+    }
+
+    /// Irregular instances that are marked for removal are not used for matching. Neither are parts of instances.
+    fn ignore_removed_instances(&mut self, region: Range<'a>, example: Range<'a>) {
+        let waiting = |span: &Span| matches!(span.kind, SpanKind::Remove) && !span.opened;
+        if !self.spans.iter().any(waiting) {
+            return;
         }
-        Some(Pattern::Repeat(index, body))
+        let mut inside = HashSet::new();
+        for (item, index) in region.items().iter().zip(region.from..) {
+            if !(example.from..=example.to).contains(&index) {
+                all_ids(item, &mut inside);
+            }
+        }
+        for span in self.spans.iter_mut().filter(|span| waiting(span)) {
+            let items = span.range.items();
+            if items.iter().all(|item| inside.contains(item.id())) {
+                span.opened = true;
+                items
+                    .iter()
+                    .for_each(|item| all_ids(item, &mut self.out.ignored));
+            }
+        }
     }
 
     fn cell(&mut self, cell: &'a Cell, scope: &[String]) -> Vec<Pattern<'a>> {
@@ -909,7 +930,25 @@ impl<'a> Compiler<'a> {
         for span in self.spans.clone() {
             let name = match span.kind {
                 _ if span.opened => continue,
-                SpanKind::Remove => continue,
+                SpanKind::Remove => {
+                    let mut gone = self.out.ignored.clone();
+                    let removed = self.out.removed.iter().flat_map(Range::items);
+                    removed.for_each(|item| all_ids(item, &mut gone));
+                    if !span
+                        .range
+                        .items()
+                        .iter()
+                        .all(|item| gone.contains(item.id()))
+                    {
+                        let message = format!(
+                            "Phần bỏ đi {}–{} vượt qua ranh giới của một vùng lặp. Hãy tách nó thành từng phần nằm hẳn bên trong hoặc bên ngoài vùng đó.",
+                            span.range.first().id(),
+                            span.range.last().id()
+                        );
+                        self.error(Some(span.range.first().id()), message);
+                    }
+                    continue;
+                }
                 SpanKind::Repeat(_, label) => format!("Phần lặp \"{}\"", label.name),
                 SpanKind::Content(field) => format!("Vùng nội dung \"{field}\""),
             };
@@ -1129,6 +1168,21 @@ impl<'a> Compiler<'a> {
                 } else {
                     first.paragraph()
                 }
+            }
+        }
+    }
+}
+
+/// Ids of an item and of everything inside it.
+fn all_ids<'a>(item: &'a Item, out: &mut HashSet<&'a str>) {
+    out.insert(item.id());
+    match item {
+        Item::Paragraph(_) => {}
+        Item::Table(table) => table.rows.iter().for_each(|row| all_ids(row, out)),
+        Item::Row(row) => {
+            for cell in &row.cells {
+                out.insert(&cell.id);
+                cell.items.iter().for_each(|item| all_ids(item, out));
             }
         }
     }
