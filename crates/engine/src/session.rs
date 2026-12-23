@@ -13,12 +13,19 @@ use serde::Deserialize;
 use tokio::process::Command;
 
 use crate::{
-    Effort, Engine, EngineError, Provider, Result, Tool, Usage, claude::Claude, codex::Codex,
-    environment::base_environment, opencode::OpenCode, tools::ToolServer,
+    Context, Effort, Engine, EngineError, Provider, Result, Tool, Usage, claude::Claude,
+    codex::Codex, environment::base_environment, opencode::OpenCode, tools::ToolServer,
 };
 
-/// Receives the agent's words as they come.
-pub(crate) type Said<'a> = dyn FnMut(&str) + Send + 'a;
+/// What there is to tell while the agent answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum News<'a> {
+    /// The next words.
+    Text(&'a str),
+    Context(Context),
+}
+
+pub(crate) type Said<'a> = dyn FnMut(News) + Send + 'a;
 
 /// How to start an engine.
 #[derive(Clone, Debug)]
@@ -30,7 +37,7 @@ pub struct Options {
     pub work_dir: PathBuf,
     /// Where Fuku keeps the engine's own files, separate from the user's personal ones.
     pub state_dir: PathBuf,
-    /// Model of the signed in account, such as `opus`. When missing, the engine chooses. Only for Claude Code.
+    /// Model of the signed in account, such as `opus`. When missing, the engine chooses.
     pub model: Option<String>,
     /// When missing, the engine chooses.
     pub effort: Option<Effort>,
@@ -137,8 +144,8 @@ impl Session {
         self.chat(text, |_| {}).await
     }
 
-    /// Like `ask`, and passes on what the agent says while it says it.
-    pub async fn chat(&mut self, text: &str, mut said: impl FnMut(&str) + Send) -> Result<String> {
+    /// Like `ask`, and tells what happens while the agent answers.
+    pub async fn chat(&mut self, text: &str, mut said: impl FnMut(News) + Send) -> Result<String> {
         let said = &mut said;
         let answer = match &mut self.driver {
             Driver::OpenCode(engine) => engine.ask(text, said).await,

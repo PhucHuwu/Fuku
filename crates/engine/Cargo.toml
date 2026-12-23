@@ -11,6 +11,7 @@ axum.workspace = true
 base64.workspace = true
 process-wrap.workspace = true
 rand.workspace = true
+regex.workspace = true
 reqwest.workspace = true
 rmcp.workspace = true
 schemars.workspace = true

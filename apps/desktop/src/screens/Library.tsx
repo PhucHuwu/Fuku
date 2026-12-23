@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { save } from "@tauri-apps/plugin-dialog";
 import { api, type Deleted, type Found } from "../api";
 import { day, fileName, splitName } from "../logic";
-import { Delete, FileIcon, Icon, Menu, NameInput, Problem } from "../ui";
+import { askWhere } from "../settings";
+import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type Item } from "../ui";
 import type { Shown } from "./Preview";
 import { moveUnsaved } from "./Review";
 
@@ -65,7 +65,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   };
   const exportAll = () =>
     attempt(async () => {
-      const file = await save({ defaultPath: `Tài liệu ${fileName(folder)}.zip`, filters: [{ name: "File nén", extensions: ["zip"] }] });
+      const file = await askWhere(`Tài liệu ${fileName(folder)}.zip`, "File nén");
       if (file) setExported({ file, problems: await api.exportAll(folder, file) });
     });
   const bringBack = (one: Deleted) =>
@@ -109,7 +109,15 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
         {documents.length === 0 && <p className="muted">Chưa có tài liệu nào. Hãy nhờ AI viết trong cuộc trò chuyện.</p>}
         <ul className="list">
           {documents.map((name) => (
-            <li key={name}>
+            <Row
+              key={name}
+              label={`Tùy chọn cho ${name}`}
+              items={[
+                { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
+                { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
+                { text: "Xóa", icon: "trash", act: () => void change(name, () => onDelete(name).then(() => null)) },
+              ]}
+            >
               {naming === name ? (
                 <NameInput
                   value={splitName(name)[0]}
@@ -128,17 +136,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                   )}
                 </button>
               )}
-              <Menu
-                label={`Tùy chọn cho ${name}`}
-                items={[
-                  { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
-                  { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
-                  { text: "Xóa", icon: "trash", act: () => void change(name, () => onDelete(name).then(() => null)) },
-                ]}
-              >
-                <Icon name="more" />
-              </Menu>
-            </li>
+            </Row>
           ))}
         </ul>
       </section>
@@ -182,5 +180,19 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
         </section>
       )}
     </div>
+  );
+}
+
+/** Something in a list whose options open with a button or the right button of the mouse. */
+function Row({ label, items, children }: { label: string; items: Item[]; children: React.ReactNode }) {
+  const [openMenu, menu] = useContextMenu(label, () => items);
+  return (
+    <li onContextMenu={openMenu}>
+      {menu}
+      {children}
+      <Menu label={label} items={items}>
+        <Icon name="more" />
+      </Menu>
+    </li>
   );
 }

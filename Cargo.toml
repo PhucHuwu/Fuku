@@ -28,7 +28,8 @@ process-wrap = { version = "11.1", default-features = false, features = ["creati
 quick-xml = "0.43"
 rand = "0.10"
 regex = "1.13"
-reqwest = { version = "0.13", default-features = false, features = ["json"] }
+# The TLS of the system knows the certificates that companies add to their computers.
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls", "system-proxy"] }
 resvg = { version = "0.51", default-features = false }
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
 rust_xlsxwriter = "0.107"

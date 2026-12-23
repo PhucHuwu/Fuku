@@ -8,7 +8,7 @@ use std::{
     time::Instant,
 };
 
-use fuku_engine::Options;
+use fuku_engine::{News, Options};
 use fuku_workspace::{Chat, Entry, Event, Latex, Message, Project, Skills, State};
 
 use crate::Outcome;
@@ -64,9 +64,11 @@ pub async fn run(
             professional,
             ..Message::default()
         };
-        let said = |text: &str| {
-            print!("{text}");
-            let _ = stdout().flush();
+        let said = |news: News| {
+            if let News::Text(text) = news {
+                print!("{text}");
+                let _ = stdout().flush();
+            }
         };
         chat.send(&message, said).await?;
         println!();

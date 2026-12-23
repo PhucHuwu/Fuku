@@ -8,9 +8,9 @@ use std::{
 };
 
 use base64::prelude::{BASE64_STANDARD, Engine as _};
-use fuku_engine::{ChatGpt, Limit};
+use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_workspace::{
-    Comment, Conversation, Deleted, Diagram, Document, Found, Heading, Hit, Kind, Message,
+    Change, Comment, Conversation, Deleted, Diagram, Document, Found, Heading, Hit, Kind, Message,
     Outdated, Reading, Skill,
 };
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
-    connection::{Connection, has_claude, key, save_key},
+    connection::{self, Connection, SERVICES, Service, save_key},
     desk::{Desk, Outcome, last_event, title},
     preferences::{self, Preferences, Taken},
 };
@@ -30,50 +30,114 @@ fn text(error: impl ToString) -> String {
     error.to_string()
 }
 
-#[derive(Serialize)]
-pub struct ConnectionView {
-    connection: Option<Connection>,
-    has_key: bool,
-    has_claude: bool,
+/// The connections of the user. The first one is in use.
+#[tauri::command]
+pub fn connections(desk: OnDesk) -> Answer<Vec<Connection>> {
+    connection::load(&desk.data)
 }
 
 #[tauri::command]
-pub fn connection(desk: OnDesk) -> Answer<ConnectionView> {
-    let connection = Connection::load(&desk.data)?;
-    let has_key = match &connection {
-        Some(Connection::Server { url, .. }) => key(url)?.is_some(),
-        _ => false,
-    };
-    Ok(ConnectionView {
-        connection,
-        has_key,
-        has_claude: has_claude(&desk.engines),
-    })
+pub fn services() -> &'static [Service] {
+    &SERVICES
 }
 
-/// `key` is only given when the user typed a new one.
+/// Tries a connection and takes it into use when it works. `key` is only given when the user typed a new one.
+/// Returns false when the user cancelled.
 #[tauri::command]
-pub fn save_connection(desk: OnDesk, connection: Connection, key: Option<String>) -> Answer {
+pub async fn connect(
+    desk: OnDesk<'_>,
+    connection: Connection,
+    key: Option<String>,
+) -> Answer<bool> {
     connection.check()?;
+    let options = connection.options(&desk.data, &desk.engines, key.as_deref())?;
+    let check = async { fuku_engine::check_connection(options).await.map_err(text) };
+    if desk.run(None, check).await? == Outcome::Cancelled {
+        return Ok(false);
+    }
+    let key = key.as_deref().map(str::trim).filter(|key| !key.is_empty());
     if let (Connection::Server { url, .. }, Some(key)) = (&connection, key) {
-        save_key(url, key.trim())?;
+        save_key(url, key)?;
     }
     desk.forget();
-    connection.save(&desk.data)
+    connection::take(&desk.data, connection)?;
+    Ok(true)
+}
+
+/// Takes a connection into use that has worked before, perhaps with another model.
+#[tauri::command]
+pub fn switch_connection(desk: OnDesk, connection: Connection) -> Answer {
+    connection.check()?;
+    desk.forget();
+    connection::take(&desk.data, connection)
+}
+
+#[tauri::command]
+pub async fn delete_connection(desk: OnDesk<'_>, connection: Connection) -> Answer {
+    desk.forget();
+    if let Connection::ChatGpt { .. } = connection {
+        let options = connection.options(&desk.data, &desk.engines, None)?;
+        ChatGpt::sign_out(&options).await.map_err(text)?;
+    }
+    connection::forget(&desk.data, &connection)
+}
+
+/// The models that the user can choose from. Empty when the server has no list.
+#[tauri::command]
+pub async fn models(
+    desk: OnDesk<'_>,
+    connection: Connection,
+    key: Option<String>,
+) -> Answer<Vec<Model>> {
+    connection
+        .models(&desk.data, &desk.engines, key.as_deref())
+        .await
+}
+
+/// What is on this machine already, so that the user does not have to know.
+#[derive(Serialize)]
+pub struct Detected {
+    claude: ClaudeState,
+    servers: Vec<LocalServer>,
+}
+
+#[tauri::command]
+pub async fn detect(desk: OnDesk<'_>) -> Answer<Detected> {
+    let (claude, servers) = tokio::join!(
+        connection::claude(&desk.data, &desk.engines),
+        local_servers()
+    );
+    Ok(Detected { claude, servers })
+}
+
+#[tauri::command]
+pub async fn claude_state(desk: OnDesk<'_>) -> Answer<ClaudeState> {
+    Ok(connection::claude(&desk.data, &desk.engines).await)
 }
 
 /// Returns false when the user cancelled.
 #[tauri::command]
-pub async fn check_connection(desk: OnDesk<'_>) -> Answer<bool> {
-    let options = desk.options()?;
-    let check = async { fuku_engine::check_connection(options).await.map_err(text) };
-    Ok(desk.run(None, check).await? != Outcome::Cancelled)
+pub async fn install_claude(desk: OnDesk<'_>) -> Answer<bool> {
+    let install = async { fuku_engine::install_claude(None).await.map_err(text) };
+    Ok(desk.run(None, install).await? != Outcome::Cancelled)
+}
+
+/// Opens Claude Code in a window of its own, where the user signs in.
+#[tauri::command]
+pub fn open_claude(desk: OnDesk) -> Answer {
+    let claude = Connection::Claude { model: None };
+    let options = claude.options(&desk.data, &desk.engines, None)?;
+    fuku_engine::open_claude(&options).map_err(text)
 }
 
 /// Opens the sign-in page of ChatGPT and waits. Returns false when the user cancelled.
 #[tauri::command]
 pub async fn sign_in(app: AppHandle, desk: OnDesk<'_>) -> Answer<bool> {
-    let options = Connection::ChatGpt.options(&desk.data, &desk.engines)?;
+    let chat_gpt = Connection::ChatGpt {
+        model: None,
+        limits: ModelLimits::default(),
+    };
+    let options = chat_gpt.options(&desk.data, &desk.engines, None)?;
     let work = async move {
         let sign_in = ChatGpt::start(&options).await.map_err(text)?;
         app.opener()
@@ -81,19 +145,24 @@ pub async fn sign_in(app: AppHandle, desk: OnDesk<'_>) -> Answer<bool> {
             .map_err(|error| format!("Không mở được trình duyệt: {error}"))?;
         sign_in.finish().await.map_err(text)
     };
-    if desk.run(None, work).await? == Outcome::Cancelled {
-        return Ok(false);
-    }
-    desk.forget();
-    Connection::ChatGpt.save(&desk.data)?;
-    Ok(true)
+    Ok(desk.run(None, work).await? != Outcome::Cancelled)
 }
 
+const RELEASES: &str = "https://github.com/PhucHuwu/Fuku/releases";
+
+/// Opens the page where a service gives out keys, or Fuku's own page without one.
 #[tauri::command]
-pub async fn sign_out(desk: OnDesk<'_>) -> Answer {
-    desk.forget();
-    let options = Connection::ChatGpt.options(&desk.data, &desk.engines)?;
-    ChatGpt::sign_out(&options).await.map_err(text)
+pub fn open_page(app: AppHandle, service: Option<String>) -> Answer {
+    let page = match service {
+        Some(name) => {
+            let service = SERVICES.iter().find(|service| service.name == name);
+            service.ok_or("Không có dịch vụ này.")?.page
+        }
+        None => RELEASES,
+    };
+    app.opener()
+        .open_url(page, None::<&str>)
+        .map_err(|error| format!("Không mở được trình duyệt: {error}"))
 }
 
 #[tauri::command]
@@ -222,6 +291,43 @@ pub fn fork_conversation(
     let mut fork = desk.conversation(&project, &id)?.fork(index)?;
     project.conversations.save(&mut fork)?;
     Ok(fork.id)
+}
+
+/// Documents that change when the user goes back to the moment before the message at `index`.
+#[tauri::command]
+pub fn changes_since(
+    desk: OnDesk,
+    folder: PathBuf,
+    id: String,
+    index: usize,
+) -> Answer<Vec<Change>> {
+    let project = desk.project(folder)?;
+    Ok(project.changes_since(&project.conversations.load(&id)?, index))
+}
+
+/// Takes the message at `index` and everything after it back, and the documents too if the user wants that.
+#[tauri::command]
+pub fn revert(desk: OnDesk, folder: PathBuf, id: String, index: usize, documents: bool) -> Answer {
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    let mut conversation = project.conversations.load(&id)?;
+    project.revert(&mut conversation, index, documents)?;
+    project.conversations.store(&mut conversation)
+}
+
+#[tauri::command]
+pub fn unrevert(desk: OnDesk, folder: PathBuf, id: String) -> Answer {
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    let mut conversation = project.conversations.load(&id)?;
+    project.unrevert(&mut conversation)?;
+    project.conversations.store(&mut conversation)
+}
+
+/// Lets the agent sum up a conversation, so that the model has room again. The rest arrives as `chat` events.
+#[tauri::command]
+pub async fn compact(app: AppHandle, desk: OnDesk<'_>, folder: String, id: String) -> Answer {
+    desk.compact(app, folder, &id)
 }
 
 #[tauri::command]
@@ -672,12 +778,47 @@ pub struct UsageView {
 
 #[tauri::command]
 pub fn usage(desk: OnDesk) -> UsageView {
-    let connection = Connection::load(&desk.data);
-    let claude = matches!(connection, Ok(Some(Connection::Claude { .. })));
+    let connections = connection::load(&desk.data).unwrap_or_default();
+    let claude = matches!(connections.first(), Some(Connection::Claude { .. }));
     UsageView {
         answers: preferences::taken(&desk.data),
         limits: if claude { desk.limits() } else { Vec::new() },
     }
+}
+
+#[tauri::command]
+pub fn forget_usage(desk: OnDesk) -> Answer {
+    preferences::forget_taken(&desk.data)
+}
+
+#[derive(Serialize)]
+pub struct AboutApp {
+    version: String,
+    /// Where Fuku keeps its own files, apart from those of the projects.
+    data: PathBuf,
+}
+
+#[tauri::command]
+pub fn about_app(app: AppHandle, desk: OnDesk) -> AboutApp {
+    AboutApp {
+        version: app.package_info().version.to_string(),
+        data: desk.data.clone(),
+    }
+}
+
+/// Shows Fuku's own files, or those of a project, in the file manager.
+#[tauri::command]
+pub fn open_folder(app: AppHandle, desk: OnDesk, project: Option<PathBuf>) -> Answer {
+    let folder = match project {
+        Some(project) => {
+            desk.project(project.clone())?;
+            project
+        }
+        None => desk.data.clone(),
+    };
+    app.opener()
+        .open_path(folder.to_string_lossy(), None::<&str>)
+        .map_err(|error| format!("Không mở được thư mục: {error}"))
 }
 
 const LOCKED: &str = "Không ghi được file. Nếu file đang mở trong chương trình khác, hãy đóng lại hoặc lưu với tên khác.";
@@ -695,4 +836,20 @@ pub fn open_file(app: AppHandle, file: PathBuf) -> Answer {
     app.opener()
         .open_path(file.to_string_lossy(), None::<&str>)
         .map_err(|error| format!("Không mở được file: {error}"))
+}
+
+/// What the user interface keeps about its looks, for another computer. There are no keys in it.
+#[tauri::command]
+pub async fn export_settings(file: PathBuf, settings: serde_json::Value) -> Answer {
+    blocking(move || write(&file, &serde_json::to_vec_pretty(&settings).map_err(text)?)).await
+}
+
+#[tauri::command]
+pub async fn import_settings(file: PathBuf) -> Answer<serde_json::Value> {
+    blocking(move || {
+        let data = fs::read(&file).map_err(|error| format!("Không đọc được file: {error}"))?;
+        let settings = serde_json::from_slice(&data);
+        settings.map_err(|_| "File này không phải cài đặt của Fuku.".into())
+    })
+    .await
 }

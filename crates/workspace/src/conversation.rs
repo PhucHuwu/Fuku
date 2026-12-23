@@ -1,7 +1,11 @@
 //! Conversations, kept so that they can be read and continued later, with any engine.
 
-use std::{cmp::Reverse, fmt::Write as _, fs, path::PathBuf, sync::LazyLock, time::UNIX_EPOCH};
+use std::{
+    cmp::Reverse, collections::BTreeMap, fmt::Write as _, fs, path::PathBuf, sync::LazyLock,
+    time::UNIX_EPOCH,
+};
 
+use fuku_engine::Context;
 use regex::Regex;
 
 use schemars::JsonSchema;
@@ -20,6 +24,32 @@ pub struct Conversation {
     #[serde(default)]
     pub pinned: bool,
     pub entries: Vec<Entry>,
+    /// How full the model's memory was after the last answer.
+    #[serde(default)]
+    pub context: Option<Context>,
+    /// What the user has taken back and may still want again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverted: Option<Reverted>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Reverted {
+    pub entries: Vec<Entry>,
+    /// Documents that went back as well.
+    #[serde(default)]
+    pub documents: Vec<Undone>,
+    /// How much the model had in mind.
+    #[serde(default)]
+    pub context: Option<Context>,
+}
+
+/// A document as it was before the user went back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Undone {
+    pub name: String,
+    pub version: u32,
+    /// Where it lies in the trash, when it did not exist at the time the user went back to.
+    pub trash: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -35,8 +65,15 @@ pub enum Entry {
         /// Title of the skill the user picked.
         #[serde(default)]
         skill: Option<String>,
+        /// The newest version of every document when the message was sent, to go back to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        versions: Option<BTreeMap<String, u32>>,
     },
     Agent {
+        text: String,
+    },
+    /// Stands for everything before it when the agent goes on.
+    Summary {
         text: String,
     },
     /// Something the agent did.
@@ -102,6 +139,11 @@ pub enum Event {
     Document {
         name: String,
     },
+    Context {
+        context: Context,
+    },
+    /// The agent sums up the conversation, which takes a while.
+    Compacting,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -134,7 +176,14 @@ impl Conversation {
                     None => self.entries.push(entry.clone()),
                 }
             }
-            Event::Document { .. } => {}
+            Event::Context { context } => self.context = Some(*context),
+            Event::Document { .. } | Event::Compacting => {}
+        }
+        if let Event::Entry {
+            entry: Entry::Summary { .. },
+        } = event
+        {
+            self.context = None;
         }
     }
 
@@ -230,7 +279,26 @@ impl Conversation {
             self.pinned = false;
         }
         self.entries.truncate(index);
+        self.context = None;
         Ok(())
+    }
+
+    /// Names of the documents that the agent wrote or changed from the entry at `index` on.
+    pub(crate) fn written(&self, index: usize) -> Vec<&str> {
+        let mut names = Vec::new();
+        for entry in self.entries.iter().skip(index) {
+            if let Entry::Tool {
+                action,
+                target,
+                ok: true,
+            } = entry
+                && (action == "write" || action == "edit")
+                && !names.contains(&&target[..])
+            {
+                names.push(&target[..]);
+            }
+        }
+        names
     }
 
     /// The first place with the words, which are folded already.
@@ -409,6 +477,7 @@ mod tests {
             files: vec![],
             quote: None,
             skill: None,
+            versions: None,
         }
     }
 
@@ -529,6 +598,7 @@ mod tests {
                     files: vec!["anh_1.png".into()],
                     quote: Some("cũ".into()),
                     skill: None,
+                    versions: None,
                 },
                 Entry::Question {
                     questions: vec![Question {

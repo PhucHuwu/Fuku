@@ -4,13 +4,16 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use crate::{
-    Engine, EngineError, Options, PROVIDER_KEY, Protocol, Provider, Result, Said, Usage,
+    Context, Effort, Engine, EngineError, News, Options, PROVIDER_KEY, Protocol, Provider, Result,
+    Said, Usage,
     process::Process,
     tools::{SERVER, ToolServer},
 };
 
 const ENGINE: Engine = Engine::OpenCode;
 const PROVIDER: &str = "fuku-custom";
+/// OpenCode's name for the models of a ChatGPT account.
+pub(crate) const CHATGPT: &str = "openai";
 const DELETE_TIMEOUT: Duration = Duration::from_secs(5);
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -22,6 +25,8 @@ pub(crate) struct OpenCode {
     /// What the agent has said since its last tool call.
     answer: String,
     pub usage: Usage,
+    /// Whether the size of the model's memory is known. Otherwise the engine makes one up.
+    sized: bool,
 }
 
 impl OpenCode {
@@ -30,7 +35,7 @@ impl OpenCode {
         command.arg("acp");
         command.env(
             "OPENCODE_CONFIG_CONTENT",
-            config(options.provider.as_ref(), tools).to_string(),
+            config(options, tools).to_string(),
         );
         // Ignore settings in folders above the work folder, and those of Claude Code.
         command
@@ -52,6 +57,10 @@ impl OpenCode {
             last_id: 0,
             answer: String::new(),
             usage: Usage::default(),
+            sized: options
+                .provider
+                .as_ref()
+                .is_none_or(|provider| provider.limits.context.is_some()),
         };
         let work_dir = absolute(&options.work_dir).map_err(|error| options.failed(error))?;
         let authorization =
@@ -86,11 +95,9 @@ impl OpenCode {
             return Err(options.failed("có model ngoài máy chủ đã chọn"));
         }
         opencode.session = session["sessionId"].as_str().unwrap_or_default().into();
-        if let Some(effort) = options.effort.map(|effort| effort.name())
-            && choices(&session, "effort").any(|choice| choice == effort)
-        {
-            let setting =
-                json!({ "sessionId": opencode.session, "configId": "effort", "value": effort });
+        let offered = choices(&session, "effort").filter_map(Effort::find);
+        if let Some(effort) = options.effort.and_then(|effort| effort.within(offered)) {
+            let setting = json!({ "sessionId": opencode.session, "configId": "effort", "value": effort.name() });
             opencode
                 .request("session/set_config_option", setting)
                 .await?;
@@ -193,7 +200,15 @@ impl OpenCode {
                 self.process.answered();
                 let text = update["content"]["text"].as_str().unwrap_or_default();
                 self.answer += text;
-                said(text);
+                said(News::Text(text));
+            }
+            Some("usage_update") => {
+                if let Some(used) = update["used"].as_u64() {
+                    let size = update["size"].as_u64().filter(|_| self.sized);
+                    let context = Context { used, size };
+                    self.usage.context = Some(context);
+                    said(News::Context(context));
+                }
             }
             Some("tool_call") => {
                 self.process.answered();
@@ -213,14 +228,19 @@ impl OpenCode {
     }
 }
 
-fn config(provider: Option<&Provider>, tools: &ToolServer) -> Value {
+fn config(options: &Options, tools: &ToolServer) -> Value {
     // The last matching rule wins: deny everything, then allow Fuku's tools.
     let mut permissions = vec![json!({ "action": "*", "resource": "*", "effect": "deny" })];
     permissions.extend(tools.names.iter().map(
         |name| json!({ "action": format!("{SERVER}_{name}"), "resource": "*", "effect": "allow" }),
     ));
-    let mut config = json!({ "update": "disable", "snapshots": false, "permissions": permissions });
-    if let Some(provider) = provider {
+    // It would ask the model to name each conversation, which the user pays for and nobody sees.
+    let unused = json!({ "title": { "disabled": true }, "summary": { "disabled": true } });
+    let mut config = json!({ "update": "disable", "snapshots": false, "permissions": permissions, "agents": unused });
+    if let Some(model) = &options.model {
+        config["model"] = json!(format!("{CHATGPT}/{model}"));
+    }
+    if let Some(provider) = &options.provider {
         let package = match provider.protocol {
             Protocol::OpenAiChat => "@opencode/ai/providers/openai-compatible",
             Protocol::OpenAiResponses => "@opencode/ai/providers/openai-compatible/responses",
@@ -231,7 +251,7 @@ fn config(provider: Option<&Provider>, tools: &ToolServer) -> Value {
             "name": "Custom provider",
             "package": package,
             "settings": { "baseURL": provider.base_url(), "apiKey": format!("{{env:{PROVIDER_KEY}}}") },
-            "models": { &provider.model: { "name": provider.model } },
+            "models": { &provider.model: model(provider) },
         });
         // Documents may only be sent to the server the user chose.
         config["policies"] = json!([
@@ -240,6 +260,40 @@ fn config(provider: Option<&Provider>, tools: &ToolServer) -> Value {
         ]);
     }
     config
+}
+
+/// What OpenCode takes when nothing is known.
+const USUAL_CONTEXT: u64 = 200_000;
+const USUAL_OUTPUT: u64 = 32_000;
+
+fn model(provider: &Provider) -> Value {
+    let limits = &provider.limits;
+    let mut model = json!({ "name": provider.model });
+    if limits.context.is_some() || limits.output.is_some() {
+        let context = limits.context.unwrap_or(USUAL_CONTEXT);
+        let output = limits.output.unwrap_or(USUAL_OUTPUT).min(context / 2);
+        model["limit"] = json!({ "context": context, "output": output });
+    }
+    if let Some(efforts) = &limits.efforts {
+        let setting = |effort: &Effort| {
+            let name = effort.name();
+            let settings = match provider.protocol {
+                Protocol::OpenAiChat => json!({ "reasoningEffort": name }),
+                Protocol::OpenAiResponses => json!({
+                    "reasoningEffort": name,
+                    "reasoningSummary": "auto",
+                    "include": ["reasoning.encrypted_content"],
+                }),
+                Protocol::Anthropic => json!({
+                    "effort": name,
+                    "thinking": { "type": "adaptive", "display": "summarized" },
+                }),
+            };
+            json!({ "id": name, "settings": settings })
+        };
+        model["variants"] = efforts.iter().map(setting).collect();
+    }
+    model
 }
 
 /// What a new session offers for one of its settings.

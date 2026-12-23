@@ -29,8 +29,16 @@ pub enum EngineError {
         "Đã kết nối, nhưng model này không dùng được công cụ của Fuku. Hãy chọn model khác mạnh hơn."
     )]
     NoTools,
+    #[error(
+        "Cuộc trò chuyện đã dài quá mức model này nhớ được. Hãy bấm Thử lại, AI sẽ đi tiếp từ phần gần nhất."
+    )]
+    TooLong,
     #[error("Đăng nhập chưa thành công. Hãy thử lại.")]
     SignInFailed,
+    #[error(
+        "Chưa cài được {engine}. Hãy kiểm tra mạng rồi thử lại, vì mạng công ty có thể chặn trang tải. Chi tiết: {detail}"
+    )]
+    NotInstallable { engine: Engine, detail: String },
     #[error("{engine} gặp lỗi: {detail}")]
     Failed { engine: Engine, detail: String },
 }
@@ -47,6 +55,16 @@ impl EngineError {
             "no models are available",
         ]) {
             return Self::NotSignedIn(engine);
+        }
+        if says(&[
+            "prompt is too long",
+            "input is too long",
+            "context_length_exceeded",
+            "maximum context length",
+            "context window",
+            "context length",
+        ]) {
+            return Self::TooLong;
         }
         let status = lower
             .split(|c: char| !c.is_ascii_alphanumeric())
@@ -122,6 +140,10 @@ mod tests {
                 EngineError::LimitReached,
             ),
             ("API Error: 529 Overloaded", EngineError::Unavailable),
+            (
+                "This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.",
+                EngineError::TooLong,
+            ),
             (
                 "Reconnecting... waiting for network (Connection failed: error sending request)",
                 EngineError::Unreachable,

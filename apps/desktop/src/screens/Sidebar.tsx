@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Heading, Overview } from "../api";
 import { ago } from "../logic";
-import { Icon, Menu, NameInput, Spinner, type IconName, type Item } from "../ui";
+import { Icon, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
 
 export type Page = "chat" | "library" | "instructions" | "skills" | "projects" | "connection" | "settings";
 
@@ -10,8 +10,8 @@ type Props = {
   page: Page;
   chat: string | null;
   overview: Overview;
-  /** Nothing before the user has chosen an AI. */
-  connection: string | null;
+  /** The account and the model. Nothing before the user has chosen an AI. */
+  connection: [string, string | null] | null;
   onPage: (page: Page) => void;
   onSearch: () => void;
   onNew: () => void;
@@ -73,8 +73,8 @@ export function Sidebar(props: Props) {
         <button className="link account" aria-current={page === "connection" ? "page" : undefined} onClick={() => onPage("connection")}>
           <span className={connection ? "dot on" : "dot"} />
           <span>
-            {connection ?? "Chưa kết nối"}
-            <small>Kết nối AI</small>
+            {connection?.[0] ?? "Chưa kết nối"}
+            <small>{connection ? (connection[1] ?? "Tự chọn model") : "Kết nối AI"}</small>
           </span>
         </button>
         <button
@@ -94,6 +94,15 @@ export function Sidebar(props: Props) {
 function Past({ one: { id, title, pinned }, page, chat, overview, onChat, onRename, onPin, onExport, onDelete }: Props & { one: Heading }) {
   const [naming, setNaming] = useState(false);
   const busy = id === overview.answering;
+  const items: Item[] = [
+    { text: pinned ? "Bỏ ghim" : "Ghim lên đầu", icon: pinned ? "unpin" : "pin", act: () => onPin(id, !pinned) },
+    { text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
+    { text: "Xuất ra Word", icon: "export", act: () => onExport(id, title) },
+  ];
+  // It can be brought back, so nobody has to be asked.
+  if (!busy) items.push({ text: "Xóa", icon: "trash", act: () => onDelete(id) });
+  const label = `Tùy chọn cho ${title}`;
+  const [openMenu, menu] = useContextMenu(label, () => items);
   if (naming) {
     return (
       <NameInput
@@ -105,15 +114,9 @@ function Past({ one: { id, title, pinned }, page, chat, overview, onChat, onRena
       />
     );
   }
-  const items: Item[] = [
-    { text: pinned ? "Bỏ ghim" : "Ghim lên đầu", icon: pinned ? "unpin" : "pin", act: () => onPin(id, !pinned) },
-    { text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
-    { text: "Xuất ra Word", icon: "export", act: () => onExport(id, title) },
-  ];
-  // It can be brought back, so nobody has to be asked.
-  if (!busy) items.push({ text: "Xóa", icon: "trash", act: () => onDelete(id) });
   return (
-    <div className="past">
+    <div className="past" onContextMenu={openMenu}>
+      {menu}
       <button
         className="link"
         aria-current={page === "chat" && id === chat ? "page" : undefined}
@@ -124,7 +127,7 @@ function Past({ one: { id, title, pinned }, page, chat, overview, onChat, onRena
         <span>{title}</span>
         {busy && <Spinner />}
       </button>
-      <Menu label={`Tùy chọn cho ${title}`} items={items}>
+      <Menu label={label} items={items}>
         <Icon name="more" />
       </Menu>
     </div>

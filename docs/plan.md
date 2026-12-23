@@ -45,11 +45,11 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 
 | Trái: thanh bên | Giữa: trò chuyện | Phải: xem trước |
 |---|---|---|
-| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Dự án, Kết nối AI, Cài đặt | Nhắn tin, dán ảnh, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng, model và mức suy nghĩ, trả lời câu hỏi của AI bằng nút, xem các bước AI đang làm, nhắn tiếp trong lúc chờ, dừng, thử lại, sửa tin nhắn cũ, rẽ nhánh | Tài liệu Word, Excel hoặc PDF đang viết, mục lục, tự sửa, nhận xét nhiều chỗ, so sánh các bản, kiểm tra không cần AI, cảnh báo nguồn đã đổi, file nguồn được trích dẫn, nút xuất |
+| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Dự án, Kết nối AI, Cài đặt | Nhắn tin, dán ảnh, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng, model và mức suy nghĩ, trả lời câu hỏi của AI bằng nút, xem các bước AI đang làm, nhắn tiếp trong lúc chờ, dừng, thử lại, sửa tin nhắn cũ, rẽ nhánh, quay lại cùng với tài liệu. Theo dõi ngữ cảnh đã dùng, tự thu gọn khi gần đầy | Tài liệu Word, Excel hoặc PDF đang viết, mục lục, tự sửa, nhận xét nhiều chỗ, so sánh các bản, kiểm tra không cần AI, cảnh báo nguồn đã đổi, file nguồn được trích dẫn, nút xuất |
 
 **Một buổi làm việc**
 
-1. Kết nối tài khoản AI (một lần), rồi mở thư mục dự án.
+1. Kết nối AI một lần: bấm vào gói Claude hoặc ChatGPT đang có, hay dán khóa API. Rồi mở thư mục dự án.
 2. Nhắn "Viết SRS cho phần đặt lịch", hoặc bấm vào một kỹ năng, hoặc gõ `/` để chọn.
 3. AI đọc tài liệu và mã nguồn, hỏi lại điều chưa rõ, rồi viết. Tài liệu hiện dần ở khung bên phải.
 4. Bấm vào nguồn trích dẫn để xem đúng đoạn gốc. Bôi đen một đoạn để yêu cầu sửa riêng đoạn đó.
