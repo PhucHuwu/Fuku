@@ -126,7 +126,7 @@ Lớp engine → Claude Code │ Codex │ OpenCode (ACP) │ Antigravity (ACP)
 
 ```
 apps/desktop          ứng dụng Tauri
-apps/cli              bản dòng lệnh để thử engine và template
+apps/cli              bản dòng lệnh để thử engine, kỹ năng và template
 crates/engine         chạy từng engine và đưa công cụ của Fuku cho agent
 crates/workspace      dự án, công cụ, kỹ năng, cuộc trò chuyện, xuất Word và Excel
 crates/template       tách, dựng, tự kiểm và điền file mẫu
