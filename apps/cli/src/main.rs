@@ -63,6 +63,16 @@ enum Action {
         #[arg(long, default_value = "output")]
         output: PathBuf,
     },
+    /// Xuất lại các tài liệu của một dự án ra file, không dùng AI
+    Export {
+        folder: PathBuf,
+        /// Bỏ các chú thích nguồn, để gửi khách hoặc để ký
+        #[arg(long)]
+        without_sources: bool,
+        /// Nơi lưu các file Word, Excel và PDF
+        #[arg(long, default_value = "output")]
+        output: PathBuf,
+    },
     /// Nhờ AI gán nhãn một file mẫu rồi dựng template
     Template {
         /// File mẫu .docx hoặc .xlsx. Nội dung file được gửi tới dịch vụ AI bạn chọn
@@ -195,6 +205,14 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
                 messages,
                 &output,
             ))?;
+        }
+        Action::Export {
+            folder,
+            without_sources,
+            output,
+        } => {
+            let latex = Latex::new(engines, data_folder()?.join("latex"));
+            chat::export(&folder, latex, !without_sources, &output)?;
         }
         Action::Template {
             file,
