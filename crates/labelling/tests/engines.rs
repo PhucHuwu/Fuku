@@ -34,6 +34,7 @@ async fn run(
     let folder = tempfile::tempdir().unwrap();
     let options = Options {
         model: None,
+        effort: None,
         engine,
         program: find_engine(engine, &root().join("engines"))
             .expect("run `node engines/install.mjs` first"),

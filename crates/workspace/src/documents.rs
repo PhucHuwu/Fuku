@@ -9,13 +9,15 @@ use std::{
 
 use fuku_diagram::UseCases;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
-    Files, Problem, Result, excel,
+    Deleted, Files, Kind, Problem, Result, Trash, excel,
     files::unit,
     latex::{self, Printer},
-    markdown, word,
+    markdown::{self, Figures},
+    sources::{self, Now, Outdated, Source},
+    word,
 };
 
 pub struct Documents {
@@ -29,6 +31,10 @@ pub struct Documents {
 const KINDS: [&str; 3] = [".docx", ".xlsx", PDF];
 /// These are written in LaTeX.
 const PDF: &str = ".pdf";
+/// Lies next to the version `0001.md` as `0001.json`.
+const SOURCES: &str = "json";
+const COMMENTS: &str = "comments.json";
+const LONGEST_TITLE: usize = 80;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Document {
@@ -49,7 +55,7 @@ impl Document {
         if self.latex() {
             latex::diagrams(&self.text)
         } else {
-            markdown::diagrams(&self.text)
+            markdown::figures(&self.text).diagrams
         }
     }
 }
@@ -62,8 +68,16 @@ pub struct Preview {
     pub sources: Vec<String>,
 }
 
+/// Something the user has noted about a part of a document, to be sent to the agent later.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Comment {
+    /// The part, as the reader sees it.
+    pub quote: String,
+    pub text: String,
+}
+
 /// `[[path:12]]` or `[[path:12-15]]` in the text of a document.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Citation {
     pub path: String,
     pub first: usize,
@@ -165,6 +179,17 @@ impl Documents {
 
     /// Saves the whole text. Returns what the agent should correct, if anything.
     pub fn save(&self, name: &str, text: &str, files: &Files) -> Result<Vec<String>> {
+        self.save_from(name, text, files, None)
+    }
+
+    /// `base` is the version that the text comes from, when it is not the newest one of the same document.
+    fn save_from(
+        &self,
+        name: &str,
+        text: &str,
+        files: &Files,
+        base: Option<(&str, u32)>,
+    ) -> Result<Vec<String>> {
         check_name(name)?;
         if text.trim().is_empty() {
             return Err("Tài liệu không có nội dung.".into());
@@ -179,6 +204,13 @@ impl Documents {
         let latest = self.versions(name).last().copied().unwrap_or(0);
         let same_turn = changed.iter().any(|known| known == name);
         let version = if same_turn { latest } else { latest + 1 };
+        let (from, base) = base.unwrap_or((name, latest));
+        let before = self.load(from, Some(base)).ok();
+        let known = before
+            .as_ref()
+            .map(|before| (&before.text[..], self.sources(from, base)));
+        let before = known.as_ref().map(|(text, sources)| (*text, &sources[..]));
+        let sources = sources::record(text, files, before);
         let file = self.file(name, version);
         let folder = file
             .parent()
@@ -190,6 +222,7 @@ impl Documents {
                 temporary.persist(&file).map_err(|error| error.error)
             })
             .map_err(|error| format!("Không lưu được tài liệu: {error}"))?;
+        self.save_sources(name, version, &sources);
         if !same_turn {
             changed.push(name.into());
         }
@@ -203,14 +236,19 @@ impl Documents {
             }
         }
         // Those of the others are drawn when the PDF is made.
-        let diagrams = if latex {
-            Vec::new()
+        let figures = if latex {
+            Figures::default()
         } else {
-            markdown::diagrams(text)
+            markdown::figures(text)
         };
-        for diagram in diagrams {
+        for diagram in figures.diagrams {
             if let Err(problem) = UseCases::parse(&diagram) {
                 problems.push(format!("Sơ đồ use case chưa vẽ được. {problem}"));
+            }
+        }
+        for path in figures.pictures {
+            if let Err(problem) = files.picture(&path) {
+                problems.push(format!("Ảnh chưa chèn được. {problem}"));
             }
         }
         Ok(problems)
@@ -243,9 +281,106 @@ impl Documents {
     pub fn restore(&self, name: &str, version: u32, files: &Files) -> Result<()> {
         let text = self.load(name, Some(version))?.text;
         self.next_turn();
-        self.save(name, &text, files)?;
+        self.save_from(name, &text, files, Some((name, version)))?;
         self.next_turn();
         Ok(())
+    }
+
+    /// What the sources said when a version was written.
+    fn sources(&self, name: &str, version: u32) -> Vec<Source> {
+        let data = fs::read(self.file(name, version).with_extension(SOURCES));
+        data.ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default()
+    }
+
+    /// Without them only the hint about changes is missing.
+    fn save_sources(&self, name: &str, version: u32, sources: &[Source]) {
+        if let Ok(data) = serde_json::to_vec(sources) {
+            let _ = fs::write(self.file(name, version).with_extension(SOURCES), data);
+        }
+    }
+
+    /// Sources that have changed since the newest version was written.
+    pub fn outdated(&self, name: &str, files: &Files) -> Result<Vec<Outdated>> {
+        let version = self.load(name, None)?.version;
+        Ok(sources::outdated(self.sources(name, version), files))
+    }
+
+    /// The document still says the right thing, although sources have changed.
+    pub fn confirm_sources(&self, name: &str, files: &Files) -> Result<()> {
+        let Document { text, version, .. } = self.load(name, None)?;
+        self.save_sources(name, version, &sources::record(&text, files, None));
+        Ok(())
+    }
+
+    /// Cites the new places of sources that have only moved. Returns how many there were.
+    pub fn follow_sources(&self, name: &str, files: &Files) -> Result<usize> {
+        let outdated = self.outdated(name, files)?;
+        let moved = outdated
+            .iter()
+            .filter(|one| matches!(one.now, Now::Moved { .. }))
+            .count();
+        if moved > 0 {
+            let text = self.load(name, None)?.text;
+            self.next_turn();
+            self.save(name, &sources::follow(&text, &outdated), files)?;
+            self.next_turn();
+        }
+        Ok(moved)
+    }
+
+    pub fn comments(&self, name: &str) -> Vec<Comment> {
+        let known = check_name(name).ok();
+        let data = known.and_then(|()| fs::read(self.folder.join(name).join(COMMENTS)).ok());
+        data.and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default()
+    }
+
+    /// Replaces all comments on a document.
+    pub fn save_comments(&self, name: &str, comments: &[Comment]) -> Result<()> {
+        self.load(name, None)?;
+        let data = serde_json::to_vec(comments).map_err(|error| error.to_string())?;
+        fs::write(self.folder.join(name).join(COMMENTS), data)
+            .map_err(|error| format!("Không lưu được nhận xét: {error}"))
+    }
+
+    /// Makes a document from something that was said. Returns its name.
+    pub fn keep(&self, title: &str, text: &str, files: &Files) -> Result<String> {
+        let bad = |char: char| char.is_control() || "\\/:*?\"<>|.".contains(char);
+        let title: String = title
+            .chars()
+            .map(|char| if bad(char) { ' ' } else { char })
+            .take(LONGEST_TITLE)
+            .collect();
+        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let title = if title.is_empty() { "Ghi chú" } else { &title };
+        let titled = text.trim_start().starts_with("# ");
+        let text = if titled {
+            text.into()
+        } else {
+            format!("# {title}\n\n{text}")
+        };
+        let name = self.free(&format!("{title}.docx"), "");
+        self.next_turn();
+        self.save(&name, &text, files)?;
+        self.next_turn();
+        Ok(name)
+    }
+
+    /// The name itself, or one like it when there is such a document already.
+    fn free(&self, name: &str, word: &str) -> String {
+        let (stem, end) = name.rsplit_once('.').expect("documents have a kind");
+        let mark = |number: u32| match (number, word) {
+            (1, "") => String::new(),
+            (1, word) => format!(" ({word})"),
+            (number, "") => format!(" ({number})"),
+            (number, word) => format!(" ({word} {number})"),
+        };
+        let mut names = (1..).map(|number| format!("{stem}{}.{end}", mark(number)));
+        names
+            .find(|name| !self.folder.join(name).exists())
+            .expect("there is always another number")
     }
 
     /// The user has changed the text, starting from `version`.
@@ -282,25 +417,29 @@ impl Documents {
 
     /// Copies the newest version. Returns the name of the copy.
     pub fn duplicate(&self, name: &str, files: &Files) -> Result<String> {
-        let text = self.load(name, None)?.text;
-        let (stem, end) = name.rsplit_once('.').expect("the name has been checked");
-        let names = (1..).map(|number| match number {
-            1 => format!("{stem} (bản sao).{end}"),
-            _ => format!("{stem} (bản sao {number}).{end}"),
-        });
-        let copy = names
-            .into_iter()
-            .find(|copy| !self.folder.join(copy).exists())
-            .expect("there is always another number");
-        self.save(&copy, &text, files)?;
+        let Document { text, version, .. } = self.load(name, None)?;
+        let copy = self.free(name, "bản sao");
+        self.next_turn();
+        self.save_from(&copy, &text, files, Some((name, version)))?;
         self.next_turn();
         Ok(copy)
     }
 
-    pub fn delete(&self, name: &str) -> Result<()> {
-        check_name(name)?;
-        fs::remove_dir_all(self.folder.join(name))
-            .map_err(|error| format!("Không xóa được: {error}"))
+    pub(crate) fn delete(&self, name: &str, trash: &Trash) -> Result<String> {
+        self.load(name, None)?;
+        trash.put(Kind::Document, name, self.folder.join(name))
+    }
+
+    /// Returns the name, which is another one when it has been taken since.
+    pub(crate) fn bring_back(&self, deleted: &Deleted, trash: &Trash) -> Result<String> {
+        check_name(&deleted.name)?;
+        let name = if self.folder.join(&deleted.name).exists() {
+            self.free(&deleted.name, "khôi phục")
+        } else {
+            deleted.name.clone()
+        };
+        trash.bring_back(&deleted.id, self.folder.join(&name))?;
+        Ok(name)
     }
 
     /// A document in LaTeX as the reader sees it. The first time takes a few seconds.
@@ -502,5 +641,87 @@ mod tests {
         for old in ["một", "ba", ""] {
             assert!(documents.edit("a.docx", old, "hai", &files).is_err());
         }
+    }
+
+    #[test]
+    fn changes_of_sources_are_noticed() {
+        let folder = tempfile::tempdir().unwrap();
+        let source = |text: &str| fs::write(folder.path().join("a.txt"), text).unwrap();
+        source("một\nca 20 phút\nba\n");
+        fs::write(folder.path().join("b.txt"), "x\n").unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let documents = open(&folder);
+        let name = "SRS.docx";
+        let text = "- Ca 20 phút [[a.txt:2]]\n- Ba [[a.txt:3]]\n- X [[b.txt:1]]\n";
+        documents.save(name, text, &files).unwrap();
+        assert_eq!(documents.outdated(name, &files), Ok(vec![]));
+
+        source("không\nmột\nca 30  phút\nba\n");
+        fs::remove_file(folder.path().join("b.txt")).unwrap();
+        let now = |documents: &Documents| -> Vec<Now> {
+            let outdated = documents.outdated(name, &files).unwrap();
+            outdated.into_iter().map(|one| one.now).collect()
+        };
+        let changed = Now::Changed {
+            text: "một".into()
+        };
+        let moved = Now::Moved { first: 4, last: 4 };
+        assert_eq!(now(&documents), [changed.clone(), moved, Now::Missing]);
+
+        // Only the places of what has moved are corrected without the agent.
+        assert_eq!(documents.follow_sources(name, &files), Ok(1));
+        assert_eq!(documents.follow_sources(name, &files), Ok(0));
+        assert_eq!(now(&documents), [changed.clone(), Now::Missing]);
+        let text = documents.load(name, None).unwrap();
+        assert!(text.version == 2 && text.text.contains("Ba [[a.txt:4]]"));
+
+        // A line that has been written again says what its source says now.
+        documents
+            .edit(
+                name,
+                "Ca 20 phút [[a.txt:2]]",
+                "Ca 30 phút [[a.txt:3]]",
+                &files,
+            )
+            .unwrap();
+        assert_eq!(now(&documents), [Now::Missing]);
+        documents.restore(name, 2, &files).unwrap();
+        assert_eq!(now(&documents), [changed, Now::Missing]);
+        let copy = documents.duplicate(name, &files).unwrap();
+        assert_eq!(documents.outdated(&copy, &files).unwrap().len(), 2);
+        documents.confirm_sources(name, &files).unwrap();
+        assert_eq!(now(&documents), []);
+        assert_eq!(documents.list().len(), 2);
+    }
+
+    #[test]
+    fn answers_become_documents_and_can_be_commented_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let documents = open(&folder);
+        let names = ["Câu hỏi: ca/khám?", "Câu hỏi  ca khám", "..."]
+            .map(|title| documents.keep(title, "Một\n", &files).unwrap());
+        assert_eq!(
+            names,
+            [
+                "Câu hỏi ca khám.docx",
+                "Câu hỏi ca khám (2).docx",
+                "Ghi chú.docx"
+            ]
+        );
+        let text = documents.load(&names[0], None).unwrap().text;
+        assert_eq!(text, "# Câu hỏi ca khám\n\nMột\n");
+        documents.keep("a", "# B\nx", &files).unwrap();
+        assert_eq!(documents.load("a.docx", None).unwrap().text, "# B\nx");
+
+        let comments = [Comment {
+            quote: "B".into(),
+            text: "Đổi tên".into(),
+        }];
+        assert_eq!(documents.comments("a.docx"), []);
+        documents.save_comments("a.docx", &comments).unwrap();
+        documents.rename("a.docx", "c.docx").unwrap();
+        assert_eq!(documents.comments("c.docx"), comments);
+        assert!(documents.save_comments("a.docx", &comments).is_err());
     }
 }

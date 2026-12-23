@@ -2,15 +2,17 @@
 
 use std::{fmt::Write as _, sync::Arc};
 
-use fuku_engine::{EngineError, Options, Session, Tool};
+use fuku_engine::{EngineError, Options, Session, Tool, Usage};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::{Entry, Event, Project, Result, Skills, latex::GUIDE};
+use crate::{Entry, Event, Project, Question, Result, Skills, Step, latex::GUIDE};
 
 /// Files named in the first message. The agent can list the rest itself.
 const FILES_SHOWN: usize = 80;
 const FILES_LISTED: usize = 400;
+const MOST_QUESTIONS: usize = 4;
+const MOST_OPTIONS: usize = 6;
 /// Characters of an earlier conversation that are repeated for a new session.
 const REMEMBERED: usize = 40_000;
 
@@ -19,7 +21,9 @@ const ROLE: &str = r#"Bạn là trợ lý tài liệu trong ứng dụng Fuku. N
 Cách làm việc
 - Bạn chỉ làm việc qua các công cụ của Fuku: list_files, search, read_file để xem dự án; write_document, add_to_document, edit_document, read_document để viết tài liệu. Bạn không có terminal và không sửa được file gốc của dự án.
 - Đọc những file liên quan trước khi viết. Với mã nguồn, dùng search để tìm đúng chỗ rồi đọc, không đọc hết mọi file.
-- Yêu cầu còn mơ hồ ở điểm làm thay đổi nội dung thì hỏi lại trước khi viết, mỗi lần tối đa 3 câu ngắn, kèm phương án để người dùng chọn. Việc rõ rồi thì làm luôn.
+- Yêu cầu còn mơ hồ ở điểm làm thay đổi nội dung thì hỏi lại trước khi viết bằng ask_user, mỗi lần tối đa 3 câu ngắn kèm phương án để người dùng bấm chọn, rồi dừng lại chờ. Đừng viết câu hỏi vào câu trả lời. Việc rõ rồi thì làm luôn.
+- Việc từ 3 bước trở lên, như đọc nhiều file rồi viết tài liệu dài: gọi show_plan ngay từ đầu và gọi lại mỗi khi xong một bước, để người dùng biết đang tới đâu.
+- Ảnh chụp màn hình, ảnh biểu mẫu trong dự án thì xem bằng read_file.
 - Tài liệu dài thì viết phần đầu bằng write_document rồi thêm từng phần bằng add_to_document, để người dùng thấy tiến độ.
 - Khi sửa, chỉ sửa đúng chỗ được yêu cầu bằng edit_document. Người dùng thấy tài liệu ở khung bên phải, nên đừng chép lại nội dung tài liệu vào câu trả lời.
 - Người dùng cũng tự sửa tài liệu. Trong cuộc trò chuyện này chưa đọc hoặc viết tài liệu nào thì dùng read_document trước khi sửa nó.
@@ -46,6 +50,7 @@ UC01 include UC03
 UC04 extend UC01
 ```
   Mỗi dòng một ý, mỗi use case có một dòng đặt tên. Người hoặc hệ thống khởi động use case đứng trước mũi tên, bên ngoài được hệ thống gọi tới đứng sau. Không ghi nguồn trong khối. Ngay dưới khối là một dòng chú thích in nghiêng, ví dụ *Hình 1. Sơ đồ use case*. Quá 15 use case thì tách thành nhiều sơ đồ theo nhóm chức năng.
+- Chèn ảnh của dự án bằng một dòng riêng ![mô tả ảnh](đường dẫn ảnh), ngay dưới là một dòng chú thích in nghiêng, ví dụ *Hình 2. Màn hình đăng nhập*. Hướng dẫn sử dụng và báo lỗi nên có ảnh nếu dự án có. Chỉ chèn ảnh đã xem.
 - Không bịa. Mỗi yêu cầu, con số, quy tắc lấy từ dự án phải ghi nguồn ngay sau nó dạng [[đường dẫn file:số]] hoặc [[đường dẫn file:từ-đến]], trong đó số là số đoạn hoặc số dòng mà read_file và search hiển thị. Điều người dùng nói trong cuộc trò chuyện thì không cần ghi nguồn.
 - Điều cần có mà không nguồn nào nói thì ghi rõ "(Giả định, cần xác nhận)".
 - Các nguồn mâu thuẫn nhau thì nói cho người dùng biết và hỏi, đừng tự chọn trong im lặng.
@@ -53,7 +58,7 @@ UC04 extend UC01
 
 Kỹ năng
 - Trước khi viết một loại tài liệu, tìm trong danh sách kỹ năng bên dưới. Có kỹ năng hợp thì gọi use_skill rồi làm theo hướng dẫn của nó. Kỹ năng do người dùng thêm được ưu tiên hơn kỹ năng có sẵn.
-- Viết xong một tài liệu có mã yêu cầu hoặc mã test thì chạy check_document và sửa lỗi trước khi báo xong. Đối chiếu yêu cầu với test case bằng trace_coverage, không tự đếm.
+- Viết xong một tài liệu có mã yêu cầu hoặc mã test thì chạy check_document và sửa lỗi trước khi báo xong. Nếu nó báo nguồn đã đổi thì đọc lại nguồn và sửa chỗ không còn đúng, rồi gọi confirm_sources. Đối chiếu yêu cầu với test case bằng trace_coverage, không tự đếm.
 - Người dùng đưa mẫu và muốn dùng lại về sau thì đề nghị lưu thành kỹ năng."#;
 
 const ON: &str = "(Người dùng bật chế độ chuyên nghiệp: tài liệu mới dạng văn bản viết bằng LaTeX, tên có đuôi .pdf. Tài liệu .docx đang có thì vẫn sửa bình thường, chỉ chuyển sang .pdf khi người dùng muốn.)\n";
@@ -87,15 +92,17 @@ pub struct Chat {
 }
 
 impl Chat {
-    /// `earlier` is what was said before, when an old conversation goes on.
+    /// `earlier` is what was said before, when an old conversation goes on, and `about` what the user has told about
+    /// themselves.
     pub async fn open(
         options: Options,
         project: Arc<Project>,
         skills: Arc<Skills>,
         earlier: &[Entry],
+        about: &str,
         report: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self, EngineError> {
-        let introduction = introduce(&project, &skills, earlier);
+        let introduction = introduce(&project, &skills, earlier, about);
         let session = Session::open(
             options,
             tools(project, Arc::clone(&skills), Arc::new(report)),
@@ -150,12 +157,17 @@ impl Chat {
         Ok(())
     }
 
+    /// What the last answer took.
+    pub fn usage(&self) -> &Usage {
+        self.session.usage()
+    }
+
     pub async fn close(self) {
         self.session.close().await;
     }
 }
 
-fn introduce(project: &Project, skills: &Skills, earlier: &[Entry]) -> String {
+fn introduce(project: &Project, skills: &Skills, earlier: &[Entry], about: &str) -> String {
     let mut text = format!("{ROLE}\n\nKỹ năng có thể dùng:\n");
     for skill in skills.list() {
         let own = if skill.own {
@@ -164,6 +176,13 @@ fn introduce(project: &Project, skills: &Skills, earlier: &[Entry]) -> String {
             ""
         };
         let _ = writeln!(text, "- {}{own}: {}", skill.id, skill.description);
+    }
+    if !about.trim().is_empty() {
+        let _ = writeln!(
+            text,
+            "\nNgười dùng tự giới thiệu. Dùng khi có ích, ví dụ ghi tên tác giả vào tài liệu:\n{}",
+            about.trim()
+        );
     }
     let instructions = project.instructions();
     if !instructions.trim().is_empty() {
@@ -192,6 +211,16 @@ fn introduce(project: &Project, skills: &Skills, earlier: &[Entry]) -> String {
             files.join(", ")
         )),
         Entry::Agent { text } => Some(format!("Bạn: {text}\n")),
+        Entry::Question { questions } => {
+            let asked = questions.iter().map(
+                |Question {
+                     question, options, ..
+                 }| {
+                    format!("Bạn hỏi: {question} ({})\n", options.join(" / "))
+                },
+            );
+            Some(asked.collect())
+        }
         Entry::Tool {
             action,
             target,
@@ -261,6 +290,18 @@ struct Edit {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct Ask {
+    /// 1 đến 4 câu hỏi
+    questions: Vec<Question>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ShowPlan {
+    /// Tất cả các bước, kể cả bước đã xong
+    steps: Vec<Step>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct UseSkill {
     /// Mã kỹ năng trong danh sách, ví dụ srs
     name: String,
@@ -323,7 +364,33 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
             Tool::new($name, $description, move |$input: $type| $body)
         }};
     }
+    let files = Arc::clone(&project);
+    let looked = Arc::clone(&report);
     vec![
+        tool!(
+            "ask_user",
+            "Hỏi người dùng bằng các câu có phương án để bấm chọn. Gọi xong thì dừng, câu trả lời đến trong tin nhắn tiếp theo",
+            |input: Ask, _project, report| {
+                let questions = asked(input.questions)?;
+                let entry = Entry::Question { questions };
+                report(Event::Entry { entry });
+                Ok("Người dùng đã thấy các câu hỏi và phương án. Không gọi công cụ nào nữa. Kết thúc bằng đúng một câu ngắn mời người dùng chọn, không nhắc lại câu hỏi hay phương án. Câu trả lời đến trong tin nhắn tiếp theo.".into())
+            }
+        ),
+        tool!(
+            "show_plan",
+            "Cho người dùng thấy các bước sẽ làm và đang tới đâu. Gọi lại với đủ các bước mỗi khi có thay đổi",
+            |input: ShowPlan, _project, report| {
+                let steps = input.steps;
+                if steps.is_empty() {
+                    return Err("Hãy cho biết các bước.".into());
+                }
+                report(Event::Entry {
+                    entry: Entry::Plan { steps },
+                });
+                Ok("Đã hiện các bước.".into())
+            }
+        ),
         tool!(
             "list_files",
             "Liệt kê file trong dự án",
@@ -341,14 +408,14 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
                 result.map(|(text, _)| text)
             }
         ),
-        tool!(
+        Tool::with_pictures(
             "read_file",
-            "Đọc một file của dự án. Mỗi đoạn hoặc dòng có số ở đầu, dùng để ghi nguồn",
-            |input: ReadFile, project, report| {
-                let result = project.files.page(&input.path, input.start);
-                tell(&report, "read", &input.path, result.is_ok());
+            "Đọc một file của dự án, hoặc xem một ảnh. Mỗi đoạn hoặc dòng có số ở đầu, dùng để ghi nguồn",
+            move |input: ReadFile| {
+                let result = files.files.show(&input.path, input.start);
+                tell(&looked, "read", &input.path, result.is_ok());
                 result
-            }
+            },
         ),
         tool!(
             "read_document",
@@ -404,6 +471,19 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
             }
         ),
         tool!(
+            "confirm_sources",
+            "Ghi nhận tài liệu vẫn đúng với các nguồn đã đổi. Chỉ dùng sau khi đã đọc lại các nguồn đó và sửa tài liệu",
+            |input: Name, project, report| {
+                let result = project
+                    .documents
+                    .confirm_sources(&input.name, &project.files);
+                tell(&report, "confirm", &input.name, result.is_ok());
+                result?;
+                report(Event::Document { name: input.name });
+                Ok("Đã ghi nhận.".into())
+            }
+        ),
+        tool!(
             "trace_coverage",
             "Đối chiếu mã yêu cầu với test case: yêu cầu nào chưa có test, test nào không gắn yêu cầu",
             |input: Trace, project, report| {
@@ -448,6 +528,22 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
     ]
 }
 
+/// Questions that the user can answer with a few clicks.
+fn asked(mut questions: Vec<Question>) -> Result<Vec<Question>> {
+    if questions.is_empty() || questions.len() > MOST_QUESTIONS {
+        return Err(format!("Mỗi lần hỏi từ 1 đến {MOST_QUESTIONS} câu."));
+    }
+    for question in &mut questions {
+        question.options.retain(|option| !option.trim().is_empty());
+        if question.question.trim().is_empty() || question.options.len() > MOST_OPTIONS {
+            return Err(format!(
+                "Mỗi câu cần nội dung và nhiều nhất {MOST_OPTIONS} phương án."
+            ));
+        }
+    }
+    Ok(questions)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,12 +572,28 @@ mod tests {
             },
         ];
         project.save_instructions("Gọi là khách hàng").unwrap();
-        let text = introduce(&project, &Skills::new(folder.path().join("s")), &entries);
+        let skills = Skills::new(folder.path().join("s"));
+        let text = introduce(&project, &skills, &entries, "Tên: Lan, BA");
         assert!(text.contains("a.txt (1 B)") && text.contains("- srs: Viết"));
         assert!(text.contains(
             "tới giờ:\nNgười dùng: Viết SRS\nBạn: Đã viết.\n(Bạn đã sửa tài liệu SRS.docx)\n"
         ));
         assert!(!text.contains("rất cũ"));
         assert!(text.contains("Luôn làm theo:\nGọi là khách hàng\n"));
+        assert!(text.contains("tác giả vào tài liệu:\nTên: Lan, BA\n"));
+    }
+
+    #[test]
+    fn questions_can_be_answered_with_a_click() {
+        let question = |options: &[&str]| Question {
+            question: "Đầu ra là gì?".into(),
+            options: options.iter().map(ToString::to_string).collect(),
+            multiple: false,
+        };
+        let good = asked(vec![question(&["Word", " ", "Excel"])]).unwrap();
+        assert_eq!(good[0].options, ["Word", "Excel"]);
+        assert!(asked(vec![question(&["a"]); 5]).is_err());
+        assert!(asked(vec![question(&["a"; 7])]).is_err());
+        assert!(asked(vec![]).is_err());
     }
 }

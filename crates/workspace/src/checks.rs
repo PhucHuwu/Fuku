@@ -6,7 +6,7 @@ use fuku_diagram::UseCases;
 use regex::Regex;
 
 use crate::{
-    Files, Project, Reading, Result, latex,
+    Files, Now, Outdated, Project, Reading, Result, Source, latex,
     markdown::{Block, Parsed, parse, plain},
 };
 
@@ -67,6 +67,7 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
                 }
             }
             Block::Quote(blocks) => lines(blocks, tables, found),
+            Block::Picture { text, .. } => add(text.clone(), false, None),
             Block::Code(_) | Block::Diagram(_) | Block::Contents | Block::PageBreak => {}
         }
     }
@@ -140,6 +141,11 @@ impl Project {
         section(
             "Điểm cần người dùng xác nhận",
             open.map(|line| short(&line.text)).collect(),
+        );
+        let outdated = self.documents.outdated(name, &self.files);
+        section(
+            "Nguồn đã đổi từ khi viết",
+            outdated.unwrap_or_default().iter().map(told).collect(),
         );
         if report.is_empty() {
             report = "Không tìm thấy lỗi về mã, ô trống hay từ mơ hồ.".into();
@@ -345,6 +351,24 @@ fn vague(lines: &[Line]) -> Vec<String> {
         }
     }
     found
+}
+
+fn told(Outdated { source, now }: &Outdated) -> String {
+    let Source { place, text } = source;
+    let range = if place.last > place.first {
+        format!("{}-{}", place.first, place.last)
+    } else {
+        place.first.to_string()
+    };
+    let now = match now {
+        Now::Moved { first, last } if first == last => format!("đã chuyển sang {first}"),
+        Now::Moved { first, last } => format!("đã chuyển sang {first}-{last}"),
+        Now::Changed { text: new } => {
+            format!("trước là \"{}\", nay là \"{}\"", short(text), short(new))
+        }
+        Now::Missing => "không còn đọc được file này".into(),
+    };
+    format!("[[{}:{range}]]: {now}", place.path)
 }
 
 fn short(text: &str) -> String {

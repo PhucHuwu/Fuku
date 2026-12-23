@@ -3,13 +3,13 @@
 
 use std::{
     fs,
-    io::{Cursor, Read as _},
+    io::{Cursor, Read as _, Write as _},
     path::{Component, Path, PathBuf},
 };
 
 use serde::Serialize;
 use walkdir::WalkDir;
-use zip::ZipArchive;
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::Result;
 
@@ -134,6 +134,29 @@ impl Skills {
             .map(|passage| passage.text)
             .collect();
         Ok(lines.join("\n"))
+    }
+
+    /// A skill with its files as a zip file, for `install` on another computer.
+    pub fn export(&self, id: &str) -> Result<Vec<u8>> {
+        let failed = |error: &dyn std::fmt::Display| format!("Không tạo được file zip: {error}");
+        let skill = self.load(id)?;
+        let built_in = BUILT_IN.iter().find(|(known, _)| *known == id);
+        let mut files = Vec::new();
+        if skill.own {
+            for file in std::iter::once(MAIN.to_string()).chain(self.files(id)) {
+                let data = fs::read(self.folder.join(id).join(&file));
+                files.push((file, data.map_err(|error| failed(&error))?));
+            }
+        } else if let Some((_, text)) = built_in {
+            files.push((MAIN.into(), text.as_bytes().into()));
+        }
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (file, data) in files {
+            zip.start_file(format!("{id}/{file}"), SimpleFileOptions::default())
+                .map_err(|error| failed(&error))?;
+            zip.write_all(&data).map_err(|error| failed(&error))?;
+        }
+        Ok(zip.finish().map_err(|error| failed(&error))?.into_inner())
     }
 
     pub fn save(&self, title: &str, description: &str, instructions: &str) -> Result<Skill> {
@@ -394,6 +417,14 @@ mod tests {
                 .read("srs", "../srs-mau-cong-ty-do/SKILL.md")
                 .is_err()
         );
+        // Someone else can use it too.
+        let file = folder.path().join("shared.zip");
+        fs::write(&file, skills.export("srs").unwrap()).unwrap();
+        let theirs = Skills::new(folder.path().join("theirs"));
+        assert_eq!(theirs.install(&file).unwrap(), ["srs"]);
+        assert_eq!(theirs.load("srs"), skills.load("srs"));
+        assert_eq!(theirs.read("srs", "examples/a.md").unwrap(), "Ví dụ");
+        assert!(skills.export("test-cases").unwrap().starts_with(b"PK"));
         skills.delete("srs").unwrap();
         assert!(!skills.load("srs").unwrap().own);
         assert!(skills.delete("srs").is_err());

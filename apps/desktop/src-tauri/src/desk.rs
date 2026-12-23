@@ -9,13 +9,16 @@ use std::{
     },
 };
 
-use fuku_engine::Options;
+use fuku_engine::{Limit, Options};
 use fuku_workspace::{Chat, Conversation, Entry, Event, Latex, Message, Project, Skills};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::task::AbortHandle;
 
-use crate::connection::Connection;
+use crate::{
+    connection::Connection,
+    preferences::{self, Preferences},
+};
 
 pub struct Desk {
     pub data: PathBuf,
@@ -29,6 +32,8 @@ pub struct Desk {
     live: Mutex<Option<Live>>,
     /// Goes up when agents must not be kept, so that one that is still answering is not kept either.
     forgotten: AtomicU64,
+    /// How much of the plan is used up, as the last answer of Claude Code told.
+    limits: Mutex<Vec<Limit>>,
 }
 
 struct Task {
@@ -53,13 +58,22 @@ impl Desk {
             task: Mutex::default(),
             live: Mutex::default(),
             forgotten: AtomicU64::default(),
+            limits: Mutex::default(),
         }
     }
 
     pub fn options(&self) -> Result<Options, String> {
         let connection = Connection::load(&self.data)?;
         let connection = connection.ok_or("Hãy kết nối tài khoản AI trước.")?;
-        connection.options(&self.data, &self.engines)
+        let options = connection.options(&self.data, &self.engines)?;
+        Ok(Options {
+            effort: Preferences::load(&self.data).effort,
+            ..options
+        })
+    }
+
+    pub fn limits(&self) -> Vec<Limit> {
+        lock(&self.limits).clone()
     }
 
     pub fn project(&self, folder: PathBuf) -> Result<Arc<Project>, String> {
@@ -123,6 +137,14 @@ impl Desk {
         lock(&self.live).take();
     }
 
+    /// A conversation as it is now, also while the agent is answering.
+    pub fn conversation(&self, project: &Project, id: &str) -> Result<Conversation, String> {
+        match self.answering().filter(|record| record.id == id) {
+            Some(record) => Ok(record.snapshot().0),
+            None => project.conversations.load(id),
+        }
+    }
+
     /// Changes the title or the like, also while the agent is answering.
     pub fn change_conversation(
         &self,
@@ -154,11 +176,16 @@ impl Desk {
 
     /// Before the user changes a document. The agent must not write at the same time, nor go on from the old text.
     pub fn take_documents(&self) -> Result<(), String> {
-        if self.answering().is_some() {
-            return Err("AI đang làm việc. Hãy chờ hoặc dừng trước khi tự sửa tài liệu.".into());
-        }
+        self.idle()?;
         self.forget();
         Ok(())
+    }
+
+    pub fn idle(&self) -> Result<(), String> {
+        match self.answering() {
+            Some(_) => Err("AI đang làm việc. Hãy chờ hoặc dừng trước khi tự sửa tài liệu.".into()),
+            None => Ok(()),
+        }
     }
 
     /// Adds the message to a conversation and lets the agent answer in the background. `rewind` is the entry of an
@@ -225,6 +252,7 @@ impl Desk {
         let id = record.id.clone();
         let desk = Arc::clone(self);
         let skills = Arc::clone(&self.skills);
+        let about = Preferences::load(&self.data).about.text();
         let (kept, writing) = (Arc::clone(&record), Arc::clone(&record));
         let work = async move {
             let mut chat = match chat {
@@ -232,7 +260,8 @@ impl Desk {
                 None => {
                     let reporting = Arc::clone(&writing);
                     let report = move |event| reporting.add(event);
-                    let opened = Chat::open(options, project, skills, &earlier, report).await;
+                    let opened =
+                        Chat::open(options, project, skills, &earlier, &about, report).await;
                     opened.map_err(|error| error.to_string())?
                 }
             };
@@ -245,6 +274,11 @@ impl Desk {
         tauri::async_runtime::spawn(async move {
             match desk.run(Some(Arc::clone(&kept)), work).await {
                 Ok(Outcome::Done(chat)) => {
+                    let usage = chat.usage();
+                    preferences::note(&desk.data, usage);
+                    if !usage.limits.is_empty() {
+                        lock(&desk.limits).clone_from(&usage.limits);
+                    }
                     let record = Arc::clone(&kept);
                     let mut live = lock(&desk.live);
                     // The account, the model or the rules may have changed since the message was sent.

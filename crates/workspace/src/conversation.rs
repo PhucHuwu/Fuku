@@ -1,11 +1,14 @@
 //! Conversations, kept so that they can be read and continued later, with any engine.
 
-use std::{cmp::Reverse, fs, path::PathBuf, time::UNIX_EPOCH};
+use std::{cmp::Reverse, fmt::Write as _, fs, path::PathBuf, sync::LazyLock, time::UNIX_EPOCH};
 
+use regex::Regex;
+
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{Result, files::fold};
+use crate::{Deleted, Kind, Result, Trash, files::fold, pictures::is_picture};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Conversation {
@@ -42,10 +45,46 @@ pub enum Entry {
         target: String,
         ok: bool,
     },
+    /// The agent wants the user to choose. The answer is the next message.
+    Question {
+        questions: Vec<Question>,
+    },
+    /// What the agent is going to do, and how far it is.
+    Plan {
+        steps: Vec<Step>,
+    },
     Error {
         text: String,
     },
     Stopped,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Question {
+    /// Một câu hỏi ngắn, dễ hiểu
+    pub question: String,
+    /// 2 đến 5 phương án ngắn. Phương án nên chọn đứng đầu. Người dùng luôn tự viết được ý khác nên không cần phương án "Khác"
+    #[serde(default)]
+    pub options: Vec<String>,
+    /// true khi chọn được nhiều phương án
+    #[serde(default)]
+    pub multiple: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Step {
+    /// Việc cần làm, vài từ
+    pub text: String,
+    pub state: State,
+}
+
+/// todo là chưa làm, doing là đang làm, done là đã xong
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Todo,
+    Doing,
+    Done,
 }
 
 /// What happens while the agent answers.
@@ -89,9 +128,91 @@ impl Conversation {
                 Some(Entry::Agent { text: known }) => known.push_str(text),
                 _ => self.entries.push(Entry::Agent { text: text.clone() }),
             },
-            Event::Entry { entry } => self.entries.push(entry.clone()),
+            Event::Entry { entry } => {
+                match self.plan().filter(|_| matches!(entry, Entry::Plan { .. })) {
+                    Some(plan) => *plan = entry.clone(),
+                    None => self.entries.push(entry.clone()),
+                }
+            }
             Event::Document { .. } => {}
         }
+    }
+
+    /// The list of steps in the answer to the last message. It is brought up to date where it is.
+    fn plan(&mut self) -> Option<&mut Entry> {
+        let answer = self.entries.iter_mut().rev();
+        let mut answer = answer.take_while(|entry| !matches!(entry, Entry::User { .. }));
+        answer.find(|entry| matches!(entry, Entry::Plan { .. }))
+    }
+
+    /// A new conversation that goes on after the entry at `index`. This one stays as it is.
+    pub fn fork(&self, index: usize) -> Result<Self> {
+        let entries = self
+            .entries
+            .get(..=index)
+            .ok_or("Không tìm thấy tin nhắn này.")?;
+        Ok(Self {
+            title: format!("{} (nhánh)", self.title.trim_end_matches(" (nhánh)")),
+            entries: entries.into(),
+            ..Self::default()
+        })
+    }
+
+    /// What was said, as a document in Markdown.
+    pub(crate) fn document(&self) -> String {
+        let mut text = format!("# {}\n", literal(&self.title));
+        let mut agent = false;
+        for entry in &self.entries {
+            if matches!(entry, Entry::Agent { .. } | Entry::Question { .. }) && !agent {
+                text.push_str("\n**Fuku**\n");
+                agent = true;
+            }
+            match entry {
+                Entry::User {
+                    text: said,
+                    files,
+                    quote,
+                    ..
+                } => {
+                    agent = false;
+                    text.push_str("\n**Bạn**\n\n");
+                    if let Some(quote) = quote {
+                        let _ = writeln!(text, "> *Về đoạn:* {}\n>", quoted(quote));
+                    }
+                    let _ = writeln!(text, "> {}", quoted(said));
+                    for path in files.iter().filter(|path| is_picture(path)) {
+                        let _ = writeln!(text, "\n![{}]({path})", literal(path));
+                    }
+                    if !files.is_empty() {
+                        let names: Vec<_> = files.iter().map(|path| literal(path)).collect();
+                        let _ = writeln!(text, "\nĐính kèm: {}", names.join(", "));
+                    }
+                }
+                Entry::Agent { text: said } => {
+                    let _ = writeln!(text, "\n{}", HEADING.replace_all(said, "##$0"));
+                }
+                Entry::Question { questions } => {
+                    for Question {
+                        question, options, ..
+                    } in questions
+                    {
+                        let _ = writeln!(text, "\n{}\n", literal(question));
+                        for option in options {
+                            let _ = writeln!(text, "- {}", literal(option));
+                        }
+                    }
+                }
+                Entry::Tool {
+                    action,
+                    target,
+                    ok: true,
+                } if action == "write" || action == "edit" => {
+                    let _ = writeln!(text, "\n*Đã sửa tài liệu {}*", literal(target));
+                }
+                _ => {}
+            }
+        }
+        text
     }
 
     /// Takes a message of the user back, with everything after it. When that is more than its answer, the old
@@ -128,6 +249,27 @@ impl Conversation {
     }
 }
 
+/// Headings of an answer lie below the title of the conversation.
+static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^#{1,4} ").unwrap());
+
+/// Words that must not be taken for Markdown.
+fn literal(text: &str) -> String {
+    let mut safe = String::new();
+    for char in text.chars() {
+        if char.is_ascii_punctuation() && !".,:;?!/%()\"'".contains(char) {
+            safe.push('\\');
+        }
+        safe.push(char);
+    }
+    safe
+}
+
+/// Every line of a message stays a line.
+fn quoted(text: &str) -> String {
+    let lines: Vec<_> = text.trim().lines().map(literal).collect();
+    lines.join("  \n> ")
+}
+
 const BEFORE: usize = 30;
 const EXCERPT: usize = 120;
 
@@ -146,6 +288,11 @@ fn excerpt(line: &str, wanted: &str) -> String {
         text.push('…');
     }
     text
+}
+
+/// Seconds since 1970.
+pub(crate) fn now() -> u64 {
+    UNIX_EPOCH.elapsed().map_or(0, |time| time.as_secs())
 }
 
 pub struct Conversations {
@@ -208,7 +355,7 @@ impl Conversations {
 
     /// Something was said just now.
     pub fn save(&self, conversation: &mut Conversation) -> Result<()> {
-        conversation.changed = UNIX_EPOCH.elapsed().map_or(0, |time| time.as_secs());
+        conversation.changed = now();
         self.store(conversation)
     }
 
@@ -229,8 +376,19 @@ impl Conversations {
             .map_err(|error| format!("Không lưu được cuộc trò chuyện: {error}"))
     }
 
-    pub fn delete(&self, id: &str) -> Result<()> {
-        fs::remove_file(self.file(id)?).map_err(|error| format!("Không xóa được: {error}"))
+    pub(crate) fn delete(&self, id: &str, trash: &Trash) -> Result<String> {
+        let title = self.load(id).map_or_else(|_| id.into(), |one| one.title);
+        trash.put(Kind::Conversation, &title, self.file(id)?)
+    }
+
+    /// Returns the id.
+    pub(crate) fn bring_back(&self, deleted: &Deleted, trash: &Trash) -> Result<String> {
+        let id = format!("{:016x}", rand::random::<u64>());
+        trash.bring_back(&deleted.id, self.file(&id)?)?;
+        let mut conversation = self.load(&id)?;
+        conversation.id.clone_from(&id);
+        self.store(&mut conversation)?;
+        Ok(id)
     }
 
     fn file(&self, id: &str) -> Result<PathBuf> {
@@ -312,5 +470,99 @@ mod tests {
         assert_eq!((&first.id[..], first.entries.len()), ("", 0));
         assert!(conversation.clone().rewind(1).is_err());
         assert!(conversation.clone().rewind(9).is_err());
+    }
+
+    #[test]
+    fn a_plan_is_brought_up_to_date_where_it_is() {
+        let plan = |state| Entry::Plan {
+            steps: vec![Step {
+                text: "Đọc biên bản".into(),
+                state,
+            }],
+        };
+        let mut conversation = Conversation::default();
+        let entries = [
+            user("Một"),
+            plan(State::Doing),
+            agent("Đang đọc."),
+            plan(State::Done),
+            user("Hai"),
+            plan(State::Todo),
+        ];
+        for entry in entries {
+            conversation.apply(&Event::Entry { entry });
+        }
+        let expected = [
+            user("Một"),
+            plan(State::Done),
+            agent("Đang đọc."),
+            user("Hai"),
+            plan(State::Todo),
+        ];
+        assert_eq!(conversation.entries, expected);
+    }
+
+    #[test]
+    fn a_conversation_can_go_on_in_two_ways() {
+        let conversation = Conversation {
+            id: "a".into(),
+            title: "SRS".into(),
+            pinned: true,
+            entries: vec![user("Một"), agent("1"), user("Hai"), agent("2")],
+            ..Conversation::default()
+        };
+        let fork = conversation.fork(1).unwrap();
+        assert_eq!(fork.title, "SRS (nhánh)");
+        assert!(fork.id.is_empty() && !fork.pinned);
+        assert_eq!(fork.entries, conversation.entries[..2]);
+        assert_eq!(fork.fork(0).unwrap().title, "SRS (nhánh)");
+        assert!(conversation.fork(4).is_err());
+    }
+
+    #[test]
+    fn a_conversation_reads_well_as_a_document() {
+        let conversation = Conversation {
+            title: "Viết #1".into(),
+            entries: vec![
+                Entry::User {
+                    text: "# Sửa *mục* 2\nvà 3".into(),
+                    files: vec!["anh_1.png".into()],
+                    quote: Some("cũ".into()),
+                    skill: None,
+                },
+                Entry::Question {
+                    questions: vec![Question {
+                        question: "Loại nào?".into(),
+                        options: vec!["Word".into()],
+                        multiple: false,
+                    }],
+                },
+                agent("# Kết quả\n**Xong**"),
+            ],
+            ..Conversation::default()
+        };
+        let expected = "# Viết \\#1
+
+**Bạn**
+
+> *Về đoạn:* cũ
+>
+> \\# Sửa \\*mục\\* 2  
+> và 3
+
+![anh\\_1.png](anh_1.png)
+
+Đính kèm: anh\\_1.png
+
+**Fuku**
+
+Loại nào?
+
+- Word
+
+### Kết quả
+**Xong**
+";
+        assert_eq!(conversation.document(), expected);
     }
 }

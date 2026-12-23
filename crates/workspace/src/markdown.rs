@@ -1,6 +1,9 @@
 //! Reads the Markdown of a document into blocks that can be written to Word or Excel.
 
+use std::sync::LazyLock;
+
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use regex::Regex;
 
 use crate::{Citation, Files, documents::CITATION, files::unit};
 
@@ -21,6 +24,12 @@ pub enum Block {
     Code(String),
     /// Text that a use case diagram is drawn from.
     Diagram(String),
+    /// A picture of the project, on a line of its own.
+    Picture {
+        path: String,
+        /// What it shows, in words.
+        text: String,
+    },
     Quote(Vec<Block>),
     Contents,
     PageBreak,
@@ -62,6 +71,7 @@ pub fn parse(text: &str, files: &Files) -> Parsed {
         // Escaped, or it could be taken for a link.
         format!("\\[{}, {unit} {range}\\]", index + 1)
     });
+    let text = PICTURE.replace_all(&text, PICTURE_WRITTEN);
     let mut events = Parser::new_ext(&text, options());
     Parsed {
         blocks: blocks(&mut events),
@@ -73,12 +83,26 @@ fn options() -> Options {
     Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH
 }
 
-/// The use case diagrams of a document.
-pub fn diagrams(text: &str) -> Vec<String> {
-    fn collect(blocks: Vec<Block>, found: &mut Vec<String>) {
+/// File names may have spaces and brackets, which Markdown only allows between `<` and `>`.
+static PICTURE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)!\[([^\]\n]*)\]\(([^<>\n]+?\.(?:png|jpe?g|gif|webp|bmp))\)").unwrap()
+});
+const PICTURE_WRITTEN: &str = "![$1](<$2>)";
+
+/// What Fuku has to draw or insert.
+#[derive(Default)]
+pub struct Figures {
+    pub diagrams: Vec<String>,
+    /// Paths in the project.
+    pub pictures: Vec<String>,
+}
+
+pub fn figures(text: &str) -> Figures {
+    fn collect(blocks: Vec<Block>, found: &mut Figures) {
         for block in blocks {
             match block {
-                Block::Diagram(text) => found.push(text),
+                Block::Diagram(text) => found.diagrams.push(text),
+                Block::Picture { path, .. } => found.pictures.push(path),
                 Block::Quote(blocks) => collect(blocks, found),
                 Block::List { items, .. } => {
                     items.into_iter().for_each(|item| collect(item, found));
@@ -87,8 +111,9 @@ pub fn diagrams(text: &str) -> Vec<String> {
             }
         }
     }
-    let mut found = Vec::new();
-    collect(blocks(&mut Parser::new_ext(text, options())), &mut found);
+    let text = PICTURE.replace_all(text, PICTURE_WRITTEN);
+    let mut found = Figures::default();
+    collect(blocks(&mut Parser::new_ext(&text, options())), &mut found);
     found
 }
 
@@ -100,35 +125,25 @@ fn blocks(events: &mut Parser) -> Vec<Block> {
     while let Some(event) = events.next() {
         let block = match event {
             Event::Start(tag) => match tag {
-                Tag::Paragraph => {
-                    let spans = spans(events);
-                    if plain(&spans).trim().eq_ignore_ascii_case("[toc]") {
-                        Some(Block::Contents)
-                    } else {
-                        Some(Block::Paragraph(spans))
-                    }
-                }
-                Tag::Heading { level, .. } => Some(Block::Heading(depth(level), spans(events))),
-                Tag::List(start) => Some(list(events, start)),
-                Tag::Table(_) => Some(table(events)),
-                Tag::CodeBlock(kind) => Some(code(events, &kind)),
-                Tag::BlockQuote(_) => Some(Block::Quote(blocks(events))),
+                Tag::Paragraph => paragraph(events),
+                Tag::Image { dest_url, .. } => vec![picture(events, &dest_url)],
+                Tag::Heading { level, .. } => vec![Block::Heading(depth(level), spans(events))],
+                Tag::List(start) => vec![list(events, start)],
+                Tag::Table(_) => vec![table(events)],
+                Tag::CodeBlock(kind) => vec![code(events, &kind)],
+                Tag::BlockQuote(_) => vec![Block::Quote(blocks(events))],
                 Tag::HtmlBlock => {
                     blocks(events);
-                    None
+                    Vec::new()
                 }
                 inline => {
                     loose.start(&inline);
                     continue;
                 }
             },
-            Event::Rule => Some(Block::PageBreak),
+            Event::Rule => vec![Block::PageBreak],
             Event::End(
-                TagEnd::Emphasis
-                | TagEnd::Strong
-                | TagEnd::Strikethrough
-                | TagEnd::Link
-                | TagEnd::Image,
+                TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link,
             ) => {
                 loose.end(&event);
                 continue;
@@ -148,6 +163,47 @@ fn blocks(events: &mut Parser) -> Vec<Block> {
         found.push(Block::Paragraph(loose.spans));
     }
     found
+}
+
+/// Text and pictures in the order they come in.
+fn paragraph(events: &mut Parser) -> Vec<Block> {
+    let mut found = Vec::new();
+    let mut writer = Writer::default();
+    let text = |writer: &mut Writer| {
+        let mut spans = std::mem::take(&mut writer.spans);
+        // The space after a picture. Without it, a caption is all in italics.
+        while spans
+            .first()
+            .is_some_and(|span| span.text.trim().is_empty())
+        {
+            spans.remove(0);
+        }
+        if plain(&spans).trim().eq_ignore_ascii_case("[toc]") {
+            Some(Block::Contents)
+        } else {
+            (!spans.is_empty()).then_some(Block::Paragraph(spans))
+        }
+    };
+    while let Some(event) = events.next() {
+        match event {
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                found.extend(text(&mut writer));
+                found.push(picture(events, &dest_url));
+            }
+            Event::Start(tag) => writer.start(&tag),
+            Event::End(TagEnd::Paragraph) => break,
+            Event::End(_) => writer.end(&event),
+            event => writer.write(event),
+        }
+    }
+    found.extend(text(&mut writer));
+    found
+}
+
+fn picture(events: &mut Parser, path: &str) -> Block {
+    let text = plain(&spans(events));
+    let path = path.into();
+    Block::Picture { path, text }
 }
 
 fn depth(level: HeadingLevel) -> usize {
@@ -202,16 +258,16 @@ fn code(events: &mut Parser, kind: &CodeBlockKind) -> Block {
 
 fn spans(events: &mut Parser) -> Vec<Span> {
     let mut writer = Writer::default();
+    // Pictures between words are only their description.
+    let mut inside = 0;
     for event in events {
         match event {
+            Event::Start(Tag::Image { .. }) => inside += 1,
             Event::Start(tag) => writer.start(&tag),
             Event::End(
-                TagEnd::Emphasis
-                | TagEnd::Strong
-                | TagEnd::Strikethrough
-                | TagEnd::Link
-                | TagEnd::Image,
+                TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link,
             ) => writer.end(&event),
+            Event::End(TagEnd::Image) if inside > 0 => inside -= 1,
             Event::End(_) => break,
             event => writer.write(event),
         }
@@ -328,6 +384,41 @@ mod tests {
         );
         assert_eq!(blocks[5..], [Block::PageBreak, Block::Code("code".into())]);
         let text = "```usecase\nA -> UC01\n```\n\n1. x\n   ```usecase\n   B -> UC02\n   ```\n";
-        assert_eq!(diagrams(text), ["A -> UC01", "B -> UC02"]);
+        assert_eq!(figures(text).diagrams, ["A -> UC01", "B -> UC02"]);
+    }
+
+    #[test]
+    fn pictures_stand_on_their_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let text = "Trước ![Màn hình *chính*](Ảnh chụp (3).PNG) sau\n\n1. Bấm nút\n   ![B](<b c.jpg>)\n2. ![C](c%20d.png)\n\n   *Hình 1*\n\n| A |\n|---|\n| ![ô](d.png) x |\n";
+        let blocks = parse(text, &files).blocks;
+        let picture = |path: &str, text: &str| Block::Picture {
+            path: path.into(),
+            text: text.into(),
+        };
+        let words = |block: &Block| match block {
+            Block::Paragraph(spans) => plain(spans),
+            block => panic!("{block:?}"),
+        };
+        assert_eq!(words(&blocks[0]).trim(), "Trước");
+        assert_eq!(blocks[1], picture("Ảnh chụp (3).PNG", "Màn hình chính"));
+        assert_eq!(words(&blocks[2]).trim(), "sau");
+        let Block::List { items, .. } = &blocks[3] else {
+            panic!("{blocks:?}")
+        };
+        assert_eq!(words(&items[0][0]).trim(), "Bấm nút");
+        assert_eq!(items[0][1], picture("b c.jpg", "B"));
+        assert_eq!(items[1][0], picture("c%20d.png", "C"));
+        let caption = &parse("![A](a.png)\n*Hình 1*", &files).blocks[1];
+        assert!(
+            matches!(caption, Block::Paragraph(spans) if spans[..].len() == 1 && spans[0].italic)
+        );
+        let Block::Table(rows) = &blocks[4] else {
+            panic!("{blocks:?}")
+        };
+        assert_eq!(plain(&rows[1][0]), "ô x");
+        let found = figures(text).pictures;
+        assert_eq!(found, ["Ảnh chụp (3).PNG", "b c.jpg", "c%20d.png"]);
     }
 }

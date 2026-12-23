@@ -10,10 +10,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fake_model::{FakeModel, KEY, Step};
 use fuku_engine::{
-    ChatGpt, Engine, EngineError, Options, Protocol, Provider, Session, Tool, check_connection,
-    find_engine,
+    Answer, ChatGpt, Effort, Engine, EngineError, Options, Picture, Protocol, Provider, Session,
+    Tool, check_connection, find_engine,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -55,6 +56,7 @@ impl Machine {
         let engines = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engines");
         Options {
             model: None,
+            effort: None,
             engine,
             program: find_engine(engine, &engines).expect("run `node engines/install.mjs` first"),
             work_dir: self
@@ -369,6 +371,34 @@ async fn asks_to_sign_in(engine: Engine) {
     assert_eq!(error, EngineError::NotSignedIn(engine));
 }
 
+/// A picture that a tool returns has to arrive as a picture.
+async fn shows_pictures(engine: Engine, protocol: Protocol) {
+    #[derive(Deserialize, JsonSchema)]
+    struct Nothing {}
+    const PICTURE: &[u8] = include_bytes!("../../latex/tests/picture.png");
+    let machine = Machine::new();
+    let model = FakeModel::start(vec![Step::Call("look", json!({})), Step::Say("Đã xem.")]).await;
+    let look = Tool::with_pictures("look", "Xem ảnh", |_: Nothing| {
+        Ok(Answer {
+            text: "Ảnh chụp màn hình".into(),
+            pictures: vec![Picture {
+                kind: "image/png",
+                data: PICTURE.into(),
+            }],
+        })
+    });
+    let mut options = machine.options(engine, Some(model.provider(protocol)));
+    options.effort = Some(Effort::Low);
+    let mut session = Session::open(options, vec![look]).await.unwrap();
+    session.ask("Xem ảnh.").await.unwrap();
+    let usage = session.usage();
+    assert!(usage.input > 0 && usage.output > 0, "{usage:?}");
+    let body = &model.new_calls()[1].body;
+    assert!(body.contains("\"low\""), "the effort is not sent: {body}");
+    assert!(body.contains(&BASE64_STANDARD.encode(PICTURE)), "{body}");
+    session.close().await;
+}
+
 fn shell(tool: &'static str, argument: &str) -> (&'static str, Value) {
     (
         tool,
@@ -413,6 +443,12 @@ with_engines! {
     claude_stops => stops_when_dropped(Engine::Claude, Protocol::Anthropic);
     codex_stops => stops_when_dropped(Engine::Codex, Protocol::OpenAiResponses);
 
+    opencode_openai_chat_pictures => shows_pictures(Engine::OpenCode, Protocol::OpenAiChat);
+    opencode_openai_responses_pictures => shows_pictures(Engine::OpenCode, Protocol::OpenAiResponses);
+    opencode_anthropic_pictures => shows_pictures(Engine::OpenCode, Protocol::Anthropic);
+    claude_pictures => shows_pictures(Engine::Claude, Protocol::Anthropic);
+    codex_pictures => shows_pictures(Engine::Codex, Protocol::OpenAiResponses);
+
     // Claude Code is left out: on a developer's machine this would use their own account.
     opencode_without_account => asks_to_sign_in(Engine::OpenCode);
     codex_without_account => asks_to_sign_in(Engine::Codex);
@@ -428,6 +464,7 @@ async fn explains_which_servers_an_engine_can_use() {
     };
     let options = Options {
         model: None,
+        effort: None,
         engine: Engine::Claude,
         program: "claude".into(),
         work_dir: "unused".into(),
@@ -446,6 +483,7 @@ async fn explains_that_an_engine_is_missing() {
     let folder = tempfile::tempdir().unwrap();
     let options = Options {
         model: None,
+        effort: None,
         engine: Engine::Claude,
         program: folder.path().join("claude"),
         work_dir: folder.path().join("w"),

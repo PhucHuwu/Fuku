@@ -8,20 +8,33 @@ mod excel;
 mod files;
 mod latex;
 mod markdown;
+mod pictures;
 mod reading;
 mod skills;
+mod sources;
+mod trash;
 mod word;
 
-use std::{io, path::Path, sync::Arc};
+use std::{
+    io::{self, Cursor, Write as _},
+    path::Path,
+    sync::Arc,
+};
+
+use zip::{ZipWriter, write::SimpleFileOptions};
 
 pub use agent::{Chat, Message};
-pub use conversation::{Conversation, Conversations, Entry, Event, Heading, Hit};
-pub use documents::{Citation, Document, Documents, Preview};
+pub use conversation::{
+    Conversation, Conversations, Entry, Event, Heading, Hit, Question, State, Step,
+};
+pub use documents::{Citation, Comment, Document, Documents, Preview};
 pub use files::{Files, Found};
 pub use fuku_diagram::UseCases;
 pub use fuku_latex::{Latex, Problem};
 pub use reading::{Passage, Reading, ReadingError};
 pub use skills::{Skill, Skills};
+pub use sources::{Now, Outdated, Source};
+pub use trash::{Deleted, Kind, Trash};
 
 use latex::Printer;
 
@@ -38,6 +51,7 @@ pub struct Project {
     pub files: Files,
     pub documents: Documents,
     pub conversations: Conversations,
+    pub trash: Trash,
 }
 
 impl Project {
@@ -57,8 +71,65 @@ impl Project {
                 Printer::new(latex, own.join("cache")),
             ),
             conversations: Conversations::new(own.join("conversations")),
+            trash: Trash::open(own.join("trash")),
             files,
         }))
+    }
+
+    /// Returns the id to bring it back with.
+    pub fn delete_document(&self, name: &str) -> Result<String> {
+        self.documents.delete(name, &self.trash)
+    }
+
+    /// Returns the id to bring it back with.
+    pub fn delete_conversation(&self, id: &str) -> Result<String> {
+        self.conversations.delete(id, &self.trash)
+    }
+
+    /// Takes something out of the trash. Returns the name of the document or the id of the conversation.
+    pub fn bring_back(&self, id: &str) -> Result<(Kind, String)> {
+        let deleted = self.trash.find(id)?;
+        let name = match deleted.kind {
+            Kind::Document => self.documents.bring_back(&deleted, &self.trash),
+            Kind::Conversation => self.conversations.bring_back(&deleted, &self.trash),
+        };
+        Ok((deleted.kind, name?))
+    }
+
+    /// Documents with sources that have changed since, and how many.
+    pub fn outdated(&self) -> Vec<(String, usize)> {
+        let count = |name: String| {
+            let count = self.documents.outdated(&name, &self.files).ok()?.len();
+            (count > 0).then_some((name, count))
+        };
+        self.documents
+            .list()
+            .into_iter()
+            .filter_map(count)
+            .collect()
+    }
+
+    /// All documents as Word, Excel and PDF files in one zip file, and what is wrong with those that are left out.
+    pub fn export_all(&self) -> Result<(Vec<u8>, Vec<String>)> {
+        let failed = |error: &dyn std::fmt::Display| format!("Không tạo được file zip: {error}");
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        let mut problems = Vec::new();
+        for name in self.documents.list() {
+            match self.documents.export(&name, None, &self.files) {
+                Ok(data) => zip
+                    .start_file(&name[..], SimpleFileOptions::default())
+                    .map_err(|error| failed(&error))
+                    .and_then(|()| zip.write_all(&data).map_err(|error| failed(&error)))?,
+                Err(problem) => problems.push(format!("{name}: {problem}")),
+            }
+        }
+        let data = zip.finish().map_err(|error| failed(&error))?.into_inner();
+        Ok((data, problems))
+    }
+
+    /// What was said in a conversation, as a Word file.
+    pub fn export_conversation(&self, conversation: &Conversation) -> Result<Vec<u8>> {
+        word::write(&conversation.document(), &self.files)
     }
 
     /// What the user wants the agent to keep to in this project.
@@ -74,5 +145,130 @@ impl Project {
         }
         std::fs::write(self.files.root().join(OWN).join(INSTRUCTIONS), text)
             .map_err(|error| format!("Không lưu được quy ước: {error}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read as _;
+
+    use super::*;
+
+    fn unzipped(data: &[u8], name: &str) -> String {
+        let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+        let mut text = String::new();
+        let mut file = zip.by_name(name).unwrap();
+        file.read_to_string(&mut text).unwrap();
+        text
+    }
+
+    #[test]
+    fn deleted_things_can_be_brought_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        let save = |text: &str| {
+            let saved = project.documents.save("a.docx", text, &project.files);
+            assert_eq!(saved, Ok(vec![]));
+            project.documents.next_turn();
+        };
+        save("một");
+        save("hai");
+        project.delete_document("a.docx").unwrap();
+        assert!(project.documents.list().is_empty() && project.delete_document("a.docx").is_err());
+        save("mới");
+        let mut conversation = Conversation {
+            title: "Viết SRS".into(),
+            ..Conversation::default()
+        };
+        project.conversations.save(&mut conversation).unwrap();
+        project.delete_conversation(&conversation.id).unwrap();
+        assert!(project.conversations.list().is_empty());
+
+        // It is still there after Fuku was closed.
+        drop(project);
+        let project = Project::open(folder.path(), None).unwrap();
+        for deleted in project.trash.list() {
+            let (kind, name) = project.bring_back(&deleted.id).unwrap();
+            match kind {
+                Kind::Document => {
+                    assert_eq!(name, "a (khôi phục).docx");
+                    let document = project.documents.load(&name, None).unwrap();
+                    assert_eq!((&document.text[..], document.latest), ("hai", 2));
+                }
+                Kind::Conversation => {
+                    let found = project.conversations.load(&name).unwrap();
+                    assert_eq!(found.title, "Viết SRS");
+                }
+            }
+            assert!(project.bring_back(&deleted.id).is_err());
+        }
+        assert_eq!(project.trash.list(), []);
+
+        project.delete_document("a.docx").unwrap();
+        project.trash.empty().unwrap();
+        assert_eq!(project.trash.list(), []);
+        project.delete_document("a (khôi phục).docx").unwrap();
+        let about = folder.path().join(OWN).join("trash");
+        let about = about.join(&project.trash.list()[0].id).join("about.json");
+        let text = std::fs::read_to_string(&about).unwrap();
+        let old = text.replace(r#""deleted":"#, r#""deleted":1,"was":"#);
+        std::fs::write(&about, old).unwrap();
+        assert_eq!(Project::open(folder.path(), None).unwrap().trash.list(), []);
+    }
+
+    #[test]
+    fn everything_can_be_exported_at_once() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        for (name, text) in [
+            ("a.docx", "# A"),
+            ("b.xlsx", "| A |\n|---|\n| 1 |"),
+            ("c.pdf", "\\foo"),
+        ] {
+            project.documents.save(name, text, &project.files).unwrap();
+        }
+        let (data, problems) = project.export_all().unwrap();
+        let zip = zip::ZipArchive::new(Cursor::new(&data)).unwrap();
+        let mut names: Vec<_> = zip.file_names().map(Result::unwrap).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["a.docx", "b.xlsx"]);
+        assert!(problems.len() == 1 && problems[0].starts_with("c.pdf: "));
+    }
+
+    #[test]
+    fn pictures_go_into_word_and_excel() {
+        use image::ImageFormat;
+        let folder = tempfile::tempdir().unwrap();
+        for (name, format) in [("a b.png", ImageFormat::Png), ("c.jpg", ImageFormat::Jpeg)] {
+            let data = pictures::tests::sample(900, 1800, format);
+            std::fs::write(folder.path().join(name), data).unwrap();
+        }
+        let project = Project::open(folder.path(), None).unwrap();
+        let text =
+            "# A\n\n![Màn hình](a b.png)\n\n*Hình 1*\n\n- Bước\n  ![\"B\"](c.jpg)\n\n![](x.png)\n";
+        let problems = project.documents.save("a.docx", text, &project.files);
+        assert_eq!(
+            problems.unwrap(),
+            ["Ảnh chưa chèn được. Không có file \"x.png\" trong dự án."]
+        );
+        let data = project.documents.export("a.docx", None, &project.files);
+        let data = data.unwrap();
+        let document = unzipped(&data, "word/document.xml");
+        // 380 points high.
+        assert_eq!(document.matches(r#"cx="2413000" cy="4826000""#).count(), 4);
+        assert!(document.contains("descr=\"Màn hình\"") && document.contains("[Thiếu ảnh x.png]"));
+        let parts = unzipped(&data, "word/_rels/document.xml.rels");
+        assert!(parts.contains("media/image1.png") && parts.contains("media/image2.jpg"));
+
+        project
+            .documents
+            .save("a.xlsx", text, &project.files)
+            .unwrap();
+        let data = project.documents.export("a.xlsx", None, &project.files);
+        let zip = zip::ZipArchive::new(Cursor::new(data.unwrap())).unwrap();
+        assert!(
+            zip.file_names()
+                .any(|name| name.unwrap() == "xl/media/image1.png")
+        );
     }
 }

@@ -3,7 +3,7 @@ use std::{fs, path::PathBuf};
 use serde_json::{Value, json};
 
 use crate::{
-    Engine, EngineError, Options, PROVIDER_KEY, Result, Said, TOOL_TOKEN,
+    Engine, EngineError, Options, PROVIDER_KEY, Result, Said, TOOL_TOKEN, Usage,
     process::Process,
     tools::{SERVER, ToolServer},
 };
@@ -25,6 +25,7 @@ const DISABLED_FEATURES: [&str; 7] = [
 pub(crate) struct Codex {
     home: PathBuf,
     conversation: Option<String>,
+    pub usage: Usage,
 }
 
 impl Codex {
@@ -35,6 +36,7 @@ impl Codex {
         Ok(Self {
             home,
             conversation: None,
+            usage: Usage::default(),
         })
     }
 
@@ -45,6 +47,7 @@ impl Codex {
         tools: &ToolServer,
         said: &mut Said<'_>,
     ) -> Result<String> {
+        self.usage = Usage::default();
         let mut command = options.isolated_command();
         command
             .env("CODEX_HOME", &self.home)
@@ -71,6 +74,9 @@ impl Codex {
         ];
         settings
             .extend(DISABLED_FEATURES.map(|feature| (format!("features.{feature}"), json!(false))));
+        if let Some(effort) = options.effort {
+            settings.push(("model_reasoning_effort".into(), json!(effort.name())));
+        }
         if let Some(provider) = &options.provider {
             command.env(PROVIDER_KEY, &provider.api_key);
             // Someone who chose their own server does not expect Codex to report to OpenAI.
@@ -122,7 +128,12 @@ impl Codex {
                         &text_of(&event["error"]["message"]),
                     ));
                 }
-                Some("turn.completed") => break,
+                Some("turn.completed") => {
+                    let count = |name| event["usage"][name].as_u64().unwrap_or_default();
+                    self.usage.input = count("input_tokens");
+                    self.usage.output = count("output_tokens");
+                    break;
+                }
                 _ => {}
             }
         }

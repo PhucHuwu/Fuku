@@ -70,7 +70,8 @@ impl Outside for Links<'_> {
     }
 
     fn picture(&mut self, path: &str) -> Result<(String, Vec<u8>)> {
-        self.files.picture(path)
+        let (kind, data) = self.files.picture(path)?;
+        Ok((kind.into(), data))
     }
 
     fn diagram(&mut self, text: &str) -> Result<(Vec<u8>, f32)> {

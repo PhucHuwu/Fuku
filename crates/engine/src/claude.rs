@@ -1,9 +1,10 @@
 use serde_json::json;
 
 use crate::{
-    Engine, EngineError, Options, Result, Said, TOOL_TOKEN,
+    Engine, EngineError, Options, Result, Said, TOOL_TOKEN, Usage,
     process::Process,
     tools::{SERVER, ToolServer},
+    usage::limits,
 };
 
 const ENGINE: Engine = Engine::Claude;
@@ -11,6 +12,7 @@ const ENGINE: Engine = Engine::Claude;
 /// Claude Code in its scripting mode: one process that reads requests and writes events.
 pub(crate) struct Claude {
     process: Process,
+    pub usage: Usage,
 }
 
 impl Claude {
@@ -62,6 +64,9 @@ impl Claude {
         if let Some(model) = &options.model {
             command.args(["--model", model]);
         }
+        if let Some(effort) = options.effort {
+            command.args(["--effort", effort.name()]);
+        }
         if let Some(provider) = &options.provider {
             command
                 .env("CLAUDE_CONFIG_DIR", options.state_dir.join(".claude"))
@@ -77,10 +82,12 @@ impl Claude {
         }
         Ok(Self {
             process: Process::start(ENGINE, command)?,
+            usage: Usage::default(),
         })
     }
 
     pub async fn ask(&mut self, text: &str, said: &mut Said<'_>) -> Result<String> {
+        self.usage = Usage::default();
         let message = json!({ "type": "user", "message": { "role": "user", "content": text } });
         self.process.send(&message.to_string()).await;
         loop {
@@ -102,7 +109,15 @@ impl Claude {
                     }
                 }
                 (Some("assistant"), _) => self.process.answered(),
+                (Some("rate_limit_event"), _) => {
+                    self.usage.limits = limits(&event["rate_limit_info"]);
+                }
                 (Some("result"), _) => {
+                    let count = |name| event["usage"][name].as_u64().unwrap_or_default();
+                    self.usage.input = count("input_tokens")
+                        + count("cache_creation_input_tokens")
+                        + count("cache_read_input_tokens");
+                    self.usage.output = count("output_tokens");
                     let text = event["result"].as_str().unwrap_or_default();
                     return if event["is_error"] == true {
                         Err(EngineError::explain(ENGINE, text))

@@ -9,7 +9,7 @@ use std::{
 };
 
 use fuku_engine::Options;
-use fuku_workspace::{Chat, Entry, Event, Latex, Message, Project, Skills};
+use fuku_workspace::{Chat, Entry, Event, Latex, Message, Project, Skills, State};
 
 use crate::Outcome;
 
@@ -26,18 +26,36 @@ pub async fn run(
     let skills = Arc::new(Skills::new(skills));
     let start = Instant::now();
     let report = move |event| {
-        if let Event::Entry {
-            entry: Entry::Tool { action, target, ok },
-        } = event
-        {
-            let mark = if ok { "" } else { " (không được)" };
-            println!(
-                "\n  [{:>4}s] {action} {target}{mark}",
-                start.elapsed().as_secs()
-            );
-        }
+        let Event::Entry { entry } = event else {
+            return;
+        };
+        let line = match entry {
+            Entry::Tool { action, target, ok } => {
+                let mark = if ok { "" } else { " (không được)" };
+                format!("{action} {target}{mark}")
+            }
+            Entry::Question { questions } => {
+                let asked = questions.iter().map(|question| {
+                    format!("? {} ({})", question.question, question.options.join(" / "))
+                });
+                asked.collect::<Vec<_>>().join("\n          ")
+            }
+            Entry::Plan { steps } => {
+                let steps = steps.iter().map(|step| {
+                    let mark = match step.state {
+                        State::Todo => ' ',
+                        State::Doing => '>',
+                        State::Done => 'x',
+                    };
+                    format!("[{mark}] {}", step.text)
+                });
+                steps.collect::<Vec<_>>().join("\n          ")
+            }
+            _ => return,
+        };
+        println!("\n  [{:>4}s] {line}", start.elapsed().as_secs());
     };
-    let mut chat = Chat::open(options, Arc::clone(&project), skills, &[], report).await?;
+    let mut chat = Chat::open(options, Arc::clone(&project), skills, &[], "", report).await?;
     for text in messages {
         println!("\n> {text}\n");
         project.documents.next_turn();
