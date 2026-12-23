@@ -9,11 +9,13 @@ use std::{
     time::SystemTime,
 };
 
+use fuku_engine::Answer;
+use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 use walkdir::{DirEntry, WalkDir};
 
-use crate::{OWN, Reading, Result, reading};
+use crate::{OWN, Reading, Result, pictures, reading};
 
 /// Folders that programs fill by themselves.
 const SKIPPED: [&str; 16] = [
@@ -130,24 +132,67 @@ impl Files {
         Ok(found)
     }
 
-    /// The kind and the content of a picture.
-    pub(crate) fn picture(&self, path: &str) -> Result<(String, Vec<u8>)> {
-        let file = self.resolve(path)?;
+    fn picture_file(&self, path: &str) -> Result<Vec<u8>> {
+        // Written the way addresses of web pages are.
+        let file = self.resolve(path).or_else(|error| {
+            self.resolve(&percent_decode_str(path).decode_utf8_lossy())
+                .map_err(|_| error)
+        })?;
         let data = fs::metadata(&file)
             .and_then(|data| {
                 let small = data.len() <= LARGEST_PICTURE;
                 small.then(|| fs::read(&file)).transpose()
             })
             .map_err(|error| format!("Không đọc được ảnh: {error}"))?;
-        let data = data.ok_or_else(|| format!("Ảnh \"{path}\" lớn hơn 20 MB."))?;
-        let kind = if data.starts_with(b"\x89PNG") {
-            "png"
-        } else if data.starts_with(b"\xff\xd8\xff") {
-            "jpg"
-        } else {
-            return Err(format!("\"{path}\" không phải ảnh PNG hoặc JPG."));
+        data.ok_or_else(|| format!("Ảnh \"{path}\" lớn hơn 20 MB."))
+    }
+
+    /// A picture for a document: `png` or `jpg`, and the content.
+    pub fn picture(&self, path: &str) -> Result<(&'static str, Vec<u8>)> {
+        pictures::for_document(self.picture_file(path)?)
+            .ok_or_else(|| format!("\"{path}\" không phải ảnh PNG hoặc JPG."))
+    }
+
+    /// What the agent gets when it opens a file: a page of text, or a picture that it can look at.
+    pub fn show(&self, path: &str, start: usize) -> Result<Answer> {
+        let text = self.page(path, start)?;
+        if !pictures::is_picture(path) {
+            return Ok(text.into());
+        }
+        let pictures = pictures::for_agent(&self.picture_file(path)?)
+            .ok_or("Không đọc được ảnh này. File có thể bị hỏng.")?;
+        let text = match pictures.len() {
+            1 => text,
+            count => format!("{text}Ảnh dài nên được cắt thành {count} phần, từ trên xuống."),
         };
-        Ok((kind.into(), data))
+        Ok(Answer { text, pictures })
+    }
+
+    /// Keeps a picture that the user pasted. Returns its path in the project.
+    pub fn paste(&self, name: &str, data: &[u8]) -> Result<String> {
+        let bad = |char: char| char.is_control() || "\\/:*?\"<>|".contains(char);
+        if name.is_empty() || name.starts_with('.') || name.contains(bad) {
+            return Err("Tên ảnh không hợp lệ.".into());
+        }
+        if data.len() as u64 > LARGEST_PICTURE {
+            return Err("Ảnh lớn hơn 20 MB.".into());
+        }
+        let (end, data) = pictures::for_document(data.into())
+            .filter(|(_, data)| pictures::size(data).is_some())
+            .ok_or("Không đọc được ảnh vừa dán.")?;
+        let folder = self.root.join(OWN).join(ATTACHED);
+        let names = (1..).map(|number| match number {
+            1 => format!("{name}.{end}"),
+            _ => format!("{name} ({number}).{end}"),
+        });
+        let name = names
+            .into_iter()
+            .find(|name| !folder.join(name).exists())
+            .expect("there is always another number");
+        fs::create_dir_all(&folder)
+            .and_then(|()| fs::write(folder.join(&name), data))
+            .map_err(|error| format!("Không lưu được ảnh: {error}"))?;
+        Ok(format!("{OWN}/{ATTACHED}/{name}"))
     }
 
     pub fn read(&self, path: &str) -> Result<Arc<Reading>> {
@@ -296,7 +341,7 @@ impl Files {
             let office = ["docx", "xlsx", "xls", "pdf"]
                 .iter()
                 .any(|end| file.path.ends_with(end));
-            if file.size > LARGEST_SEARCHED && !office {
+            if (file.size > LARGEST_SEARCHED && !office) || pictures::is_picture(&file.path) {
                 continue;
             }
             let Ok(reading) = self.read(&file.path) else {
@@ -342,7 +387,11 @@ pub(crate) fn fold(text: &str) -> String {
 }
 
 pub(crate) fn unit(reading: &Reading) -> &'static str {
-    if reading.lines { "dòng" } else { "đoạn" }
+    match reading {
+        Reading { lines: true, .. } => "dòng",
+        Reading { picture: true, .. } => "ảnh",
+        _ => "đoạn",
+    }
 }
 
 fn hidden(entry: &DirEntry) -> bool {
@@ -383,7 +432,10 @@ fn shorten(text: &str, most: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use image::ImageFormat;
+
     use super::*;
+    use crate::pictures::tests::sample;
 
     fn project() -> (tempfile::TempDir, Files) {
         let folder = tempfile::tempdir().unwrap();
@@ -474,5 +526,33 @@ mod tests {
         // The same name written the way a Mac does.
         let other: String = "Biên bản.txt".nfd().collect();
         assert!(files.page(&other, 2).unwrap().contains("2| Mỗi ca"));
+    }
+
+    #[test]
+    fn pictures_can_be_pasted_and_looked_at() {
+        let (_folder, files) = project();
+        let data = sample(40, 30, ImageFormat::Png);
+        let path = files.paste("Ảnh 1", &data).unwrap();
+        assert_eq!(path, ".fuku/attached/Ảnh 1.png");
+        let other = files.paste("Ảnh 1", &sample(9, 9, ImageFormat::WebP));
+        assert_eq!(other.unwrap(), ".fuku/attached/Ảnh 1 (2).png");
+        let shown = files.show(&path, 0).unwrap();
+        assert_eq!(shown.pictures[0].data, data);
+        assert_eq!(
+            shown.text,
+            ".fuku/attached/Ảnh 1.png, ảnh 1–1 trên 1\n1| Ảnh 40 × 30, 1 KB\n"
+        );
+        assert!(files.show("Biên bản.txt", 0).unwrap().pictures.is_empty());
+        let spaced = files.picture(".fuku/attached/%E1%BA%A2nh%201.png");
+        assert_eq!(spaced.unwrap(), ("png", data));
+        for (name, data) in [
+            ("../a", &b"x"[..]),
+            ("a", b"x"),
+            ("a", b"\x89PNG\r\n\x1a\n"),
+        ] {
+            assert!(files.paste(name, data).is_err(), "{name}");
+        }
+        fs::write(files.root().join("hỏng.png"), "x").unwrap();
+        assert!(files.show("hỏng.png", 0).is_err() && files.picture("Biên bản.txt").is_err());
     }
 }

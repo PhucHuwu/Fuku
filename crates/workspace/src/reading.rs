@@ -9,6 +9,8 @@ use regex::Regex;
 use serde::Serialize;
 use thiserror::Error;
 
+use crate::pictures;
+
 /// Longer passages are split, because a citation of several pages is no help.
 const LONGEST: usize = 1500;
 /// A PDF with fewer letters than this per page was scanned.
@@ -19,6 +21,8 @@ const FEWEST_LETTERS: usize = 20;
 pub struct Reading {
     /// Whether passages are the lines of a text file.
     pub lines: bool,
+    /// Whether it is a picture. Its only passage tells the size.
+    pub picture: bool,
     pub passages: Vec<Passage>,
 }
 
@@ -33,7 +37,9 @@ pub struct Passage {
 /// The message can be shown to the user as is.
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
 pub enum ReadingError {
-    #[error("Chưa đọc được loại file này. Fuku đọc được Word (.docx), Excel, PDF và mọi file chữ.")]
+    #[error(
+        "Chưa đọc được loại file này. Fuku đọc được Word (.docx), Excel, PDF, ảnh PNG hoặc JPG và mọi file chữ."
+    )]
     Unsupported,
     #[error("File không có chữ nào.")]
     Empty,
@@ -52,6 +58,9 @@ pub fn read(name: &str, data: &[u8]) -> Result<Reading, ReadingError> {
         .extension()
         .map(|extension| extension.to_string_lossy().to_lowercase())
         .unwrap_or_default();
+    if pictures::is_picture(name) {
+        return picture(data);
+    }
     let passages = match extension.as_str() {
         "docx" | "docm" | "dotx" | "doc" => office(&read_outline(data).map_err(refused)?),
         "xlsx" | "xlsm" | "xltx" => match read_outline(data) {
@@ -70,7 +79,19 @@ pub fn read(name: &str, data: &[u8]) -> Result<Reading, ReadingError> {
     }
     Ok(Reading {
         lines: false,
+        picture: false,
         passages,
+    })
+}
+
+/// The size of the file is part of it, so that another picture under the same name is noticed.
+fn picture(data: &[u8]) -> Result<Reading, ReadingError> {
+    let (width, height) = pictures::size(data).ok_or(ReadingError::Unsupported)?;
+    let text = format!("Ảnh {width} × {height}, {} KB", data.len().div_ceil(1024));
+    Ok(Reading {
+        lines: false,
+        picture: true,
+        passages: vec![passage(text)],
     })
 }
 
@@ -84,6 +105,7 @@ fn lines(data: &[u8]) -> Result<Reading, ReadingError> {
     let passages = text.lines().map(|line| passage(line.trim_end())).collect();
     Ok(Reading {
         lines: true,
+        picture: false,
         passages,
     })
 }

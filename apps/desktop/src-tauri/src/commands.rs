@@ -8,9 +8,10 @@ use std::{
 };
 
 use base64::prelude::{BASE64_STANDARD, Engine as _};
-use fuku_engine::ChatGpt;
+use fuku_engine::{ChatGpt, Limit};
 use fuku_workspace::{
-    Conversation, Document, Found, Heading, Hit, Message, Reading, Skill, UseCases,
+    Comment, Conversation, Deleted, Document, Found, Heading, Hit, Kind, Message, Outdated,
+    Reading, Skill, UseCases,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -19,6 +20,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::{
     connection::{Connection, has_claude, key, save_key},
     desk::{Desk, Outcome, last_event, title},
+    preferences::{self, Preferences, Taken},
 };
 
 type Answer<T = ()> = Result<T, String>;
@@ -183,13 +185,14 @@ pub fn conversation(desk: OnDesk, folder: PathBuf, id: String) -> Answer<Convers
     })
 }
 
+/// Returns the id in the trash.
 #[tauri::command]
-pub fn delete_conversation(desk: OnDesk, folder: PathBuf, id: String) -> Answer {
+pub fn delete_conversation(desk: OnDesk, folder: PathBuf, id: String) -> Answer<String> {
     if desk.answering().is_some_and(|record| record.id == id) {
         return Err("AI đang trả lời ở cuộc trò chuyện này. Hãy dừng trước khi xóa.".into());
     }
     desk.forget();
-    desk.project(folder)?.conversations.delete(&id)
+    desk.project(folder)?.delete_conversation(&id)
 }
 
 #[tauri::command]
@@ -205,6 +208,39 @@ pub fn rename_conversation(desk: OnDesk, folder: PathBuf, id: String, name: Stri
 pub fn pin_conversation(desk: OnDesk, folder: PathBuf, id: String, pinned: bool) -> Answer {
     let project = desk.project(folder)?;
     desk.change_conversation(&project, &id, |one| one.pinned = pinned)
+}
+
+/// Returns the id of a new conversation that goes on after the entry at `index`.
+#[tauri::command]
+pub fn fork_conversation(
+    desk: OnDesk,
+    folder: PathBuf,
+    id: String,
+    index: usize,
+) -> Answer<String> {
+    let project = desk.project(folder)?;
+    let mut fork = desk.conversation(&project, &id)?.fork(index)?;
+    project.conversations.save(&mut fork)?;
+    Ok(fork.id)
+}
+
+#[tauri::command]
+pub async fn export_conversation(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    id: String,
+    file: PathBuf,
+) -> Answer {
+    let project = desk.project(folder)?;
+    let conversation = desk.conversation(&project, &id)?;
+    blocking(move || write(&file, &project.export_conversation(&conversation)?)).await
+}
+
+/// Makes a document from an answer. Returns its name.
+#[tauri::command]
+pub fn keep_answer(desk: OnDesk, folder: PathBuf, title: String, text: String) -> Answer<String> {
+    let project = desk.project(folder)?;
+    project.documents.keep(&title, &text, &project.files)
 }
 
 #[tauri::command]
@@ -291,6 +327,35 @@ pub async fn attach(desk: OnDesk<'_>, folder: PathBuf, file: PathBuf) -> Answer<
     blocking(move || project.files.attach(&file)).await
 }
 
+/// A picture as an address that the web view can show.
+#[tauri::command]
+pub async fn picture(desk: OnDesk<'_>, folder: PathBuf, path: String) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let (kind, data) = project.files.picture(&path)?;
+        let kind = if kind == "jpg" { "jpeg" } else { kind };
+        let data = BASE64_STANDARD.encode(data);
+        Ok(format!("data:image/{kind};base64,{data}"))
+    })
+    .await
+}
+
+/// `data` is in Base64. Returns the path of the picture in the project.
+#[tauri::command]
+pub async fn paste_picture(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    data: String,
+) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let data = BASE64_STANDARD.decode(data).map_err(text)?;
+        project.files.paste(&name, &data)
+    })
+    .await
+}
+
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Answer<T> + Send + 'static,
 ) -> Answer<T> {
@@ -350,11 +415,81 @@ pub fn restore_document(desk: OnDesk, folder: PathBuf, name: String, version: u3
     project.documents.restore(&name, version, &project.files)
 }
 
+/// Returns the id in the trash.
 #[tauri::command]
-pub fn delete_document(desk: OnDesk, folder: PathBuf, name: String) -> Answer {
+pub fn delete_document(desk: OnDesk, folder: PathBuf, name: String) -> Answer<String> {
     let project = desk.project(folder)?;
     desk.take_documents()?;
-    project.documents.delete(&name)
+    project.delete_document(&name)
+}
+
+#[tauri::command]
+pub fn comments(desk: OnDesk, folder: PathBuf, name: String) -> Answer<Vec<Comment>> {
+    Ok(desk.project(folder)?.documents.comments(&name))
+}
+
+#[tauri::command]
+pub fn save_comments(
+    desk: OnDesk,
+    folder: PathBuf,
+    name: String,
+    comments: Vec<Comment>,
+) -> Answer {
+    desk.project(folder)?
+        .documents
+        .save_comments(&name, &comments)
+}
+
+/// Documents with sources that have changed since, and how many.
+#[tauri::command]
+pub async fn outdated(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<(String, usize)>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.outdated())).await
+}
+
+#[tauri::command]
+pub async fn outdated_sources(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+) -> Answer<Vec<Outdated>> {
+    let project = desk.project(folder)?;
+    blocking(move || project.documents.outdated(&name, &project.files)).await
+}
+
+#[tauri::command]
+pub async fn confirm_sources(desk: OnDesk<'_>, folder: PathBuf, name: String) -> Answer {
+    let project = desk.project(folder)?;
+    desk.idle()?;
+    blocking(move || project.documents.confirm_sources(&name, &project.files)).await
+}
+
+#[tauri::command]
+pub async fn follow_sources(desk: OnDesk<'_>, folder: PathBuf, name: String) -> Answer<usize> {
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    blocking(move || project.documents.follow_sources(&name, &project.files)).await
+}
+
+#[tauri::command]
+pub fn trash(desk: OnDesk, folder: PathBuf) -> Answer<Vec<Deleted>> {
+    Ok(desk.project(folder)?.trash.list())
+}
+
+/// Returns the name of the document or the id of the conversation.
+#[tauri::command]
+pub fn bring_back(desk: OnDesk, folder: PathBuf, id: String) -> Answer<(Kind, String)> {
+    desk.project(folder)?.bring_back(&id)
+}
+
+#[tauri::command]
+pub fn delete_for_good(desk: OnDesk, folder: PathBuf, id: String) -> Answer {
+    desk.project(folder)?.trash.delete(&id)
+}
+
+#[tauri::command]
+pub fn empty_trash(desk: OnDesk, folder: PathBuf) -> Answer {
+    desk.project(folder)?.trash.empty()
 }
 
 /// Saves what the user has written. `version` is the one they started from.
@@ -418,6 +553,18 @@ pub async fn export_document(
     blocking(move || {
         let data = project.documents.export(&name, version, &project.files)?;
         write(&file, &data)
+    })
+    .await
+}
+
+/// Saves all documents in one zip file. Returns what is wrong with those that are left out.
+#[tauri::command]
+pub async fn export_all(desk: OnDesk<'_>, folder: PathBuf, file: PathBuf) -> Answer<Vec<String>> {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let (data, problems) = project.export_all()?;
+        write(&file, &data)?;
+        Ok(problems)
     })
     .await
 }
@@ -489,6 +636,42 @@ pub async fn install_skills(desk: OnDesk<'_>, from: PathBuf) -> Answer<Vec<Strin
 #[tauri::command]
 pub fn delete_skill(desk: OnDesk, id: String) -> Answer {
     desk.skills.delete(&id)
+}
+
+/// Saves a skill as a zip file for a colleague.
+#[tauri::command]
+pub async fn export_skill(desk: OnDesk<'_>, id: String, file: PathBuf) -> Answer {
+    let skills = Arc::clone(&desk.skills);
+    blocking(move || write(&file, &skills.export(&id)?)).await
+}
+
+#[tauri::command]
+pub fn preferences(desk: OnDesk) -> Preferences {
+    Preferences::load(&desk.data)
+}
+
+#[tauri::command]
+pub fn save_preferences(desk: OnDesk, preferences: Preferences) -> Answer {
+    preferences.save(&desk.data)?;
+    // The next message starts an agent that knows them.
+    desk.forget();
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct UsageView {
+    answers: Vec<Taken>,
+    limits: Vec<Limit>,
+}
+
+#[tauri::command]
+pub fn usage(desk: OnDesk) -> UsageView {
+    let connection = Connection::load(&desk.data);
+    let claude = matches!(connection, Ok(Some(Connection::Claude { .. })));
+    UsageView {
+        answers: preferences::taken(&desk.data),
+        limits: if claude { desk.limits() } else { Vec::new() },
+    }
 }
 
 const LOCKED: &str = "Không ghi được file. Nếu file đang mở trong chương trình khác, hãy đóng lại hoặc lưu với tên khác.";

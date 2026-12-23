@@ -16,6 +16,7 @@ use axum::{
     middleware::{Next, from_fn_with_state},
     response::{IntoResponse, Response},
 };
+use base64::prelude::{BASE64_STANDARD, Engine as _};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
     handler::server::common::schema_for_input,
@@ -44,7 +45,31 @@ pub struct Tool {
     run: Box<Run>,
 }
 
-type Run = dyn Fn(Value) -> Result<String, String> + Send + Sync;
+type Run = dyn Fn(Value) -> Result<Answer, String> + Send + Sync;
+
+/// What the agent gets back from a tool.
+#[derive(Clone, Debug, Default)]
+pub struct Answer {
+    pub text: String,
+    /// The agent sees these, if its model can.
+    pub pictures: Vec<Picture>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    /// Such as `image/png`.
+    pub kind: &'static str,
+    pub data: Vec<u8>,
+}
+
+impl From<String> for Answer {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            ..Self::default()
+        }
+    }
+}
 
 impl Tool {
     /// Declares a tool. The agent reads the `Err` text, corrects its input and calls again.
@@ -52,6 +77,15 @@ impl Tool {
         name: &'static str,
         description: &'static str,
         run: impl Fn(Input) -> Result<String, String> + Send + Sync + 'static,
+    ) -> Self {
+        Self::with_pictures(name, description, move |input| run(input).map(Answer::from))
+    }
+
+    /// Like `new`, for a tool that can also show something.
+    pub fn with_pictures<Input: JsonSchema + DeserializeOwned + 'static>(
+        name: &'static str,
+        description: &'static str,
+        run: impl Fn(Input) -> Result<Answer, String> + Send + Sync + 'static,
     ) -> Self {
         let schema = schema_for_input::<Input>().expect("the input of a tool must be a struct");
         Self {
@@ -187,7 +221,13 @@ impl ServerHandler for Handler {
         // Tools read and write files, which would block the server.
         let outcome = spawn_blocking(move || (tools[index].run)(input)).await;
         let result = match outcome {
-            Ok(Ok(text)) => CallToolResult::success(vec![ContentBlock::text(text)]),
+            Ok(Ok(Answer { text, pictures })) => {
+                let mut content = vec![ContentBlock::text(text)];
+                content.extend(pictures.into_iter().map(|picture| {
+                    ContentBlock::image(BASE64_STANDARD.encode(picture.data), picture.kind)
+                }));
+                CallToolResult::success(content)
+            }
             Ok(Err(text)) => CallToolResult::error(vec![ContentBlock::text(text)]),
             Err(_) => {
                 CallToolResult::error(vec![ContentBlock::text("Công cụ gặp lỗi bên trong Fuku.")])

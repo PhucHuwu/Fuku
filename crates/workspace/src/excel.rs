@@ -15,6 +15,8 @@ const LONGEST_NAME: usize = 31;
 const WIDEST: f64 = 38.0;
 /// Height of an empty row in pixels.
 const ROW: f32 = 20.0;
+/// In pixels, about a page in landscape.
+const WIDEST_PICTURE: f64 = 900.0;
 
 pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
     let Parsed { blocks, sources } = parse(text, files);
@@ -46,7 +48,7 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
     if sheets.is_empty() {
         return Err("Tài liệu chưa có bảng nào để đưa vào Excel.".into());
     }
-    build(&sheets).map_err(|error| format!("Không tạo được file Excel: {error}"))
+    build(&sheets, files).map_err(|error| format!("Không tạo được file Excel: {error}"))
 }
 
 fn cell(text: &str) -> Vec<Span> {
@@ -56,7 +58,10 @@ fn cell(text: &str) -> Vec<Span> {
     }]
 }
 
-fn build(sheets: &[(String, Vec<Block>)]) -> std::result::Result<Vec<u8>, XlsxError> {
+fn build(
+    sheets: &[(String, Vec<Block>)],
+    files: &Files,
+) -> std::result::Result<Vec<u8>, XlsxError> {
     let base = Format::new()
         .set_font_name("Times New Roman")
         .set_font_size(12)
@@ -112,6 +117,17 @@ fn build(sheets: &[(String, Vec<Block>)]) -> std::result::Result<Vec<u8>, XlsxEr
                 }
                 Block::Diagram(text) if UseCases::parse(text).is_ok() => {
                     row += insert(sheet, row, text)? + 1;
+                }
+                Block::Picture { path, text } if files.picture(path).is_ok() => {
+                    let (_, data) = files.picture(path).map_err(XlsxError::ParameterError)?;
+                    let image = Image::new_from_buffer(&data)?;
+                    let scale = (WIDEST_PICTURE / image.width()).min(1.0);
+                    let (width, height) = (image.width() * scale, image.height() * scale);
+                    let image = image
+                        .set_scale_to_size(width, height, true)
+                        .set_alt_text(text);
+                    sheet.insert_image(row, 0, &image)?;
+                    row += (height / f64::from(ROW)).ceil() as u32 + 1;
                 }
                 block => {
                     for line in lines(block) {
@@ -174,6 +190,7 @@ fn lines(block: &Block) -> Vec<String> {
     match block {
         Block::Paragraph(spans) => plain(spans).lines().map(Into::into).collect(),
         Block::Code(text) | Block::Diagram(text) => text.lines().map(Into::into).collect(),
+        Block::Picture { text, .. } => vec![text.clone()],
         Block::Quote(blocks) => blocks.iter().flat_map(lines).collect(),
         Block::List { start, items } => {
             let mut all = Vec::new();

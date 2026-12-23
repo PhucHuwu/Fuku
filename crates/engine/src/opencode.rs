@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use crate::{
-    Engine, EngineError, Options, PROVIDER_KEY, Protocol, Provider, Result, Said,
+    Engine, EngineError, Options, PROVIDER_KEY, Protocol, Provider, Result, Said, Usage,
     process::Process,
     tools::{SERVER, ToolServer},
 };
@@ -21,6 +21,7 @@ pub(crate) struct OpenCode {
     last_id: u64,
     /// What the agent has said since its last tool call.
     answer: String,
+    pub usage: Usage,
 }
 
 impl OpenCode {
@@ -50,6 +51,7 @@ impl OpenCode {
             session: String::new(),
             last_id: 0,
             answer: String::new(),
+            usage: Usage::default(),
         };
         let work_dir = absolute(&options.work_dir).map_err(|error| options.failed(error))?;
         let authorization =
@@ -79,21 +81,35 @@ impl OpenCode {
             .map_err(|_| options.failed("quá thời gian chờ khởi động"))??;
         // Should a later version read the configuration differently, documents must still not go to anyone else.
         if options.provider.is_some()
-            && !models(&session).all(|model| model.starts_with(&format!("{PROVIDER}/")))
+            && !choices(&session, "model").all(|model| model.starts_with(&format!("{PROVIDER}/")))
         {
             return Err(options.failed("có model ngoài máy chủ đã chọn"));
         }
         opencode.session = session["sessionId"].as_str().unwrap_or_default().into();
+        if let Some(effort) = options.effort.map(|effort| effort.name())
+            && choices(&session, "effort").any(|choice| choice == effort)
+        {
+            let setting =
+                json!({ "sessionId": opencode.session, "configId": "effort", "value": effort });
+            opencode
+                .request("session/set_config_option", setting)
+                .await?;
+        }
         Ok(opencode)
     }
 
     pub async fn ask(&mut self, text: &str, said: &mut Said<'_>) -> Result<String> {
         self.answer.clear();
+        self.usage = Usage::default();
         let prompt =
             json!({ "sessionId": self.session, "prompt": [{ "type": "text", "text": text }] });
         let result = self
             .request_and_listen("session/prompt", prompt, said)
             .await?;
+        let count = |name| result["usage"][name].as_u64().unwrap_or_default();
+        self.usage.input =
+            count("inputTokens") + count("cachedReadTokens") + count("cachedWriteTokens");
+        self.usage.output = count("outputTokens") + count("thoughtTokens");
         match result["stopReason"].as_str() {
             Some("end_turn") => Ok(std::mem::take(&mut self.answer)),
             reason => Err(EngineError::Failed {
@@ -226,13 +242,13 @@ fn config(provider: Option<&Provider>, tools: &ToolServer) -> Value {
     config
 }
 
-/// Models that a new session can use.
-fn models(session: &Value) -> impl Iterator<Item = &str> {
+/// What a new session offers for one of its settings.
+fn choices<'a>(session: &'a Value, wanted: &'a str) -> impl Iterator<Item = &'a str> {
     let settings = session["configOptions"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|setting| setting["id"] == "model");
+        .filter(move |setting| setting["id"] == wanted);
     settings
         .flat_map(|setting| setting["options"].as_array().into_iter().flatten())
         .filter_map(|option| option["value"].as_str())

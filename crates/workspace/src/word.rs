@@ -11,6 +11,7 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use crate::{
     Files, Result,
     markdown::{Block, Parsed, Span, parse, plain},
+    pictures,
 };
 
 /// Width of the text on an A4 page with these margins, in twentieths of a point.
@@ -20,11 +21,13 @@ const FIRST_LIST: usize = 3;
 const NARROWEST: usize = 700;
 /// Tallest picture in points, so that its heading and caption fit on the same page.
 const TALLEST: f32 = 600.0;
+/// The same for a picture that is higher than wide, such as a screenshot of a phone.
+const TALLEST_PICTURE: f32 = 380.0;
 /// Pixels for every unit of a drawing, enough for sharp prints.
 const SHARPNESS: f32 = 3.0;
 
 const TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>"#;
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>"#;
 const RELATIONS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
 const PARTS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -65,6 +68,7 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
         lists: Vec::new(),
         shift: usize::from(titled),
         pictures: Vec::new(),
+        files,
         xml: String::new(),
     };
     writer.headings = blocks
@@ -83,15 +87,16 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
         writer.xml
     );
     let mut parts = String::from(PARTS);
-    for number in 1..=writer.pictures.len() {
+    for (index, (kind, _)) in writer.pictures.iter().enumerate() {
+        let number = index + 1;
         let _ = write!(
             parts,
-            r#"<Relationship Id="picture{number}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image{number}.png"/>"#
+            r#"<Relationship Id="picture{number}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image{number}.{kind}"/>"#
         );
     }
     parts.push_str("</Relationships>");
     let (styles, numbering) = (styles(), numbering(&writer.lists));
-    let mut files = vec![
+    let mut content = vec![
         ("[Content_Types].xml".to_string(), TYPES.as_bytes()),
         ("_rels/.rels".into(), RELATIONS.as_bytes()),
         ("word/_rels/document.xml.rels".into(), parts.as_bytes()),
@@ -100,11 +105,11 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
         ("word/numbering.xml".into(), numbering.as_bytes()),
         ("word/footer1.xml".into(), FOOTER.as_bytes()),
     ];
-    for (index, picture) in writer.pictures.iter().enumerate() {
-        files.push((format!("word/media/image{}.png", index + 1), picture));
+    for (index, (kind, data)) in writer.pictures.iter().enumerate() {
+        content.push((format!("word/media/image{}.{kind}", index + 1), data));
     }
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, content) in files {
+    for (name, content) in content {
         zip.start_file(name, SimpleFileOptions::default())
             .map_err(|error| error.to_string())?;
         zip.write_all(content).map_err(|error| error.to_string())?;
@@ -115,7 +120,7 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
         .into_inner())
 }
 
-struct Writer {
+struct Writer<'a> {
     /// Level and text, for the table of contents.
     headings: Vec<(usize, String)>,
     next_heading: usize,
@@ -123,19 +128,23 @@ struct Writer {
     lists: Vec<u64>,
     /// 1 when the first heading is the title.
     shift: usize,
-    /// PNG files.
-    pictures: Vec<Vec<u8>>,
+    /// End of the file name, and the content.
+    pictures: Vec<(&'static str, Vec<u8>)>,
+    files: &'a Files,
     xml: String,
 }
 
-impl Writer {
+impl Writer<'_> {
     fn blocks(&mut self, blocks: &[Block], indent: usize) {
         for (index, block) in blocks.iter().enumerate() {
             let caption = blocks.get(index + 1).is_some_and(is_caption);
             let after = index.checked_sub(1).map(|before| &blocks[before]);
             match (after, block) {
                 (_, Block::Diagram(text)) => self.diagram(text, caption),
-                (Some(Block::Diagram(_)), Block::Paragraph(spans)) if is_caption(block) => {
+                (_, Block::Picture { path, text }) => self.picture(path, text, caption),
+                (Some(Block::Diagram(_) | Block::Picture { .. }), Block::Paragraph(spans))
+                    if is_caption(block) =>
+                {
                     self.paragraph(r#"<w:jc w:val="center"/>"#, spans);
                 }
                 _ => self.block(block, indent),
@@ -152,17 +161,47 @@ impl Writer {
         let Ok((data, picture, words)) = drawn else {
             return self.block(&Block::Code(text.into()), 0);
         };
-        self.pictures.push(data);
+        let size = (picture.width, picture.height);
+        self.insert("png", data, size, TALLEST, &words, caption);
+    }
+
+    /// A picture of the project. One that is missing leaves its description.
+    fn picture(&mut self, path: &str, words: &str, caption: bool) {
+        let found = self.files.picture(path).ok();
+        let found = found.and_then(|(kind, data)| Some((pictures::size(&data)?, kind, data)));
+        let Some(((width, height), kind, data)) = found else {
+            let text = format!("[Thiếu ảnh {path}]");
+            let span = Span {
+                text,
+                ..Span::default()
+            };
+            return self.paragraph(r#"<w:jc w:val="center"/>"#, &[span]);
+        };
+        let size = (width as f32, height as f32);
+        self.insert(kind, data, size, TALLEST_PICTURE, words, caption);
+    }
+
+    /// `size` has 96 units to the inch, and `tallest` is in points.
+    fn insert(
+        &mut self,
+        kind: &'static str,
+        data: Vec<u8>,
+        size: (f32, f32),
+        tallest: f32,
+        words: &str,
+        caption: bool,
+    ) {
+        self.pictures.push((kind, data));
         let number = self.pictures.len();
-        // A drawing has 96 units to the inch, and Word counts 12700 to the point.
-        let (width, height) = (picture.width * 0.75, picture.height * 0.75);
-        let scale = (WIDTH as f32 / 20.0 / width).min(TALLEST / height).min(1.0) * 12700.0;
+        let (width, height) = (size.0 * 0.75, size.1 * 0.75);
+        // Word counts 12700 to the point.
+        let scale = (WIDTH as f32 / 20.0 / width).min(tallest / height).min(1.0) * 12700.0;
         let (width, height) = ((width * scale) as usize, (height * scale) as usize);
         let next = if caption { "<w:keepNext/>" } else { "" };
         let _ = write!(
             self.xml,
-            r#"<w:p><w:pPr>{next}<w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{width}" cy="{height}"/><wp:docPr id="{number}" name="Diagram {number}" descr="{}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="{number}" name="image{number}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="picture{number}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{width}" cy="{height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#,
-            escape(&words)
+            r#"<w:p><w:pPr>{next}<w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{width}" cy="{height}"/><wp:docPr id="{number}" name="Picture {number}" descr="{}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="{number}" name="image{number}.{kind}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="picture{number}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{width}" cy="{height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#,
+            escape(words)
         );
     }
 
@@ -205,6 +244,7 @@ impl Writer {
                 self.paragraph(r#"<w:pStyle w:val="Code"/>"#, &[span]);
             }
             Block::Diagram(text) => self.diagram(text, false),
+            Block::Picture { path, text } => self.picture(path, text, false),
             Block::Quote(blocks) => self.blocks(blocks, indent + 1),
             Block::Contents => self.contents(),
             Block::PageBreak => self
