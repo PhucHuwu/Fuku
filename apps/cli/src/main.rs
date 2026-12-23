@@ -1,7 +1,6 @@
 //! Tries Fuku's engines and template extraction from a terminal, before there is an app.
 
 mod output;
-mod srs;
 
 use std::{
     env,
@@ -50,19 +49,6 @@ enum Action {
     Template {
         /// File mẫu .docx hoặc .xlsx. Nội dung file được gửi tới dịch vụ AI bạn chọn
         file: PathBuf,
-        #[command(flatten)]
-        model: Model,
-        #[arg(long, default_value = "output")]
-        output: PathBuf,
-    },
-    /// Viết SRS từ tài liệu nguồn, không dừng lại để hỏi hay duyệt
-    Srs {
-        /// Tài liệu nguồn. Nội dung được gửi tới dịch vụ AI bạn chọn
-        #[arg(required = true)]
-        files: Vec<PathBuf>,
-        /// Tên dự án
-        #[arg(long)]
-        name: String,
         #[command(flatten)]
         model: Model,
         #[arg(long, default_value = "output")]
@@ -184,15 +170,6 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
             let labelled = runtime()?.block_on(work)?;
             println!("AI đã lưu nhãn {} lần.", labelled.attempts);
             return output::write(&output, &file, &sample, &labelled.labels, &labelled.result);
-        }
-        Action::Srs {
-            files,
-            name,
-            model,
-            output,
-        } => {
-            let options = options(model.engine.into(), model.provider()?, engines)?;
-            srs::write(options, &files, &name, &output)?;
         }
         Action::Check {
             file,

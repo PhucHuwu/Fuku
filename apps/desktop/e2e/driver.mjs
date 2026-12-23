@@ -5,24 +5,30 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const PORT = 4977;
-const WAIT = 20_000;
+const DEBUG_PORT = 4978;
+const WAIT = 12_000;
 
 export async function openApp(app, driver, env) {
-  const process = spawn(driver, [`--port=${PORT}`], { env, stdio: ["ignore", "inherit", "inherit"] });
+  const windows = process.platform === "win32";
+  const programs = [spawn(driver, [`--port=${PORT}`], { env, stdio: ["ignore", "inherit", "inherit"] })];
+  const stop = () => programs.forEach((program) => program.kill());
+  // The driver for WebView2 does not find apps that choose their own profile folder, so it is told where to look.
+  if (windows) programs.push(spawn(app, [], { env: { ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG_PORT}` }, stdio: "inherit" }));
   const call = async (method, path, body) => {
     const response = await fetch(`http://127.0.0.1:${PORT}${path}`, { method, body: body && JSON.stringify(body), headers: { "content-type": "application/json" } });
     const { value } = await response.json();
     if (!response.ok) throw new Error(`${path}: ${value.message}`);
     return value;
   };
-  const webview = globalThis.process.platform === "win32" ? { browserName: "webview2", "ms:edgeOptions": { binary: app, args: [] } } : { "webkitgtk:browserOptions": { binary: app, args: [] } };
+  const webview = windows ? { browserName: "webview2", "ms:edgeOptions": { debuggerAddress: `127.0.0.1:${DEBUG_PORT}` } } : { "webkitgtk:browserOptions": { binary: app, args: [] } };
   let session;
   for (const end = Date.now() + WAIT; !session; ) {
     try {
       session = await call("POST", "/session", { capabilities: { alwaysMatch: webview } });
     } catch (error) {
-      if (Date.now() > end || !String(error).includes("fetch failed")) {
-        process.kill();
+      // The driver or, on Windows, the app may not be ready.
+      if (Date.now() > end || !(windows || String(error).includes("fetch failed"))) {
+        stop();
         throw error;
       }
       await sleep(200);
@@ -52,10 +58,12 @@ export async function openApp(app, driver, env) {
       if (error) throw new Error(`${name}: ${error}`);
       return value;
     },
+    /** Runs JavaScript in the page. */
+    script: (script) => call("POST", `${path}/execute/sync`, { script, args: [] }),
     screenshot: async (file) => writeFileSync(file, Buffer.from(await call("GET", `${path}/screenshot`), "base64")),
     close: async () => {
       await call("DELETE", path).catch(() => undefined);
-      process.kill();
+      stop();
     },
   };
 }
