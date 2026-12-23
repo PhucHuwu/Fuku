@@ -130,7 +130,12 @@ impl Writer {
                     runs(spans)
                 );
             }
-            Block::Paragraph(spans) => self.paragraph(&left(indent), spans),
+            Block::Paragraph(spans) => {
+                // A line in bold introduces what follows it.
+                let label = !spans.is_empty() && spans.iter().all(|span| span.bold);
+                let next = if label { "<w:keepNext/>" } else { "" };
+                self.paragraph(&format!("{next}{}", left(indent)), spans);
+            }
             Block::List { start, items } => {
                 let list = start.map_or(1, |start| {
                     self.lists.push(start);
@@ -196,8 +201,14 @@ impl Writer {
             self.xml.push_str(if head {
                 "<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>"
             } else {
-                "<w:tr>"
+                "<w:tr><w:trPr><w:cantSplit/></w:trPr>"
             });
+            // The start of a table stays on one page, together with the heading above it.
+            let style = if index < 2 && index + 1 < rows.len() {
+                r#"<w:pStyle w:val="TableText"/><w:keepNext/>"#
+            } else {
+                r#"<w:pStyle w:val="TableText"/>"#
+            };
             for (width, cell) in widths.iter().zip(row) {
                 let _ = write!(
                     self.xml,
@@ -215,7 +226,7 @@ impl Writer {
                         ..span.clone()
                     })
                     .collect();
-                self.paragraph(r#"<w:pStyle w:val="TableText"/>"#, &cell);
+                self.paragraph(style, &cell);
                 self.xml.push_str("</w:tc>");
             }
             self.xml.push_str("</w:tr>");
