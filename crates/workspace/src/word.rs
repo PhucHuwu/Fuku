@@ -216,7 +216,7 @@ impl Writer {
                 );
                 if head {
                     self.xml
-                        .push_str(r#"<w:shd w:val="clear" w:color="auto" w:fill="E3EEE8"/>"#);
+                        .push_str(r#"<w:shd w:val="clear" w:color="auto" w:fill="EEF0F3"/>"#);
                 }
                 self.xml.push_str("</w:tcPr>");
                 let cell: Vec<Span> = cell

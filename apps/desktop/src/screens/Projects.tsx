@@ -15,7 +15,7 @@ export function Projects({ current, onOpen, onChoose }: { current: string | null
       </header>
       <div className="actions">
         <button className="primary" onClick={onChoose}>
-          Mở thư mục dự án
+          <Icon name="open" /> Mở thư mục dự án
         </button>
       </div>
       {recent.length > 0 && (
@@ -25,10 +25,14 @@ export function Projects({ current, onOpen, onChoose }: { current: string | null
             {recent.map((folder) => (
               <li key={folder}>
                 <button className="open" onClick={() => onOpen(folder)}>
-                  <strong>
-                    {fileName(folder)} {folder === current && <span className="tag">Đang mở</span>}
-                  </strong>
-                  <span className="muted">{folder}</span>
+                  <span className="tile">
+                    <Icon name="folder" />
+                  </span>
+                  <span>
+                    <strong>{fileName(folder)}</strong>
+                    <span className="muted">{folder}</span>
+                  </span>
+                  {folder === current && <span className="tag">Đang mở</span>}
                 </button>
                 {folder !== current && (
                   <button

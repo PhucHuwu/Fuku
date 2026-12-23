@@ -1,6 +1,6 @@
 import type { Overview } from "../api";
 import { ago } from "../logic";
-import { Delete, Icon, Spinner } from "../ui";
+import { Delete, Icon, Spinner, type IconName } from "../ui";
 
 export type Page = "chat" | "library" | "skills" | "projects" | "connection";
 
@@ -9,15 +9,17 @@ type Props = {
   page: Page;
   chat: string | null;
   overview: Overview;
-  connection: string;
+  /** Nothing before the user has chosen an AI. */
+  connection: string | null;
   onPage: (page: Page) => void;
   onNew: () => void;
   onChat: (id: string) => void;
   onDelete: (id: string) => void;
+  onHide: () => void;
 };
 
-export function Sidebar({ project, page, chat, overview, connection, onPage, onNew, onChat, onDelete }: Props) {
-  const link = (to: Page, icon: "document" | "skill" | "folder" | "plug", text: string, note?: string) => (
+export function Sidebar({ project, page, chat, overview, connection, onPage, onNew, onChat, onDelete, onHide }: Props) {
+  const link = (to: Page, icon: IconName, text: string, note?: string) => (
     <button className="link" aria-current={page === to ? "page" : undefined} onClick={() => onPage(to)}>
       <Icon name={icon} />
       <span>{text}</span>
@@ -27,18 +29,24 @@ export function Sidebar({ project, page, chat, overview, connection, onPage, onN
   const days = Map.groupBy(overview.conversations, (one) => ago(one.changed));
   return (
     <nav className="sidebar" aria-label="Điều hướng">
-      <div className="project" title={project ?? undefined}>
-        {project ?? "Fuku"}
+      <div className="top">
+        <button className="project" aria-label="Dự án" title="Đổi dự án" aria-current={page === "projects" ? "page" : undefined} onClick={() => onPage("projects")}>
+          <span className="badge">{(project ?? "Fuku")[0]!.toUpperCase()}</span>
+          <strong>{project ?? "Chọn dự án"}</strong>
+          <Icon name="down" />
+        </button>
+        <button className="icon" aria-label="Ẩn thanh bên" title="Ẩn thanh bên (Ctrl + B)" onClick={onHide}>
+          <Icon name="panel" />
+        </button>
       </div>
       {project && (
-        <button className="link new" onClick={onNew}>
-          <Icon name="plus" />
+        <button className="link" title="Ctrl + N" onClick={onNew}>
+          <Icon name="chat" />
           <span>Cuộc trò chuyện mới</span>
         </button>
       )}
       {project && link("library", "document", "Tài liệu", String(overview.documents.length || ""))}
       {link("skills", "skill", "Kỹ năng")}
-      {link("projects", "folder", "Dự án")}
       <div className="history">
         {[...days].map(([day, conversations]) => (
           <section key={day}>
@@ -55,7 +63,13 @@ export function Sidebar({ project, page, chat, overview, connection, onPage, onN
           </section>
         ))}
       </div>
-      {link("connection", "plug", "Kết nối AI", connection)}
+      <button className="link account" aria-current={page === "connection" ? "page" : undefined} onClick={() => onPage("connection")}>
+        <span className={connection ? "dot on" : "dot"} />
+        <span>
+          {connection ?? "Chưa kết nối"}
+          <small>Kết nối AI</small>
+        </span>
+      </button>
     </nav>
   );
 }

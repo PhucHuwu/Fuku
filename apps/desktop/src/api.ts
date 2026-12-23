@@ -62,8 +62,7 @@ export const api = {
   document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
   restoreDocument: (folder: string, name: string, version: number) => invoke<void>("restore_document", { folder, name, version }),
   deleteDocument: (folder: string, name: string) => invoke<void>("delete_document", { folder, name }),
-  exportDocument: (folder: string, name: string, version: number | null, file: string) =>
-    invoke<void>("export_document", { folder, name, version, file }),
+  exportDocument: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_document", { folder, name, version, file }),
   skills: () => invoke<Skill[]>("skills"),
   installSkills: (from: string) => invoke<string[]>("install_skills", { from }),
   deleteSkill: (id: string) => invoke<void>("delete_skill", { id }),

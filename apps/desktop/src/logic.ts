@@ -31,6 +31,31 @@ export function blocks(entries: Entry[]): Block[] {
   return found;
 }
 
+/** Says in one line what the agent did, such as "Đọc 3 file, viết SRS.docx". */
+export function summary(tools: ToolEntry[]): string {
+  const done = tools.filter((tool) => tool.ok);
+  if (done.length === 0) return "Có việc chưa làm được";
+  const named = (...actions: string[]) => [...new Set(done.filter((tool) => actions.includes(tool.action)).map((tool) => fileName(tool.target)))];
+  const some = (verb: string, names: string[]) => names.length > 0 && `${verb} ${names.length > 1 ? `${names.length} file` : names[0]}`;
+  const has = (...actions: string[]) => done.some((tool) => actions.includes(tool.action));
+  const parts = [
+    has("skill") && `dùng kỹ năng ${named("skill").join(", ")}`,
+    some("đọc", named("read", "reread")),
+    !has("read", "reread") && has("search", "list") && "xem qua dự án",
+    some("viết", named("write")),
+    some("sửa", named("edit")),
+    has("check", "trace") && "kiểm tra lại",
+    has("learn") && `lưu kỹ năng ${named("learn").join(", ")}`,
+  ].filter((part) => part !== false);
+  const text = parts.join(", ") || "làm xong";
+  return text[0]!.toUpperCase() + text.slice(1);
+}
+
+/** The documents that the agent wrote or changed. */
+export function written(tools: ToolEntry[]): string[] {
+  return [...new Set(tools.filter(({ action, ok }) => ok && (action === "write" || action === "edit")).map((tool) => tool.target))];
+}
+
 export type Citation = { path: string; first: number; last: number };
 
 const CITATION = /\[\[([^[\]\n]+?):(\d+)(?:\s*[-–]\s*(\d+))?\]\]/g;

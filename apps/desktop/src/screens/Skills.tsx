@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { api, type Role, type Skill } from "../api";
-import { Delete, Problem, Rich } from "../ui";
+import { Delete, Problem, Rich, SkillIcon } from "../ui";
 
 export const ROLES: { role: Role; name: string }[] = [
   { role: "ba", name: "Phân tích nghiệp vụ" },
@@ -70,8 +70,11 @@ function Group({ name, skills, canUse, onUse, onDelete }: GroupProps) {
           <li key={skill.id} className="skill">
             <details>
               <summary>
-                <strong>{skill.title}</strong>
-                <span className="muted">{skill.description}</span>
+                <SkillIcon id={skill.id} />
+                <span>
+                  <strong>{skill.title}</strong>
+                  <span className="muted">{skill.description}</span>
+                </span>
               </summary>
               <div className="rich">
                 <Rich text={skill.instructions} onCite={() => undefined} />
