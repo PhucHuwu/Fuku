@@ -77,6 +77,8 @@ fn main() {
             commands::rename_document,
             commands::duplicate_document,
             commands::check_document,
+            commands::draw_diagram,
+            commands::save_diagram,
             commands::trace_coverage,
             commands::export_document,
             commands::skills,

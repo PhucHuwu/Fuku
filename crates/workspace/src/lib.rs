@@ -17,6 +17,7 @@ pub use agent::{Chat, Message};
 pub use conversation::{Conversation, Conversations, Entry, Event, Heading, Hit};
 pub use documents::{Citation, Document, Documents};
 pub use files::{Files, Found};
+pub use fuku_diagram::UseCases;
 pub use reading::{Passage, Reading, ReadingError};
 pub use skills::{Skill, Skills};
 

@@ -17,6 +17,16 @@ Trang web giúp bệnh nhân đặt lịch khám không cần gọi điện [[Bi
 
 ## Yêu cầu chức năng
 
+\`\`\`usecase
+Hệ thống: Đặt lịch khám An Tâm
+Bệnh nhân -> UC01, UC02
+UC01 -> Dịch vụ email
+UC01: Đặt lịch khám
+UC02: Hủy lịch khám
+\`\`\`
+
+*Hình 1. Sơ đồ use case*
+
 | Mã | Tên | Tác nhân |
 |---|---|---|
 | UC01 | Đặt lịch khám | Bệnh nhân |

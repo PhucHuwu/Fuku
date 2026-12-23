@@ -2,11 +2,12 @@
 
 use std::{collections::BTreeSet, fmt::Write as _, sync::LazyLock};
 
+use fuku_diagram::UseCases;
 use regex::Regex;
 
 use crate::{
     Files, Project, Reading, Result,
-    markdown::{Block, Parsed, parse, plain},
+    markdown::{Block, Parsed, diagrams, parse, plain},
 };
 
 /// Ids such as UC01, NFR-02 or TC_LOGIN_001.
@@ -66,7 +67,7 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
                 }
             }
             Block::Quote(blocks) => lines(blocks, tables, found),
-            Block::Code(_) | Block::Contents | Block::PageBreak => {}
+            Block::Code(_) | Block::Diagram(_) | Block::Contents | Block::PageBreak => {}
         }
     }
 }
@@ -115,6 +116,12 @@ impl Project {
         section(
             "Mã được nhắc tới nhưng không có trong tài liệu",
             undefined(&lines),
+        );
+        let text = self.documents.load(name, None);
+        let drawings = text.map(|document| diagrams(&document.text));
+        section(
+            "Sơ đồ use case cần xem lại",
+            compare(&drawings.unwrap_or_default(), &lines),
         );
         section("Từ mơ hồ, khó kiểm thử", vague(&lines));
         let empty = lines.iter().filter(|line| line.table.is_some());
@@ -262,6 +269,69 @@ fn undefined(lines: &[Line]) -> Vec<String> {
     missing
 }
 
+/// What is wrong in the diagrams, and where they differ from the text around them.
+fn compare(drawings: &[String], lines: &[Line]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut diagrams = Vec::new();
+    for drawing in drawings {
+        match UseCases::parse(drawing) {
+            Ok(diagram) => {
+                problems.extend(diagram.problems());
+                diagrams.push(diagram);
+            }
+            Err(problem) => problems.push(format!("Chưa vẽ được. {problem}")),
+        }
+    }
+    let drawn: Vec<_> = diagrams.iter().flat_map(|diagram| &diagram.cases).collect();
+    let kinds: BTreeSet<&str> = drawn.iter().map(|case| kind(&case.id)).collect();
+    let written = lines.iter().filter_map(defined);
+    let written: BTreeSet<&str> = written.filter(|id| kinds.contains(kind(id))).collect();
+    // A document may hold nothing but the diagram.
+    if written.is_empty() {
+        return problems;
+    }
+    // One that cannot be drawn may hold the missing ones.
+    if diagrams.len() == drawings.len() {
+        for id in &written {
+            if !drawn.iter().any(|case| case.id == *id) {
+                problems.push(format!("{id} có trong tài liệu nhưng không có trong sơ đồ"));
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for case in drawn.into_iter().filter(|case| seen.insert(&case.id)) {
+        if !written.contains(&case.id[..]) {
+            let id = &case.id;
+            problems.push(format!("{id} có trong sơ đồ nhưng không có trong tài liệu"));
+        }
+        let mut headings = lines.iter().filter(|line| line.heading);
+        let heading = headings.find(|line| defined(line) == Some(&case.id));
+        let name = heading.and_then(|line| line.text.split_once(&case.id[..]));
+        let Some((_, name)) = name else { continue };
+        // Sources come after the name.
+        let name = name.split('[').next().unwrap_or_default();
+        let name = name.trim_matches(|char: char| !char.is_alphanumeric() && char != ')');
+        if !name.is_empty() && name.to_lowercase() != case.name.to_lowercase() {
+            problems.push(format!(
+                "{} tên là \"{}\" trong sơ đồ nhưng là \"{name}\" trong tài liệu",
+                case.id, case.name
+            ));
+        }
+    }
+    let text = lines.iter().map(|line| line.text.to_lowercase());
+    let text = text.collect::<Vec<_>>().join("\n");
+    let mut seen = BTreeSet::new();
+    for actor in diagrams.iter().flat_map(|diagram| &diagram.actors) {
+        if seen.insert(&actor.name) && !text.contains(&actor.name.to_lowercase()) {
+            let name = &actor.name;
+            problems.push(format!(
+                "Tác nhân \"{name}\" không được nhắc tới trong tài liệu"
+            ));
+        }
+    }
+    problems
+}
+
 fn vague(lines: &[Line]) -> Vec<String> {
     let mut found = Vec::new();
     for line in lines {
@@ -305,6 +375,44 @@ mod tests {
         ] {
             assert!(report.contains(expected), "{expected}: {report}");
         }
+    }
+
+    #[test]
+    fn diagrams_are_compared_with_the_text() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path()).unwrap();
+        let check = |diagram: &str, rest: &str| {
+            let text = format!("# SRS\n\n```usecase\n{diagram}\n```\n\n{rest}");
+            let problems = project.documents.save("SRS.docx", &text, &project.files);
+            (problems.unwrap(), project.check("SRS.docx").unwrap())
+        };
+        let rest =
+            "Bệnh nhân đặt lịch.\n\n### UC01 – Đặt lịch\n\nx\n\n### UC02. Hủy lịch (mới)\n\nx";
+        let good = "Bệnh nhân -> UC01, UC02\nUC01: Đặt lịch\nUC02: Hủy lịch (mới)";
+        let (problems, report) = check(good, rest);
+        assert!(
+            problems.is_empty() && report.starts_with("Không tìm thấy"),
+            "{report}"
+        );
+        let (_, report) = check("Bác sĩ -> UC01\nUC01: Đặt chỗ\nUC03: Khám", rest);
+        for expected in [
+            "cần xem lại (5):",
+            "UC03 chưa nối với",
+            "UC02 có trong tài liệu nhưng",
+            "UC03 có trong sơ đồ nhưng",
+            "UC01 tên là \"Đặt chỗ\" trong sơ đồ nhưng là \"Đặt lịch\"",
+            "\"Bác sĩ\" không được nhắc tới",
+        ] {
+            assert!(report.contains(expected), "{expected}: {report}");
+        }
+        let (problems, report) = check("Bác sĩ -> UC01", rest);
+        assert!(
+            problems[0].contains("chưa vẽ được. Chưa có tên của UC01"),
+            "{problems:?}"
+        );
+        assert!(report.contains("cần xem lại (1):"), "{report}");
+        let (_, report) = check("Bác sĩ -> UC01\nUC01: Khám", "");
+        assert!(report.starts_with("Không tìm thấy"), "{report}");
     }
 
     #[test]

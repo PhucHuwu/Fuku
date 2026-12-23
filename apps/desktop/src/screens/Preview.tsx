@@ -1,6 +1,7 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Document, type Reading } from "../api";
+import { Ask } from "../Diagram";
 import { fileName, sheets } from "../logic";
 import { FileIcon, Icon, Menu, NameInput, Problem, Rich, type Item } from "../ui";
 
@@ -121,7 +122,7 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
 
   return (
     <>
-      <header>
+      <header className="wide">
         <FileIcon path={name} />
         {naming ? <NameInput value={name.slice(0, -5)} onDone={rename} /> : <strong title={name}>{name}</strong>}
         {document && document.latest > 1 && mode === "read" && (
@@ -254,7 +255,7 @@ function Quotable({ children, onQuote }: { children: React.ReactNode; onQuote: (
   }, []);
   return (
     <div className="body" ref={box}>
-      {children}
+      <Ask value={onQuote}>{children}</Ask>
       {picked && (
         <button
           className="primary ask"

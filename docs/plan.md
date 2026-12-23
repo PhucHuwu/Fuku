@@ -63,7 +63,7 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 
 | Vai trò | Có sẵn |
 |---|---|
-| BA | SRS, user story, làm rõ yêu cầu, mô tả quy trình, phân tích thay đổi, mô tả chức năng từ mã nguồn |
+| BA | SRS, sơ đồ use case, user story, làm rõ yêu cầu, mô tả quy trình, phân tích thay đổi, mô tả chức năng từ mã nguồn |
 | Tester | Rà soát yêu cầu, kế hoạch kiểm thử, test case, ma trận truy vết, báo cáo lỗi, báo cáo kiểm thử |
 | Dùng chung | Biên bản họp, hướng dẫn sử dụng, học mẫu tài liệu |
 
@@ -76,11 +76,12 @@ Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI
 | Đọc và tìm | Word, Excel, PDF, mọi file chữ và mã nguồn; mỗi đoạn có số để trích dẫn |
 | Viết và sửa | Tạo, viết tiếp, thay đúng một đoạn; mỗi lượt sửa là một phiên bản |
 | Kiểm tra nguồn | Báo ngay khi trích dẫn tới file hoặc dòng không có thật |
-| Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, từ mơ hồ, ô trống, điểm cần xác nhận |
+| Vẽ sơ đồ use case | AI chỉ khai báo tác nhân, use case và quan hệ. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
+| Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, sơ đồ lệch với tài liệu, từ mơ hồ, ô trống, điểm cần xác nhận |
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
 | Xuất file | Word có mục lục, đánh số chương, danh sách nguồn; Excel mỗi mục một sheet |
 
-**Sẽ làm thêm:** sơ đồ (use case, quy trình, trạng thái), bản mẫu giao diện đơn giản, cảnh báo test case lỗi thời, sinh dữ liệu test theo biên và tổ hợp, đọc ảnh chụp màn hình, chia sẻ bộ kỹ năng trong nhóm.
+**Sẽ làm thêm:** sơ đồ quy trình và trạng thái, bản mẫu giao diện đơn giản, cảnh báo test case lỗi thời, sinh dữ liệu test theo biên và tổ hợp, đọc ảnh chụp màn hình, chia sẻ bộ kỹ năng trong nhóm.
 
 ## 5. Trích xuất template
 
@@ -129,6 +130,7 @@ apps/desktop          ứng dụng Tauri
 apps/cli              bản dòng lệnh để thử engine, kỹ năng và template
 crates/engine         chạy từng engine và đưa công cụ của Fuku cho agent
 crates/workspace      dự án, công cụ, kỹ năng, cuộc trò chuyện, xuất Word và Excel
+crates/diagram        vẽ sơ đồ từ vài dòng chữ
 crates/template       tách, dựng, tự kiểm và điền file mẫu
 crates/labelling      cho agent gán nhãn file mẫu
 skills/               kỹ năng có sẵn

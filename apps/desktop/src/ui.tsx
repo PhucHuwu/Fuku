@@ -1,4 +1,4 @@
-import { Component, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, isValidElement, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -24,6 +24,7 @@ import {
   Files,
   Folder,
   FolderOpen,
+  Image,
   GitCompare,
   ListChecks,
   type LucideIcon,
@@ -36,6 +37,7 @@ import {
   PanelLeft,
   PanelRight,
   PenLine,
+  PersonStanding,
   Plus,
   RotateCcw,
   Search,
@@ -53,6 +55,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
+import { Diagram } from "./Diagram";
 import { citationOf, documentMarks, fileName, type Citation } from "./logic";
 
 export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
@@ -138,6 +141,7 @@ const ICONS = {
   document: Files,
   down: ChevronDown,
   folder: Folder,
+  picture: Image,
   forward: ChevronRight,
   open: FolderOpen,
   panel: PanelLeft,
@@ -162,6 +166,7 @@ export function Icon({ name }: { name: IconName }) {
 
 const SKILL_ICONS: Record<string, LucideIcon> = {
   srs: FileText,
+  "use-case-diagram": PersonStanding,
   "user-stories": Users,
   "clarify-requirements": MessageCircleQuestionMark,
   "process-description": Workflow,
@@ -232,6 +237,10 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
         );
       },
       img: ({ alt }) => <span>{alt}</span>,
+      pre: ({ children }) => {
+        const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children.props : {};
+        return code.className === "language-usecase" ? <Diagram text={String(code.children).trimEnd()} /> : <pre>{children}</pre>;
+      },
       table: ({ children }) => (
         <div className="scroll">
           <table>{children}</table>

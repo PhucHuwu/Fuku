@@ -5,6 +5,7 @@ use std::{
     io::{Cursor, Write as _},
 };
 
+use fuku_diagram::UseCases;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{
@@ -17,13 +18,17 @@ const WIDTH: usize = 9354;
 /// List 1 has bullets and list 2 numbers the headings.
 const FIRST_LIST: usize = 3;
 const NARROWEST: usize = 700;
+/// Tallest picture in points, so that its heading and caption fit on the same page.
+const TALLEST: f32 = 600.0;
+/// Pixels for every unit of a drawing, enough for sharp prints.
+const SHARPNESS: f32 = 3.0;
 
 const TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>"#;
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>"#;
 const RELATIONS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
 const PARTS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>"#;
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>"#;
 const FOOTER: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve">Trang </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>"#;
 
@@ -59,6 +64,7 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
         next_heading: 0,
         lists: Vec::new(),
         shift: usize::from(titled),
+        pictures: Vec::new(),
         xml: String::new(),
     };
     writer.headings = blocks
@@ -73,23 +79,35 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
     writer.blocks(&blocks, 0);
     let document = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>{}<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1276" w:right="1134" w:bottom="1276" w:left="1418" w:header="709" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>"#,
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>{}<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1276" w:right="1134" w:bottom="1276" w:left="1418" w:header="709" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>"#,
         writer.xml
     );
+    let mut parts = String::from(PARTS);
+    for number in 1..=writer.pictures.len() {
+        let _ = write!(
+            parts,
+            r#"<Relationship Id="picture{number}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image{number}.png"/>"#
+        );
+    }
+    parts.push_str("</Relationships>");
+    let (styles, numbering) = (styles(), numbering(&writer.lists));
+    let mut files = vec![
+        ("[Content_Types].xml".to_string(), TYPES.as_bytes()),
+        ("_rels/.rels".into(), RELATIONS.as_bytes()),
+        ("word/_rels/document.xml.rels".into(), parts.as_bytes()),
+        ("word/document.xml".into(), document.as_bytes()),
+        ("word/styles.xml".into(), styles.as_bytes()),
+        ("word/numbering.xml".into(), numbering.as_bytes()),
+        ("word/footer1.xml".into(), FOOTER.as_bytes()),
+    ];
+    for (index, picture) in writer.pictures.iter().enumerate() {
+        files.push((format!("word/media/image{}.png", index + 1), picture));
+    }
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, content) in [
-        ("[Content_Types].xml", TYPES),
-        ("_rels/.rels", RELATIONS),
-        ("word/_rels/document.xml.rels", PARTS),
-        ("word/document.xml", &document),
-        ("word/styles.xml", &styles()),
-        ("word/numbering.xml", &numbering(&writer.lists)),
-        ("word/footer1.xml", FOOTER),
-    ] {
+    for (name, content) in files {
         zip.start_file(name, SimpleFileOptions::default())
             .map_err(|error| error.to_string())?;
-        zip.write_all(content.as_bytes())
-            .map_err(|error| error.to_string())?;
+        zip.write_all(content).map_err(|error| error.to_string())?;
     }
     Ok(zip
         .finish()
@@ -105,14 +123,47 @@ struct Writer {
     lists: Vec<u64>,
     /// 1 when the first heading is the title.
     shift: usize,
+    /// PNG files.
+    pictures: Vec<Vec<u8>>,
     xml: String,
 }
 
 impl Writer {
     fn blocks(&mut self, blocks: &[Block], indent: usize) {
-        for block in blocks {
-            self.block(block, indent);
+        for (index, block) in blocks.iter().enumerate() {
+            let caption = blocks.get(index + 1).is_some_and(is_caption);
+            let after = index.checked_sub(1).map(|before| &blocks[before]);
+            match (after, block) {
+                (_, Block::Diagram(text)) => self.diagram(text, caption),
+                (Some(Block::Diagram(_)), Block::Paragraph(spans)) if is_caption(block) => {
+                    self.paragraph(r#"<w:jc w:val="center"/>"#, spans);
+                }
+                _ => self.block(block, indent),
+            }
         }
+    }
+
+    /// A drawing in the size of a page at most. Text that cannot be drawn stays text.
+    fn diagram(&mut self, text: &str, caption: bool) {
+        let drawn = UseCases::parse(text).and_then(|diagram| {
+            let picture = diagram.draw();
+            Ok((picture.png(SHARPNESS)?, picture, diagram.describe()))
+        });
+        let Ok((data, picture, words)) = drawn else {
+            return self.block(&Block::Code(text.into()), 0);
+        };
+        self.pictures.push(data);
+        let number = self.pictures.len();
+        // A drawing has 96 units to the inch, and Word counts 12700 to the point.
+        let (width, height) = (picture.width * 0.75, picture.height * 0.75);
+        let scale = (WIDTH as f32 / 20.0 / width).min(TALLEST / height).min(1.0) * 12700.0;
+        let (width, height) = ((width * scale) as usize, (height * scale) as usize);
+        let next = if caption { "<w:keepNext/>" } else { "" };
+        let _ = write!(
+            self.xml,
+            r#"<w:p><w:pPr>{next}<w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{width}" cy="{height}"/><wp:docPr id="{number}" name="Diagram {number}" descr="{}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="{number}" name="image{number}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="picture{number}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{width}" cy="{height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#,
+            escape(&words)
+        );
     }
 
     fn block(&mut self, block: &Block, indent: usize) {
@@ -153,6 +204,7 @@ impl Writer {
                 };
                 self.paragraph(r#"<w:pStyle w:val="Code"/>"#, &[span]);
             }
+            Block::Diagram(text) => self.diagram(text, false),
             Block::Quote(blocks) => self.blocks(blocks, indent + 1),
             Block::Contents => self.contents(),
             Block::PageBreak => self
@@ -263,6 +315,11 @@ impl Writer {
         }
         self.xml.push_str(&xml);
     }
+}
+
+/// A line in italics right below a picture.
+fn is_caption(block: &Block) -> bool {
+    matches!(block, Block::Paragraph(spans) if !spans.is_empty() && spans.iter().all(|span| span.italic))
 }
 
 fn left(indent: usize) -> String {
@@ -454,6 +511,29 @@ fn numbering(lists: &[u64]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagrams_become_pictures() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let text = "# SRS\n\n```usecase\nBệnh nhân -> UC01\nUC01: Đặt \"lịch\"\n```\n\n*Hình 1. Sơ đồ*\n\n```usecase\nsai\n```\n";
+        let data = write(text, &files).unwrap();
+        let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+        let names: Vec<_> = zip
+            .file_names()
+            .map(|name| name.unwrap().into_owned())
+            .collect();
+        let pictures = names.iter().filter(|name| name.contains("media"));
+        assert_eq!(pictures.collect::<Vec<_>>(), ["word/media/image1.png"]);
+        let mut document = String::new();
+        let mut part = zip.by_name("word/document.xml").unwrap();
+        std::io::Read::read_to_string(&mut part, &mut document).unwrap();
+        assert!(document.contains(r#"r:embed="picture1""#), "{document}");
+        assert!(document.contains("UC01 Đặt &quot;lịch&quot;"), "{document}");
+        assert!(document.contains(r#"<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:i/>"#));
+        // What cannot be drawn is not lost.
+        assert!(document.contains(">sai</w:t>"), "{document}");
+    }
 
     #[test]
     fn word_files_can_be_read_back() {

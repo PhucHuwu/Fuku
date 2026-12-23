@@ -44,6 +44,9 @@ export type Role = "ba" | "tester" | "common";
 
 export type Skill = { id: string; title: string; description: string; role: Role; example: string; instructions: string; own: boolean };
 
+/** `description` says in words what `svg` shows. */
+export type Drawing = { svg: string; description: string };
+
 export const api = {
   connection: () => invoke<ConnectionView>("connection"),
   saveConnection: (connection: Connection, key: string | null) => invoke<void>("save_connection", { connection, key }),
@@ -76,6 +79,8 @@ export const api = {
   duplicateDocument: (folder: string, name: string) => invoke<string>("duplicate_document", { folder, name }),
   checkDocument: (folder: string, name: string) => invoke<string>("check_document", { folder, name }),
   traceCoverage: (folder: string, requirements: string, tests: string) => invoke<string>("trace_coverage", { folder, requirements, tests }),
+  drawDiagram: (text: string) => invoke<Drawing>("draw_diagram", { text }),
+  saveDiagram: (text: string, file: string) => invoke<void>("save_diagram", { text, file }),
   exportDocument: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_document", { folder, name, version, file }),
   skills: () => invoke<Skill[]>("skills"),
   installSkills: (from: string) => invoke<string[]>("install_skills", { from }),

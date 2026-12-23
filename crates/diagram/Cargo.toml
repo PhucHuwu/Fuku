@@ -1,0 +1,16 @@
+[package]
+name = "fuku-diagram"
+description = "Draws diagrams from a few lines of text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex.workspace = true
+resvg.workspace = true
+ttf-parser.workspace = true
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

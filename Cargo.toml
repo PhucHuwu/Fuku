@@ -9,6 +9,7 @@ rust-version = "1.97"
 publish = false
 
 [workspace.dependencies]
+fuku-diagram = { path = "crates/diagram" }
 fuku-engine = { path = "crates/engine" }
 fuku-labelling = { path = "crates/labelling" }
 fuku-template = { path = "crates/template" }
@@ -24,6 +25,7 @@ quick-xml = "0.43"
 rand = "0.10"
 regex = "1.13"
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
+resvg = { version = "0.51", default-features = false }
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
 rust_xlsxwriter = "0.107"
 schemars = "1.2"
@@ -36,6 +38,7 @@ tempfile = "3.27"
 thiserror = "2.0"
 tokio = { version = "1.55", features = ["io-util", "net", "process", "rt", "time"] }
 tokio-util = "0.7"
+ttf-parser = "0.25"
 unicode-normalization = "0.1"
 walkdir = "2.5"
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }

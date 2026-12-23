@@ -6,10 +6,11 @@ use std::{
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
+use fuku_diagram::UseCases;
 use regex::Regex;
 use serde::Serialize;
 
-use crate::{Files, Result, excel, files::unit, word};
+use crate::{Files, Result, excel, files::unit, markdown::diagrams, word};
 
 pub struct Documents {
     folder: PathBuf,
@@ -152,6 +153,11 @@ impl Documents {
                 if !problems.contains(&problem) {
                     problems.push(problem);
                 }
+            }
+        }
+        for diagram in diagrams(text) {
+            if let Err(problem) = UseCases::parse(&diagram) {
+                problems.push(format!("Sơ đồ use case chưa vẽ được. {problem}"));
             }
         }
         Ok(problems)
