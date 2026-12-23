@@ -394,6 +394,35 @@ pub(crate) fn unit(reading: &Reading) -> &'static str {
     }
 }
 
+/// Where passages are, in words that help to find them in the program the file was made with.
+pub(crate) fn whereabouts(reading: Option<&Reading>, first: usize, last: usize) -> String {
+    let range = |first: usize, last: usize| {
+        if last > first {
+            format!("{first}–{last}")
+        } else {
+            first.to_string()
+        }
+    };
+    let find = |number: usize| {
+        let passage = reading?.passages.get(number.checked_sub(1)?)?;
+        Some((passage.place.as_deref()?, passage.row))
+    };
+    match (find(first), find(last)) {
+        (Some((sheet, Some(top))), Some((end, Some(bottom)))) if sheet == end => {
+            format!(
+                "sheet {sheet}, dòng {}",
+                range(top as usize, bottom as usize)
+            )
+        }
+        (Some((sheet, Some(top))), Some((end, Some(bottom)))) => {
+            format!("sheet {sheet}, dòng {top} đến sheet {end}, dòng {bottom}")
+        }
+        (Some((page, None)), Some((end, None))) if page == end => page.into(),
+        (Some((page, None)), Some((end, None))) => format!("{page} đến {end}"),
+        _ => format!("{} {}", reading.map_or("đoạn", unit), range(first, last)),
+    }
+}
+
 fn hidden(entry: &DirEntry) -> bool {
     let name = entry.file_name().to_string_lossy();
     // Word creates ~$ files while a document is open.
@@ -436,6 +465,35 @@ mod tests {
 
     use super::*;
     use crate::pictures::tests::sample;
+
+    #[test]
+    fn places_can_be_found_in_the_file() {
+        let passage = |place: Option<&str>, row| crate::Passage {
+            place: place.map(Into::into),
+            row,
+            ..Default::default()
+        };
+        let reading = |passages| Reading {
+            lines: false,
+            picture: false,
+            passages,
+        };
+        let book = reading(vec![
+            passage(Some("Kết quả"), Some(1)),
+            passage(Some("Kết quả"), Some(4)),
+            passage(Some("Lỗi"), Some(2)),
+        ]);
+        let place = |first, last| whereabouts(Some(&book), first, last);
+        assert_eq!(place(2, 2), "sheet Kết quả, dòng 4");
+        assert_eq!(place(1, 2), "sheet Kết quả, dòng 1–4");
+        assert_eq!(place(1, 3), "sheet Kết quả, dòng 1 đến sheet Lỗi, dòng 2");
+        assert_eq!(place(0, 9), "đoạn 0–9");
+        let pages = ["trang 1", "trang 1", "trang 2"].map(|page| passage(Some(page), None));
+        let paper = reading(pages.to_vec());
+        assert_eq!(whereabouts(Some(&paper), 1, 2), "trang 1");
+        assert_eq!(whereabouts(Some(&paper), 2, 3), "trang 1 đến trang 2");
+        assert_eq!(whereabouts(None, 3, 3), "đoạn 3");
+    }
 
     fn project() -> (tempfile::TempDir, Files) {
         let folder = tempfile::tempdir().unwrap();

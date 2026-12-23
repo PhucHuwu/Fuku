@@ -3,13 +3,16 @@
 use std::{
     fmt::Write as _,
     io::{Cursor, Write as _},
+    sync::LazyLock,
 };
 
 use fuku_diagram::UseCases;
+use regex::Regex;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{
     Files, Result,
+    columns::{Column, share},
     markdown::{Block, Parsed, Span, parse, plain},
     pictures,
 };
@@ -18,13 +21,28 @@ use crate::{
 const WIDTH: usize = 9354;
 /// List 1 has bullets and list 2 numbers the headings.
 const FIRST_LIST: usize = 3;
-const NARROWEST: usize = 700;
+const NARROWEST: f64 = 700.0;
+/// Between the text of a cell and its lines, on both sides together.
+const MARGIN: f64 = 240.0;
+/// Longer ones, such as paths of files, may break. In characters.
+const LONGEST_WORD: usize = 20;
 /// Tallest picture in points, so that its heading and caption fit on the same page.
 const TALLEST: f32 = 600.0;
 /// The same for a picture that is higher than wide, such as a screenshot of a phone.
 const TALLEST_PICTURE: f32 = 380.0;
 /// Pixels for every unit of a drawing, enough for sharp prints.
 const SHARPNESS: f32 = 3.0;
+/// Longer paragraphs above the title are text, not a motto. In characters.
+const LONGEST_ABOVE: usize = 120;
+/// Empty lines to sign on.
+const SIGNATURE_LINES: usize = 3;
+/// Headings that bring their number, such as "II. Nội dung", "Điều 3" or "2.1 Phạm vi".
+static NUMBERED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(?:(?i:phần|chương|mục|điều|bài) (?:\d+|[IVXLC]+)\b|(?:\d+|[IVXLC]+|[A-Z])[.)] |\d+(?:\.\d+)+\.? )",
+    )
+    .unwrap()
+});
 
 const TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>"#;
@@ -45,7 +63,11 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
         .iter()
         .filter(|block| matches!(block, Block::Heading(1, _)))
         .count();
-    let titled = tops == 1 && matches!(blocks.first(), Some(Block::Heading(1, _)));
+    // Official papers have the motto of the country or the name of the office above it.
+    let above = |block: &&Block| matches!(block, Block::Paragraph(spans) if plain(spans).chars().count() < LONGEST_ABOVE);
+    let above = blocks.iter().take_while(above).count();
+    let titled = tops == 1 && matches!(blocks.get(above), Some(Block::Heading(1, _)));
+    let above = if titled { above } else { 0 };
     if !sources.is_empty() {
         let line = |(index, path): (usize, &String)| {
             Block::Paragraph(vec![Span {
@@ -67,6 +89,7 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
         next_heading: 0,
         lists: Vec::new(),
         shift: usize::from(titled),
+        numbered: true,
         pictures: Vec::new(),
         files,
         xml: String::new(),
@@ -80,7 +103,18 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
             _ => None,
         })
         .collect();
-    writer.blocks(&blocks, 0);
+    // A template of the user may number its chapters in its own way, such as "II." or "Điều 3".
+    let chapters = writer.headings.iter().filter(|(level, _)| *level == 1);
+    let (own, all) = chapters.fold((0, 0), |(own, all), (_, text)| {
+        (own + usize::from(NUMBERED.is_match(text)), all + 1)
+    });
+    writer.numbered = own * 2 <= all;
+    for block in &blocks[..above] {
+        if let Block::Paragraph(spans) = block {
+            writer.paragraph(r#"<w:jc w:val="center"/>"#, spans);
+        }
+    }
+    writer.blocks(&blocks[above..], 0);
     let document = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>{}<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1276" w:right="1134" w:bottom="1276" w:left="1418" w:header="709" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>"#,
@@ -120,6 +154,17 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
         .into_inner())
 }
 
+/// Such as "(Ký, ghi rõ họ tên)".
+fn is_signature(text: &str) -> bool {
+    text.to_lowercase().starts_with("(ký")
+}
+
+/// Whether a table is the end of a paper that people sign.
+fn signed(rows: &[Vec<Vec<Span>>]) -> bool {
+    let signs = |row: &Vec<Vec<Span>>| row.iter().all(|cell| is_signature(plain(cell).trim()));
+    rows.iter().skip(1).any(|row| !row.is_empty() && signs(row))
+}
+
 struct Writer<'a> {
     /// Level and text, for the table of contents.
     headings: Vec<(usize, String)>,
@@ -128,6 +173,8 @@ struct Writer<'a> {
     lists: Vec<u64>,
     /// 1 when the first heading is the title.
     shift: usize,
+    /// Whether Word numbers the headings.
+    numbered: bool,
     /// End of the file name, and the content.
     pictures: Vec<(&'static str, Vec<u8>)>,
     files: &'a Files,
@@ -138,6 +185,7 @@ impl Writer<'_> {
     fn blocks(&mut self, blocks: &[Block], indent: usize) {
         for (index, block) in blocks.iter().enumerate() {
             let caption = blocks.get(index + 1).is_some_and(is_caption);
+            let signs = matches!(blocks.get(index + 1), Some(Block::Table(rows)) if signed(rows));
             let after = index.checked_sub(1).map(|before| &blocks[before]);
             match (after, block) {
                 (_, Block::Diagram(text)) => self.diagram(text, caption),
@@ -146,6 +194,10 @@ impl Writer<'_> {
                     if is_caption(block) =>
                 {
                     self.paragraph(r#"<w:jc w:val="center"/>"#, spans);
+                }
+                // Signatures do not stand on a page of their own.
+                (_, Block::Paragraph(spans)) if signs => {
+                    self.paragraph(&format!("<w:keepNext/>{}", left(indent)), spans);
                 }
                 _ => self.block(block, indent),
             }
@@ -214,9 +266,14 @@ impl Writer<'_> {
                 let level = (level - self.shift).min(6);
                 let mark = self.next_heading;
                 self.next_heading += 1;
+                let number = if self.numbered {
+                    ""
+                } else {
+                    r#"<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>"#
+                };
                 let _ = write!(
                     self.xml,
-                    r#"<w:p><w:pPr><w:pStyle w:val="Heading{level}"/></w:pPr><w:bookmarkStart w:id="{mark}" w:name="_Toc{mark}"/>{}<w:bookmarkEnd w:id="{mark}"/></w:p>"#,
+                    r#"<w:p><w:pPr><w:pStyle w:val="Heading{level}"/>{number}</w:pPr><w:bookmarkStart w:id="{mark}" w:name="_Toc{mark}"/>{}<w:bookmarkEnd w:id="{mark}"/></w:p>"#,
                     runs(spans)
                 );
             }
@@ -235,6 +292,7 @@ impl Writer<'_> {
                     self.item(item, list, indent);
                 }
             }
+            Block::Table(rows) if signed(rows) => self.signatures(rows),
             Block::Table(rows) => self.table(rows),
             Block::Code(text) => {
                 let span = Span {
@@ -274,6 +332,47 @@ impl Writer<'_> {
             "<w:p><w:pPr>{properties}</w:pPr>{}</w:p>",
             runs(spans)
         );
+    }
+
+    /// Who signs, side by side and without lines, with room for the signatures.
+    fn signatures(&mut self, rows: &[Vec<Vec<Span>>]) {
+        let count = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+        let width = WIDTH / count;
+        let _ = write!(
+            self.xml,
+            r#"<w:tbl><w:tblPr><w:tblW w:w="{WIDTH}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>{}</w:tblGrid>"#,
+            format!(r#"<w:gridCol w:w="{width}"/>"#).repeat(count)
+        );
+        for (index, row) in rows.iter().enumerate() {
+            self.xml.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+            let next = if index + 1 < rows.len() {
+                "<w:keepNext/>"
+            } else {
+                ""
+            };
+            let style = format!(r#"<w:pStyle w:val="TableText"/>{next}<w:jc w:val="center"/>"#);
+            for cell in row {
+                let _ = write!(
+                    self.xml,
+                    r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>"#
+                );
+                let mut cell = cell.clone();
+                cell.iter_mut().for_each(|span| {
+                    span.bold |= index == 0;
+                    span.italic |= is_signature(span.text.trim());
+                });
+                self.paragraph(&style, &cell);
+                if is_signature(plain(&cell).trim()) {
+                    for _ in 0..SIGNATURE_LINES {
+                        self.paragraph(&style, &[]);
+                    }
+                }
+                self.xml.push_str("</w:tc>");
+            }
+            self.xml.push_str("</w:tr>");
+        }
+        self.xml
+            .push_str(r#"</w:tbl><w:p><w:pPr><w:pStyle w:val="TableText"/></w:pPr></w:p>"#);
     }
 
     fn table(&mut self, rows: &[Vec<Vec<Span>>]) {
@@ -415,36 +514,46 @@ fn escape(text: &str) -> String {
     safe
 }
 
-/// Shares the width by how much text the columns hold, so that a column of ids does not take half the page.
+/// Every column has room for its longest word, such as `TC_LOGIN_001`. What is left goes where it makes the table
+/// lowest, so that a column of ids does not take half the page.
 fn widths(rows: &[Vec<Vec<Span>>]) -> Vec<usize> {
-    let columns = rows.first().map_or(0, Vec::len).max(1);
-    let weight = |column: usize| {
-        let cells = rows
+    let count = rows.first().map_or(0, Vec::len).max(1);
+    let column = |column: usize| {
+        let texts = rows.iter().filter_map(|row| row.get(column));
+        let texts: Vec<String> = texts.map(|cell| plain(cell)).collect();
+        let words = texts.iter().flat_map(|text| text.split_whitespace());
+        let words = words.filter(|word| word.chars().count() <= LONGEST_WORD);
+        let cells = texts
             .iter()
-            .filter_map(|row| row.get(column))
-            .map(|cell| plain(cell));
-        let (mut longest, mut word) = (0, 0);
-        for cell in cells {
-            longest = cell
-                .split('\n')
-                .map(|line| line.chars().count())
-                .fold(longest, usize::max);
-            word = cell
-                .split_whitespace()
-                .map(|part| part.chars().count())
-                .fold(word, usize::max);
+            .map(|text| text.split('\n').map(line_width).collect());
+        let cells: Vec<Vec<f64>> = cells.collect();
+        Column {
+            width: words.map(line_width).fold(NARROWEST, f64::max),
+            most: cells.iter().flatten().copied().fold(0.0, f64::max),
+            cells,
         }
-        // Long text wraps, but words should not break.
-        longest.min(45).max(word.min(20)).max(3)
     };
-    let weights: Vec<usize> = (0..columns).map(weight).collect();
-    let total: usize = weights.iter().sum();
-    let narrowest = NARROWEST.min(WIDTH / columns);
-    let free = WIDTH - narrowest * columns;
-    weights
-        .iter()
-        .map(|weight| narrowest + free * weight / total)
-        .collect()
+    let mut columns: Vec<Column> = (0..count).map(column).collect();
+    let page = WIDTH as f64;
+    let needed: f64 = columns.iter().map(|column| column.width).sum();
+    if needed < page {
+        share(&mut columns, page - needed, 100.0, MARGIN);
+    }
+    // The table is as wide as the page, whether the words need less or more than that.
+    let total: f64 = columns.iter().map(|column| column.width).sum();
+    let part = |column: &Column| (column.width / total * page) as usize;
+    columns.iter().map(part).collect()
+}
+
+/// About how much room text takes on one line in a table, in twentieths of a point and with the margins of the cell.
+fn line_width(text: &str) -> f64 {
+    let char = |char: char| match char {
+        // Dots to write on.
+        '…' => 240.0,
+        _ if char.is_uppercase() => 175.0,
+        _ => 125.0,
+    };
+    text.chars().map(char).sum::<f64>() + MARGIN
 }
 
 fn styles() -> String {
@@ -573,6 +682,63 @@ mod tests {
         assert!(document.contains(r#"<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:i/>"#));
         // What cannot be drawn is not lost.
         assert!(document.contains(">sai</w:t>"), "{document}");
+    }
+
+    #[test]
+    fn official_papers_keep_their_form() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let document = |text: &str| {
+            let data = write(text, &files).unwrap();
+            let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+            let mut document = String::new();
+            let mut part = zip.by_name("word/document.xml").unwrap();
+            std::io::Read::read_to_string(&mut part, &mut document).unwrap();
+            document
+        };
+        let paper = document(
+            "**CỘNG HÒA**\n\nĐộc lập\n\n# BIÊN BẢN\n\n## I. Thành phần\n\nA\n\n## II. Kết luận\n\nLập 02 bản.\n\n| BÊN A | BÊN B |\n|---|---|\n| (Ký, ghi rõ họ tên) | (Ký, ghi rõ họ tên) |\n",
+        );
+        // The motto stands in the middle above the title, and the chapters keep their own numbers.
+        let motto = paper.find(r#"<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/>"#);
+        assert!(motto < paper.find(r#"w:val="Title""#), "{paper}");
+        assert_eq!(paper.matches(r#"<w:numId w:val="0"/>"#).count(), 2);
+        assert!(!paper.contains("TableGrid"), "{paper}");
+        let end = &paper[..paper.find("Lập 02 bản").unwrap()];
+        assert!(end[end.rfind("<w:p>").unwrap()..].contains("keepNext"));
+        let usual =
+            document("# SRS\n\n## Phạm vi\n\n## 3 vai trò\n\n| A | B |\n|---|---|\n| (Ký) | 1 |\n");
+        assert!(!usual.contains(r#"<w:numId w:val="0"/>"#), "{usual}");
+        assert!(usual.contains("TableGrid"), "{usual}");
+    }
+
+    #[test]
+    fn columns_have_room_for_their_ids() {
+        let cell = |text: &str| {
+            vec![Span {
+                text: text.into(),
+                ..Span::default()
+            }]
+        };
+        let long = "Hệ thống báo lỗi khi trùng giờ. ".repeat(5);
+        let rows = [
+            vec![cell("Mã"), cell("Bước"), cell("Kết quả"), cell("Nguồn")],
+            vec![
+                cell("TC_DANGNHAP_001"),
+                cell(&long),
+                cell(&long),
+                cell(&long),
+            ],
+        ];
+        let found = widths(&rows);
+        // What the id needs and hardly more, and the long texts share the rest.
+        let needed = line_width("TC_DANGNHAP_001") as usize;
+        assert!((needed..needed + 100).contains(&found[0]), "{found:?}");
+        assert!(found[1..].iter().all(|width| *width > 2000), "{found:?}");
+        // Too many words that do not fit share the page.
+        let row = vec![cell("TC_DANGNHAP_001"); 12];
+        let found = widths(&[row]);
+        assert!(found.iter().sum::<usize>() <= WIDTH, "{found:?}");
     }
 
     #[test]
