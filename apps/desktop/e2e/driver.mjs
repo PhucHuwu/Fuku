@@ -45,9 +45,9 @@ export async function openApp(app, driver, env) {
 
   const find = async (xpath) => {
     for (const end = Date.now() + WAIT; ; ) {
-      // The page may be loading again at this moment.
+      // The page may be loading again or changing at this moment.
       const [found] = await call("POST", `${path}/elements`, { using: "xpath", value: xpath }).catch((error) => {
-        if (String(error).includes("unload")) return [];
+        if (/unload|stale element/i.test(String(error))) return [];
         throw error;
       });
       if (found) return `${path}/element/${found[ELEMENT]}`;
@@ -75,7 +75,8 @@ export async function openApp(app, driver, env) {
     },
     click: async (text) => call("POST", `${await find(`//button[not(@disabled)][contains(normalize-space(.), "${text}")]`)}/click`, {}),
     clickOn: async (xpath) => call("POST", `${await find(xpath)}/click`, {}),
-    type: async (field, text) => call("POST", `${await find(field.startsWith("//") ? field : label(field))}/value`, { text }),
+    /** Fields can be disabled until their content is loaded. */
+    type: async (field, text) => call("POST", `${await find(`${field.startsWith("//") ? field : label(field)}[not(@disabled)]`)}/value`, { text }),
     /** Runs a command of the app. For what lies behind the file dialogs of the system. */
     command: async (name, input) => {
       const script =
