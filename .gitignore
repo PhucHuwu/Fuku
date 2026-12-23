@@ -14,3 +14,7 @@ output/
 
 # Lock files Office creates while a document is open
 ~$*
+
+# Written by Tauri when it builds
+apps/desktop/src-tauri/gen/
+apps/desktop/pictures/

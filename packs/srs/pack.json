@@ -14,7 +14,6 @@
   ],
   "units": {
     "before": "phi-chuc-nang",
-    "title": "Yêu cầu chức năng",
     "group": "phan_he",
     "group_title": "ten_phan_he",
     "repeat": "use_case",

@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/cli", "crates/*"]
+members = ["apps/cli", "apps/desktop/src-tauri", "crates/*"]
 resolver = "3"
 
 [workspace.package]
@@ -22,6 +22,7 @@ process-wrap = { version = "11.1", default-features = false, features = ["creati
 quick-xml = "0.43"
 rand = "0.10"
 regex = "1.13"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
 schemars = "1.2"
 serde = { version = "1.0", features = ["derive"] }
