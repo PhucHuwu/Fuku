@@ -33,6 +33,26 @@ export function setProfessional(folder: string, on: boolean) {
   localStorage.setItem(PROFESSIONAL, JSON.stringify(on ? [...others, folder] : others));
 }
 
+const REQUESTS = "requests";
+
+/** Messages that the user wants to send again, newest first. */
+export function loadRequests(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(REQUESTS) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+export function keepRequest(text: string) {
+  const others = loadRequests().filter((one) => one !== text.trim());
+  localStorage.setItem(REQUESTS, JSON.stringify([text.trim(), ...others]));
+}
+
+export function forgetRequest(text: string) {
+  localStorage.setItem(REQUESTS, JSON.stringify(loadRequests().filter((one) => one !== text)));
+}
+
 export function applySettings(settings: Settings) {
   localStorage.setItem(NAME, JSON.stringify(settings));
   const theme = settings.theme === "system" ? null : settings.theme;

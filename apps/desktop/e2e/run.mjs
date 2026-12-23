@@ -54,6 +54,7 @@ try {
   put("Biên bản họp.txt", "Phòng khám An Tâm cần trang web đặt lịch.\n\nMỗi ca khám dài 20 phút.\n\nChỉ bác sĩ phụ trách xem được hồ sơ.\n");
   put("src/booking.ts", "// Rules for appointments\nexport const CANCEL_BEFORE_HOURS = 24;\n");
   put(".env", "PASSWORD=1\n");
+  put("Màn hình (1).png", readFileSync(new URL("../../../crates/latex/tests/picture.png", import.meta.url)));
   // The dialog of the system cannot be tested. The app opens the last project when it starts.
   await page.command("open_project", { folder: project });
   await page.script("location.reload()");
@@ -235,6 +236,158 @@ try {
   await page.gone("Ngày xưa có một dự án");
   await page.find(send);
 
+  step("answer the questions of the AI");
+  const answer = (text) => `//form//button[@aria-checked][contains(., "${text}")]`;
+  await page.click("Cuộc trò chuyện mới");
+  await page.type(message, "Viết hướng dẫn sử dụng");
+  await page.clickOn(send);
+  await page.see("Bạn chọn giúp tôi ở trên nhé.");
+  await page.find('//section[@aria-label="Các bước"][contains(., "0/3")]');
+  await page.clickOn(answer("Bệnh nhân"));
+  await page.clickOn(answer("Lễ tân"));
+  await page.clickOn(answer("Đặt lịch"));
+  await page.type('//input[@aria-label="Ý khác cho: Cần những phần nào?"]', "Liên hệ");
+  await picture("questions");
+  await page.click("Trả lời");
+  await page.see("Ba bước để đặt lịch.");
+  await page.find(send);
+  const answered = JSON.stringify(model.requests.at(-1));
+  assert(answered.includes("→ Lễ tân") && answered.includes("→ Đặt lịch, Liên hệ"), "the agent gets the answers");
+  assert(answered.includes("data:image/png;base64,"), "the agent sees the picture");
+  await page.find('//section[@aria-label="Các bước"][contains(., "3/3")]');
+  await page.shown('aside img[alt="Chọn ca"]');
+  await picture("answered");
+
+  step("keep an answer as a document");
+  await page.clickOn('(//button[@aria-label="Lưu thành tài liệu"])[last()]');
+  await page.find('//aside//header[contains(., "Tóm tắt hướng dẫn.docx")]');
+
+  step("comment on a document");
+  await page.clickOn('//main//button[contains(@class, "made")][contains(., "Hướng dẫn.docx")]');
+  const mark = (words) =>
+    page.script(
+      `const item = [...document.querySelectorAll("aside .paper li, aside .paper h1")].find((one) => one.textContent.includes("${words}")); getSelection().selectAllChildren(item);`,
+    );
+  const comment = async (words, text) => {
+    await page.find(`//aside//*[contains(@class, "paper")]//*[contains(., "${words}")]`);
+    await mark(words);
+    await page.click("Nhận xét");
+    await page.type('//textarea[@aria-label="Nhận xét"]', text);
+    await page.click("Lưu nhận xét");
+  };
+  await comment("Chọn ca khám.", "Phải là ca còn trống");
+  await comment("Hướng dẫn đặt lịch", "Tên này được");
+  await page.see("2 nhận xét chưa gửi");
+  await picture("comments");
+  await page.clickOn('//button[@aria-label="Bỏ nhận xét 2"]');
+  await page.see("1 nhận xét chưa gửi");
+  await page.click("Gửi AI sửa");
+  await page.see("Đã sửa theo nhận xét.");
+  await page.see("Chọn ca khám còn trống.");
+  await page.gone("nhận xét chưa gửi");
+  assert(JSON.stringify(model.requests.at(-1)).includes("1. Đoạn “Chọn ca khám.”: Phải là ca còn trống"), "the agent gets the comments");
+  await page.find(send);
+
+  step("paste a picture");
+  await page.script(`
+    const canvas = document.createElement("canvas");
+    canvas.width = 320; canvas.height = 180;
+    const pen = canvas.getContext("2d");
+    pen.fillStyle = "#cfe0ff"; pen.fillRect(0, 0, 320, 180);
+    pen.fillStyle = "#1c3d7a"; pen.font = "22px sans-serif"; pen.fillText("Chọn ca khám", 90, 96);
+    const bytes = Uint8Array.from(atob(canvas.toDataURL("image/png").split(",")[1]), (one) => one.charCodeAt(0));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([bytes], "image.png", { type: "image/png" }));
+    document.querySelector('textarea[aria-label="Tin nhắn"]').dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  `);
+  await page.find('//div[@class="attached"]//*[contains(., "Ảnh ")]');
+  await page.type(message, "Lưu ý ảnh này");
+  await page.clickOn(send);
+  await page.see("Đã xem ảnh bạn dán.");
+  await page.shown(".bubble .thumb img");
+  await picture("pasted");
+  await page.clickOn('//button[@class="thumb"]');
+  await page.shown("aside .photo img");
+  await page.find(send);
+
+  step("write the next messages while the AI is busy");
+  await page.type(message, "Kể chuyện ngắn");
+  await page.clickOn(send);
+  await page.find('//button[@aria-label="Dừng"]');
+  await page.type(message, "Việc kế tiếp");
+  await page.clickOn('//button[@aria-label="Xếp hàng"]');
+  await page.find('//ul[@aria-label="Tin nhắn đang chờ"][contains(., "Việc kế tiếp")]');
+  await page.type(message, "Bỏ việc này");
+  await page.clickOn('//button[@aria-label="Xếp hàng"]');
+  await picture("waiting");
+  await page.clickOn('(//button[@aria-label="Bỏ tin nhắn đang chờ"])[2]');
+  await page.see("Đã làm việc kế tiếp.");
+  await page.gone("Bỏ việc này");
+  await page.find(send);
+
+  step("keep a request, and go on in a branch");
+  await page.clickOn('(//button[@aria-label="Lưu yêu cầu để dùng lại"])[1]');
+  await page.clickOn('(//button[@aria-label="Rẽ nhánh từ đây"])[1]');
+  await page.gone("Đã làm việc kế tiếp.");
+  await page.see("(nhánh)");
+  await page.find('//main//section[@aria-label="Các bước"][contains(., "0/3")]');
+  await page.type(message, "/huong dan");
+  await page.find('//*[@role="option"][contains(., "Yêu cầu đã lưu")]');
+  await picture("saved-request");
+  await page.clickOn('//*[@role="option"][contains(., "Yêu cầu đã lưu")]');
+  assert.equal(await page.script('return document.querySelector("main textarea").value'), "Viết hướng dẫn sử dụng");
+  await page.type(message, "\uE009a\uE000\uE003");
+
+  step("follow a changed source");
+  const show = (name) => page.clickOn(`//main//li//button[contains(@class, "open")][contains(., "${name}")]`);
+  put("Biên bản họp.txt", "Thành phần: 5 người.\n\nPhòng khám An Tâm cần trang web đặt lịch.\n\nMỗi ca khám dài 20 phút.\n\nChỉ bác sĩ phụ trách xem được hồ sơ.\n");
+  put("src/booking.ts", "// Rules for appointments\nexport const CANCEL_BEFORE_HOURS = 12;\n");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.find('//li[contains(., "SRS.docx")][contains(., "Nguồn đã đổi")]');
+  await show("SRS.docx");
+  await page.clickOn('//details[@aria-label="Nguồn đã đổi"]/summary[contains(., "1 nguồn đã đổi")]');
+  await page.find('//ins[contains(., "= 12")]');
+  await picture("changed-source");
+  await page.click("Cập nhật vị trí");
+  await page.see("Bản 4/4");
+  await page.gone("đã chuyển sang");
+  await page.click("Vẫn đúng");
+  await page.gone("nguồn đã đổi");
+
+  step("delete, and bring back");
+  const options = (name) => page.clickOn(`//button[@aria-label="Tùy chọn cho ${name}"]`);
+  await options("Tóm tắt hướng dẫn.docx");
+  await item("Xóa");
+  await page.see("Đã xóa “Tóm tắt hướng dẫn.docx”");
+  await page.find('//section[@aria-label="Thùng rác"][contains(., "Tóm tắt hướng dẫn.docx")]');
+  await picture("trash");
+  await page.click("Hoàn tác");
+  await page.find('//aside//header[contains(., "Tóm tắt hướng dẫn.docx")]');
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await options("Tóm tắt hướng dẫn.docx");
+  await item("Xóa");
+  await page.clickOn('//section[@aria-label="Thùng rác"]//button[@aria-label="Dọn sạch thùng rác"]');
+  await page.click("Xóa hẳn?");
+  await page.gone("Thùng rác");
+  await page.gone("Hoàn tác");
+
+  step("tell the AI about yourself");
+  await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
+  await page.type("Vai trò", "BA của An Tâm");
+  await page.click("Lưu thông tin");
+  await page.see("Đã lưu. AI áp dụng");
+  await page.find('//section[@aria-label="Mức sử dụng AI"]//td[not(text()="0")]');
+  await picture("about-you");
+  await page.click("Cuộc trò chuyện mới");
+  await page.clickOn('//button[@aria-label="Đổi AI"]');
+  await picture("effort");
+  await item("Kỹ: việc khó");
+  await page.type(message, "Việc kế tiếp");
+  await page.clickOn(send);
+  await page.see("Đã làm việc kế tiếp.");
+  await page.find(send);
+  assert(JSON.stringify(model.requests.at(-1)).includes("BA của An Tâm"), "the agent knows the user");
+
   step("find, name and pin conversations");
   await page.clickOn('//nav//button[contains(., "Tìm kiếm")]');
   await page.type('//input[@aria-label="Tìm mọi thứ"]', "duoc doi lich");
@@ -276,6 +429,17 @@ try {
     if (pictures) writeFileSync(join(pictures, name), readFileSync(file));
   }
   assert(readFileSync(join(folder, "SRS.docx")).includes("word/media/image1.png"), "the diagram is in the Word file");
+  assert(readFileSync(join(data, "preferences.json"), "utf8").includes('"high"'), "how long the AI may think is kept");
+  const all = join(folder, "all.zip");
+  assert.deepEqual(await page.command("export_all", { folder: project, file: all }), []);
+  const { conversations } = await page.command("overview", { folder: project });
+  const talkFile = join(folder, "talk.docx");
+  await page.command("export_conversation", { folder: project, id: conversations.at(-1).id, file: talkFile });
+  const own = (await page.command("skills")).find((skill) => skill.own);
+  const skill = join(folder, "skill.zip");
+  await page.command("export_skill", { id: own.id, file: skill });
+  for (const file of [all, talkFile, skill]) assert.equal(readFileSync(file).subarray(0, 2).toString(), "PK");
+  assert.deepEqual(await page.command("install_skills", { from: skill }), [own.title]);
   console.log("Documents were written in a conversation.");
 } catch (error) {
   await page.screenshot(join(pictures ?? ".", "failure.png")).catch(() => undefined);

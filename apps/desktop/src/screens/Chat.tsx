@@ -1,9 +1,11 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { api, type ConversationView, type Progress, type Connection, type Role, type Skill, type ToolEntry } from "../api";
-import { blocks, fileName, fold, follow, mention, summary, written, type Block } from "../logic";
-import { FileIcon, Icon, Menu, Problem, Rich, SkillIcon, type IconName } from "../ui";
+import { api, type ConversationView, type Effort, type Message as Sent, type Progress, type Connection, type Role, type Skill, type ToolEntry, type Usage } from "../api";
+import { blocks, clock, day, fileName, fold, follow, isPicture, mention, summary, warning, written, type Block } from "../logic";
+import { keepRequest, loadRequests } from "../settings";
+import { FileIcon, Icon, Menu, Picture, Problem, Rich, SkillIcon, type IconName } from "../ui";
+import { Plan, Questions } from "./Cards";
 import { MODELS } from "./Connection";
 import type { Shown } from "./Preview";
 import { ROLES } from "./Skills";
@@ -12,6 +14,16 @@ import { ROLES } from "./Skills";
 export type Draft = { text: string; files: string[]; quote: string | null; skill: string | null };
 
 export const EMPTY: Draft = { text: "", files: [], quote: null, skill: null };
+
+/** A message that is sent when the AI is done with the one before. */
+export type Waiting = { id: string; message: Sent };
+
+const EFFORTS: [Effort | null, string][] = [
+  [null, "Tự động"],
+  ["low", "Nhanh: việc đơn giản, ít tốn"],
+  ["medium", "Vừa"],
+  ["high", "Kỹ: việc khó, lâu và tốn hơn"],
+];
 
 type Props = {
   folder: string;
@@ -28,16 +40,25 @@ type Props = {
   model: Extract<Connection, { kind: "claude" }> | null;
   /** Whether new documents are written in LaTeX and become PDF files. */
   professional: boolean;
+  /** How long the AI may think. */
+  effort: Effort | null;
+  waiting: Waiting[];
   onProfessional: (on: boolean) => void;
   onModel: (model: string | null) => void;
+  onEffort: (effort: Effort | null) => void;
   onEngine: () => void;
   onDraft: (change: (draft: Draft) => Draft) => void;
-  onStarted: (id: string) => void;
+  /** `rewind` is the entry of an earlier message to replace. While the AI is busy the message waits. */
+  onSend: (message: Sent, rewind: number | null) => Promise<void>;
+  /** Takes a message out of the queue, to send it now, to change it or to drop it. */
+  onWaiting: (waiting: Waiting, act: "send" | "edit" | "drop") => void;
+  onFork: (entry: number) => void;
+  onKeep: (text: string) => void;
   onShow: (shown: Shown) => void;
 };
 
 export function Chat(props: Props) {
-  const { folder, id, draft, skills, document, documents, answering, engine, model, professional, onProfessional, onModel, onEngine, onDraft, onStarted, onShow } = props;
+  const { folder, id, draft, skills, document, answering, professional, waiting, onDraft, onSend, onWaiting, onFork, onKeep, onShow } = props;
   const [view, setView] = useState<ConversationView | null>(null);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
@@ -76,25 +97,30 @@ export function Chat(props: Props) {
   useEffect(() => {
     if (atEnd.current) scroll.current?.scrollTo({ top: scroll.current.scrollHeight });
   }, [view]);
-  // The preview takes room from the chat when it opens.
+  // The preview takes room from the chat when it opens, and pictures come later than the words.
   useEffect(() => {
     const box = scroll.current!;
     const observer = new ResizeObserver(() => atEnd.current && box.scrollTo({ top: box.scrollHeight }));
     observer.observe(box);
+    observer.observe(box.firstElementChild!);
     return () => observer.disconnect();
   }, []);
 
   const running = view?.running ?? false;
-  /** `rewind` is the entry of an earlier message to replace. */
+  const [usage, setUsage] = useState<Usage | null>(null);
+  useEffect(() => {
+    if (!running) api.usage().then(setUsage, () => undefined);
+  }, [running]);
+  const near = usage && warning(usage.limits);
   const send = async (message: Draft, rewind: number | null = null) => {
-    if (!message.text.trim() || sending || running) return;
+    if (!message.text.trim() || sending || (running && rewind !== null)) return;
     setSending(true);
     setProblem("");
     atEnd.current = true;
     try {
-      onStarted(await api.send(folder, id, { ...message, document, professional }, rewind));
-      if (rewind === null) onDraft(() => EMPTY);
-      else setTurn((turn) => turn + 1);
+      await onSend({ ...message, document, professional }, rewind);
+      if (message === draft) onDraft(() => EMPTY);
+      if (rewind !== null) setTurn((turn) => turn + 1);
     } catch (error) {
       setProblem(String(error));
     } finally {
@@ -107,36 +133,54 @@ export function Chat(props: Props) {
   return (
     <div className={id ? "chat" : "chat fresh"}>
       <div className="messages" ref={scroll} onScroll={({ currentTarget: box }) => (atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60)}>
-        {id ? (
-          view && <Messages view={view} skills={skills} onShow={onShow} onAgain={(message, entry) => void send(message, entry)} />
-        ) : (
-          <h1>Bạn cần tài liệu gì cho {fileName(folder)}?</h1>
-        )}
+        <div>
+          {id ? (
+            view && (
+              <Messages
+                view={view}
+                skills={skills}
+                onShow={onShow}
+                onAgain={(message, entry) => void send(message, entry)}
+                onAnswer={(text) => void send({ ...EMPTY, text })}
+                onFork={onFork}
+                onKeep={onKeep}
+              />
+            )
+          ) : (
+            <h1>Bạn cần tài liệu gì cho {fileName(folder)}?</h1>
+          )}
+        </div>
       </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
-      <Composer
-        folder={folder}
-        draft={draft}
-        skills={skills}
-        documents={documents}
-        engine={engine}
-        model={model}
-        professional={professional}
-        onProfessional={onProfessional}
-        onModel={onModel}
-        onEngine={onEngine}
-        running={running}
-        sending={sending}
-        onDraft={onDraft}
-        onProblem={setProblem}
-        onSend={() => void send(draft)}
-      />
-      <p className="hint">
+      {waiting.length > 0 && (
+        <ul className="waiting" aria-label="Tin nhắn đang chờ">
+          {waiting.map((one, index) => (
+            <li key={index}>
+              <span title={one.message.text}>{one.message.text}</span>
+              {!answering && (
+                <button className="quiet" onClick={() => onWaiting(one, "send")}>
+                  Gửi ngay
+                </button>
+              )}
+              <button className="icon" aria-label="Sửa tin nhắn đang chờ" title="Sửa" onClick={() => onWaiting(one, "edit")}>
+                <Icon name="edit" />
+              </button>
+              <button className="icon" aria-label="Bỏ tin nhắn đang chờ" title="Bỏ" onClick={() => onWaiting(one, "drop")}>
+                <Icon name="close" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Composer {...props} running={running} sending={sending} onProblem={setProblem} onSend={() => void send(draft)} />
+      <p className={near ? "hint near" : "hint"}>
         {elsewhere
-          ? "AI đang trả lời ở cuộc trò chuyện khác."
-          : id
-            ? "AI có thể sai. Hãy đọc lại tài liệu trước khi dùng."
-            : "Gõ / để chọn kỹ năng, @ để nhắc tới một file"}
+          ? `AI đang trả lời ở cuộc trò chuyện khác.${id ? " Tin nhắn gửi bây giờ sẽ chờ tới lượt." : ""}`
+          : near
+            ? near
+            : id
+              ? "AI có thể sai. Hãy đọc lại tài liệu trước khi dùng."
+              : "Gõ / để chọn kỹ năng, @ để nhắc tới một file"}
       </p>
       {!id && <Starts skills={skills} onPick={pick} />}
     </div>
@@ -172,21 +216,29 @@ function Starts({ skills, onPick }: { skills: Skill[]; onPick: (skill: Skill) =>
   );
 }
 
-type MessagesProps = { view: ConversationView; skills: Skill[]; onShow: (shown: Shown) => void; onAgain: (message: Draft, entry: number) => void };
+type MessagesProps = Pick<Props, "skills" | "onShow" | "onFork" | "onKeep"> & {
+  view: ConversationView;
+  onAgain: (message: Draft, entry: number) => void;
+  onAnswer: (text: string) => void;
+};
 
-function Messages({ view, skills, onShow, onAgain }: MessagesProps) {
+function Messages({ view, skills, onShow, onAgain, onAnswer, onFork, onKeep }: MessagesProps) {
   const { entries } = view.conversation;
   const all = blocks(entries);
   const last = all.at(-1);
   const asked = entries.flatMap((entry, index) => (entry.kind === "user" ? [{ entry, index }] : []));
   const again = ({ entry, index }: (typeof asked)[number], text = entry.text) =>
     onAgain({ text, files: entry.files, quote: entry.quote, skill: skills.find((skill) => skill.title === entry.skill)?.id ?? null }, index);
-  let count = 0;
+  const lastAsked = asked.at(-1)?.index ?? 0;
   return (
     <div className="thread">
       {all.map((block, index) => {
-        if (block.kind !== "user") return <Message key={index} block={block} busy={view.running && block === last} onShow={onShow} />;
-        const message = asked[count++]!;
+        if (block.kind === "question") return <Questions key={index} questions={block.questions} onAnswer={block.at > lastAsked ? onAnswer : undefined} />;
+        if (block.kind === "plan") return <Plan key={index} steps={block.steps} busy={view.running && block.at > lastAsked} />;
+        if (block.kind !== "user") {
+          return <Message key={index} block={block} busy={view.running && block === last} onShow={onShow} onFork={() => onFork(block.at)} onKeep={onKeep} />;
+        }
+        const message = asked.find((one) => one.index === block.at)!;
         return <Asked key={index} block={block} last={message === asked.at(-1)} onShow={onShow} onAgain={view.running ? undefined : (text) => again(message, text)} />;
       })}
       {!view.running && (last?.kind === "error" || last?.kind === "stopped") && asked.length > 0 && (
@@ -258,8 +310,20 @@ function Asked({ block, last, onShow, onAgain }: AskedProps) {
         {block.quote && <blockquote>{block.quote}</blockquote>}
         <div>{block.text}</div>
         {block.files.map((file) => (
-          <button key={file} className="chip" onClick={() => onShow({ kind: "file", path: file })}>
-            <FileIcon path={file} /> {fileName(file)}
+          <button
+            key={file}
+            className={isPicture(file) ? "thumb" : "chip"}
+            title={fileName(file)}
+            aria-label={fileName(file)}
+            onClick={() => onShow({ kind: "file", path: file })}
+          >
+            {isPicture(file) ? (
+              <Picture path={file} text="" />
+            ) : (
+              <>
+                <FileIcon path={file} /> {fileName(file)}
+              </>
+            )}
           </button>
         ))}
       </div>
@@ -269,13 +333,41 @@ function Asked({ block, last, onShow, onAgain }: AskedProps) {
             <Icon name="edit" />
           </button>
         )}
-        <CopyText text={block.text} />
+        <KeepRequest text={block.text} />
+        <CopyText text={block.text} label="Chép tin nhắn" />
       </div>
     </div>
   );
 }
 
-function Message({ block, busy, onShow }: { block: Exclude<Block, { kind: "user" }>; busy: boolean; onShow: (shown: Shown) => void }) {
+/** Keeps a message to send it again later. */
+function KeepRequest({ text }: { text: string }) {
+  const [kept, setKept] = useState(() => loadRequests().includes(text.trim()));
+  const label = kept ? "Đã lưu yêu cầu, gõ / để dùng lại" : "Lưu yêu cầu để dùng lại";
+  return (
+    <button
+      className="icon"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        keepRequest(text);
+        setKept(true);
+      }}
+    >
+      <Icon name={kept ? "check" : "remember"} />
+    </button>
+  );
+}
+
+type MessageProps = {
+  block: Exclude<Block, { kind: "user" | "question" | "plan" }>;
+  busy: boolean;
+  onShow: (shown: Shown) => void;
+  onFork: () => void;
+  onKeep: (text: string) => void;
+};
+
+function Message({ block, busy, onShow, onFork, onKeep }: MessageProps) {
   switch (block.kind) {
     case "agent":
       return (
@@ -283,7 +375,17 @@ function Message({ block, busy, onShow }: { block: Exclude<Block, { kind: "user"
           <div className="rich">
             <Rich text={block.text} onCite={(cited) => onShow({ kind: "file", ...cited })} />
           </div>
-          {!busy && <CopyText text={block.text} />}
+          {!busy && (
+            <div className="tools-row">
+              <CopyText text={block.text} label="Chép câu trả lời" />
+              <button className="icon" aria-label="Lưu thành tài liệu" title="Lưu câu trả lời thành tài liệu Word" onClick={() => onKeep(block.text)}>
+                <Icon name="keep" />
+              </button>
+              <button className="icon" aria-label="Rẽ nhánh từ đây" title="Rẽ nhánh: đi tiếp từ đây trong một cuộc trò chuyện mới, cuộc này giữ nguyên" onClick={onFork}>
+                <Icon name="branch" />
+              </button>
+            </div>
+          )}
         </div>
       );
     case "tools":
@@ -295,7 +397,7 @@ function Message({ block, busy, onShow }: { block: Exclude<Block, { kind: "user"
   }
 }
 
-function CopyText({ text }: { text: string }) {
+function CopyText({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard.writeText(text);
@@ -303,7 +405,7 @@ function CopyText({ text }: { text: string }) {
     setTimeout(() => setCopied(false), 1500);
   };
   return (
-    <button className="icon copy" aria-label="Chép câu trả lời" title="Chép câu trả lời" onClick={() => void copy().catch(() => undefined)}>
+    <button className="icon" aria-label={label} title={label} onClick={() => void copy().catch(() => undefined)}>
       <Icon name={copied ? "check" : "copy"} />
     </button>
   );
@@ -318,6 +420,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
   edit: ["Sửa", "write"],
   check: ["Kiểm tra", "check"],
   trace: ["Đối chiếu", "check"],
+  confirm: ["Xác nhận nguồn của", "check"],
   skill: ["Dùng kỹ năng", "skill"],
   learn: ["Lưu kỹ năng", "skill"],
 };
@@ -374,26 +477,33 @@ const MOST_OFFERED = 30;
 
 type Offer = { key: string; icon: React.ReactNode; title: string; note: string; act: () => void };
 
-type ComposerProps = {
-  folder: string;
-  draft: Draft;
-  skills: Skill[];
-  documents: string[];
-  engine: string;
-  model: Props["model"];
-  onModel: Props["onModel"];
-  onEngine: () => void;
-  professional: boolean;
-  onProfessional: Props["onProfessional"];
+type ComposerProps = Omit<Props, "onSend"> & {
   running: boolean;
   sending: boolean;
-  onDraft: Props["onDraft"];
   onProblem: (problem: string) => void;
   onSend: () => void;
 };
 
 function Composer(props: ComposerProps) {
-  const { folder, draft, skills, documents, engine, model, professional, onProfessional, onModel, onEngine, running, sending, onDraft, onProblem, onSend } = props;
+  const {
+    folder,
+    draft,
+    skills,
+    documents,
+    engine,
+    model,
+    professional,
+    effort,
+    onProfessional,
+    onModel,
+    onEffort,
+    onEngine,
+    running,
+    sending,
+    onDraft,
+    onProblem,
+    onSend,
+  } = props;
   const input = useRef<HTMLTextAreaElement>(null);
   const [marked, setMarked] = useState(0);
   const [hovering, setHovering] = useState(false);
@@ -405,9 +515,14 @@ function Composer(props: ComposerProps) {
   const named = mention(draft.text, caret);
   const offered: Offer[] =
     wanted !== undefined
-      ? skills
-          .filter((skill) => fold(`${skill.title} ${skill.id}`).includes(fold(wanted)))
-          .map((skill) => ({ key: skill.id, icon: <SkillIcon id={skill.id} />, title: skill.title, note: skill.description, act: () => pick(skill) }))
+      ? [
+          ...loadRequests()
+            .filter((text) => fold(text).includes(fold(wanted)))
+            .map((text) => ({ key: `r ${text}`, icon: <Icon name="remember" />, title: text, note: "Yêu cầu đã lưu", act: () => change({ text }) })),
+          ...skills
+            .filter((skill) => fold(`${skill.title} ${skill.id}`).includes(fold(wanted)))
+            .map((skill) => ({ key: skill.id, icon: <SkillIcon id={skill.id} />, title: skill.title, note: skill.description, act: () => pick(skill) })),
+        ]
       : named
         ? [
             ...documents.map((name) => ({ key: `d ${name}`, icon: <FileIcon path={name} />, title: name, note: "Tài liệu trong Fuku", act: () => put(`"${name}" `) })),
@@ -432,13 +547,24 @@ function Composer(props: ComposerProps) {
   }, [draft.skill, draft.quote]);
   useEffect(() => setMarked(0), [wanted, named?.words]);
 
+  const add = (path: string) => onDraft((draft) => (draft.files.includes(path) ? draft : { ...draft, files: [...draft.files, path] }));
   const attach = async (files: string[]) => {
     for (const file of files) {
       try {
-        const path = await api.attach(folder, file);
-        onDraft((draft) => (draft.files.includes(path) ? draft : { ...draft, files: [...draft.files, path] }));
+        add(await api.attach(folder, file));
       } catch (error) {
         onProblem(`${fileName(file)}: ${error}`);
+      }
+    }
+  };
+  const paste = async (pictures: File[]) => {
+    const now = Date.now() / 1000;
+    const name = `Ảnh ${day(now).replaceAll("/", "-")} ${clock(now).replace(":", ".")}`;
+    for (const picture of pictures) {
+      try {
+        add(await api.pastePicture(folder, name, await inBase64(picture)));
+      } catch (error) {
+        onProblem(String(error));
       }
     }
   };
@@ -503,13 +629,21 @@ function Composer(props: ComposerProps) {
         ref={input}
         rows={2}
         aria-label="Tin nhắn"
-        placeholder={draft.quote ? "Bạn muốn sửa đoạn này thế nào?" : "Bạn muốn viết hoặc sửa tài liệu gì?"}
+        placeholder={draft.quote ? "Bạn muốn sửa đoạn này thế nào?" : running ? "Nhắn thêm, AI làm khi xong việc này" : "Bạn muốn viết hoặc sửa tài liệu gì?"}
         value={draft.text}
         onChange={(event) => {
           setCaret(event.target.selectionStart);
           change({ text: event.target.value });
         }}
         onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        onPaste={(event) => {
+          // Word and Excel offer a picture of the text as well.
+          if (event.clipboardData.getData("text/plain").trim()) return;
+          const pictures = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
+          if (pictures.length === 0) return;
+          event.preventDefault();
+          void paste(pictures);
+        }}
         onKeyDown={(event) => {
           // While a Vietnamese keyboard composes a word, Enter belongs to it.
           if (event.nativeEvent.isComposing) return;
@@ -552,24 +686,44 @@ function Composer(props: ComposerProps) {
           label="Đổi AI"
           className="quiet engine"
           items={[
-            ...(model ? MODELS.map(([one, name, note]) => ({ text: `${name}: ${note}`, chosen: one === (model.model ?? null), act: () => onModel(one) })) : []),
-            { text: model ? "Dùng tài khoản khác" : "Đổi tài khoản hoặc model", icon: "settings" as const, act: onEngine },
+            ...(model
+              ? MODELS.map(([one, name, note]) => ({ group: "Model", text: `${name}: ${note}`, chosen: one === (model.model ?? null), act: () => onModel(one) }))
+              : []),
+            ...EFFORTS.map(([one, text]) => ({ group: "Mức suy nghĩ", text, chosen: one === effort, act: () => onEffort(one) })),
+            { group: "Tài khoản", text: model ? "Dùng tài khoản khác" : "Đổi tài khoản hoặc model", icon: "settings" as const, act: onEngine },
           ]}
         >
           <span>{engine}</span> <Icon name="down" />
         </Menu>
-        {running ? (
+        {running && (
           <button className="round" aria-label="Dừng" title="Dừng" onClick={() => void api.cancel()}>
             <Icon name="stop" />
           </button>
-        ) : (
-          <button className="round" aria-label="Gửi" title="Gửi" disabled={!draft.text.trim() || sending} onClick={onSend}>
+        )}
+        {(!running || draft.text.trim()) && (
+          <button
+            className="round"
+            aria-label={running ? "Xếp hàng" : "Gửi"}
+            title={running ? "Gửi khi AI làm xong việc đang làm" : "Gửi"}
+            disabled={!draft.text.trim() || sending}
+            onClick={onSend}
+          >
             <Icon name="send" />
           </button>
         )}
       </div>
     </div>
   );
+}
+
+function inBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    // What comes before the comma says what it is.
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("Không đọc được ảnh vừa dán."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function Chip({ text, onRemove }: { text: string; onRemove: () => void }) {

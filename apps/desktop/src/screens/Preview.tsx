@@ -1,10 +1,10 @@
 import { save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, type Document, type Reading } from "../api";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { api, type Comment, type Document, type Reading } from "../api";
 import { Ask } from "../Diagram";
-import { fileName, sheets, splitName } from "../logic";
-import { FileIcon, Icon, Menu, NameInput, Problem, Rich, type Item } from "../ui";
-
+import { fileName, isPicture, sheets, splitName } from "../logic";
+import { FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, type Item } from "../ui";
+import { Comments, Sources, useMarks } from "./Notices";
 import { Pdf } from "./Pdf";
 import { Check, Compare, Editor, moveUnsaved, placeOf, unsaved } from "./Review";
 
@@ -22,6 +22,8 @@ type Props = {
   onQuote: (text: string) => void;
   /** Puts a request to the AI in the message box, and changes whether documents are written in LaTeX. */
   onAsk: (text: string, professional?: boolean) => void;
+  /** Sends a request to the AI right away. */
+  onSend: (text: string) => Promise<void>;
 };
 
 export function Preview(props: Props) {
@@ -41,7 +43,7 @@ function Close({ onShow }: { onShow: Props["onShow"] }) {
   );
 }
 
-function DocumentView({ folder, shown, documents, change, onChange, onShow, onQuote, onAsk }: Props & { shown: Extract<Shown, { kind: "document" }> }) {
+function DocumentView({ folder, shown, documents, change, onChange, onShow, onQuote, onAsk, onSend }: Props & { shown: Extract<Shown, { kind: "document" }> }) {
   const { name, version } = shown;
   const [document, setDocument] = useState<Document | null>(null);
   const [problem, setProblem] = useState("");
@@ -55,6 +57,17 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
   const [mode, setMode] = useState<"read" | "edit" | "compare" | "check">(unsaved.has(place) ? "edit" : "read");
   const [naming, setNaming] = useState(false);
   const paper = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [comments, setComments] = useState<Comment[]>([]);
+  useMarks(body, comments, document);
+  useEffect(() => {
+    api.comments(folder, name).then(setComments, () => undefined);
+  }, [folder, name]);
+  const note = (comments: Comment[]) =>
+    attempt(async () => {
+      await api.saveComments(folder, name, comments);
+      setComments(comments);
+    });
 
   useEffect(() => {
     let current = true;
@@ -226,9 +239,21 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
       {document && mode === "check" && (
         <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
       )}
+      {document && !old && mode === "read" && (
+        <Sources
+          folder={folder}
+          name={name}
+          change={document}
+          attempt={attempt}
+          onAsk={onAsk}
+          onShow={(file) => onShow({ ...file, from: shown })}
+          onChange={() => setAgain((count) => count + 1)}
+        />
+      )}
+      {document && mode === "read" && <Comments name={name} comments={comments} body={body} onChange={note} onSend={(text) => attempt(() => onSend(text))} />}
       {document && mode === "read" && (
         // Lines of a PDF end where the paper does.
-        <Quotable onQuote={(text) => onQuote(pdf ? text.replace(/\s+/g, " ") : text)}>
+        <Quotable body={body} onQuote={(text) => onQuote(pdf ? text.replace(/\s+/g, " ") : text)} onNote={(quote, text) => void note([...comments, { quote, text }])}>
           {excel ? (
             <Workbook text={document.text} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
           ) : pdf ? (
@@ -275,37 +300,94 @@ function Workbook({ text, onCite }: { text: string; onCite: Parameters<typeof Ri
   );
 }
 
-/** Lets the user select text and ask about it. */
-function Quotable({ children, onQuote }: { children: React.ReactNode; onQuote: (text: string) => void }) {
-  const box = useRef<HTMLDivElement>(null);
+type QuotableProps = {
+  body: RefObject<HTMLDivElement | null>;
+  children: React.ReactNode;
+  onQuote: (text: string) => void;
+  onNote: (quote: string, text: string) => void;
+};
+
+/** What the two buttons take, in pixels. */
+const ROOM = { width: 330, height: 46 };
+
+/** Lets the user select text, and ask about it or note something. */
+function Quotable({ body: box, children, onQuote, onNote }: QuotableProps) {
   const [picked, setPicked] = useState<{ text: string; top: number; left: number } | null>(null);
+  /** The selection is gone while the user writes, but not what was selected. */
+  const [note, setNote] = useState<string | null>(null);
+  const writing = useRef(false);
+  writing.current = note !== null;
   useLayoutEffect(() => {
     const look = () => {
+      if (writing.current) return;
       const selection = getSelection();
       const text = selection?.toString().trim() ?? "";
       if (!text || !selection?.rangeCount || !box.current?.contains(selection.anchorNode)) return setPicked(null);
       const place = selection.getRangeAt(0).getBoundingClientRect();
       const frame = box.current.getBoundingClientRect();
-      setPicked({ text, top: place.bottom - frame.top + box.current.scrollTop + 6, left: Math.max(8, Math.min(place.left - frame.left, frame.width - 190)) });
+      // Above the words when there is no room below them.
+      const top = place.bottom + ROOM.height > frame.bottom && place.top - ROOM.height > frame.top ? place.top - ROOM.height : place.bottom + 6;
+      setPicked({
+        text,
+        top: top - frame.top + box.current.scrollTop,
+        left: Math.max(8, Math.min(place.left - frame.left, frame.width - ROOM.width)),
+      });
     };
     document.addEventListener("selectionchange", look);
     return () => document.removeEventListener("selectionchange", look);
-  }, []);
+  }, [box]);
+  const done = () => {
+    setNote(null);
+    setPicked(null);
+    getSelection()?.removeAllRanges();
+  };
+  const keep = () => {
+    if (picked && note?.trim()) onNote(picked.text, note);
+    done();
+  };
   return (
     <div className="body" ref={box}>
       <Ask value={onQuote}>{children}</Ask>
-      {picked && (
-        <button
-          className="primary ask"
-          style={{ top: picked.top, left: picked.left }}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            onQuote(picked.text);
-            getSelection()?.removeAllRanges();
-          }}
-        >
-          Yêu cầu sửa đoạn này
-        </button>
+      {picked && note === null && (
+        <div className="ask" style={{ top: picked.top, left: picked.left }} onMouseDown={(event) => event.preventDefault()}>
+          <button
+            className="primary"
+            onClick={() => {
+              onQuote(picked.text);
+              done();
+            }}
+          >
+            Yêu cầu sửa đoạn này
+          </button>
+          <button onClick={() => setNote("")}>
+            <Icon name="comment" /> Nhận xét
+          </button>
+        </div>
+      )}
+      {picked && note !== null && (
+        <div className="ask noting" style={{ top: picked.top, left: picked.left }}>
+          <textarea
+            aria-label="Nhận xét"
+            autoFocus
+            rows={2}
+            placeholder="Cần sửa gì ở đoạn này?"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape") done();
+              if (event.key !== "Enter" || event.shiftKey) return;
+              event.preventDefault();
+              keep();
+            }}
+          />
+          <div className="actions">
+            <button className="primary" disabled={!note.trim()} onClick={keep}>
+              Lưu nhận xét
+            </button>
+            <button onClick={done}>Hủy</button>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -319,9 +401,10 @@ function FileView({ folder, shown, onShow }: Pick<Props, "folder" | "onShow"> & 
   const [reading, setReading] = useState<Reading | null>(null);
   const [problem, setProblem] = useState("");
   const cited = useRef<HTMLLIElement>(null);
+  const picture = isPicture(path);
   useEffect(() => {
-    api.readFile(folder, path).then(setReading, (error) => setProblem(String(error)));
-  }, [folder, path]);
+    if (!picture) api.readFile(folder, path).then(setReading, (error) => setProblem(String(error)));
+  }, [folder, path, picture]);
   useEffect(() => {
     cited.current?.scrollIntoView({ block: "center" });
   }, [reading, first]);
@@ -340,26 +423,32 @@ function FileView({ folder, shown, onShow }: Pick<Props, "folder" | "onShow"> & 
         <Close onShow={onShow} />
       </header>
       {problem && <Problem>{problem}</Problem>}
-      <div className="body">
-        <ol className={reading?.lines ? "source lines" : "source"}>
-          {start > 0 && <li>…</li>}
-          {rows.map((passage, index) => {
-            const number = start + index + 1;
-            const chosen = first !== undefined && number >= first && number <= last!;
-            const place = passage.place !== rows[index - 1]?.place && passage.place;
-            return (
-              <li key={number} ref={number === first ? cited : undefined} className={chosen ? "chosen" : undefined}>
-                <small>{number}</small>
-                <span className={passage.heading ? "strong" : undefined}>
-                  {place && <em>{place}</em>}
-                  {passage.text}
-                </span>
-              </li>
-            );
-          })}
-          {reading && start + MOST_ROWS < reading.passages.length && <li>…</li>}
-        </ol>
-      </div>
+      {picture ? (
+        <div className="body photo">
+          <Picture path={path} text={fileName(path)} />
+        </div>
+      ) : (
+        <div className="body">
+          <ol className={reading?.lines ? "source lines" : "source"}>
+            {start > 0 && <li>…</li>}
+            {rows.map((passage, index) => {
+              const number = start + index + 1;
+              const chosen = first !== undefined && number >= first && number <= last!;
+              const place = passage.place !== rows[index - 1]?.place && passage.place;
+              return (
+                <li key={number} ref={number === first ? cited : undefined} className={chosen ? "chosen" : undefined}>
+                  <small>{number}</small>
+                  <span className={passage.heading ? "strong" : undefined}>
+                    {place && <em>{place}</em>}
+                    {passage.text}
+                  </span>
+                </li>
+              );
+            })}
+            {reading && start + MOST_ROWS < reading.passages.length && <li>…</li>}
+          </ol>
+        </div>
+      )}
     </>
   );
 }
