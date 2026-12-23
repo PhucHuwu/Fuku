@@ -12,7 +12,7 @@ use std::{
 
 use clap::{Parser, Subcommand, ValueEnum};
 use fuku_engine::{
-    Engine, EngineError, Options, Protocol, Provider, check_connection, find_engine,
+    Engine, EngineError, ModelLimits, Options, Protocol, Provider, check_connection, find_engine,
 };
 use fuku_labelling::{Progress, label};
 use fuku_template::{Data, Labels, Template, check_labels, render};
@@ -154,6 +154,7 @@ impl Model {
             base_url: url.clone(),
             api_key,
             model: model.clone(),
+            limits: ModelLimits::default(),
         }))
     }
 }

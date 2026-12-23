@@ -1,7 +1,7 @@
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
-    Engine, EngineError, Options, Result, Said, TOOL_TOKEN, Usage,
+    Context, Engine, EngineError, News, Options, Result, Said, TOOL_TOKEN, Usage,
     process::Process,
     tools::{SERVER, ToolServer},
     usage::limits,
@@ -13,6 +13,10 @@ const ENGINE: Engine = Engine::Claude;
 pub(crate) struct Claude {
     process: Process,
     pub usage: Usage,
+    /// The model that wrote last.
+    model: String,
+    /// How many tokens it can have in mind.
+    window: Option<u64>,
 }
 
 impl Claude {
@@ -83,6 +87,8 @@ impl Claude {
         Ok(Self {
             process: Process::start(ENGINE, command)?,
             usage: Usage::default(),
+            model: String::new(),
+            window: None,
         })
     }
 
@@ -103,9 +109,23 @@ impl Claude {
                     self.process.retrying(error);
                 }
                 (Some("stream_event"), _) => {
-                    if let Some(text) = event["event"]["delta"]["text"].as_str() {
+                    let event = &event["event"];
+                    if let Some(model) = event["message"]["model"].as_str() {
+                        self.model = model.into();
+                    }
+                    if let Some(text) = event["delta"]["text"].as_str() {
                         self.process.answered();
-                        said(text);
+                        said(News::Text(text));
+                    }
+                    // The model has come to a stop, to use a tool or for good.
+                    if event["type"] == "message_delta" {
+                        let (input, output) = tokens(&event["usage"]);
+                        let context = Context {
+                            used: input + output,
+                            size: self.window,
+                        };
+                        self.usage.context = Some(context);
+                        said(News::Context(context));
                     }
                 }
                 (Some("assistant"), _) => self.process.answered(),
@@ -113,11 +133,13 @@ impl Claude {
                     self.usage.limits = limits(&event["rate_limit_info"]);
                 }
                 (Some("result"), _) => {
-                    let count = |name| event["usage"][name].as_u64().unwrap_or_default();
-                    self.usage.input = count("input_tokens")
-                        + count("cache_creation_input_tokens")
-                        + count("cache_read_input_tokens");
-                    self.usage.output = count("output_tokens");
+                    (self.usage.input, self.usage.output) = tokens(&event["usage"]);
+                    self.window = window(&event["modelUsage"], &self.model).or(self.window);
+                    // Only now it is known how much fits.
+                    if let Some(context) = &mut self.usage.context {
+                        context.size = self.window;
+                        said(News::Context(*context));
+                    }
                     let text = event["result"].as_str().unwrap_or_default();
                     return if event["is_error"] == true {
                         Err(EngineError::explain(ENGINE, text))
@@ -133,4 +155,22 @@ impl Claude {
     pub async fn close(self) {
         self.process.close().await;
     }
+}
+
+/// How much the model can have in mind. Smaller models may have helped with an answer.
+fn window(usage: &Value, model: &str) -> Option<u64> {
+    let (_, used) = usage
+        .as_object()?
+        .iter()
+        .find(|(name, _)| name.starts_with(model))?;
+    used["contextWindow"].as_u64()
+}
+
+/// What was read, also from the cache, and what was written.
+fn tokens(usage: &Value) -> (u64, u64) {
+    let count = |name| usage[name].as_u64().unwrap_or_default();
+    let input = count("input_tokens")
+        + count("cache_creation_input_tokens")
+        + count("cache_read_input_tokens");
+    (input, count("output_tokens"))
 }

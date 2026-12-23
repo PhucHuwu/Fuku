@@ -4,9 +4,27 @@ import { listen } from "@tauri-apps/api/event";
 
 export type Api = "openai-chat" | "openai-responses" | "anthropic";
 
-export type Connection = { kind: "claude"; model: string | null } | { kind: "chatgpt" } | { kind: "server"; api: Api; url: string; model: string };
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
-export type ConnectionView = { connection: Connection | null; has_key: boolean; has_claude: boolean };
+/** What is known about a model. `efforts` is empty when it cannot be told how hard to think. */
+export type Limits = { context: number | null; output: number | null; efforts: Effort[] | null };
+
+export type Connection =
+  | { kind: "claude"; model: string | null }
+  | { kind: "chatgpt"; model: string | null; limits: Limits }
+  | { kind: "server"; api: Api; url: string; model: string; limits: Limits };
+
+export type Model = Limits & { id: string; name: string; suggested: boolean };
+
+/** `key` is a regular expression for its keys, and empty when they look like any other. */
+export type Service = { name: string; api: Api; url: string; key: string };
+
+export type ClaudeState = "missing" | "signed-out" | "ready";
+
+export type Detected = { claude: ClaudeState; servers: { name: string; url: string; models: Model[] }[] };
+
+/** How much the model has in mind, in tokens. */
+export type Context = { used: number; size: number | null };
 
 export type ToolEntry = { kind: "tool"; action: string; target: string; ok: boolean };
 
@@ -17,15 +35,23 @@ export type Step = { text: string; state: "todo" | "doing" | "done" };
 export type Entry =
   | { kind: "user"; text: string; files: string[]; quote: string | null; skill: string | null }
   | { kind: "agent"; text: string }
+  | { kind: "summary"; text: string }
   | ToolEntry
   | { kind: "question"; questions: Question[] }
   | { kind: "plan"; steps: Step[] }
   | { kind: "error"; text: string }
   | { kind: "stopped" };
 
-export type Conversation = { id: string; title: string; changed: number; entries: Entry[] };
+/** What the user has taken back, and the documents that went back with it. */
+export type Reverted = { entries: Entry[]; documents: { name: string }[] };
 
-export type ConversationView = { conversation: Conversation; number: number; running: boolean };
+export type Conversation = { id: string; title: string; changed: number; entries: Entry[]; context: Context | null; reverted?: Reverted };
+
+/** `compacting` while the agent sums up what was said. */
+export type ConversationView = { conversation: Conversation; number: number; running: boolean; compacting?: boolean };
+
+/** What going back does to a document. Without a version it goes to the trash. */
+export type Change = { name: string; version: number | null };
 
 export type Heading = { id: string; title: string; changed: number; pinned: boolean };
 
@@ -33,7 +59,12 @@ export type Hit = { id: string; title: string; excerpt: string | null };
 
 export type Overview = { conversations: Heading[]; documents: string[]; answering: string | null };
 
-export type Event = { kind: "text"; text: string } | { kind: "entry"; entry: Entry } | { kind: "document"; name: string };
+export type Event =
+  | { kind: "text"; text: string }
+  | { kind: "entry"; entry: Entry }
+  | { kind: "document"; name: string }
+  | { kind: "context"; context: Context }
+  | { kind: "compacting" };
 
 /** No event means that the agent is done. */
 export type Progress = { folder: string; conversation: string; number: number; event: Event | null };
@@ -70,11 +101,9 @@ export type Outdated = {
 
 export type Deleted = { id: string; kind: "document" | "conversation"; name: string; deleted: number };
 
-export type Effort = "low" | "medium" | "high";
-
 export type About = { name: string; role: string; organisation: string; wishes: string };
 
-export type Preferences = { effort: Effort | null; about: About };
+export type Preferences = { effort: Effort | null; about: About; compact: boolean };
 
 export type Usage = {
   /** In tokens, for the last month. */
@@ -84,11 +113,21 @@ export type Usage = {
 };
 
 export const api = {
-  connection: () => invoke<ConnectionView>("connection"),
-  saveConnection: (connection: Connection, key: string | null) => invoke<void>("save_connection", { connection, key }),
-  checkConnection: () => invoke<boolean>("check_connection"),
+  /** The first one is in use. */
+  connections: () => invoke<Connection[]>("connections"),
+  services: () => invoke<Service[]>("services"),
+  /** Tries a connection and uses it from then on. Returns false when the user cancelled. */
+  connect: (connection: Connection, key: string | null) => invoke<boolean>("connect", { connection, key }),
+  switchConnection: (connection: Connection) => invoke<void>("switch_connection", { connection }),
+  deleteConnection: (connection: Connection) => invoke<void>("delete_connection", { connection }),
+  models: (connection: Connection, key: string | null) => invoke<Model[]>("models", { connection, key }),
+  detect: () => invoke<Detected>("detect"),
+  claudeState: () => invoke<ClaudeState>("claude_state"),
+  installClaude: () => invoke<boolean>("install_claude"),
+  openClaude: () => invoke<void>("open_claude"),
   signIn: () => invoke<boolean>("sign_in"),
-  signOut: () => invoke<void>("sign_out"),
+  /** Opens the page where a service gives out keys, or Fuku's own page. */
+  openPage: (service: string | null) => invoke<void>("open_page", { service }),
   cancel: () => invoke<void>("cancel"),
   recentProjects: () => invoke<string[]>("recent_projects"),
   openProject: (folder: string) => invoke<void>("open_project", { folder }),
@@ -99,6 +138,11 @@ export const api = {
   /** Returns the id of a new conversation that goes on after the entry at `index`. */
   forkConversation: (folder: string, id: string, index: number) => invoke<string>("fork_conversation", { folder, id, index }),
   exportConversation: (folder: string, id: string, file: string) => invoke<void>("export_conversation", { folder, id, file }),
+  changesSince: (folder: string, id: string, index: number) => invoke<Change[]>("changes_since", { folder, id, index }),
+  /** Takes the message at `index` and everything after it back. */
+  revert: (folder: string, id: string, index: number, documents: boolean) => invoke<void>("revert", { folder, id, index, documents }),
+  unrevert: (folder: string, id: string) => invoke<void>("unrevert", { folder, id }),
+  compact: (folder: string, id: string) => invoke<void>("compact", { folder, id }),
   keepAnswer: (folder: string, title: string, text: string) => invoke<string>("keep_answer", { folder, title, text }),
   renameConversation: (folder: string, id: string, name: string) => invoke<void>("rename_conversation", { folder, id, name }),
   pinConversation: (folder: string, id: string, pinned: boolean) => invoke<void>("pin_conversation", { folder, id, pinned }),
@@ -149,6 +193,12 @@ export const api = {
   preferences: () => invoke<Preferences>("preferences"),
   savePreferences: (preferences: Preferences) => invoke<void>("save_preferences", { preferences }),
   usage: () => invoke<Usage>("usage"),
+  forgetUsage: () => invoke<void>("forget_usage"),
+  aboutApp: () => invoke<{ version: string; data: string }>("about_app"),
+  /** Shows a project, or Fuku's own files, in the file manager. */
+  openFolder: (project: string | null) => invoke<void>("open_folder", { project }),
+  exportSettings: (file: string, settings: unknown) => invoke<void>("export_settings", { file, settings }),
+  importSettings: (file: string) => invoke<unknown>("import_settings", { file }),
   openFile: (file: string) => invoke<void>("open_file", { file }),
   onProgress: (handle: (progress: Progress) => void) => listen<Progress>("chat", ({ payload }) => handle(payload)),
 };

@@ -9,7 +9,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header::CONTENT_TYPE},
     response::{IntoResponse, Response},
 };
-use fuku_engine::{Protocol, Provider};
+use fuku_engine::{ModelLimits, Protocol, Provider};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -45,6 +45,7 @@ pub struct FakeModel {
 struct History {
     steps_played: usize,
     new_calls: Vec<Call>,
+    names_asked: usize,
 }
 
 impl FakeModel {
@@ -66,6 +67,7 @@ impl FakeModel {
             base_url: self.url.clone(),
             api_key: KEY.into(),
             model: MODEL.into(),
+            limits: ModelLimits::default(),
         }
     }
 
@@ -73,11 +75,19 @@ impl FakeModel {
     pub fn new_calls(&self) -> Vec<Call> {
         std::mem::take(&mut self.history.lock().unwrap().new_calls)
     }
+
+    /// How often an engine wanted a name for the conversation.
+    pub fn names_asked(&self) -> usize {
+        self.history.lock().unwrap().names_asked
+    }
 }
 
 async fn answer(request: Request, script: Vec<Step>, history: Arc<Mutex<History>>) -> Response {
     let path = request.uri().path().to_owned();
     if path.ends_with("/models") {
+        if key_of(request.headers()) != KEY {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
         return as_json(
             &json!({ "object": "list", "data": [{ "id": MODEL, "object": "model", "type": "model", "display_name": "Fake model" }] }),
         );
@@ -105,8 +115,9 @@ async fn answer(request: Request, script: Vec<Step>, history: Arc<Mutex<History>
     let body: Value = serde_json::from_slice(&body).expect("engines send plain JSON");
     let Seen { tools, results } = (format.read)(&body);
 
-    // Engines also call the model to name the conversation. Those calls carry no tools.
+    // Some engines also call the model to name the conversation. Those calls carry no tools.
     let (index, step) = if tools.is_empty() {
+        history.lock().unwrap().names_asked += 1;
         (0, Step::Say("Test session"))
     } else {
         let mut history = history.lock().unwrap();

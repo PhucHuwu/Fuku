@@ -2,7 +2,7 @@
 
 use std::{fmt::Write as _, sync::Arc};
 
-use fuku_engine::{EngineError, Options, Session, Tool, Usage};
+use fuku_engine::{EngineError, News, Options, Session, Tool, Usage};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -76,6 +76,12 @@ Kỹ năng
 - Người dùng đưa mẫu và muốn dùng lại về sau thì đề nghị lưu thành kỹ năng."#;
 
 const ON: &str = "(Người dùng bật chế độ chuyên nghiệp: tài liệu mới dạng văn bản viết bằng LaTeX, tên có đuôi .pdf. Tài liệu .docx đang có thì vẫn sửa bình thường, chỉ chuyển sang .pdf khi người dùng muốn.)\n";
+const SUMMARIZE: &str = r#"Hãy tóm tắt cuộc trò chuyện từ đầu tới giờ để một trợ lý khác làm tiếp được ngay mà không phải hỏi lại người dùng. Không gọi công cụ nào, không chào hỏi, chỉ viết bản tóm tắt bằng tiếng Việt, gạch đầu dòng, tối đa khoảng 600 chữ, theo các mục sau. Mục nào không có gì thì bỏ.
+**Người dùng cần gì**
+**Đã làm**: tên từng tài liệu và nội dung chính của nó
+**Đã chốt**: quyết định, con số, quy tắc, cách viết mà người dùng muốn
+**Còn lại**: việc chưa xong, câu hỏi chưa được trả lời, chỗ các nguồn nói khác nhau
+Giữ nguyên tên file, mã yêu cầu và con số. Không thêm điều chưa có trong cuộc trò chuyện."#;
 const OFF: &str = "(Người dùng tắt chế độ chuyên nghiệp: tài liệu mới dạng văn bản lại dùng đuôi .docx và Markdown.)\n";
 
 /// What the user sends.
@@ -134,7 +140,7 @@ impl Chat {
     pub async fn send(
         &mut self,
         message: &Message,
-        said: impl FnMut(&str) + Send,
+        said: impl FnMut(News) + Send,
     ) -> Result<(), EngineError> {
         let mut text = self.introduction.take().unwrap_or_default();
         let skill = message.skill.as_deref();
@@ -169,6 +175,13 @@ impl Chat {
         text.push_str(&message.text);
         self.session.chat(&text, said).await?;
         Ok(())
+    }
+
+    /// What was said until now, in a few words. An agent that starts with them has a mind that is nearly empty.
+    pub async fn summarize(&mut self) -> Result<String, EngineError> {
+        let mut text = self.introduction.take().unwrap_or_default();
+        text.push_str(SUMMARIZE);
+        self.session.ask(&text).await
     }
 
     /// What the last answer took.
@@ -216,7 +229,21 @@ fn introduce(project: &Project, skills: &Skills, earlier: &[Entry], about: &str)
             documents.join(", ")
         );
     }
-    let said = earlier.iter().filter_map(|entry| match entry {
+    // A summary stands for everything before it.
+    let summary = earlier.iter().enumerate().rev();
+    let summary = summary.into_iter().find_map(|(at, entry)| match entry {
+        Entry::Summary { text } => Some((at, text)),
+        _ => None,
+    });
+    if let Some((_, summary)) = summary {
+        let _ = write!(
+            text,
+            "\nTóm tắt phần đầu của cuộc trò chuyện:\n{}\n",
+            summary.trim()
+        );
+    }
+    let rest = summary.map_or(0, |(at, _)| at + 1);
+    let said = earlier[rest..].iter().filter_map(|entry| match entry {
         Entry::User { text, files, .. } if files.is_empty() => {
             Some(format!("Người dùng: {text}\n"))
         }
@@ -253,7 +280,11 @@ fn introduce(project: &Project, skills: &Skills, earlier: &[Entry], about: &str)
     });
     let kept: Vec<&String> = kept.collect();
     if !kept.is_empty() {
-        text.push_str("\nCuộc trò chuyện từ trước tới giờ:\n");
+        text.push_str(if summary.is_some() {
+            "\nSau đó:\n"
+        } else {
+            "\nCuộc trò chuyện từ trước tới giờ:\n"
+        });
         text.extend(kept.into_iter().rev().map(String::as_str));
     }
     text.push_str("\n---\nTin nhắn của người dùng:\n");
@@ -572,6 +603,7 @@ mod tests {
             files: vec![],
             quote: None,
             skill: None,
+            versions: None,
         };
         let entries = [
             user("rất cũ".repeat(9000)),
@@ -595,6 +627,17 @@ mod tests {
         assert!(!text.contains("rất cũ"));
         assert!(text.contains("Luôn làm theo:\nGọi là khách hàng\n"));
         assert!(text.contains("tác giả vào tài liệu:\nTên: Lan, BA\n"));
+
+        let text = |text: &str| text.to_owned();
+        let summary = Entry::Summary {
+            text: text("Đã chốt: 3 vai trò"),
+        };
+        let entries = [user(text("cũ")), summary, user(text("Viết tiếp"))];
+        let text = introduce(&project, &skills, &entries, "");
+        assert!(text.contains(
+            "Tóm tắt phần đầu của cuộc trò chuyện:\nĐã chốt: 3 vai trò\n\nSau đó:\nNgười dùng: Viết tiếp\n"
+        ));
+        assert!(!text.contains("Người dùng: cũ"));
     }
 
     #[test]

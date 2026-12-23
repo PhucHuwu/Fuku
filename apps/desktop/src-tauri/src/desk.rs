@@ -9,14 +9,14 @@ use std::{
     },
 };
 
-use fuku_engine::{Limit, Options};
+use fuku_engine::{Context, Limit, News, Options};
 use fuku_workspace::{Chat, Conversation, Entry, Event, Latex, Message, Project, Skills};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::task::AbortHandle;
 
 use crate::{
-    connection::Connection,
+    connection,
     preferences::{self, Preferences},
 };
 
@@ -63,9 +63,10 @@ impl Desk {
     }
 
     pub fn options(&self) -> Result<Options, String> {
-        let connection = Connection::load(&self.data)?;
+        let connections = connection::load(&self.data)?;
+        let connection = connections.first();
         let connection = connection.ok_or("Hãy kết nối tài khoản AI trước.")?;
-        let options = connection.options(&self.data, &self.engines)?;
+        let options = connection.options(&self.data, &self.engines, None)?;
         Ok(Options {
             effort: Preferences::load(&self.data).effort,
             ..options
@@ -201,7 +202,6 @@ impl Desk {
         if self.busy() {
             return Err(BUSY.into());
         }
-        let forgotten = self.forgotten.load(Ordering::SeqCst);
         let options = self.options()?;
         let project = self.project(PathBuf::from(&folder))?;
         let skill = message.skill.as_deref();
@@ -220,6 +220,7 @@ impl Desk {
                         // A name that the user chose stays.
                         let first = conversation.entries.first();
                         let unnamed = matches!(first, Some(Entry::User { text, .. }) if title(text) == conversation.title);
+                        project.let_go(&mut conversation)?;
                         if let Some(index) = rewind {
                             conversation.rewind(index)?;
                         }
@@ -245,45 +246,118 @@ impl Desk {
                 files: message.files.clone(),
                 quote: message.quote.clone(),
                 skill,
+                versions: Some(project.documents.newest()),
             },
         });
         project.documents.next_turn();
-
         let id = record.id.clone();
+        self.answer(options, record, chat, earlier, Some(message));
+        Ok(id)
+    }
+
+    /// Lets the agent sum up a conversation in the background, so that the model has room again.
+    pub fn compact(
+        self: &Arc<Self>,
+        app: AppHandle,
+        folder: String,
+        conversation: &str,
+    ) -> Result<(), String> {
+        if self.busy() {
+            return Err(BUSY.into());
+        }
+        let options = self.options()?;
+        let project = self.project(PathBuf::from(&folder))?;
+        let live = lock(&self.live).take();
+        let live = live.filter(|live| live.record.id == conversation);
+        let (record, chat) = match live {
+            Some(Live { record, chat }) => (record, Some(chat)),
+            None => {
+                let mut conversation = project.conversations.load(conversation)?;
+                project.let_go(&mut conversation)?;
+                let record = Record::new(app, folder, project, conversation)?;
+                (Arc::new(record), None)
+            }
+        };
+        let earlier = record.snapshot().0.entries;
+        if matches!(earlier.last(), None | Some(Entry::Summary { .. })) {
+            return Err("Chưa có gì mới để thu gọn.".into());
+        }
+        record.closed.store(false, Ordering::Relaxed);
+        self.answer(options, record, chat, earlier, None);
+        Ok(())
+    }
+
+    /// Without a message, the agent only sums up what was said.
+    fn answer(
+        self: &Arc<Self>,
+        options: Options,
+        record: Arc<Record>,
+        chat: Option<Chat>,
+        earlier: Vec<Entry>,
+        message: Option<Message>,
+    ) {
+        let forgotten = self.forgotten.load(Ordering::SeqCst);
         let desk = Arc::clone(self);
         let skills = Arc::clone(&self.skills);
-        let about = Preferences::load(&self.data).about.text();
-        let (kept, writing) = (Arc::clone(&record), Arc::clone(&record));
+        let preferences = Preferences::load(&self.data);
+        let (kept, writing) = (Arc::clone(&record), record);
+        let data = self.data.clone();
         let work = async move {
             let mut chat = match chat {
                 Some(chat) => chat,
                 None => {
                     let reporting = Arc::clone(&writing);
                     let report = move |event| reporting.add(event);
+                    let project = Arc::clone(&writing.project);
+                    let about = preferences.about.text();
                     let opened =
                         Chat::open(options, project, skills, &earlier, &about, report).await;
                     opened.map_err(|error| error.to_string())?
                 }
             };
-            let said = |text: &str| writing.add(Event::Text { text: text.into() });
-            chat.send(&message, said)
-                .await
-                .map_err(|error| error.to_string())?;
-            Ok(chat)
+            let mut limits = Vec::new();
+            if let Some(message) = &message {
+                let said = |news: News| {
+                    writing.add(match news {
+                        News::Text(text) => Event::Text { text: text.into() },
+                        News::Context(context) => Event::Context { context },
+                    });
+                };
+                let answered = chat.send(message, said).await;
+                answered.map_err(|error| error.to_string())?;
+                preferences::note(&data, chat.usage());
+                limits.clone_from(&chat.usage().limits);
+                if !(preferences.compact && chat.usage().context.is_some_and(is_nearly_full)) {
+                    return Ok((Some(chat), limits));
+                }
+            }
+            writing.add(Event::Compacting);
+            match chat.summarize().await {
+                Ok(text) if !text.trim().is_empty() => {
+                    preferences::note(&data, chat.usage());
+                    writing.add(Event::Entry {
+                        entry: Entry::Summary { text },
+                    });
+                    // The next message starts an agent that only knows the summary.
+                    Ok((None, limits))
+                }
+                // The answer is there. The engine makes room in its own way when it has to.
+                _ if message.is_some() => Ok((None, limits)),
+                Ok(_) => Err("AI chưa tóm tắt được cuộc trò chuyện. Hãy thử lại.".into()),
+                Err(error) => Err(error.to_string()),
+            }
         };
         tauri::async_runtime::spawn(async move {
             match desk.run(Some(Arc::clone(&kept)), work).await {
-                Ok(Outcome::Done(chat)) => {
-                    let usage = chat.usage();
-                    preferences::note(&desk.data, usage);
-                    if !usage.limits.is_empty() {
-                        lock(&desk.limits).clone_from(&usage.limits);
+                Ok(Outcome::Done((chat, limits))) => {
+                    if !limits.is_empty() {
+                        *lock(&desk.limits) = limits;
                     }
                     let record = Arc::clone(&kept);
                     let mut live = lock(&desk.live);
                     // The account, the model or the rules may have changed since the message was sent.
                     if desk.forgotten.load(Ordering::SeqCst) == forgotten {
-                        *live = Some(Live { record, chat });
+                        *live = chat.map(|chat| Live { record, chat });
                     }
                 }
                 Ok(Outcome::Cancelled) => kept.add(Event::Entry {
@@ -295,8 +369,14 @@ impl Desk {
             }
             kept.finish();
         });
-        Ok(id)
     }
+}
+
+/// From here on it is better to sum up than to wait until something is cut off.
+fn is_nearly_full(context: Context) -> bool {
+    context
+        .size
+        .is_some_and(|size| context.used * 5 >= size * 4)
 }
 
 const BUSY: &str = "AI đang trả lời ở một cuộc trò chuyện khác. Hãy chờ hoặc dừng việc đó trước.";
@@ -435,6 +515,14 @@ mod tests {
         desk.cancel();
         assert_eq!(long.await.unwrap(), Ok(Outcome::Cancelled));
         assert_eq!(desk.run(None, async { Ok(1) }).await, Ok(Outcome::Done(1)));
+    }
+
+    #[test]
+    fn a_nearly_full_model_is_noticed() {
+        let context = |used, size| Context { used, size };
+        assert!(is_nearly_full(context(80, Some(100))));
+        assert!(!is_nearly_full(context(79, Some(100))));
+        assert!(!is_nearly_full(context(1_000_000, None)));
     }
 
     #[test]

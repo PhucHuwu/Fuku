@@ -3,7 +3,7 @@ use std::{fs, path::PathBuf};
 use serde_json::{Value, json};
 
 use crate::{
-    Engine, EngineError, Options, PROVIDER_KEY, Result, Said, TOOL_TOKEN, Usage,
+    Engine, EngineError, News, Options, PROVIDER_KEY, Result, Said, TOOL_TOKEN, Usage,
     process::Process,
     tools::{SERVER, ToolServer},
 };
@@ -118,7 +118,7 @@ impl Codex {
                     if event["item"]["type"] == "agent_message" {
                         answer = text_of(&event["item"]["text"]);
                         if event["type"] == "item.completed" {
-                            said(&answer);
+                            said(News::Text(&answer));
                         }
                     }
                 }

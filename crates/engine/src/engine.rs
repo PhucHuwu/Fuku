@@ -1,6 +1,8 @@
 use std::fmt;
 
-use crate::{EngineError, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::{Effort, EngineError, Result};
 
 /// A command line program that runs the AI agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -60,6 +62,19 @@ pub struct Provider {
     pub base_url: String,
     pub api_key: String,
     pub model: String,
+    /// What the server has told about the model. Without it, the engine has to guess.
+    pub limits: ModelLimits,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelLimits {
+    /// How many tokens the model can have in mind.
+    pub context: Option<u64>,
+    /// How many tokens one answer can have.
+    pub output: Option<u64>,
+    /// How hard the model can think. Empty when it cannot be told to.
+    pub efforts: Option<Vec<Effort>>,
 }
 
 impl fmt::Debug for Provider {

@@ -1,13 +1,13 @@
 import { diffArrays } from "diff";
-import type { Comment, ConversationView, Entry, Event, Outdated, Progress, Question, ToolEntry, Usage } from "./api";
+import type { Comment, Connection, Context, ConversationView, Effort, Entry, Event, Limits, Model, Outdated, Progress, Question, Service, ToolEntry, Usage } from "./api";
 
 export function addEvent(entries: Entry[], event: Event): Entry[] {
-  if (event.kind === "document") return entries;
   if (event.kind === "entry") {
     // The steps of an answer are brought up to date where they are.
     const plan = event.entry.kind === "plan" ? entries.findLastIndex((entry) => entry.kind === "plan" || entry.kind === "user") : -1;
     return entries[plan]?.kind === "plan" ? entries.with(plan, event.entry) : [...entries, event.entry];
   }
+  if (event.kind !== "text") return entries;
   const last = entries.at(-1);
   if (last?.kind === "agent") return [...entries.slice(0, -1), { ...last, text: last.text + event.text }];
   return [...entries, { kind: "agent", text: event.text }];
@@ -17,10 +17,68 @@ export function addEvent(entries: Entry[], event: Event): Entry[] {
 export function follow(view: ConversationView, progress: Progress): ConversationView {
   const { conversation, number, event } = progress;
   if (conversation !== view.conversation.id || number <= view.number) return view;
-  if (!event) return { ...view, number, running: false };
+  if (!event) return { ...view, number, running: false, compacting: false };
   const entries = addEvent(view.conversation.entries, event);
-  return { conversation: { ...view.conversation, entries }, number, running: true };
+  const summed = event.kind === "entry" && event.entry.kind === "summary";
+  const context = event.kind === "context" ? event.context : summed ? null : view.conversation.context;
+  const compacting = event.kind === "compacting" || (Boolean(view.compacting) && !summed);
+  return { conversation: { ...view.conversation, entries, context }, number, running: true, compacting };
 }
+
+/** A number of tokens in a few letters. */
+export function tokens(count: number): string {
+  const short = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: value < 10 ? 1 : 0 });
+  if (count >= 999_500) return `${short(count / 1e6)} triệu`;
+  return count >= 1000 ? `${short(count / 1000)} nghìn` : String(count);
+}
+
+/** How full the model's memory is, from 0 to 1. */
+export const fullness = ({ used, size }: Context) => (size ? Math.min(1, used / size) : null);
+
+export const UNKNOWN: Limits = { context: null, output: null, efforts: null };
+
+const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
+
+/** How hard the model of a connection can be told to think. */
+export function effortsOf(connection: Connection): Effort[] {
+  return connection.kind === "claude" ? EFFORTS : (connection.limits.efforts ?? EFFORTS.slice(0, 3));
+}
+
+/** What a wish comes down to when the model does not offer every level. */
+export function effortWithin(wish: Effort | null, offered: Effort[]): Effort | null {
+  return wish && (offered.findLast((one) => EFFORTS.indexOf(one) <= EFFORTS.indexOf(wish)) ?? null);
+}
+
+export function withModel(connection: Connection, model: Model | null): Connection {
+  if (connection.kind === "claude") return { ...connection, model: model?.id ?? null };
+  const { context, output, efforts } = model ?? UNKNOWN;
+  const limits = { context, output, efforts };
+  return connection.kind === "chatgpt" ? { ...connection, model: model?.id ?? null, limits } : { ...connection, model: model?.id ?? "", limits };
+}
+
+/** Programs that run models on the user's computer, by their port. */
+const LOCAL: Record<string, string> = { "11434": "Ollama", "1234": "LM Studio" };
+
+/** Whose AI it is. */
+export function accountName(connection: Connection, services: Service[]): string {
+  if (connection.kind === "claude") return "Claude";
+  if (connection.kind === "chatgpt") return "ChatGPT";
+  const url = URL.parse(connection.url);
+  const own = url && ["localhost", "127.0.0.1"].includes(url.hostname) ? LOCAL[url.port] : undefined;
+  return services.find((service) => service.url === connection.url)?.name ?? own ?? url?.host ?? connection.url;
+}
+
+/** The part of a model's name that tells it from others. */
+export function modelName(connection: Connection): string | null {
+  const { kind, model } = connection;
+  if (!model) return null;
+  return kind === "claude" ? model[0]!.toUpperCase() + model.slice(1) : model.split("/").at(-1)!;
+}
+
+export const isSameAccount = (one: Connection, other: Connection) => one.kind === other.kind && (one.kind !== "server" || one.url === (other as typeof one).url);
+
+/** The service that a key belongs to, as far as its look tells. */
+export const serviceOf = (key: string, services: Service[]) => services.find((service) => service.key && new RegExp(service.key).test(key.trim()));
 
 /** `at` is the place of its last entry. */
 export type Block = (Exclude<Entry, ToolEntry> | { kind: "tools"; tools: ToolEntry[] }) & { at: number };

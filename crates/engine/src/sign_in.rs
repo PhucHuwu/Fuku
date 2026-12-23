@@ -1,13 +1,16 @@
-use std::{fs, time::Duration};
+use std::{cmp::Reverse, fs, time::Duration};
 
 use reqwest::{Client, Method};
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
 
-use crate::{Engine, EngineError, Options, Result, process::Process};
+use crate::{
+    Effort, Engine, EngineError, Model, Options, Result, opencode::CHATGPT, process::Process,
+};
 
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_secs(1);
+const MODELS_TRIES: usize = 40;
 const INTEGRATION: &str = "integration/openai";
 /// OpenAI's own way for open source programs to use a ChatGPT plan.
 const METHOD: &str = "chatgpt-token-sharing";
@@ -72,6 +75,24 @@ impl ChatGpt {
         Ok(!server.accounts().await?.is_empty())
     }
 
+    /// The models that come with the plan. Empty when nobody has signed in.
+    pub async fn models(options: &Options) -> Result<Vec<Model>> {
+        let server = Server::start(options).await?;
+        if server.accounts().await?.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Like the ways to sign in, they appear shortly after the start.
+        for _ in 0..MODELS_TRIES {
+            let found = server.call(Method::GET, "model", None).await?;
+            let models = models(&found["data"]);
+            if !models.is_empty() {
+                return Ok(models);
+            }
+            sleep(POLL / 4).await;
+        }
+        Ok(Vec::new())
+    }
+
     pub async fn sign_out(options: &Options) -> Result<()> {
         let server = Server::start(options).await?;
         for id in server.accounts().await? {
@@ -80,6 +101,31 @@ impl ChatGpt {
         }
         Ok(())
     }
+}
+
+fn models(list: &Value) -> Vec<Model> {
+    let list = list.as_array().into_iter().flatten();
+    let own = list.filter(|entry| entry["providerID"] == CHATGPT && entry["enabled"] != false);
+    let model = |entry: &Value| {
+        let levels = entry["variants"].as_array().into_iter().flatten();
+        let levels = levels.filter_map(|level| Effort::find(level["id"].as_str()?));
+        Some(Model {
+            id: entry["id"].as_str()?.into(),
+            name: entry["name"].as_str()?.into(),
+            context: entry["limit"]["context"].as_u64(),
+            output: entry["limit"]["output"].as_u64(),
+            efforts: Some(levels.collect()),
+            suggested: false,
+        })
+    };
+    let mut models: Vec<(u64, Model)> = own
+        .filter_map(|entry| {
+            let released = entry["time"]["released"].as_u64().unwrap_or(0);
+            Some((released, model(entry)?))
+        })
+        .collect();
+    models.sort_by_key(|(released, _)| Reverse(*released));
+    models.into_iter().map(|(_, model)| model).collect()
 }
 
 /// OpenCode's own interface, on this machine only and behind a password.
@@ -127,7 +173,7 @@ impl Server {
         let found = self.call(Method::GET, "credential", None).await?;
         let accounts = found["data"].as_array().into_iter().flatten();
         Ok(accounts
-            .filter(|account| account["integrationID"] == "openai")
+            .filter(|account| account["integrationID"] == CHATGPT)
             .filter_map(|account| account["id"].as_str().map(Into::into))
             .collect())
     }
@@ -149,5 +195,29 @@ impl Server {
         let text = response.text().await.map_err(failed)?;
         // Some answers are empty.
         Ok(serde_json::from_str(&text).unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn models_of_the_plan_are_read() {
+        let entry = |id: &str, provider: &str, released: u64| {
+            json!({ "id": id, "providerID": provider, "name": id.to_uppercase(), "enabled": true,
+                "variants": [{ "id": "none" }, { "id": "low" }, { "id": "xhigh" }],
+                "limit": { "context": 400_000, "output": 128_000 }, "time": { "released": released } })
+        };
+        let list = json!([
+            entry("gpt-5.4", CHATGPT, 1),
+            entry("other", "someone-else", 9),
+            entry("gpt-5.5", CHATGPT, 2),
+        ]);
+        let found = models(&list);
+        assert_eq!((found.len(), &found[0].name[..]), (2, "GPT-5.5"));
+        assert_eq!(found[0].efforts, Some(vec![Effort::Low, Effort::XHigh]));
+        assert_eq!(found[0].context, Some(400_000));
+        assert_eq!(models(&Value::Null), []);
     }
 }

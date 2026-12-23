@@ -11,6 +11,7 @@ mod latex;
 mod markdown;
 mod pictures;
 mod reading;
+mod revert;
 mod skills;
 mod sources;
 mod trash;
@@ -26,13 +27,15 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 pub use agent::{Chat, Message};
 pub use conversation::{
-    Conversation, Conversations, Entry, Event, Heading, Hit, Question, State, Step,
+    Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, State, Step,
+    Undone,
 };
 pub use documents::{Citation, Comment, Document, Documents, Preview};
 pub use files::{Files, Found};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
 pub use reading::{Passage, Reading, ReadingError};
+pub use revert::Change;
 pub use skills::{Skill, Skills};
 pub use sources::{Now, Outdated, Source};
 pub use trash::{Deleted, Kind, Trash};

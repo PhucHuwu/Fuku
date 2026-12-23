@@ -2,6 +2,7 @@
 //! Excel or PDF.
 
 use std::{
+    collections::BTreeMap,
     fs,
     path::PathBuf,
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
@@ -148,6 +149,12 @@ impl Documents {
         let mut versions: Vec<u32> = entries.filter_map(number).collect();
         versions.sort_unstable();
         versions
+    }
+
+    /// The newest version of every document.
+    pub fn newest(&self) -> BTreeMap<String, u32> {
+        let newest = |name: String| Some((name.clone(), *self.versions(&name).last()?));
+        self.list().into_iter().filter_map(newest).collect()
     }
 
     /// The newest version, unless another one is asked for.

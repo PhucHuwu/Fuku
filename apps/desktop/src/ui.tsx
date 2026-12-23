@@ -62,10 +62,16 @@ import {
   Waypoints,
   Workflow,
   X,
+  FoldVertical,
+  Gauge,
+  KeyRound,
+  Laptop,
+  TextQuote,
+  Undo2,
 } from "lucide-react";
 import { Diagram, DIAGRAMS } from "./Diagram";
 import { api } from "./api";
-import { citationOf, documentMarks, fileName, isPicture, isSigned, withPictures, type Citation } from "./logic";
+import { citationOf, documentMarks, fileName, fold, isPicture, isSigned, withPictures, type Citation } from "./logic";
 
 export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -112,12 +118,12 @@ export function Spinner() {
 }
 
 /** Asks once more before something is deleted for good. */
-export function Delete({ label, text, onDelete }: { label: string; text?: string; onDelete: () => void }) {
+export function Delete({ label, text, sure = "Xóa hẳn?", onDelete }: { label: string; text?: string; sure?: string; onDelete: () => void }) {
   const [asked, setAsked] = useState(false);
   if (asked) {
     return (
       <button className="danger" autoFocus onBlur={() => setAsked(false)} onClick={onDelete}>
-        Xóa hẳn?
+        {sure}
       </button>
     );
   }
@@ -171,6 +177,12 @@ const ICONS = {
   stop: Square,
   talk: MessageSquare,
   trash: Trash2,
+  effort: Gauge,
+  computer: Laptop,
+  key: KeyRound,
+  quote: TextQuote,
+  undo: Undo2,
+  shrink: FoldVertical,
   warning: TriangleAlert,
   word: FileText,
   write: PenLine,
@@ -307,6 +319,8 @@ function decoded(address: string): string {
 
 export type Item = {
   text: string;
+  /** A second line that says more. */
+  note?: string;
   icon?: IconName;
   act: () => void;
   chosen?: boolean;
@@ -315,71 +329,213 @@ export type Item = {
   group?: string;
 };
 
-type MenuProps = { label: string; className?: string; items: Item[] | (() => Item[]); children: ReactNode };
+type Box = { top: number; bottom: number; left: number; right: number };
+
+/** Where something fits that opens next to a place in the window. */
+function beside({ top, bottom, left, right }: Box, room = 5): React.CSSProperties {
+  const down = bottom < innerHeight * 0.6;
+  return {
+    ...(down ? { top: bottom + room, maxHeight: innerHeight - bottom - 20 } : { bottom: innerHeight - top + room, maxHeight: top - 20 }),
+    ...(left < innerWidth / 2 ? { left } : { right: innerWidth - right }),
+  };
+}
+
+type PopupProps = { label: string; role: "menu" | "dialog"; className: string; place?: React.CSSProperties; onClose: () => void; children: ReactNode };
+
+/** Lies above everything else until the user clicks beside it. */
+function Popup({ label, role, className, place, onClose, children }: PopupProps) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>("input, .primary, button")?.focus();
+  }, []);
+  const press = (event: React.KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (event.key === "Escape" || (event.key === "Tab" && role === "menu")) onClose();
+    else if (step && role === "menu") {
+      const all = [...box.current!.querySelectorAll("button")];
+      const at = all.indexOf(document.activeElement as HTMLButtonElement);
+      all.at((at < 0 && step < 0 ? step : at + step) % all.length)?.focus();
+    } else return event.stopPropagation();
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  return createPortal(
+    <div
+      className={place ? "veil" : "veil dim"}
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={press}
+    >
+      <div className={className} role={role} aria-label={label} style={place} ref={box}>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** More items than this get a field to search them. */
+const MANY = 14;
+
+/** Things to do or to choose from. Nothing while they are being loaded. */
+function List({ items, onClose }: { items: Item[] | null; onClose: () => void }) {
+  const [words, setWords] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const many = items !== null && items.length > MANY;
+  useEffect(() => {
+    if (many) field.current?.focus();
+  }, [many]);
+  if (!items) {
+    return (
+      <p className="loading" role="status">
+        <Spinner /> Đang tải…
+      </p>
+    );
+  }
+  const found = many ? items.filter(({ text, note, group }) => fold([text, note, group].join(" ")).includes(fold(words))) : items;
+  const choose = (item: Item) => {
+    onClose();
+    item.act();
+  };
+  return (
+    <>
+      {many && (
+        <input
+          ref={field}
+          type="search"
+          aria-label="Lọc danh sách"
+          placeholder="Gõ để lọc"
+          value={words}
+          onChange={(event) => setWords(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && found[0] && choose(found[0])}
+        />
+      )}
+      {found.map((item, index) => (
+        <Fragment key={index}>
+          {item.group && item.group !== found[index - 1]?.group && <h2>{item.group}</h2>}
+          <button role="menuitem" style={item.level ? { paddingLeft: 10 + item.level * 14 } : undefined} onClick={() => choose(item)}>
+            {item.icon && <Icon name={item.icon} />}
+            <span>
+              {item.text}
+              {item.note && <small>{item.note}</small>}
+            </span>
+            {item.chosen && <Icon name="check" />}
+          </button>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+type MenuProps = { label: string; className?: string; items: Item[] | (() => Item[] | Promise<Item[]>); children: ReactNode };
 
 /** A button that opens a list of things to do. */
 export function Menu({ label, className = "icon", items, children }: MenuProps) {
   const button = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState<{ items: Item[]; place: React.CSSProperties } | null>(null);
+  const [open, setOpen] = useState<{ items: Item[] | null; place: React.CSSProperties } | null>(null);
   const show = () => {
-    const { top, bottom, left, right } = button.current!.getBoundingClientRect();
-    const down = bottom < innerHeight * 0.6;
-    const place = {
-      ...(down ? { top: bottom + 5, maxHeight: innerHeight - bottom - 20 } : { bottom: innerHeight - top + 5, maxHeight: top - 20 }),
-      ...(left < innerWidth / 2 ? { left } : { right: innerWidth - right }),
-    };
-    setOpen({ items: typeof items === "function" ? items() : items, place });
+    const place = beside(button.current!.getBoundingClientRect());
+    const found = typeof items === "function" ? items() : items;
+    if (Array.isArray(found)) return setOpen({ items: found, place });
+    setOpen({ items: null, place });
+    // The user may have closed it in the meantime.
+    void found.then((items) => setOpen((open) => open && { items, place }));
   };
   const close = () => {
     setOpen(null);
     button.current?.focus();
-  };
-  useEffect(() => {
-    if (open) list.current?.querySelector("button")?.focus();
-  }, [open]);
-  const press = (event: React.KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (event.key === "Escape" || event.key === "Tab") close();
-    else if (step) {
-      const all = [...list.current!.querySelectorAll("button")];
-      all.at((all.indexOf(document.activeElement as HTMLButtonElement) + step) % all.length)?.focus();
-    } else return;
-    event.preventDefault();
-    event.stopPropagation();
   };
   return (
     <>
       <button ref={button} className={className} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={Boolean(open)} onClick={show}>
         {children}
       </button>
-      {open &&
-        createPortal(
-          <div className="veil" onMouseDown={(event) => event.target === event.currentTarget && close()} onKeyDown={press}>
-            <div className="menu" role="menu" aria-label={label} style={open.place} ref={list}>
-              {open.items.map(({ text, icon, act, chosen, level, group }, index) => (
-                <Fragment key={index}>
-                  {group && group !== open.items[index - 1]?.group && <h2>{group}</h2>}
-                  <button
-                    role="menuitem"
-                    style={level ? { paddingLeft: 10 + level * 14 } : undefined}
-                    onClick={() => {
-                      close();
-                      act();
-                    }}
-                  >
-                    {icon && <Icon name={icon} />}
-                    <span>{text}</span>
-                    {chosen && <Icon name="check" />}
-                  </button>
-                </Fragment>
-              ))}
-            </div>
-          </div>,
-          document.body,
-        )}
+      {open && (
+        <Popup key={String(open.items === null)} label={label} role="menu" className="menu" place={open.place} onClose={close}>
+          <List items={open.items} onClose={close} />
+        </Popup>
+      )}
     </>
   );
+}
+
+/** A list that opens where the user clicks with the right button. Returns what to do on that click, and the list. */
+export function useContextMenu(label: string, items: (at: Element) => Item[]): [(event: React.MouseEvent) => void, ReactNode] {
+  const [open, setOpen] = useState<{ items: Item[]; place: React.CSSProperties } | null>(null);
+  const show = (event: React.MouseEvent) => {
+    // Fields have a list of the system, with a dictionary and the clipboard.
+    if ((event.target as Element).closest("input, textarea")) return;
+    event.preventDefault();
+    const { clientX: x, clientY: y } = event;
+    setOpen({ items: items(event.currentTarget), place: beside({ top: y, bottom: y, left: x, right: x }, 1) });
+  };
+  const close = () => setOpen(null);
+  const list = open && (
+    <Popup label={label} role="menu" className="menu" place={open.place} onClose={close}>
+      <List items={open.items} onClose={close} />
+    </Popup>
+  );
+  return [show, list];
+}
+
+/** A button that opens something to read, with a few buttons in it. */
+export function Panel({ label, className, face, children }: { label: string; className: string; face: ReactNode; children: (close: () => void) => ReactNode }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [place, setPlace] = useState<React.CSSProperties | null>(null);
+  const close = () => setPlace(null);
+  return (
+    <>
+      <button
+        ref={button}
+        className={className}
+        aria-label={label}
+        title={label}
+        aria-haspopup="dialog"
+        aria-expanded={Boolean(place)}
+        onClick={() => setPlace(beside(button.current!.getBoundingClientRect()))}
+      >
+        {face}
+      </button>
+      {place && (
+        <Popup label={label} role="dialog" className="menu panel" place={place} onClose={close}>
+          {children(close)}
+        </Popup>
+      )}
+    </>
+  );
+}
+
+/** Asks something in the middle of the window. */
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <Popup label={title} role="dialog" className="question" onClose={onClose}>
+      <h2>{title}</h2>
+      {children}
+    </Popup>
+  );
+}
+
+/** What the user has marked inside of an element. */
+export function selected(within: Element): string {
+  const selection = getSelection();
+  return selection?.anchorNode && within.contains(selection.anchorNode) ? selection.toString().trim() : "";
+}
+
+export const copy = (text: string) => navigator.clipboard.writeText(text).catch(() => undefined);
+
+/** Copies what is on the screen, so that tables and headings arrive in Word or an email. */
+export async function copyRich(shown: Element) {
+  const page = shown.cloneNode(true) as Element;
+  // Sources are buttons, which mean nothing elsewhere.
+  page.querySelectorAll("button").forEach((button) => button.remove());
+  const blob = (type: string, text: string) => new Blob([text], { type });
+  const text = (shown as HTMLElement).innerText;
+  const item = () => new ClipboardItem({ "text/html": blob("text/html", page.innerHTML), "text/plain": blob("text/plain", text) });
+  try {
+    await navigator.clipboard.write([item()]);
+  } catch {
+    await copy(text);
+  }
 }
 
 /** Asks for a new name. Nothing when the user changed their mind. */

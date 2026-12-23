@@ -1,9 +1,9 @@
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type ConnectionView, type Message, type Overview, type Preferences, type Skill } from "./api";
-import { fileName } from "./logic";
+import { api, type Connection, type Message, type Overview, type Preferences, type Service, type Skill } from "./api";
+import { accountName, fileName, isSameAccount, modelName } from "./logic";
 import { Chat, EMPTY, type Draft, type Waiting } from "./screens/Chat";
-import { ConnectionScreen, connectionName } from "./screens/Connection";
+import { ConnectionScreen } from "./screens/Connection";
 import { Instructions } from "./screens/Instructions";
 import { Library } from "./screens/Library";
 import { Palette } from "./screens/Palette";
@@ -12,15 +12,17 @@ import { Projects } from "./screens/Projects";
 import { Sidebar, type Page } from "./screens/Sidebar";
 import { SettingsScreen } from "./screens/Settings";
 import { Skills } from "./screens/Skills";
-import { applySettings, callUser, isProfessional, loadSettings, setProfessional } from "./settings";
-import { Icon, Problem, ProjectFolder } from "./ui";
+import { applySettings, askWhere, callUser, isProfessional, loadSettings, setProfessional } from "./settings";
+import { copy, Icon, Problem, ProjectFolder, useContextMenu } from "./ui";
 
 /** Stands for a conversation that has no id yet. */
 const NEW = "new";
 const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
-  const [connection, setConnection] = useState<ConnectionView | null>(null);
+  /** The AIs of the user. The first one is in use. */
+  const [connections, setConnections] = useState<Connection[] | null>(null);
+  const [services, setServices] = useState<Service[]>([]);
   const [folder, setFolder] = useState<string | null>(null);
   const [wanted, setPage] = useState<Page>("projects");
   const [chat, setChat] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export function App() {
     }
   }, []);
   const loadSkills = useCallback(() => attempt(async () => setSkills(await api.skills())), [attempt]);
-  const loadConnection = useCallback(() => attempt(async () => setConnection(await api.connection())), [attempt]);
+  const loadConnections = useCallback(() => attempt(async () => setConnections(await api.connections())), [attempt]);
   const refresh = useCallback(() => attempt(async () => folder && setOverview(await api.overview(folder))), [attempt, folder]);
 
   const enter = useCallback(
@@ -109,12 +111,13 @@ export function App() {
     api.preferences().then(setPreferences, () => undefined);
     // Go on where the user was.
     void attempt(async () => {
-      const found = await api.connection();
-      setConnection(found);
-      // The page stays when the first connection is saved, because checking it may fail.
-      if (!found.connection) setPage("connection");
-      const [last] = await api.recentProjects();
-      if (last) await enter(last, Boolean(found.connection));
+      setServices(await api.services());
+      const found = await api.connections();
+      setConnections(found);
+      // The page stays when the first one is there, so that the user sees that it works.
+      if (found.length === 0) setPage("connection");
+      const [last] = loadSettings().reopen ? await api.recentProjects() : [];
+      if (last) await enter(last, found.length > 0);
     });
   }, [attempt, enter, loadSkills]);
 
@@ -124,7 +127,7 @@ export function App() {
       if (where !== folder) return;
       if (event?.kind === "document") {
         setChange((count) => count + 1);
-        if (conversation === chat || chat === null) setShown({ kind: "document", name: event.name, version: null });
+        if ((conversation === chat || chat === null) && loadSettings().follow) setShown({ kind: "document", name: event.name, version: null });
       }
       if (event?.kind === "entry" && event.entry.kind === "tool" && event.entry.action === "learn") void loadSkills();
       if (event?.kind !== "text") void refresh();
@@ -161,10 +164,12 @@ export function App() {
     return () => clearTimeout(wait);
   }, [deleted]);
 
-  if (!connection) return problem ? <Problem>{problem}</Problem> : null;
+  const [openMenu, menu] = useContextMenu("Việc với phần đã chọn", () => [{ text: "Sao chép", icon: "copy", act: () => void copy(getSelection()!.toString()) }]);
+
+  if (!connections) return problem ? <Problem>{problem}</Problem> : null;
   // Nothing works without an account.
-  const page = connection.connection ? wanted : "connection";
-  const engine = connection.connection ? connectionName(connection.connection) : null;
+  const active = connections[0];
+  const page = active ? wanted : "connection";
 
   const choose = () =>
     attempt(async () => {
@@ -205,7 +210,16 @@ export function App() {
 
   return (
     <ProjectFolder.Provider value={folder ?? ""}>
-      <div className="shell">
+      <div
+        className="shell"
+        onContextMenu={(event) => {
+          // What was clicked has its own list. The one of the web view would only offer to load the page again.
+          if (event.defaultPrevented || (event.target as Element).closest("input, textarea")) return;
+          if (getSelection()?.toString().trim()) openMenu(event);
+          else event.preventDefault();
+        }}
+      >
+        {menu}
         {searching && (
           <Palette
             folder={folder}
@@ -226,7 +240,7 @@ export function App() {
             page={page}
             chat={chat}
             overview={overview}
-            connection={engine}
+            connection={active ? [accountName(active, services), modelName(active)] : null}
             onPage={setPage}
             onSearch={() => setSearching(true)}
             onNew={() => start()}
@@ -235,7 +249,7 @@ export function App() {
             onPin={(id, pinned) => void attempt(() => api.pinConversation(folder!, id, pinned).then(refresh))}
             onExport={(id, title) =>
               void attempt(async () => {
-                const file = await save({ defaultPath: `${title.replace(/[\\/:*?"<>|.…]+/g, " ").trim()}.docx`, filters: [{ name: "Word", extensions: ["docx"] }] });
+                const file = await askWhere(`${title.replace(/[\\/:*?"<>|.…]+/g, " ").trim()}.docx`, "Word");
                 if (!file) return;
                 await api.exportConversation(folder!, id, file);
                 await api.openFile(file);
@@ -271,9 +285,20 @@ export function App() {
             )}
             {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
             {page === "connection" ? (
-              <ConnectionScreen view={connection} onChange={loadConnection} onDone={connection.connection ? () => setPage(folder ? "chat" : "projects") : undefined} />
+              <ConnectionScreen
+                connections={connections}
+                services={services}
+                onChange={loadConnections}
+                onDone={active ? () => setPage(folder ? "chat" : "projects") : undefined}
+              />
             ) : page === "settings" ? (
-              <SettingsScreen key={String(Boolean(preferences))} preferences={preferences} onSave={savePreferences} />
+              <SettingsScreen
+                key={String(Boolean(preferences))}
+                folder={folder}
+                preferences={preferences}
+                onSave={savePreferences}
+                onConnections={() => setPage("connection")}
+              />
             ) : page === "skills" ? (
               <Skills skills={skills} canUse={Boolean(folder)} onUse={use} onStart={(text) => start({ text })} onChange={loadSkills} />
             ) : page === "projects" || !folder ? (
@@ -297,11 +322,13 @@ export function App() {
                 id={chat}
                 draft={drafts[chat ?? NEW] ?? EMPTY}
                 documents={overview.documents}
-                model={connection.connection?.kind === "claude" ? connection.connection : null}
-                onModel={(model) =>
+                connections={connections}
+                services={services}
+                onConnection={(next) =>
                   void attempt(async () => {
-                    await api.saveConnection({ kind: "claude", model }, null);
-                    await loadConnection();
+                    // At once, because the next message may be sent before the app has answered.
+                    setConnections([next, ...connections.filter((one) => !isSameAccount(one, next))]);
+                    await api.switchConnection(next).finally(loadConnections);
                   })
                 }
                 professional={professional}
@@ -309,7 +336,6 @@ export function App() {
                 skills={skills}
                 document={shown?.kind === "document" ? shown.name : null}
                 answering={overview.answering}
-                engine={engine ?? ""}
                 onEngine={() => setPage("connection")}
                 onDraft={setDraft}
                 effort={preferences?.effort ?? null}
@@ -322,10 +348,22 @@ export function App() {
                   if (act === "edit") setDraft(() => ({ text, files, quote, skill }));
                 }}
                 onSend={send}
-                onFork={(entry) =>
+                onFork={(entry, draft) =>
                   void attempt(async () => {
-                    enterChat(await api.forkConversation(folder, chat!, entry));
+                    if (entry < 0) return start(draft);
+                    const id = await api.forkConversation(folder, chat!, entry);
+                    if (draft) setDrafts((drafts) => ({ ...drafts, [id]: draft }));
+                    enterChat(id);
                     await refresh();
+                  })
+                }
+                onReverted={() =>
+                  void attempt(async () => {
+                    const next = await api.overview(folder);
+                    setOverview(next);
+                    // The document on the right may be another one now, or gone.
+                    setChange((count) => count + 1);
+                    if (shown?.kind === "document") setShown(next.documents.includes(shown.name) ? { ...shown, version: null } : null);
                   })
                 }
                 onKeep={(text) =>

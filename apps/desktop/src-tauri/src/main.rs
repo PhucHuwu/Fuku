@@ -50,11 +50,18 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::connection,
-            commands::save_connection,
-            commands::check_connection,
+            commands::connections,
+            commands::services,
+            commands::connect,
+            commands::switch_connection,
+            commands::delete_connection,
+            commands::models,
+            commands::detect,
+            commands::claude_state,
+            commands::install_claude,
+            commands::open_claude,
             commands::sign_in,
-            commands::sign_out,
+            commands::open_page,
             commands::cancel,
             commands::recent_projects,
             commands::open_project,
@@ -89,6 +96,10 @@ fn main() {
             commands::delete_skill,
             commands::open_file,
             commands::fork_conversation,
+            commands::changes_since,
+            commands::revert,
+            commands::unrevert,
+            commands::compact,
             commands::export_conversation,
             commands::keep_answer,
             commands::picture,
@@ -108,6 +119,11 @@ fn main() {
             commands::preferences,
             commands::save_preferences,
             commands::usage,
+            commands::forget_usage,
+            commands::about_app,
+            commands::open_folder,
+            commands::export_settings,
+            commands::import_settings,
         ])
         .run(context)
         .expect("the window could not be opened");

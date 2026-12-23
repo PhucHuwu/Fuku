@@ -140,15 +140,38 @@ impl Process {
                 return Ok(found);
             }
         }
+        let words = self.last_words().await;
+        Err(EngineError::explain(self.engine, &words))
+    }
+
+    /// Everything a program writes until it exits by itself.
+    pub async fn read_all(mut self) -> String {
+        self.end_input();
+        let mut text = String::new();
+        while let Ok(Some(line)) = self.output.next_line().await {
+            text += &line;
+            text.push('\n');
+        }
+        text
+    }
+
+    /// Waits for a program that has nothing to say but whether it worked. Fails with what it wrote about that.
+    pub async fn finish(mut self) -> Result<(), String> {
+        self.end_input();
+        while let Ok(Some(_)) = self.output.next_line().await {}
+        match self.child.wait().await {
+            Ok(status) if status.success() => Ok(()),
+            _ => Err(self.last_words().await),
+        }
+    }
+
+    async fn last_words(&mut self) -> String {
         let _ = timeout(EXIT_TIMEOUT, &mut self.reading_errors).await;
         let errors = self
             .errors
             .lock()
             .expect("no code panics while holding this lock");
-        Err(EngineError::explain(
-            self.engine,
-            &String::from_utf8_lossy(&errors),
-        ))
+        String::from_utf8_lossy(&errors).trim().into()
     }
 
     /// Lets the engine exit by itself, and stops it if that takes too long.

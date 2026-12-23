@@ -7,7 +7,11 @@ Cập nhật: 23/12/2026
 | Phần | Kết quả |
 |---|---|
 | Bộ cài Windows | Cài cho riêng người dùng, không cần quyền admin. OpenCode đi kèm sẵn |
-| Kết nối tài khoản | Claude (qua Claude Code đã cài trên máy), ChatGPT, khóa API hoặc máy chủ riêng |
+| Kết nối AI | Claude: Fuku tự cài Claude Code nếu máy chưa có, rồi mở cửa sổ của Claude Code để đăng nhập. ChatGPT: đăng nhập trên trang của OpenAI. Khóa API: dán khóa, Fuku tự nhận ra dịch vụ và tự chọn model. Ollama, LM Studio trên máy: tự tìm thấy, bấm là dùng. Máy chủ riêng: chỉ cần địa chỉ. Giữ được nhiều tài khoản, đổi ngay ở ô nhập |
+| Model, mức suy nghĩ | Danh sách model tải từ chính dịch vụ, bỏ các model không trò chuyện được. Chỉ hiện những mức suy nghĩ mà model có |
+| Ngữ cảnh | Vòng tròn ở ô nhập cho biết model đang nhớ bao nhiêu token. Đầy 80% thì AI tự tóm tắt phần cũ để làm tiếp, hoặc bấm để thu gọn ngay. Tin nhắn cũ vẫn xem được |
+| Chuột phải | Trên tin nhắn: sao chép, sửa và gửi lại, gửi lại, quay lại trước tin nhắn, rẽ nhánh, lưu để dùng lại. Trên câu trả lời: sao chép (giữ định dạng khi dán vào Word), trích dẫn, trả lời lại, rẽ nhánh, lưu thành tài liệu. Có menu riêng cho cuộc trò chuyện và tài liệu |
+| Quay lại | Đưa cuộc trò chuyện, và nếu muốn thì cả tài liệu, về lúc trước một tin nhắn. Hiện trước tài liệu nào sẽ đổi. Hoàn tác được tới khi gửi tin nhắn mới |
 | Dự án | Mở một thư mục. AI xem được Word, Excel, PDF, ảnh, file chữ và mã nguồn trong đó, không đọc file mật khẩu và không sửa file gốc |
 | Trò chuyện | Chữ hiện dần, thấy AI đang đọc và viết gì, dừng được, thử lại, sửa và gửi lại tin nhắn cũ, đính kèm, kéo thả hoặc nhắc file bằng `@`. Lịch sử được lưu, nhắn tiếp được, ghim, đổi tên và tìm theo nội dung được |
 | Hỏi lại và báo tiến độ | AI hỏi bằng câu có sẵn phương án để bấm chọn, có ô cho ý khác. Việc dài có danh sách bước, tích dần khi làm xong |
@@ -23,11 +27,11 @@ Cập nhật: 23/12/2026
 | Lưu đồ quy trình | Có làn cho từng vai trò, bước, quyết định và nhánh quay lại. Dùng được trong Word, Excel, PDF và xem trước. AI chỉ khai báo bước và mũi tên; Fuku tự xếp chỗ, đi dây để các đường không đè lên nhau. Mã bước trong hình và trong bảng được đối chiếu tự động |
 | Kỹ năng | 16 kỹ năng có sẵn cho BA và Tester; thêm từ thư mục, file .zip hoặc từ tài liệu mẫu; gửi kỹ năng của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
 | Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ use case lệch với tài liệu, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
-| Cài đặt | Nền sáng hoặc tối, cỡ chữ, báo khi AI làm xong, model của Claude, mức suy nghĩ, thông tin về bạn, mức sử dụng AI, phím tắt |
+| Cài đặt | Màu nền, cỡ chữ, mở lại dự án gần nhất, báo khi AI làm xong (nhấp nháy, phát tiếng), phím gửi, tự mở tài liệu AI đang viết, hiện sẵn từng bước, mức suy nghĩ, tự thu gọn hội thoại, mức sử dụng AI, chế độ chuyên nghiệp cho dự án mới, xuất kèm nguồn, thư mục xuất, mở file sau khi xuất, thông tin về bạn, mở thư mục dữ liệu, chuyển cài đặt sang máy khác, đặt lại, phiên bản, phím tắt |
 
 ## Đã thử
 
-Trong ứng dụng thật, với **model giả lập**: kết nối, viết SRS có sơ đồ bằng kỹ năng, phóng to sơ đồ, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu kỹ năng, tự sửa và so sánh, quy ước dự án, gửi lại tin nhắn cũ, tìm và ghim cuộc trò chuyện, viết tài liệu ở chế độ chuyên nghiệp, trả lời câu hỏi bằng nút, dán ảnh, xếp hàng tin nhắn, rẽ nhánh, nhận xét, cập nhật nguồn đã đổi, xóa và khôi phục, xuất Word, Excel và PDF. CI lặp lại việc này với bản đã cài trên Windows. Nhờ đó tìm ra và sửa hai lỗi: cửa sổ trắng trơn sau khi một thông báo lỗi biến mất, và nút "Mục lục" biến mất khi cửa sổ nhỏ.
+Trong ứng dụng thật, với **model giả lập**: kết nối bằng khóa API, đổi model, viết SRS có sơ đồ bằng kỹ năng, phóng to sơ đồ, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu kỹ năng, tự sửa và so sánh, quy ước dự án, gửi lại tin nhắn cũ, tìm và ghim cuộc trò chuyện, viết tài liệu ở chế độ chuyên nghiệp, trả lời câu hỏi bằng nút, dán ảnh, xếp hàng tin nhắn, rẽ nhánh, nhận xét, quay lại rồi hoàn tác, thu gọn hội thoại, cập nhật nguồn đã đổi, xóa và khôi phục, xuất Word, Excel và PDF. CI lặp lại việc này với bản đã cài trên Windows. Nhờ đó tìm ra và sửa hai lỗi: cửa sổ trắng trơn sau khi một thông báo lỗi biến mất, và nút "Mục lục" biến mất khi cửa sổ nhỏ.
 
 ## Thử với Claude thật
 
@@ -46,6 +50,7 @@ Dữ liệu tự tạo, có cài sẵn lỗi để chấm: `evals/library` (thư
 | "Viết báo cáo lỗi có kèm ảnh màn hình", chế độ chuyên nghiệp | PDF 3 trang có ảnh. Tự chỉ ra điều tester cần thử lại: lần sai trước đó có thể đã được tính. Khoảng 20 giây |
 | "Viết tài liệu cho dự án này", cố ý mơ hồ | Hỏi 3 câu có phương án để chọn, trong đó có chỗ biên bản và mã nguồn nói khác nhau, rồi dừng chờ |
 | Đổi mã nguồn từ 24 thành 12 giờ, rồi "cập nhật SRS.docx" (nút có sẵn trong app) | Sửa đúng các chỗ ghi 24 giờ và số dòng của nguồn, giữ nguyên phần khác. Nhắc rằng con số này chưa có trong biên bản họp. 10 giây |
+| Hỏi một câu, bấm "Thu gọn hội thoại", rồi hỏi "Tôi vừa hỏi gì?" | Bản tóm tắt giữ đúng yêu cầu, con số, nguồn và chỗ hai nguồn nói khác nhau. AI trả lời đúng mà không đọc lại file. Vài giây |
 
 Các kỹ năng còn lại, chấm theo lỗi cài sẵn và số đếm bằng code. Mỗi lần mất từ 20 giây tới gần 2 phút:
 
@@ -78,7 +83,8 @@ Thử lại: `fuku chat evals/library "Viết SRS cho dự án này"`.
 ## Chưa thử
 
 - **Chất lượng với engine khác Claude Code**, và khi chạy lặp lại nhiều lần.
-- Đăng nhập ChatGPT và Claude thật trong ứng dụng trên Windows.
+- Đăng nhập ChatGPT và Claude thật trong ứng dụng trên Windows, gồm cả lúc Fuku tự cài Claude Code rồi mở cửa sổ đăng nhập.
+- Khóa API thật của từng dịch vụ, Ollama và LM Studio thật. Mới thử với máy chủ giả lập theo đúng tài liệu của họ.
 - Tài liệu thật của công ty và dự án có rất nhiều file.
 - Mở file kết quả bằng Microsoft Word và Excel. Mới xem bằng LibreOffice.
 
@@ -86,5 +92,5 @@ Thử lại: `fuku chat evals/library "Viết SRS cho dự án này"`.
 
 1. Trên GitHub, mở tab Actions, chọn lần chạy mới nhất của nhánh `main`, tải `fuku-installer` rồi giải nén.
 2. Chạy file cài. Bộ cài chưa có chữ ký số nên nếu SmartScreen cảnh báo, chọn **More info** rồi **Run anyway**.
-3. Mở Fuku, chọn tài khoản AI, bấm kiểm tra kết nối.
+3. Mở Fuku, chọn tài khoản AI. Có gói Claude thì bấm nút cạnh **Gói Claude**; có khóa API thì dán vào rồi bấm **Kết nối**.
 4. Mở thư mục dự án và nhắn điều bạn cần. Nội dung file mà AI đọc sẽ được gửi tới dịch vụ AI đã chọn, nên hãy bỏ thông tin nhạy cảm ra trước.

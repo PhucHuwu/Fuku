@@ -1,4 +1,4 @@
-import { save } from "@tauri-apps/plugin-dialog";
+import { askWhere, loadSettings } from "../settings";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { api, type Comment, type Document, type Reading } from "../api";
 import { Ask } from "../Diagram";
@@ -90,17 +90,18 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
       setProblem(String(error));
     }
   };
+  const withSources = loadSettings().sources;
   const exportIt = (sources: boolean) =>
     attempt(async () => {
-      const filters = [{ name: KINDS[end]!, extensions: [end.slice(1)] }];
-      const file = await save({ defaultPath: name, filters });
+      const file = await askWhere(name, KINDS[end]!);
       if (!file) return;
       await api.exportDocument(folder, name, version, sources, file);
       setExported(file);
+      if (loadSettings().openAfter) await api.openFile(file);
     });
   const exportCode = () =>
     attempt(async () => {
-      const file = await save({ defaultPath: `${stem} (LaTeX).zip`, filters: [{ name: "Mã LaTeX", extensions: ["zip"] }] });
+      const file = await askWhere(`${stem} (LaTeX).zip`, "Mã LaTeX");
       if (!file) return;
       await api.exportLatex(folder, name, version, file);
       setExported(file);
@@ -126,8 +127,8 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
   };
   const items: Item[] = [
     { text: "Kiểm tra tài liệu", icon: "inspect", act: () => setMode("check") },
-    // For customers, who do not have the files of the project.
-    { text: "Xuất không kèm nguồn", icon: "export", act: () => void exportIt(false) },
+    // Customers do not have the files of the project.
+    { text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
     ...(pdf
       ? [
           { text: "Xuất mã LaTeX", icon: "code" as const, act: () => void exportCode() },
@@ -187,7 +188,7 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
         <Menu label="Thêm việc với tài liệu" items={items}>
           <Icon name="more" />
         </Menu>
-        <button className="primary" disabled={!document} onClick={() => void exportIt(true)}>
+        <button className="primary" disabled={!document} onClick={() => void exportIt(withSources)}>
           Xuất {KINDS[end]}
         </button>
         <Close onShow={onShow} />

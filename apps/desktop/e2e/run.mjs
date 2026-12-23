@@ -23,6 +23,16 @@ const picture = async (name) => {
   mkdirSync(pictures, { recursive: true });
   await page.screenshot(join(pictures, `${++count}-${name}.png`));
 };
+/** Clicks with the right button. */
+const rightClick = async (xpath) => {
+  await page.find(xpath);
+  await page.script(`
+    const at = document.evaluate(${JSON.stringify(xpath)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    at.scrollIntoView({ block: "center" });
+    const { left, top } = at.getBoundingClientRect();
+    at.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left + 20, clientY: top + 10 }));
+  `);
+};
 const start = Date.now();
 const step = (name) => console.log(`- ${name} (${Math.round((Date.now() - start) / 1000)} s)`);
 
@@ -30,18 +40,28 @@ try {
   step("connect an account");
   await page.see("Kết nối AI");
   await picture("connection");
-  await page.clickOn('//label[contains(., "Khóa API hoặc máy chủ riêng")]');
+  await page.type("Khóa API", "sk-ant-wrong-key");
+  await page.find('//button[contains(., "Lấy khóa Anthropic")]');
+  await picture("key-recognised");
   await page.clickOn('//option[text()="Máy chủ khác"]');
   await page.type("Địa chỉ máy chủ", model.url);
-  await page.type("Tên model", "fake");
-  await page.type('//input[@type="password"]', "wrong-key");
-  await page.click("Lưu và kiểm tra kết nối");
-  await page.find('//*[@role="alert"]');
+  await page.clickOn('//form//button[contains(., "Kết nối")]');
+  await page.find('//*[@role="alert"][contains(., "không chấp nhận")]');
   await picture("connection-refused");
-  await page.type('//input[@type="password"]', KEY);
-  await page.click("Lưu và kiểm tra kết nối");
-  await page.see("Kết nối tốt");
+  await page.type("Khóa API", "\uE009a\uE000\uE003");
+  await page.type("Khóa API", KEY);
+  await page.clickOn('//form//button[contains(., "Kết nối")]');
+  // Nobody had to type its name.
+  await page.see("model fake.");
   await picture("connected");
+  await page.clickOn('//button[starts-with(@aria-label, "Đổi model của")]');
+  await page.find('//*[@role="menuitem"][contains(., "Fake cũ")][contains(., "200 nghìn")]');
+  await picture("models");
+  await page.clickOn('//*[@role="menuitem"][contains(., "Fake cũ")]');
+  await page.find('//button[starts-with(@aria-label, "Đổi model của")][contains(., "fake-old")]');
+  await page.clickOn('//button[starts-with(@aria-label, "Đổi model của")]');
+  await page.clickOn('//*[@role="menuitem"][contains(., "Fake mới")]');
+  await page.find('//nav//button[contains(., "127.0.0.1")]//small[text()="fake"]');
   const settings = readdirSync(data).filter((name) => name.endsWith(".json"));
   assert(!settings.some((name) => readFileSync(join(data, name), "utf8").includes(KEY)), "the key must not be in a file");
 
@@ -293,6 +313,44 @@ try {
   assert(JSON.stringify(model.requests.at(-1)).includes("1. Đoạn “Chọn ca khám.”: Phải là ca còn trống"), "the agent gets the comments");
   await page.find(send);
 
+  step("go back with the documents, and change one's mind");
+  const lastBubble = (text) => `//div[@class="asked"][contains(., "${text}")]`;
+  await page.find(send);
+  await rightClick('//div[@class="answer"][contains(., "Đã sửa theo nhận xét.")]');
+  await page.find('//*[@role="menuitem"][contains(., "Trả lời lại")]');
+  await picture("answer-menu");
+  await page.clickOn('//*[@class="veil"]');
+  await rightClick(lastBubble("Sửa Hướng dẫn.docx theo các nhận xét"));
+  await picture("message-menu");
+  await item("Quay lại trước tin nhắn này");
+  await page.find('//*[@role="dialog"]//li[contains(., "Hướng dẫn.docx")][contains(., "về bản 1")]');
+  await picture("go-back");
+  await page.click("Quay lại cả tài liệu");
+  await page.see("Đã quay lại, bỏ 1 tin nhắn và đổi 1 tài liệu");
+  await page.gone("Đã sửa theo nhận xét.");
+  await page.find('//aside//*[contains(@class, "paper")]//li[normalize-space(.)="Chọn ca khám."]');
+  await picture("went-back");
+  await page.click("Hoàn tác");
+  await page.see("Đã sửa theo nhận xét.");
+  await page.see("Chọn ca khám còn trống.");
+
+  step("make room in the model's memory");
+  await page.clickOn('//button[contains(@aria-label, "Ngữ cảnh đã dùng 10%")]');
+  await page.see("trên 200 nghìn token");
+  await picture("context");
+  await page.click("Thu gọn hội thoại");
+  await page.see("Đã thu gọn phần trên");
+  await page.find(send);
+  await page.type(message, "Đọc rất nhiều");
+  await page.clickOn(send);
+  await page.see("Đã đọc rất nhiều.");
+  // Without being asked, because there is little room left.
+  await page.find('(//details[@class="summary"])[2]');
+  await page.find(send);
+  await picture("compacted");
+  const short = JSON.stringify(model.requests.findLast((one) => JSON.stringify(one).includes("Đọc rất nhiều")));
+  assert(short.includes("ca khám dài 20 phút") && !short.includes("Bạn chọn giúp tôi ở trên nhé"), "the agent goes on from the summary");
+
   step("paste a picture");
   await page.script(`
     const canvas = document.createElement("canvas");
@@ -378,20 +436,29 @@ try {
 
   step("tell the AI about yourself");
   await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
+  await page.click("Về bạn");
   await page.type("Vai trò", "BA của An Tâm");
   await page.click("Lưu thông tin");
   await page.see("Đã lưu. AI áp dụng");
-  await page.find('//section[@aria-label="Mức sử dụng AI"]//td[not(text()="0")]');
   await picture("about-you");
+  await page.clickOn('//*[@role="tab"][text()="AI"]');
+  await page.find('//section[@aria-label="Mức sử dụng AI"]//td[not(text()="0")]');
+  await picture("settings-ai");
   await page.click("Cuộc trò chuyện mới");
   await page.clickOn('//button[@aria-label="Đổi AI"]');
+  await page.find('//*[@role="menuitem"][contains(., "Fake mới")]');
+  await picture("engine");
+  await page.clickOn('//*[@class="veil"]');
+  await page.clickOn('//button[@aria-label="Mức suy nghĩ"]');
   await picture("effort");
-  await item("Kỹ: việc khó");
+  await item("Việc khó");
   await page.type(message, "Việc kế tiếp");
   await page.clickOn(send);
   await page.see("Đã làm việc kế tiếp.");
   await page.find(send);
-  assert(JSON.stringify(model.requests.at(-1)).includes("BA của An Tâm"), "the agent knows the user");
+  const told = JSON.stringify(model.requests.at(-1));
+  assert(told.includes("BA của An Tâm"), "the agent knows the user");
+  assert(told.includes('"high"'), "the model is told how hard to think");
 
   step("find, name and pin conversations");
   await page.clickOn('//nav//button[contains(., "Tìm kiếm")]');
@@ -414,6 +481,10 @@ try {
   await page.click("Tối");
   await picture("settings");
   await page.click("Theo máy tính");
+  for (const tab of ["Trò chuyện", "Tài liệu", "Dữ liệu"]) {
+    await page.clickOn(`//*[@role="tab"][text()="${tab}"]`);
+    await picture(`settings-${{ "Trò chuyện": "chat", "Tài liệu": "documents", "Dữ liệu": "data" }[tab]}`);
+  }
   await page.clickOn('//nav//button[contains(., "Kỹ năng")]');
   await page.see("SRS mẫu An Tâm");
   await picture("skills");

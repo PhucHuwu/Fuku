@@ -13,8 +13,9 @@ use std::{
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fake_model::{FakeModel, KEY, Step};
 use fuku_engine::{
-    Answer, ChatGpt, Effort, Engine, EngineError, Options, Picture, Protocol, Provider, Session,
-    Tool, check_connection, find_engine,
+    Answer, ChatGpt, ClaudeState, Effort, Engine, EngineError, ModelLimits, News, Options, Picture,
+    Protocol, Provider, Session, Tool, check_connection, claude_state, find_engine, install_claude,
+    list_models,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -318,6 +319,7 @@ async fn explains_failure(
             base_url: "http://127.0.0.1:9/v1".into(),
             api_key: KEY.into(),
             model: "m".into(),
+            limits: ModelLimits::default(),
         },
     };
     let start = Instant::now();
@@ -393,9 +395,72 @@ async fn shows_pictures(engine: Engine, protocol: Protocol) {
     session.ask("Xem ảnh.").await.unwrap();
     let usage = session.usage();
     assert!(usage.input > 0 && usage.output > 0, "{usage:?}");
+    // Codex does not tell.
+    let told = usage.context.is_some_and(|context| context.used > 0);
+    assert!(told || engine == Engine::Codex, "{usage:?}");
     let body = &model.new_calls()[1].body;
     assert!(body.contains("\"low\""), "the effort is not sent: {body}");
     assert!(body.contains(&BASE64_STANDARD.encode(PICTURE)), "{body}");
+    session.close().await;
+}
+
+/// What the server has told about its model reaches the engine, and the user learns how full the model's memory is.
+async fn respects_the_model(protocol: Protocol) {
+    let machine = Machine::new();
+    let model = FakeModel::start(vec![Step::Say("Xong.")]).await;
+    let mut provider = model.provider(protocol);
+    provider.limits = ModelLimits {
+        context: Some(50_000),
+        output: Some(4_321),
+        efforts: Some(vec![Effort::Low, Effort::Medium]),
+    };
+    let mut options = machine.options(Engine::OpenCode, Some(provider));
+    options.effort = Some(Effort::Max);
+    let mut session = Session::open(options, vec![save_section(&Saved::default())])
+        .await
+        .unwrap();
+    let mut told = None;
+    let news = |news: News| {
+        if let News::Context(context) = news {
+            told = Some(context);
+        }
+    };
+    session.chat("Chào.", news).await.unwrap();
+    let context = session.usage().context;
+    assert_eq!(context, told);
+    let context = context.unwrap();
+    assert!(
+        context.used > 0 && context.size == Some(50_000),
+        "{context:?}"
+    );
+    let body = &model.new_calls()[0].body;
+    assert!(
+        body.contains("4321"),
+        "the longest answer is not sent: {body}"
+    );
+    assert!(
+        body.contains("\"medium\""),
+        "the effort is not sent: {body}"
+    );
+    session.close().await;
+    assert_eq!(model.names_asked(), 0, "nobody sees these names");
+}
+
+async fn tells_how_much_fits(engine: Engine, protocol: Protocol) {
+    let machine = Machine::new();
+    let model = FakeModel::start(vec![Step::Say("Xong.")]).await;
+    let options = machine.options(engine, Some(model.provider(protocol)));
+    let mut session = Session::open(options, vec![]).await.unwrap();
+    let mut told = None;
+    let news = |news: News| {
+        if let News::Context(context) = news {
+            told = Some(context);
+        }
+    };
+    session.chat("Chào.", news).await.unwrap();
+    assert_eq!(session.usage().context, told);
+    let known = told.and_then(|context| context.size);
+    assert!(known.is_some_and(|size| size >= 100_000), "{told:?}");
     session.close().await;
 }
 
@@ -446,8 +511,13 @@ with_engines! {
     opencode_openai_chat_pictures => shows_pictures(Engine::OpenCode, Protocol::OpenAiChat);
     opencode_openai_responses_pictures => shows_pictures(Engine::OpenCode, Protocol::OpenAiResponses);
     opencode_anthropic_pictures => shows_pictures(Engine::OpenCode, Protocol::Anthropic);
+    claude_context => tells_how_much_fits(Engine::Claude, Protocol::Anthropic);
     claude_pictures => shows_pictures(Engine::Claude, Protocol::Anthropic);
     codex_pictures => shows_pictures(Engine::Codex, Protocol::OpenAiResponses);
+
+    opencode_openai_chat_model => respects_the_model(Protocol::OpenAiChat);
+    opencode_openai_responses_model => respects_the_model(Protocol::OpenAiResponses);
+    opencode_anthropic_model => respects_the_model(Protocol::Anthropic);
 
     // Claude Code is left out: on a developer's machine this would use their own account.
     opencode_without_account => asks_to_sign_in(Engine::OpenCode);
@@ -461,6 +531,7 @@ async fn explains_which_servers_an_engine_can_use() {
         base_url: "http://localhost/v1".into(),
         api_key: "k".into(),
         model: "m".into(),
+        limits: ModelLimits::default(),
     };
     let options = Options {
         model: None,
@@ -494,6 +565,52 @@ async fn explains_that_an_engine_is_missing() {
         Session::open(options, vec![]).await.err(),
         Some(EngineError::NotInstalled(Engine::Claude))
     );
+}
+
+#[tokio::test]
+async fn a_server_tells_its_models() {
+    let model = FakeModel::start(vec![Step::Hang]).await;
+    for protocol in [
+        Protocol::OpenAiChat,
+        Protocol::OpenAiResponses,
+        Protocol::Anthropic,
+    ] {
+        let provider = model.provider(protocol);
+        let models = list_models(protocol, &provider.base_url, KEY)
+            .await
+            .unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(
+            (&models[0].id[..], &models[0].name[..]),
+            ("fake-model", "Fake model")
+        );
+        let refused = list_models(protocol, &provider.base_url, "wrong").await;
+        assert_eq!(refused, Err(EngineError::Rejected));
+    }
+    let nobody = list_models(Protocol::OpenAiChat, "http://127.0.0.1:9/v1", KEY).await;
+    assert_eq!(nobody, Err(EngineError::Unreachable));
+}
+
+/// Downloads the real program into a folder of this test. Nobody has signed in there.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "downloads several hundred MB"]
+async fn claude_code_can_be_installed() {
+    let home = tempfile::tempdir().unwrap();
+    install_claude(Some(home.path())).await.unwrap();
+    let name = format!("claude{}", std::env::consts::EXE_SUFFIX);
+    let program = home.path().join(".local").join("bin").join(name);
+    assert!(program.is_file(), "{program:?} is missing");
+    let options = Options {
+        model: None,
+        effort: None,
+        engine: Engine::Claude,
+        program,
+        work_dir: home.path().join("work"),
+        state_dir: home.path().join("state"),
+        provider: None,
+    };
+    let state = claude_state(&options).await;
+    assert_ne!(state, ClaudeState::Missing);
 }
 
 /// The whole sign-in needs an account. This goes as far as the page where the user would sign in.
