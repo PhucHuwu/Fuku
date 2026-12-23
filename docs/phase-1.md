@@ -34,6 +34,7 @@ Dữ liệu tự tạo trong `evals/library`: biên bản họp, email và mã n
 | "Thêm sơ đồ use case vào SRS.docx" | Đủ 10 use case của SRS, giữ nguyên mã và tên. Tự nhận ra tác nhân "Hệ thống" trong SRS là không đúng và đề nghị sửa. Mất chưa tới 1 phút |
 | "Viết SRS cho dự án này", chế độ chuyên nghiệp | PDF 16 trang có bìa, mục lục, sơ đồ use case, 9 use case, 15 quy tắc và danh sách nguồn. Mất khoảng 2 phút rưỡi, trả lời câu hỏi rồi sửa lại thêm hơn 1 phút |
 | "Mô tả quy trình mượn, trả và gia hạn sách, có sơ đồ quy trình và biểu đồ", chế độ chuyên nghiệp | PDF 10 trang, ba lưu đồ và một biểu đồ, chữ và mũi tên không đè nhau. Lần viết đầu có lỗi LaTeX, AI tự sửa theo báo lỗi. Biểu đồ chỉ có hai cột vì nguồn chỉ ghi "60–80 lượt", AI nói rõ là không tự thêm số. Mất khoảng 1 phút rưỡi |
+| "Viết lại SRS.docx thành bản chuyên nghiệp" (nút có sẵn trong app) | PDF 20 trang sau 2 phút. So bằng code: đủ 37 mã và 73 nguồn, không mất chữ nào của nội dung |
 
 Đọc lại không thấy số liệu nào bị bịa: phần lớn chỗ AI tự đề xuất đều ghi "(Giả định, cần xác nhận)". Còn một số luồng lỗi AI tự thêm mà không ghi, ví dụ thẻ không hợp lệ. Lần thử này làm lộ ra vài lỗi trình bày khi xuất Word và Excel, đã sửa.
 
