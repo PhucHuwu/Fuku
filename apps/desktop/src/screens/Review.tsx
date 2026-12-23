@@ -1,7 +1,7 @@
 // What the user does with a document by themselves: change, compare and check it.
 import { useEffect, useMemo, useState } from "react";
 import { api, type Document } from "../api";
-import { compare } from "../logic";
+import { compare, splitName } from "../logic";
 import { Icon, Problem, Rich } from "../ui";
 
 /** What the user has changed and not saved yet. It survives closing the preview. */
@@ -16,15 +16,22 @@ export function moveUnsaved(folder: string, name: string, next: string | null) {
   if (kept && next !== null) unsaved.set(placeOf(folder, next), kept);
 }
 
-type EditorProps = { place: string; excel: boolean; onSave: (text: string, version: number) => void; onCancel: () => void };
+/** What the user has to know about the text of a document. */
+const HINTS: Record<string, string> = {
+  ".xlsx": "Mỗi dòng | ô | ô | là một dòng của bảng, dòng # là tên sheet.",
+  ".docx": "# là tiêu đề, **chữ** là in đậm, | ô | ô | là dòng của bảng.",
+  ".pdf": "Đây là mã LaTeX của tài liệu. Lưu xong, Fuku dựng lại PDF.",
+};
 
-export function Editor({ place, excel, onSave, onCancel }: EditorProps) {
+type EditorProps = { place: string; onSave: (text: string, version: number) => void; onCancel: () => void };
+
+export function Editor({ place, onSave, onCancel }: EditorProps) {
   const [{ version, before, text }, setText] = useState(unsaved.get(place)!);
   const [asked, setAsked] = useState(false);
   return (
     <div className="editor">
       <div className="band">
-        <span>{excel ? "Mỗi dòng | ô | ô | là một dòng của bảng, dòng # là tên sheet." : "# là tiêu đề, **chữ** là in đậm, | ô | ô | là dòng của bảng."}</span>
+        <span>{HINTS[splitName(place)[1]]}</span>
         <button className={asked ? "danger" : undefined} onBlur={() => setAsked(false)} onClick={() => (asked || text === before ? onCancel() : setAsked(true))}>
           {asked ? "Bỏ hẳn?" : "Bỏ thay đổi"}
         </button>
@@ -65,7 +72,7 @@ export function Compare({ folder, document, onClose }: { folder: string; documen
     );
     return () => void (current = false);
   }, [folder, name, from, to]);
-  const changes = useMemo(() => texts && compare(...texts), [texts]);
+  const changes = useMemo(() => texts && compare(...texts, name.endsWith(".pdf")), [texts, name]);
   const versions = (label: string, value: number, change: (version: number) => void) => (
     <select aria-label={label} value={value} onChange={(event) => change(Number(event.target.value))}>
       {Array.from({ length: latest }, (_, index) => (
@@ -115,7 +122,7 @@ export function Check({ folder, name, documents, change, onAsk, onClose }: Check
   const others = documents.filter((other) => other !== name);
   const tests = name.endsWith(".xlsx");
   const [against, setAgainst] = useState(
-    (tests && (others.find((other) => /srs|yêu cầu/i.test(other.normalize())) ?? others.find((other) => other.endsWith(".docx")))) || "",
+    (tests && (others.find((other) => /srs|yêu cầu/i.test(other.normalize())) ?? others.find((other) => !other.endsWith(".xlsx")))) || "",
   );
   const [report, setReport] = useState<string | null>(null);
   const [coverage, setCoverage] = useState<string | null>(null);

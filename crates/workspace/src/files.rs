@@ -38,6 +38,7 @@ const SKIPPED: [&str; 16] = [
 const ATTACHED: &str = "attached";
 const MOST_FILES: usize = 5000;
 const LARGEST: u64 = 50 * 1024 * 1024;
+const LARGEST_PICTURE: u64 = 20 * 1024 * 1024;
 /// Text files above this are data rather than something to search.
 const LARGEST_SEARCHED: u64 = 2 * 1024 * 1024;
 /// Characters the agent gets at once.
@@ -127,6 +128,26 @@ impl Files {
             ));
         }
         Ok(found)
+    }
+
+    /// The kind and the content of a picture.
+    pub(crate) fn picture(&self, path: &str) -> Result<(String, Vec<u8>)> {
+        let file = self.resolve(path)?;
+        let data = fs::metadata(&file)
+            .and_then(|data| {
+                let small = data.len() <= LARGEST_PICTURE;
+                small.then(|| fs::read(&file)).transpose()
+            })
+            .map_err(|error| format!("Không đọc được ảnh: {error}"))?;
+        let data = data.ok_or_else(|| format!("Ảnh \"{path}\" lớn hơn 20 MB."))?;
+        let kind = if data.starts_with(b"\x89PNG") {
+            "png"
+        } else if data.starts_with(b"\xff\xd8\xff") {
+            "jpg"
+        } else {
+            return Err(format!("\"{path}\" không phải ảnh PNG hoặc JPG."));
+        };
+        Ok((kind.into(), data))
     }
 
     pub fn read(&self, path: &str) -> Result<Arc<Reading>> {

@@ -6,6 +6,7 @@ Its core is a set of skills and tools made for these documents:
 
 - `skills/` holds one skill for each kind of document, in the common `SKILL.md` format. Users can add their own, from a folder, a zip file or a sample document.
 - The tools read Word, Excel, PDF and source files, keep every version of a document, check citations and ids, and compare requirements with test cases.
+- Documents become Word and Excel files, or, in professional mode, PDF files written in LaTeX. The compiler ([Tectonic](https://github.com/tectonic-typesetting/tectonic)) and its packages come with the app, and only commands on an allow-list reach it.
 
 Early development. The plan is in [docs/plan.md](docs/plan.md) (Vietnamese).
 
@@ -29,6 +30,10 @@ node engines/install.mjs
 
 ```bash
 cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored
+```
+
+```bash
+cargo test -p fuku-latex -- --ignored
 ```
 
 To run the app:

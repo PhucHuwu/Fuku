@@ -9,7 +9,7 @@ use std::{
 };
 
 use fuku_engine::Options;
-use fuku_workspace::{Chat, Entry, Event, Message, Project, Skills};
+use fuku_workspace::{Chat, Entry, Event, Latex, Message, Project, Skills};
 
 use crate::Outcome;
 
@@ -17,10 +17,12 @@ pub async fn run(
     options: Options,
     folder: &Path,
     skills: PathBuf,
+    latex: Latex,
+    professional: bool,
     messages: Vec<String>,
     output: &Path,
 ) -> Outcome {
-    let project = Project::open(folder)?;
+    let project = Project::open(folder, Some(Arc::new(latex)))?;
     let skills = Arc::new(Skills::new(skills));
     let start = Instant::now();
     let report = move |event| {
@@ -41,6 +43,7 @@ pub async fn run(
         project.documents.next_turn();
         let message = Message {
             text,
+            professional,
             ..Message::default()
         };
         let said = |text: &str| {

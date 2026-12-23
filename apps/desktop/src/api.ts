@@ -32,13 +32,16 @@ export type Event = { kind: "text"; text: string } | { kind: "entry"; entry: Ent
 /** No event means that the agent is done. */
 export type Progress = { folder: string; conversation: string; number: number; event: Event | null };
 
-export type Message = { text: string; files: string[]; document: string | null; quote: string | null; skill: string | null };
+export type Message = { text: string; files: string[]; document: string | null; quote: string | null; skill: string | null; professional: boolean };
 
 export type Found = { path: string; size: number };
 
 export type Reading = { lines: boolean; passages: { text: string; heading: boolean; place: string | null }[] };
 
 export type Document = { name: string; text: string; version: number; latest: number };
+
+/** `pdf` is in Base64, and missing when there are problems. */
+export type Preview = { pdf: string | null; sources: string[]; problems: string[] };
 
 export type Role = "ba" | "tester" | "common";
 
@@ -72,6 +75,7 @@ export const api = {
   readFile: (folder: string, path: string) => invoke<Reading>("read_file", { folder, path }),
   attach: (folder: string, file: string) => invoke<string>("attach", { folder, file }),
   document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
+  previewDocument: (folder: string, name: string, version: number | null) => invoke<Preview>("preview_document", { folder, name, version }),
   restoreDocument: (folder: string, name: string, version: number) => invoke<void>("restore_document", { folder, name, version }),
   deleteDocument: (folder: string, name: string) => invoke<void>("delete_document", { folder, name }),
   saveDocument: (folder: string, name: string, version: number, text: string) => invoke<void>("save_document", { folder, name, version, text }),
@@ -82,6 +86,7 @@ export const api = {
   drawDiagram: (text: string) => invoke<Drawing>("draw_diagram", { text }),
   saveDiagram: (text: string, file: string) => invoke<void>("save_diagram", { text, file }),
   exportDocument: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_document", { folder, name, version, file }),
+  exportLatex: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_latex", { folder, name, version, file }),
   skills: () => invoke<Skill[]>("skills"),
   installSkills: (from: string) => invoke<string[]>("install_skills", { from }),
   deleteSkill: (id: string) => invoke<void>("delete_skill", { id }),

@@ -118,6 +118,19 @@ export function fileName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
+/** The name without its end, and the end with the dot. */
+export function splitName(name: string): [string, string] {
+  const dot = name.lastIndexOf(".");
+  return [name.slice(0, dot), name.slice(dot)];
+}
+
+/** The source behind a link of a PDF. Such links go to a place called `cite-<number of the file>-<first>-<last>`. */
+export function citedPlace(target: unknown, sources: string[]): Citation | null {
+  const found = typeof target === "string" ? /^cite-(\d+)-(\d+)-(\d+)$/.exec(target) : null;
+  const path = found && sources[Number(found[1]) - 1];
+  return path ? { path, first: Number(found[2]), last: Number(found[3]) } : null;
+}
+
 export function ago(seconds: number, now = Date.now()): string {
   const days = Math.floor((new Date(now).setHours(0, 0, 0, 0) - new Date(seconds * 1000).setHours(0, 0, 0, 0)) / 86_400_000 + 0.5);
   if (days <= 0) return "Hôm nay";
@@ -140,8 +153,19 @@ export type Part = { text: string; mark: "added" | "removed" | null };
 /** No parts for lines that are left out because nothing changed there. */
 export type Change = { mark: "added" | "removed" | "changed" | null; parts: Part[] };
 
-/** A line of Markdown as people read it. */
-function readable(line: string): string {
+/** A line of Markdown or LaTeX as people read it. */
+function readable(line: string, latex: boolean): string {
+  if (latex) {
+    return line
+      .replace(/\\(?:sub)*(?:section|paragraph)\*?\{(.*?)\}(?:\\label\{.*?\})?/g, "$1")
+      .replace(/\\(?:textbf|textit|emph|texttt)\{([^{}]*)\}/g, "$1")
+      .replace(/\s*\\\\(?:\s*\\hline)?\s*$/, "")
+      .replace(/^\s*\\item\s*/, "• ")
+      .replace(/([^\\])\s*&\s*/g, "$1 | ")
+      .replace(/\\([%&_#$])/g, "$1")
+      .replace(/\[\[([^\]]+)\]\]/g, "($1)")
+      .trim();
+  }
   return line
     .replace(/^#+\s+/, "")
     .replace(/^\s*\|\s*|\s*\|\s*$/g, "")
@@ -154,12 +178,12 @@ function readable(line: string): string {
 const NEAR = 2;
 
 /** What is different between two versions of a document. Empty when nothing is. */
-export function compare(before: string, after: string): Change[] {
+export function compare(before: string, after: string, latex = false): Change[] {
   const lines = (text: string) =>
     text
       .split("\n")
       .filter((line) => !/^([\s|:-]*|\[TOC\]|```\w*)$/i.test(line))
-      .map(readable);
+      .map((line) => readable(line, latex));
   const words = (line: string) => line.split(/(\s+)/);
   const all: Change[] = [];
   const whole = (mark: Change["mark"], text: string) => all.push({ mark, parts: [{ text, mark: null }] });

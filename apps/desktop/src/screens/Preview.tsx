@@ -2,12 +2,15 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Document, type Reading } from "../api";
 import { Ask } from "../Diagram";
-import { fileName, sheets } from "../logic";
+import { fileName, sheets, splitName } from "../logic";
 import { FileIcon, Icon, Menu, NameInput, Problem, Rich, type Item } from "../ui";
 
+import { Pdf } from "./Pdf";
 import { Check, Compare, Editor, moveUnsaved, placeOf, unsaved } from "./Review";
 
 export type Shown = { kind: "document"; name: string; version: number | null } | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
+
+const KINDS: Record<string, string> = { ".docx": "Word", ".xlsx": "Excel", ".pdf": "PDF" };
 
 type Props = {
   folder: string;
@@ -17,8 +20,8 @@ type Props = {
   onChange: () => Promise<unknown>;
   onShow: (shown: Shown | null) => void;
   onQuote: (text: string) => void;
-  /** Puts a request to the AI in the message box. */
-  onAsk: (text: string) => void;
+  /** Puts a request to the AI in the message box, and changes whether documents are written in LaTeX. */
+  onAsk: (text: string, professional?: boolean) => void;
 };
 
 export function Preview(props: Props) {
@@ -44,7 +47,10 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
   const [problem, setProblem] = useState("");
   const [exported, setExported] = useState("");
   const [again, setAgain] = useState(0);
-  const excel = name.endsWith(".xlsx");
+  const [stem, end] = splitName(name);
+  const excel = end === ".xlsx";
+  const pdf = end === ".pdf";
+  const [outline, setOutline] = useState<Item[]>([]);
   const place = placeOf(folder, name);
   const [mode, setMode] = useState<"read" | "edit" | "compare" | "check">(unsaved.has(place) ? "edit" : "read");
   const [naming, setNaming] = useState(false);
@@ -73,10 +79,17 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
   };
   const exportIt = () =>
     attempt(async () => {
-      const filters = [excel ? { name: "Excel", extensions: ["xlsx"] } : { name: "Word", extensions: ["docx"] }];
+      const filters = [{ name: KINDS[end]!, extensions: [end.slice(1)] }];
       const file = await save({ defaultPath: name, filters });
       if (!file) return;
       await api.exportDocument(folder, name, version, file);
+      setExported(file);
+    });
+  const exportCode = () =>
+    attempt(async () => {
+      const file = await save({ defaultPath: `${stem} (LaTeX).zip`, filters: [{ name: "Mã LaTeX", extensions: ["zip"] }] });
+      if (!file) return;
+      await api.exportLatex(folder, name, version, file);
       setExported(file);
     });
   const show = (version: number) => onShow({ kind: "document", name, version: version === document?.latest ? null : version });
@@ -91,7 +104,7 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
     setNaming(false);
     if (!stem) return;
     void attempt(async () => {
-      const next = stem + name.slice(-5);
+      const next = stem + end;
       await api.renameDocument(folder, name, next);
       moveUnsaved(folder, name, next);
       onShow({ kind: "document", name: next, version: null });
@@ -100,6 +113,21 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
   };
   const items: Item[] = [
     { text: "Kiểm tra tài liệu", icon: "inspect", act: () => setMode("check") },
+    ...(pdf
+      ? [
+          { text: "Xuất mã LaTeX", icon: "code" as const, act: () => void exportCode() },
+          { text: "Chuyển sang Word", icon: "word" as const, act: () => onAsk(`Viết lại ${name} thành ${stem}.docx, giữ nguyên nội dung và nguồn.`, false) },
+        ]
+      : []),
+    ...(end === ".docx"
+      ? [
+          {
+            text: "Chuyển sang bản chuyên nghiệp",
+            icon: "professional" as const,
+            act: () => onAsk(`Viết lại ${name} thành bản chuyên nghiệp ${stem}.pdf, giữ nguyên nội dung và nguồn.`, true),
+          },
+        ]
+      : []),
     { text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
     {
       text: "Nhân bản",
@@ -124,7 +152,7 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
     <>
       <header className="wide">
         <FileIcon path={name} />
-        {naming ? <NameInput value={name.slice(0, -5)} onDone={rename} /> : <strong title={name}>{name}</strong>}
+        {naming ? <NameInput value={stem} onDone={rename} /> : <strong title={name}>{name}</strong>}
         {document && document.latest > 1 && mode === "read" && (
           <span className="versions">
             <button className="icon" aria-label="Bản trước" disabled={document.version === 1} onClick={() => show(document.version - 1)}>
@@ -136,8 +164,8 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
             </button>
           </span>
         )}
-        {!excel && mode === "read" && document && (
-          <Menu label="Mục lục" className="icon contents" items={headings}>
+        {!excel && mode === "read" && document && (!pdf || outline.length > 0) && (
+          <Menu label="Mục lục" className="icon contents" items={pdf ? outline : headings}>
             <Icon name="contents" />
           </Menu>
         )}
@@ -145,7 +173,7 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
           <Icon name="more" />
         </Menu>
         <button className="primary" disabled={!document} onClick={() => void exportIt()}>
-          {excel ? "Xuất Excel" : "Xuất Word"}
+          Xuất {KINDS[end]}
         </button>
         <Close onShow={onShow} />
       </header>
@@ -153,7 +181,7 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
       {exported && (
         <div className="notice good">
           <div>Đã lưu {fileName(exported)}.</div>
-          <button onClick={() => void attempt(() => api.openFile(exported))}>Mở file</button>
+          {!exported.endsWith(".zip") && <button onClick={() => void attempt(() => api.openFile(exported))}>Mở file</button>}
           <button className="quiet" onClick={() => setExported("")}>
             Đóng
           </button>
@@ -178,7 +206,6 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
       {document && mode === "edit" && (
         <Editor
           place={place}
-          excel={excel}
           onSave={(text, version) =>
             void attempt(async () => {
               await api.saveDocument(folder, name, version, text);
@@ -200,9 +227,20 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
         <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
       )}
       {document && mode === "read" && (
-        <Quotable onQuote={onQuote}>
+        // Lines of a PDF end where the paper does.
+        <Quotable onQuote={(text) => onQuote(pdf ? text.replace(/\s+/g, " ") : text)}>
           {excel ? (
             <Workbook text={document.text} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+          ) : pdf ? (
+            <Pdf
+              folder={folder}
+              name={name}
+              version={version}
+              change={change + again}
+              onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
+              onHeadings={setOutline}
+              onRepair={old ? undefined : (problems) => onAsk(`Sửa các lỗi khiến ${name} chưa dựng được PDF:\n${problems.map((problem) => `- ${problem}`).join("\n")}`)}
+            />
           ) : (
             <div className="paper rich" ref={paper}>
               <Rich

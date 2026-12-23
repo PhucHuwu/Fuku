@@ -6,8 +6,8 @@ use fuku_diagram::UseCases;
 use regex::Regex;
 
 use crate::{
-    Files, Project, Reading, Result,
-    markdown::{Block, Parsed, diagrams, parse, plain},
+    Files, Project, Reading, Result, latex,
+    markdown::{Block, Parsed, parse, plain},
 };
 
 /// Ids such as UC01, NFR-02 or TC_LOGIN_001.
@@ -35,11 +35,11 @@ const VAGUE: [&str; 14] = [
 const MOST_SHOWN: usize = 15;
 
 /// One heading, table row or paragraph.
-struct Line {
-    text: String,
-    heading: bool,
+pub(crate) struct Line {
+    pub text: String,
+    pub heading: bool,
     /// Number of the table it belongs to.
-    table: Option<usize>,
+    pub table: Option<usize>,
 }
 
 fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
@@ -92,7 +92,11 @@ impl Project {
     /// A document written in Fuku, or a file of the project.
     fn lines(&self, name: &str) -> Result<Vec<Line>> {
         if let Ok(document) = self.documents.load(name, None) {
-            return Ok(from_markdown(&document.text, &self.files));
+            return Ok(if document.latex() {
+                latex::lines(&document.text)
+            } else {
+                from_markdown(&document.text, &self.files)
+            });
         }
         self.files.read(name).map(|reading| from_reading(&reading))
     }
@@ -118,7 +122,7 @@ impl Project {
             undefined(&lines),
         );
         let text = self.documents.load(name, None);
-        let drawings = text.map(|document| diagrams(&document.text));
+        let drawings = text.map(|document| document.diagrams());
         section(
             "Sơ đồ use case cần xem lại",
             compare(&drawings.unwrap_or_default(), &lines),
@@ -360,7 +364,7 @@ mod tests {
     #[test]
     fn mistakes_in_a_document_are_found() {
         let folder = tempfile::tempdir().unwrap();
-        let project = Project::open(folder.path()).unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
         project
             .documents
             .save("SRS.docx", REQUIREMENTS, &project.files)
@@ -380,7 +384,7 @@ mod tests {
     #[test]
     fn diagrams_are_compared_with_the_text() {
         let folder = tempfile::tempdir().unwrap();
-        let project = Project::open(folder.path()).unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
         let check = |diagram: &str, rest: &str| {
             let text = format!("# SRS\n\n```usecase\n{diagram}\n```\n\n{rest}");
             let problems = project.documents.save("SRS.docx", &text, &project.files);
@@ -418,7 +422,7 @@ mod tests {
     #[test]
     fn requirements_without_tests_are_found() {
         let folder = tempfile::tempdir().unwrap();
-        let project = Project::open(folder.path()).unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
         project
             .documents
             .save("SRS.docx", REQUIREMENTS, &project.files)

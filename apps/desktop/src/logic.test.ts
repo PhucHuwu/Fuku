@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ConversationView, Event } from "./api";
-import { ago, blocks, citationOf, documentMarks, follow, sheets, compare, fold, mention, splitCitations, summary, written } from "./logic";
+import { ago, blocks, citationOf, citedPlace, documentMarks, follow, sheets, compare, fold, mention, splitCitations, splitName, summary, written } from "./logic";
 
 const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [] }, number: 5, running: true };
 
@@ -78,4 +78,17 @@ test("versions are compared word by word", () => {
   expect(text).toEqual([":", ":Ba", ":UC01 | Đặt lịch", "changed:UC02 | Hủy trước <removed 24><added 12> giờ (a.txt:1)", "added:Thêm mới"]);
   expect(compare(before, before)).toEqual([]);
   expect(compare("Bệnh nhân chọn ca", "Kết quả").map((change) => change.mark)).toEqual(["removed", "added"]);
+});
+
+test("links of a PDF lead to the cited file", () => {
+  expect(citedPlace("cite-2-12-15", ["a.txt", "b.txt"])).toEqual({ path: "b.txt", first: 12, last: 15 });
+  for (const other of ["cite-3-1-1", "section.1", null, [1]]) expect(citedPlace(other, ["a.txt", "b.txt"])).toBeNull();
+  expect(splitName("SRS v1.2.pdf")).toEqual(["SRS v1.2", ".pdf"]);
+});
+
+test("changes in LaTeX are shown without most of its commands", () => {
+  const text = (word: string) => String.raw`\subsection{UC01}
+Một \textbf{${word}} & 5\% \\\hline`;
+  const changes = compare(text("hai"), text("ba"), true);
+  expect(changes.map((change) => change.parts.map((part) => part.text).join(""))).toEqual(["UC01", "Một haiba | 5%"]);
 });

@@ -15,6 +15,24 @@ export function loadSettings(): Settings {
   }
 }
 
+const PROFESSIONAL = "professional";
+
+/** Folders of the projects whose documents are written in LaTeX. */
+function professionals(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(PROFESSIONAL) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+export const isProfessional = (folder: string) => professionals().includes(folder);
+
+export function setProfessional(folder: string, on: boolean) {
+  const others = professionals().filter((one) => one !== folder);
+  localStorage.setItem(PROFESSIONAL, JSON.stringify(on ? [...others, folder] : others));
+}
+
 export function applySettings(settings: Settings) {
   localStorage.setItem(NAME, JSON.stringify(settings));
   const theme = settings.theme === "system" ? null : settings.theme;

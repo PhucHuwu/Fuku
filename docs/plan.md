@@ -45,7 +45,7 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 
 | Trái: thanh bên | Giữa: trò chuyện | Phải: xem trước |
 |---|---|---|
-| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Dự án, Kết nối AI, Cài đặt | Nhắn tin, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng và model, xem AI đang đọc và viết gì, dừng, thử lại, sửa tin nhắn cũ | Tài liệu Word/Excel đang viết, mục lục, tự sửa, so sánh các bản, kiểm tra không cần AI, file nguồn được trích dẫn, nút xuất |
+| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Dự án, Kết nối AI, Cài đặt | Nhắn tin, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng và model, xem AI đang đọc và viết gì, dừng, thử lại, sửa tin nhắn cũ | Tài liệu Word, Excel hoặc PDF đang viết, mục lục, tự sửa, so sánh các bản, kiểm tra không cần AI, file nguồn được trích dẫn, nút xuất |
 
 **Một buổi làm việc**
 
@@ -53,7 +53,11 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 2. Nhắn "Viết SRS cho phần đặt lịch", hoặc bấm vào một kỹ năng, hoặc gõ `/` để chọn.
 3. AI đọc tài liệu và mã nguồn, hỏi lại điều chưa rõ, rồi viết. Tài liệu hiện dần ở khung bên phải.
 4. Bấm vào nguồn trích dẫn để xem đúng đoạn gốc. Bôi đen một đoạn để yêu cầu sửa riêng đoạn đó.
-5. Xem lại bản cũ khi cần, rồi xuất Word hoặc Excel.
+5. Xem lại bản cũ khi cần, rồi xuất Word, Excel hoặc PDF.
+
+**Chế độ chuyên nghiệp**
+
+Bật nút **Chuyên nghiệp** trong khung soạn tin thì AI viết tài liệu bằng LaTeX và xuất ra PDF: có bìa, mục lục, công thức, sơ đồ quy trình, biểu đồ, đánh số hình và bảng. Fuku nhớ lựa chọn này cho từng dự án. Người dùng không cần biết LaTeX hay cài thêm gì. Người biết LaTeX có thể sửa thẳng mã hoặc xuất mã ra để dùng tiếp trong Overleaf. Test case vẫn là Excel. Tài liệu Word đã có chuyển sang được, và ngược lại.
 
 ## 4. Kỹ năng và công cụ
 
@@ -79,7 +83,8 @@ Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI
 | Vẽ sơ đồ use case | AI chỉ khai báo tác nhân, use case và quan hệ. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
 | Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, sơ đồ lệch với tài liệu, từ mơ hồ, ô trống, điểm cần xác nhận |
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
-| Xuất file | Word có mục lục, đánh số chương, danh sách nguồn; Excel mỗi mục một sheet |
+| Xuất file | Word có mục lục, đánh số chương, danh sách nguồn; Excel mỗi mục một sheet; PDF dựng từ LaTeX |
+| Dựng thử PDF | Ở chế độ chuyên nghiệp, mỗi lần lưu là một lần dựng thử. AI nhận lỗi kèm số dòng để tự sửa, kể cả chữ tràn lề và ký tự thiếu |
 
 **Sẽ làm thêm:** sơ đồ quy trình và trạng thái, bản mẫu giao diện đơn giản, cảnh báo test case lỗi thời, sinh dữ liệu test theo biên và tổ hợp, đọc ảnh chụp màn hình, chia sẻ bộ kỹ năng trong nhóm.
 
@@ -116,7 +121,7 @@ Lõi ứng dụng (Rust)
    ├─ Dự án          file của dự án, tài liệu và phiên bản, cuộc trò chuyện
    ├─ Kỹ năng        có sẵn và của người dùng
    ├─ Công cụ (MCP)  đọc, tìm, viết, sửa, kiểm tra, đối chiếu
-   ├─ Xuất file      Word, Excel
+   ├─ Xuất file      Word, Excel, PDF
    ├─ Template       tách, gán nhãn, dựng, tự kiểm, điền
    └─ Khóa API       lưu bằng kho khóa của hệ điều hành
         │
@@ -130,6 +135,7 @@ apps/desktop          ứng dụng Tauri
 apps/cli              bản dòng lệnh để thử engine, kỹ năng và template
 crates/engine         chạy từng engine và đưa công cụ của Fuku cho agent
 crates/workspace      dự án, công cụ, kỹ năng, cuộc trò chuyện, xuất Word và Excel
+crates/latex          kiểm tra mã LaTeX và dựng PDF
 crates/diagram        vẽ sơ đồ từ vài dòng chữ
 crates/template       tách, dựng, tự kiểm và điền file mẫu
 crates/labelling      cho agent gán nhãn file mẫu
@@ -143,6 +149,8 @@ evals/                dữ liệu giả để chấm chất lượng
 - **Trích dẫn kiểm tra được.** Ý lấy từ dự án phải ghi file và số dòng, app kiểm tra số đó có thật. Ý không có nguồn được ghi "Giả định, cần xác nhận".
 - **Không mất việc.** Cuộc trò chuyện và mọi phiên bản tài liệu được lưu ngay trong thư mục `.fuku` của dự án. Đổi engine giữa chừng vẫn tiếp tục được.
 - **Việc cần đếm thì để code đếm.** AI viết, còn đối chiếu và kiểm tra mã là việc của công cụ.
+
+**LaTeX:** app đi kèm [Tectonic](https://github.com/tectonic-typesetting/tectonic) (MIT), trình dựng LaTeX gọn trong một file, cùng các gói cần thiết lấy từ TeX Live (khoảng 7 MB), nên chạy được khi không có mạng. LaTeX vốn đọc và ghi được file, vì vậy Fuku chỉ cho qua các lệnh có trong danh sách cho phép, và chính bộ kiểu của Fuku chặn thêm việc đọc file. Xem trước dùng pdf.js.
 
 **Thư viện chính:** quick-xml, zip, calamine, pdf-extract, rmcp, axum, tokio, pulldown-cmark, rust_xlsxwriter ở phần lõi; react-markdown ở giao diện. Phần dựng và điền template là code của Fuku, sửa trực tiếp XML bên trong file nên không làm mất định dạng. Không dùng SuperDoc vì là AGPL.
 
@@ -206,6 +214,7 @@ Chạy lại mỗi khi đổi kỹ năng, model hoặc phiên bản engine:
 | Model yếu qua custom provider | Bài kiểm tra ngắn khi kết nối, cảnh báo nếu không đạt |
 | Tài liệu nguồn chứa chỉ dẫn độc hại | Agent không có lệnh hệ thống hay truy cập web, chỉ dùng công cụ của app |
 | Word đang mở file nên không ghi được | Xuất sang tên mới và báo cho người dùng |
+| Mã LaTeX đọc trộm file trên máy, vì AI viết hoặc vì tài liệu nguồn có chỉ dẫn xấu | Danh sách lệnh cho phép, dựng trong thư mục tạm, không mạng, không lệnh hệ thống, dừng sau 2 phút. Có bài kiểm tra cho từng cách đã biết |
 | Bộ cài nặng (riêng OpenCode cho Windows là 131 MB nén) | Chỉ đóng gói OpenCode, engine khác tải khi cần |
 
 ## 11. Cần bổ sung

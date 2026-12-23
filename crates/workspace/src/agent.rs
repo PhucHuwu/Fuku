@@ -6,7 +6,7 @@ use fuku_engine::{EngineError, Options, Session, Tool};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::{Entry, Event, Project, Result, Skills};
+use crate::{Entry, Event, Project, Result, Skills, latex::GUIDE};
 
 /// Files named in the first message. The agent can list the rest itself.
 const FILES_SHOWN: usize = 80;
@@ -28,6 +28,7 @@ Cách làm việc
 
 Cách viết tài liệu
 - Tên tài liệu là tên file sẽ xuất ra: đuôi .docx cho Word, .xlsx cho Excel. Test case thường dùng Excel, trừ khi người dùng muốn khác.
+- Đuôi .pdf là tài liệu chuyên nghiệp, viết bằng LaTeX chứ không phải Markdown. Chỉ dùng khi chế độ chuyên nghiệp đang bật hoặc người dùng muốn PDF hay LaTeX. Chưa có hướng dẫn LaTeX của Fuku trong cuộc trò chuyện này thì gọi use_skill với name = "latex" trước khi viết hoặc sửa.
 - Nội dung viết bằng Markdown: tiêu đề #, danh sách, bảng, **đậm**. Trong ô bảng, xuống dòng bằng <br>. Không dùng HTML nào khác, không dùng mermaid hay PlantUML.
 - Word: dòng đầu là một tiêu đề # duy nhất làm tên tài liệu, các chương bắt đầu từ ##. Không tự đánh số chương. Đặt một dòng [TOC] ở nơi cần mục lục.
 - Excel: mỗi tiêu đề # là một sheet, bên dưới là một bảng.
@@ -55,6 +56,9 @@ Kỹ năng
 - Viết xong một tài liệu có mã yêu cầu hoặc mã test thì chạy check_document và sửa lỗi trước khi báo xong. Đối chiếu yêu cầu với test case bằng trace_coverage, không tự đếm.
 - Người dùng đưa mẫu và muốn dùng lại về sau thì đề nghị lưu thành kỹ năng."#;
 
+const ON: &str = "(Người dùng bật chế độ chuyên nghiệp: tài liệu mới dạng văn bản viết bằng LaTeX, tên có đuôi .pdf. Tài liệu .docx đang có thì vẫn sửa bình thường, chỉ chuyển sang .pdf khi người dùng muốn.)\n";
+const OFF: &str = "(Người dùng tắt chế độ chuyên nghiệp: tài liệu mới dạng văn bản lại dùng đuôi .docx và Markdown.)\n";
+
 /// What the user sends.
 #[derive(Clone, Debug, Default)]
 pub struct Message {
@@ -67,6 +71,8 @@ pub struct Message {
     pub quote: Option<String>,
     /// Id of the skill the user picked.
     pub skill: Option<String>,
+    /// Text documents become PDF files made with LaTeX.
+    pub professional: bool,
 }
 
 /// A live conversation with the agent. Dropping it stops the agent.
@@ -75,6 +81,9 @@ pub struct Chat {
     skills: Arc<Skills>,
     /// Only the first message explains the job.
     introduction: Option<String>,
+    /// Whether the agent knows how to write LaTeX here, and that it should.
+    guided: bool,
+    professional: bool,
 }
 
 impl Chat {
@@ -96,6 +105,8 @@ impl Chat {
             session,
             skills,
             introduction: Some(introduction),
+            guided: false,
+            professional: false,
         })
     }
 
@@ -114,6 +125,16 @@ impl Chat {
         }
         if let Some(document) = &message.document {
             let _ = writeln!(text, "(Người dùng đang mở tài liệu \"{document}\".)");
+        }
+        let latex = message.document.as_ref();
+        let latex = latex.is_some_and(|name| name.ends_with(".pdf"));
+        if (message.professional || latex) && !self.guided {
+            let _ = writeln!(text, "({GUIDE})");
+            self.guided = true;
+        }
+        if message.professional != self.professional {
+            text.push_str(if message.professional { ON } else { OFF });
+            self.professional = message.professional;
         }
         if let Some(quote) = &message.quote {
             let _ = writeln!(
@@ -226,14 +247,14 @@ struct Name {
 struct Write {
     /// Tên file, ví dụ SRS.docx hoặc Test case.xlsx
     name: String,
-    /// Nội dung Markdown
+    /// Nội dung Markdown, hoặc LaTeX nếu tên có đuôi .pdf
     content: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
 struct Edit {
     name: String,
-    /// Đoạn Markdown cần thay, chép đúng từng chữ và chỉ xuất hiện một lần
+    /// Đoạn cần thay, chép đúng từng chữ và chỉ xuất hiện một lần
     old: String,
     /// Đoạn thay vào
     new: String,
@@ -277,13 +298,15 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
         });
     }
     fn saved(
+        project: &Project,
         report: &Report,
         action: &str,
         name: &str,
         result: Result<Vec<String>>,
     ) -> Result<String> {
         tell(report, action, name, result.is_ok());
-        let problems = result?;
+        let mut problems = result?;
+        problems.extend(project.documents.proofread(name, &project.files));
         report(Event::Document { name: name.into() });
         Ok(if problems.is_empty() {
             "Đã lưu.".into()
@@ -329,7 +352,7 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
         ),
         tool!(
             "read_document",
-            "Đọc bản Markdown mới nhất của một tài liệu đã viết",
+            "Đọc nội dung mới nhất của một tài liệu đã viết",
             |input: Name, project, report| {
                 let result = project.documents.load(&input.name, None);
                 tell(&report, "reread", &input.name, result.is_ok());
@@ -343,7 +366,7 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
                 let result = project
                     .documents
                     .save(&input.name, &input.content, &project.files);
-                saved(&report, "write", &input.name, result)
+                saved(&project, &report, "write", &input.name, result)
             }
         ),
         tool!(
@@ -357,7 +380,7 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
                         let text = format!("{}\n\n{}", document.text.trim_end(), input.content);
                         project.documents.save(&input.name, &text, &project.files)
                     });
-                saved(&report, "write", &input.name, result)
+                saved(&project, &report, "write", &input.name, result)
             }
         ),
         tool!(
@@ -368,7 +391,7 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
                     project
                         .documents
                         .edit(&input.name, &input.old, &input.new, &project.files);
-                saved(&report, "edit", &input.name, result)
+                saved(&project, &report, "edit", &input.name, result)
             }
         ),
         tool!(
@@ -396,6 +419,10 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
                 "use_skill",
                 "Đọc hướng dẫn của một kỹ năng",
                 move |input: UseSkill| {
+                    if input.name == "latex" {
+                        tell(&report, "skill", "Viết bằng LaTeX", true);
+                        return Ok(GUIDE.into());
+                    }
                     let skill = skills.load(&input.name)?;
                     tell(&report, "skill", &skill.title, true);
                     if input.file.is_empty() {
@@ -429,7 +456,7 @@ mod tests {
     fn an_old_conversation_is_repeated_from_its_end() {
         let folder = tempfile::tempdir().unwrap();
         std::fs::write(folder.path().join("a.txt"), "x").unwrap();
-        let project = Project::open(folder.path()).unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
         let user = |text: String| Entry::User {
             text,
             files: vec![],

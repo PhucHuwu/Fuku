@@ -10,7 +10,7 @@ use std::{
 };
 
 use fuku_engine::Options;
-use fuku_workspace::{Chat, Conversation, Entry, Event, Message, Project, Skills};
+use fuku_workspace::{Chat, Conversation, Entry, Event, Latex, Message, Project, Skills};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::task::AbortHandle;
@@ -21,6 +21,7 @@ pub struct Desk {
     pub data: PathBuf,
     pub engines: PathBuf,
     pub skills: Arc<Skills>,
+    latex: Arc<Latex>,
     projects: Mutex<HashMap<PathBuf, Arc<Project>>>,
     /// The one thing the AI is doing. Two at once would only use up the account faster.
     task: Mutex<Option<Task>>,
@@ -45,6 +46,7 @@ impl Desk {
     pub fn new(data: PathBuf, engines: PathBuf) -> Self {
         Self {
             skills: Arc::new(Skills::new(data.join("skills"))),
+            latex: Arc::new(Latex::new(&engines, data.join("latex"))),
             data,
             engines,
             projects: Mutex::default(),
@@ -65,7 +67,7 @@ impl Desk {
         if let Some(project) = projects.get(&folder) {
             return Ok(Arc::clone(project));
         }
-        let project = Project::open(&folder)?;
+        let project = Project::open(&folder, Some(Arc::clone(&self.latex)))?;
         projects.insert(folder, Arc::clone(&project));
         Ok(project)
     }

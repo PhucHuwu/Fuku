@@ -1,4 +1,5 @@
-//! Documents the agent writes. They are kept as Markdown, one file for each version, and exported to Word or Excel.
+//! Documents the agent writes. They are kept as Markdown or LaTeX, one file for each version, and exported to Word,
+//! Excel or PDF.
 
 use std::{
     fs,
@@ -10,13 +11,24 @@ use fuku_diagram::UseCases;
 use regex::Regex;
 use serde::Serialize;
 
-use crate::{Files, Result, excel, files::unit, markdown::diagrams, word};
+use crate::{
+    Files, Problem, Result, excel,
+    files::unit,
+    latex::{self, Printer},
+    markdown, word,
+};
 
 pub struct Documents {
     folder: PathBuf,
     /// Documents changed since the user's last message. More changes belong to the same version.
     changed: Mutex<Vec<String>>,
+    printer: Printer,
 }
+
+/// Kinds of documents by the end of their name.
+const KINDS: [&str; 3] = [".docx", ".xlsx", PDF];
+/// These are written in LaTeX.
+const PDF: &str = ".pdf";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Document {
@@ -26,6 +38,28 @@ pub struct Document {
     pub version: u32,
     /// The newest version.
     pub latest: u32,
+}
+
+impl Document {
+    pub(crate) fn latex(&self) -> bool {
+        self.name.ends_with(PDF)
+    }
+
+    pub(crate) fn diagrams(&self) -> Vec<String> {
+        if self.latex() {
+            latex::diagrams(&self.text)
+        } else {
+            markdown::diagrams(&self.text)
+        }
+    }
+}
+
+/// What a document in LaTeX looks like.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Preview {
+    pub pdf: Vec<u8>,
+    /// Paths of the cited files. The first one is number 1 in the document.
+    pub sources: Vec<String>,
 }
 
 /// `[[path:12]]` or `[[path:12-15]]` in the text of a document.
@@ -69,9 +103,10 @@ impl Citation {
 }
 
 impl Documents {
-    pub fn new(folder: PathBuf) -> Self {
+    pub(crate) fn new(folder: PathBuf, printer: Printer) -> Self {
         Self {
             folder,
+            printer,
             changed: Mutex::default(),
         }
     }
@@ -91,7 +126,11 @@ impl Documents {
             .into_iter()
             .flatten()
             .flatten();
-        let number = |entry: fs::DirEntry| entry.path().file_stem()?.to_str()?.parse().ok();
+        let number = |entry: fs::DirEntry| {
+            let path = entry.path();
+            let fits = path.extension()? == language(name);
+            fits.then(|| path.file_stem()?.to_str()?.parse().ok())?
+        };
         let mut versions: Vec<u32> = entries.filter_map(number).collect();
         versions.sort_unstable();
         versions
@@ -114,7 +153,9 @@ impl Documents {
     }
 
     fn file(&self, name: &str, version: u32) -> PathBuf {
-        self.folder.join(name).join(format!("{version:04}.md"))
+        self.folder
+            .join(name)
+            .join(format!("{version:04}.{}", language(name)))
     }
 
     /// The user has sent a message. What the agent changes from here on is a new version.
@@ -128,6 +169,12 @@ impl Documents {
         if text.trim().is_empty() {
             return Err("Tài liệu không có nội dung.".into());
         }
+        let latex = name.ends_with(PDF);
+        let text = &if latex {
+            latex::tidy(text)
+        } else {
+            text.into()
+        };
         let mut changed = self.lock();
         let latest = self.versions(name).last().copied().unwrap_or(0);
         let same_turn = changed.iter().any(|known| known == name);
@@ -155,7 +202,13 @@ impl Documents {
                 }
             }
         }
-        for diagram in diagrams(text) {
+        // Those of the others are drawn when the PDF is made.
+        let diagrams = if latex {
+            Vec::new()
+        } else {
+            markdown::diagrams(text)
+        };
+        for diagram in diagrams {
             if let Err(problem) = UseCases::parse(&diagram) {
                 problems.push(format!("Sơ đồ use case chưa vẽ được. {problem}"));
             }
@@ -166,6 +219,14 @@ impl Documents {
     /// Replaces a part that occurs exactly once.
     pub fn edit(&self, name: &str, old: &str, new: &str, files: &Files) -> Result<Vec<String>> {
         let text = self.load(name, None)?.text;
+        let tidy = |part: &str| {
+            if name.ends_with(PDF) {
+                latex::tidy(part)
+            } else {
+                part.into()
+            }
+        };
+        let old = &tidy(old)[..];
         match text.matches(old).count() {
             _ if old.is_empty() => Err("Hãy cho biết đoạn cần thay.".into()),
             0 => Err(
@@ -205,8 +266,11 @@ impl Documents {
     pub fn rename(&self, name: &str, new: &str) -> Result<()> {
         check_name(name)?;
         check_name(new)?;
-        if name.ends_with(".docx") != new.ends_with(".docx") {
-            return Err("Không đổi được giữa Word và Excel.".into());
+        if KINDS
+            .iter()
+            .any(|end| name.ends_with(end) != new.ends_with(end))
+        {
+            return Err("Không đổi được loại tài liệu.".into());
         }
         if self.folder.join(new).exists() {
             return Err(format!("Đã có tài liệu tên \"{new}\"."));
@@ -239,8 +303,57 @@ impl Documents {
             .map_err(|error| format!("Không xóa được: {error}"))
     }
 
-    /// The finished Word or Excel file.
+    /// A document in LaTeX as the reader sees it. The first time takes a few seconds.
+    pub fn preview(
+        &self,
+        name: &str,
+        version: Option<u32>,
+        files: &Files,
+    ) -> Result<Preview, Vec<Problem>> {
+        let failed = |text: String| vec![Problem::new(None, text)];
+        let document = self.load(name, version).map_err(failed)?;
+        let prepared = latex::read(&document.text, files)?;
+        let pdf = self.printer.print(&prepared)?;
+        Ok(Preview {
+            pdf: pdf.data.clone(),
+            sources: prepared.sources,
+        })
+    }
+
+    /// What the agent should correct in a document that it has just saved, found by making the PDF.
+    pub fn proofread(&self, name: &str, files: &Files) -> Vec<String> {
+        if !name.ends_with(PDF) {
+            return Vec::new();
+        }
+        let printed = self
+            .load(name, None)
+            .map_err(|text| vec![Problem::new(None, text)])
+            .and_then(|document| latex::read(&document.text, files))
+            .and_then(|prepared| self.printer.print(&prepared));
+        let problems = match printed {
+            Ok(pdf) => pdf.remarks.clone(),
+            Err(problems) => problems,
+        };
+        problems.iter().map(ToString::to_string).collect()
+    }
+
+    /// Everything that another LaTeX program needs, as a zip file.
+    pub fn export_latex(&self, name: &str, version: Option<u32>, files: &Files) -> Result<Vec<u8>> {
+        let document = self.load(name, version)?;
+        if !document.latex() {
+            return Err("Tài liệu này không viết bằng LaTeX.".into());
+        }
+        latex::archive(&latex::read(&document.text, files).map_err(told)?)
+    }
+
+    /// The finished Word, Excel or PDF file.
     pub fn export(&self, name: &str, version: Option<u32>, files: &Files) -> Result<Vec<u8>> {
+        if name.ends_with(PDF) {
+            return self
+                .preview(name, version, files)
+                .map(|preview| preview.pdf)
+                .map_err(told);
+        }
         let document = self.load(name, version)?;
         if name.ends_with(".xlsx") {
             excel::write(&document.text, files)
@@ -254,12 +367,23 @@ impl Documents {
     }
 }
 
+/// End of the files that a document is kept in.
+fn language(name: &str) -> &'static str {
+    if name.ends_with(PDF) { "tex" } else { "md" }
+}
+
+fn told(problems: Vec<Problem>) -> String {
+    let problems: Vec<_> = problems.iter().map(ToString::to_string).collect();
+    format!(
+        "Tài liệu còn lỗi nên chưa dựng được PDF.\n{}",
+        problems.join("\n")
+    )
+}
+
 /// The name becomes a folder and later a file, so it must be safe on Windows.
 fn check_name(name: &str) -> Result<()> {
-    let stem = name
-        .strip_suffix(".docx")
-        .or_else(|| name.strip_suffix(".xlsx"));
-    let stem = stem.ok_or("Tên tài liệu phải kết thúc bằng .docx hoặc .xlsx.")?;
+    let stem = KINDS.iter().find_map(|end| name.strip_suffix(end));
+    let stem = stem.ok_or("Tên tài liệu phải kết thúc bằng .docx, .xlsx hoặc .pdf.")?;
     let bad = |char: char| char.is_control() || "\\/:*?\"<>|".contains(char);
     if stem.trim().is_empty()
         || stem.starts_with('.')
@@ -275,12 +399,17 @@ fn check_name(name: &str) -> Result<()> {
 mod tests {
     use super::*;
 
+    fn open(folder: &tempfile::TempDir) -> Documents {
+        let own = folder.path().join(".fuku");
+        Documents::new(own.join("documents"), Printer::new(None, own.join("cache")))
+    }
+
     #[test]
     fn versions_follow_the_conversation() {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("a.txt"), "một\nhai\n").unwrap();
         let files = Files::open(folder.path()).unwrap();
-        let documents = Documents::new(folder.path().join(".fuku/documents"));
+        let documents = open(&folder);
         let name = "SRS.docx";
         let save = |text: &str| documents.save(name, text, &files).unwrap();
         assert!(save("# SRS\n\nĐặt lịch [[a.txt:2]]\n").is_empty());
@@ -307,7 +436,7 @@ mod tests {
     fn the_user_changes_documents_too() {
         let folder = tempfile::tempdir().unwrap();
         let files = Files::open(folder.path()).unwrap();
-        let documents = Documents::new(folder.path().join("d"));
+        let documents = open(&folder);
         documents.save("a.docx", "một", &files).unwrap();
         documents.rewrite("a.docx", 1, "hai", &files).unwrap();
         assert!(documents.rewrite("a.docx", 1, "ba", &files).is_err());
@@ -323,10 +452,49 @@ mod tests {
     }
 
     #[test]
+    fn latex_documents_are_kept_like_the_others() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("a_b.txt"), "một\n").unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let documents = open(&folder);
+        let name = "SRS.pdf";
+        let problems = documents.save(name, "Một [[a\\_b.txt:1]] [[a_b.txt:2]]", &files);
+        assert_eq!(problems.unwrap().len(), 1);
+        documents
+            .edit(name, "Một [[a\\_b.txt:1]]", "Hai [[a\\_b.txt:1]]", &files)
+            .unwrap();
+        assert_eq!(
+            documents.load(name, None).unwrap().text,
+            "Hai [[a_b.txt:1]] [[a_b.txt:2]]"
+        );
+        assert_eq!(documents.list(), [name]);
+        assert!(documents.rename(name, "SRS.docx").is_err());
+        documents.duplicate(name, &files).unwrap();
+        documents.next_turn();
+        documents.save(name, "\\foo", &files).unwrap();
+        assert!(documents.proofread(name, &files)[0].starts_with("Dòng 1: Lệnh \\foo"));
+        assert!(
+            documents
+                .export(name, None, &files)
+                .unwrap_err()
+                .contains("Dòng 1")
+        );
+        assert!(
+            documents
+                .export_latex(name, Some(1), &files)
+                .unwrap()
+                .starts_with(b"PK")
+        );
+        documents.save("a.docx", "a", &files).unwrap();
+        assert!(documents.export_latex("a.docx", None, &files).is_err());
+        assert!(documents.proofread("a.docx", &files).is_empty());
+    }
+
+    #[test]
     fn unsafe_names_and_unclear_edits_are_refused() {
         let folder = tempfile::tempdir().unwrap();
         let files = Files::open(folder.path()).unwrap();
-        let documents = Documents::new(folder.path().join("d"));
+        let documents = open(&folder);
         for name in ["SRS", "../x.docx", ".docx", "a/b.docx", "a:b.xlsx"] {
             assert!(documents.save(name, "x", &files).is_err(), "{name}");
         }

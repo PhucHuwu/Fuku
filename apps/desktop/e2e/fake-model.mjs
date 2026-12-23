@@ -55,6 +55,27 @@ const TESTS = `# Đặt lịch
 | TC_HL_001 | UC02 | Hủy trước đúng 24 giờ | 1. Mở lịch<br>2. Bấm **Hủy** | Lịch chuyển sang "Đã hủy" [[src/booking.ts:2]] | Cao |
 `;
 
+const PROFESSIONAL = String.raw`\cover{title={Quy trình đặt lịch khám}, kind={Tài liệu quy trình}, project={Đặt lịch khám An Tâm}, version={1.0}}
+\tableofcontents
+\clearpage
+
+\section{Giới thiệu}
+Trang web giúp bệnh nhân đặt lịch khám [[Biên bản họp.txt:1]]. Mỗi ca khám dài \textbf{20 phút} [[Biên bản họp.txt:3]].
+
+\section{Quy tắc}
+\begin{datatable}{W{.15}|X}{\textbf{Mã} & \textbf{Quy tắc}}
+BR01 & Chỉ được hủy trước giờ khám 24 giờ [[src/booking.ts:2]] \\\hline
+BR02 & Hệ thống chạy $\ge 99{,}5\%$ thời gian (Giả định, cần xác nhận) \\\hline
+\end{datatable}
+
+\begin{figure}[H]\centering
+\begin{usecase}
+Bệnh nhân -> UC01
+UC01: Đặt lịch khám
+\end{usecase}
+\caption{Sơ đồ use case}
+\end{figure}`;
+
 /** What the AI does for each request of the test: calls of tools, then an answer. */
 const SCRIPTS = [
   [
@@ -78,6 +99,14 @@ const SCRIPTS = [
     ["write_document", { name: "Test case.xlsx", content: TESTS }],
     ["trace_coverage", { requirements: "SRS.docx", tests: "Test case.xlsx" }],
     "Đã viết 3 test case. Mọi yêu cầu đều có test.",
+  ],
+  [
+    "Viết quy trình",
+    // The first try has a mistake, as with a real AI.
+    ["write_document", { name: "Quy trình.pdf", content: PROFESSIONAL.replace("{Giới thiệu}", "{Giới thiệu") }],
+    ["edit_document", { name: "Quy trình.pdf", old: "\\section{Giới thiệu\n", new: "\\section{Giới thiệu}\n" }],
+    ["check_document", { name: "Quy trình.pdf" }],
+    "Đã viết **Quy trình.pdf**.",
   ],
   [
     "Lưu mẫu",

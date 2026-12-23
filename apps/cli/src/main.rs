@@ -16,6 +16,7 @@ use fuku_engine::{
 };
 use fuku_labelling::{Progress, label};
 use fuku_template::{Data, Labels, Template, check_labels, render};
+use fuku_workspace::Latex;
 
 /// Holds the key of the user's own model server, so that it never shows up in the history of the terminal.
 const KEY: &str = "FUKU_API_KEY";
@@ -55,7 +56,10 @@ enum Action {
         messages: Vec<String>,
         #[command(flatten)]
         model: Model,
-        /// Nơi lưu các file Word và Excel
+        /// Viết tài liệu dạng văn bản bằng LaTeX và xuất ra PDF
+        #[arg(long)]
+        professional: bool,
+        /// Nơi lưu các file Word, Excel và PDF
         #[arg(long, default_value = "output")]
         output: PathBuf,
     },
@@ -175,11 +179,22 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
             folder,
             messages,
             model,
+            professional,
             output,
         } => {
             let options = options(model.engine.into(), model.provider()?, engines)?;
-            let skills = data_folder()?.join("skills");
-            runtime()?.block_on(chat::run(options, &folder, skills, messages, &output))?;
+            let data = data_folder()?;
+            let skills = data.join("skills");
+            let latex = Latex::new(engines, data.join("latex"));
+            runtime()?.block_on(chat::run(
+                options,
+                &folder,
+                skills,
+                latex,
+                professional,
+                messages,
+                &output,
+            ))?;
         }
         Action::Template {
             file,
