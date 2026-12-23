@@ -139,7 +139,8 @@ export const api = {
   exportAll: (folder: string, file: string) => invoke<string[]>("export_all", { folder, file }),
   drawDiagram: (text: string) => invoke<Drawing>("draw_diagram", { text }),
   saveDiagram: (text: string, file: string) => invoke<void>("save_diagram", { text, file }),
-  exportDocument: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_document", { folder, name, version, file }),
+  exportDocument: (folder: string, name: string, version: number | null, sources: boolean, file: string) =>
+    invoke<void>("export_document", { folder, name, version, sources, file }),
   exportLatex: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_latex", { folder, name, version, file }),
   skills: () => invoke<Skill[]>("skills"),
   installSkills: (from: string) => invoke<string[]>("install_skills", { from }),

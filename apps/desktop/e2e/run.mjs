@@ -179,8 +179,10 @@ try {
   await page.find('//li[@class="chosen"][contains(., "CANCEL_BEFORE_HOURS")]');
   await page.clickOn('//aside//header//button[contains(., "Tài liệu")]');
   await page.find(words("Quy trình đặt lịch khám"));
+  // The lowest place in sight, where the number of the page may not cover the buttons.
+  await page.find(`(//aside//*[@class="textLayer"])[2]//*[contains(., "Quy trình đặt lịch khám")]`);
   await page.script(
-    'const word = [...document.querySelectorAll("aside .textLayer span")].find((one) => one.textContent.includes("đặt lịch khám")); getSelection().selectAllChildren(word);',
+    'const words = [...document.querySelectorAll("aside .textLayer span")].filter((one) => one.textContent.includes("đặt lịch khám") && one.getBoundingClientRect().bottom < innerHeight); getSelection().selectAllChildren(words.at(-1));',
   );
   await page.click("Yêu cầu sửa đoạn này");
   await page.see("Đoạn đã chọn: “Quy trình đặt lịch khám”");
@@ -424,12 +426,15 @@ try {
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {
     const file = join(folder, name);
-    await page.command("export_document", { folder: project, name, version: null, file });
+    await page.command("export_document", { folder: project, name, version: null, sources: true, file });
     assert.equal(readFileSync(file).subarray(0, 2).toString(), name.endsWith(".pdf") ? "%P" : "PK");
     if (pictures) writeFileSync(join(pictures, name), readFileSync(file));
   }
   assert(readFileSync(join(folder, "SRS.docx")).includes("word/media/image1.png"), "the diagram is in the Word file");
   assert(readFileSync(join(data, "preferences.json"), "utf8").includes('"high"'), "how long the AI may think is kept");
+  const plain = join(folder, "plain.docx");
+  await page.command("export_document", { folder: project, name: "SRS.docx", version: null, sources: false, file: plain });
+  assert(readFileSync(plain).length < readFileSync(join(folder, "SRS.docx")).length, "a document for customers has no sources");
   const all = join(folder, "all.zip");
   assert.deepEqual(await page.command("export_all", { folder: project, file: all }), []);
   const { conversations } = await page.command("overview", { folder: project });

@@ -547,11 +547,17 @@ pub async fn export_document(
     folder: PathBuf,
     name: String,
     version: Option<u32>,
+    sources: bool,
     file: PathBuf,
 ) -> Answer {
     let project = desk.project(folder)?;
     blocking(move || {
-        let data = project.documents.export(&name, version, &project.files)?;
+        let (documents, files) = (&project.documents, &project.files);
+        let data = if sources {
+            documents.export(&name, version, files)?
+        } else {
+            documents.export_without_sources(&name, version, files)?
+        };
         write(&file, &data)
     })
     .await

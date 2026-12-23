@@ -487,17 +487,30 @@ impl Documents {
 
     /// The finished Word, Excel or PDF file.
     pub fn export(&self, name: &str, version: Option<u32>, files: &Files) -> Result<Vec<u8>> {
+        self.finish(name, &self.load(name, version)?.text, files)
+    }
+
+    /// The same for readers who do not have the files of the project, such as customers.
+    pub fn export_without_sources(
+        &self,
+        name: &str,
+        version: Option<u32>,
+        files: &Files,
+    ) -> Result<Vec<u8>> {
+        let text = markdown::without_sources(&self.load(name, version)?.text);
+        self.finish(name, &text, files)
+    }
+
+    fn finish(&self, name: &str, text: &str, files: &Files) -> Result<Vec<u8>> {
         if name.ends_with(PDF) {
-            return self
-                .preview(name, version, files)
-                .map(|preview| preview.pdf)
-                .map_err(told);
+            let prepared = latex::read(text, files).map_err(told)?;
+            let pdf = self.printer.print(&prepared).map_err(told)?;
+            return Ok(pdf.data.clone());
         }
-        let document = self.load(name, version)?;
         if name.ends_with(".xlsx") {
-            excel::write(&document.text, files)
+            excel::write(text, files)
         } else {
-            word::write(&document.text, files)
+            word::write(text, files)
         }
     }
 

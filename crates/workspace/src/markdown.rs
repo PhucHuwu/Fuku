@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use regex::Regex;
 
-use crate::{Citation, Files, documents::CITATION, files::unit};
+use crate::{Citation, Files, documents::CITATION, files::whereabouts};
 
 /// Language of the code blocks that are shown as a diagram.
 const USE_CASES: &str = "usecase";
@@ -62,14 +62,9 @@ pub fn parse(text: &str, files: &Files) -> Parsed {
                 sources.push(path.clone());
                 sources.len() - 1
             });
-        let unit = files.read(&path).map_or("đoạn", |reading| unit(&reading));
-        let range = if last > first {
-            format!("{first}–{last}")
-        } else {
-            first.to_string()
-        };
-        // Escaped, or it could be taken for a link.
-        format!("\\[{}, {unit} {range}\\]", index + 1)
+        let place = whereabouts(files.read(&path).ok().as_deref(), first, last);
+        // Escaped, or it could be taken for a link. The name of a sheet must not end a cell either.
+        format!("\\[{}, {}\\]", index + 1, place.replace('|', "\\|"))
     });
     let text = PICTURE.replace_all(&text, PICTURE_WRITTEN);
     let mut events = Parser::new_ext(&text, options());
@@ -78,6 +73,76 @@ pub fn parse(text: &str, files: &Files) -> Parsed {
         sources,
     }
 }
+
+/// A text without its citations. A column of a table that held nothing else goes with them.
+pub fn without_sources(text: &str) -> String {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let table = |line: &&str| line.trim_start().starts_with('|');
+    let groups = lines.chunk_by(|before, after| table(before) == table(after));
+    let written = groups.map(|lines| match lines.first() {
+        Some(line) if table(line) => table_without_sources(lines),
+        _ => CITATIONS.replace_all(&lines.join("\n"), "").into_owned(),
+    });
+    written.collect::<Vec<_>>().join("\n")
+}
+
+fn table_without_sources(lines: &[&str]) -> String {
+    // The first line names the columns, and the second one only has dashes.
+    const HEAD: usize = 2;
+    let rows: Vec<Vec<&str>> = lines.iter().map(|line| cells(line)).collect();
+    let columns = rows.first().map_or(0, Vec::len);
+    let kept: Vec<usize> = (0..columns)
+        .filter(|&column| {
+            let mut cells = rows.iter().skip(HEAD).filter_map(|row| row.get(column));
+            let cited = cells.clone().any(|cell| CITATION.is_match(cell));
+            let words = |cell: &&str| {
+                let rest = CITATIONS.replace_all(cell, "").replace("<br>", "");
+                rest.chars().any(char::is_alphanumeric)
+            };
+            !cited || cells.any(words)
+        })
+        .collect();
+    if kept.is_empty() {
+        return CITATIONS.replace_all(&lines.join("\n"), "").into_owned();
+    }
+    let line = |row: Vec<&str>| {
+        let cells = kept.iter().map(|&column| {
+            let cell = row.get(column).copied().unwrap_or_default();
+            CITATIONS.replace_all(cell, "").trim().to_string()
+        });
+        format!("| {} |", cells.collect::<Vec<_>>().join(" | "))
+    };
+    rows.into_iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// The cells of a line of a table. `\|` is a character of the text.
+fn cells(line: &str) -> Vec<&str> {
+    let line = line.trim();
+    let line = line.strip_prefix('|').unwrap_or(line);
+    let mut cells = Vec::new();
+    let (mut start, mut escaped) = (0, false);
+    for (index, char) in line.char_indices() {
+        if char == '|' && !escaped {
+            cells.push(&line[start..index]);
+            start = index + 1;
+        }
+        escaped = char == '\\' && !escaped;
+    }
+    if !line[start..].trim().is_empty() {
+        cells.push(&line[start..]);
+    }
+    cells
+}
+
+/// Citations that follow each other, with the space, the commas and the brackets around them.
+static CITATIONS: LazyLock<Regex> = LazyLock::new(|| {
+    let one = CITATION.as_str();
+    let some = format!(r"{one}(?:[ \t]*[,;]?[ \t]*{one})*");
+    Regex::new(&format!(
+        r"[ \t]*\((?:(?i:nguồn|theo):?[ \t]*)?{some}\)|[ \t]*{some}"
+    ))
+    .unwrap()
+});
 
 fn options() -> Options {
     Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH
@@ -343,6 +408,26 @@ pub fn plain(spans: &[Span]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn citations_can_be_left_out() {
+        let text = "Mỗi ca 20 phút [[a.txt:3]] [[b c.docx:1-2]], tối đa 3 ca (nguồn: [[a.txt:4]]; [[a.txt:5]]).\n\n| Mã | Quy tắc \\| ý | Nguồn |\n|---|:-:|---|\n| 1 | Hủy [[a.txt:1]] | [[a.txt:1]]<br>[[a.txt:2]] |\n| 2 | | |\n\nHết";
+        assert_eq!(
+            without_sources(text),
+            "Mỗi ca 20 phút, tối đa 3 ca.\n\n| Mã | Quy tắc \\| ý |\n| --- | :-: |\n| 1 | Hủy |\n| 2 |  |\n\nHết"
+        );
+        // Columns that are empty for another reason stay, and so do those with other words.
+        let table = "| A | Ghi chú | Nguồn |\n|---|---|---|\n| 1 | | Họp [[a.txt:1]] |";
+        assert_eq!(
+            without_sources(table),
+            "| A | Ghi chú | Nguồn |\n| --- | --- | --- |\n| 1 |  | Họp |"
+        );
+        let latex = "\\section{A}\nMột & Hai [[a.txt:1]] \\\\\\hline\n";
+        assert_eq!(
+            without_sources(latex),
+            "\\section{A}\nMột & Hai \\\\\\hline\n"
+        );
+    }
 
     #[test]
     fn everything_the_agent_may_write_is_understood() {

@@ -135,6 +135,21 @@ export function documentMarks() {
 
 export type Sheet = { name: string; text: string };
 
+type Written = { type: string; tagName?: string; value?: string; children?: Written[] };
+
+/** Whether a table is where people sign: one of its rows says so in every cell. */
+export function isSigned(table: Written): boolean {
+  const words = (part: Written): string => part.value ?? (part.children ?? []).map(words).join("");
+  const parts = (part: Written, names: string[]): Written[] =>
+    (part.children ?? []).flatMap((child) => (names.includes(child.tagName ?? "") ? [child] : parts(child, names)));
+  return parts(table, ["tr"])
+    .slice(1)
+    .some((row) => {
+      const cells = parts(row, ["td"]);
+      return cells.length > 0 && cells.every((cell) => /^\(ký/i.test(words(cell).trim()));
+    });
+}
+
 /** Every heading of an Excel document starts a sheet. */
 export function sheets(text: string): Sheet[] {
   const found: Sheet[] = [];

@@ -7,7 +7,8 @@ const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const PORT = Number(process.env.DRIVER_PORT ?? 4977);
 const DEBUG_PORT = 4978;
 // Build machines with Windows can take long to start an engine.
-const WAIT = process.platform === "win32" ? 45_000 : 12_000;
+// The first PDF takes about ten seconds, as the compiler prepares its files.
+const WAIT = process.platform === "win32" ? 45_000 : 30_000;
 const PROCESSES = "Get-CimInstance Win32_Process | Where-Object Name -match 'fuku|webview2' | ForEach-Object { $_.CommandLine }";
 
 export async function openApp(app, driver, env) {

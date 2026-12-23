@@ -7,12 +7,18 @@ use rust_xlsxwriter::{
 
 use crate::{
     Files, Result,
+    columns::{Column, share},
     markdown::{Block, Parsed, Span, parse, plain},
 };
 
 const LONGEST_NAME: usize = 31;
 /// Wider columns make a printed test case too small to read.
 const WIDEST: f64 = 38.0;
+/// A column with long texts may take what the others leave.
+const WIDEST_LONG: f64 = 64.0;
+const NARROWEST: f64 = 8.0;
+/// Room for the button of the filter.
+const MARGIN: f64 = 3.0;
 /// Height of an empty row in pixels.
 const ROW: f32 = 20.0;
 /// In pixels, about a page in landscape.
@@ -86,7 +92,7 @@ fn build(
             .set_paper_size(9)
             .set_print_fit_to_pages(1, 0);
         let mut row = 0;
-        let mut widths: Vec<f64> = Vec::new();
+        let mut texts: Vec<Vec<String>> = Vec::new();
         let tables = blocks
             .iter()
             .filter(|block| matches!(block, Block::Table(_)))
@@ -96,16 +102,12 @@ fn build(
                 Block::Table(rows) => {
                     let first = row;
                     for (index, cells) in rows.iter().enumerate() {
-                        for (column, cell) in cells.iter().enumerate() {
-                            let text = plain(cell);
-                            let longest = text.split('\n').map(width).fold(0.0, f64::max);
-                            if widths.len() <= column {
-                                widths.push(0.0);
-                            }
-                            widths[column] = widths[column].max(longest);
+                        let cells: Vec<String> = cells.iter().map(|cell| plain(cell)).collect();
+                        for (column, text) in cells.iter().enumerate() {
                             let format = if index == 0 { &head } else { &body };
-                            write_cell(sheet, row, column as u16, &text, format)?;
+                            write_cell(sheet, row, column as u16, text, format)?;
                         }
+                        texts.push(cells);
                         row += 1;
                     }
                     if tables == 1 && rows.len() > 1 {
@@ -142,11 +144,39 @@ fn build(
                 }
             }
         }
-        for (column, width) in widths.iter().enumerate() {
-            sheet.set_column_width(column as u16, (width + 3.0).clamp(8.0, WIDEST))?;
+        for (column, width) in columns(&texts).into_iter().enumerate() {
+            sheet.set_column_width(column as u16, width)?;
         }
     }
     book.save_to_buffer()
+}
+
+/// How wide the columns are. Together they take no more than if each had its own width up to `WIDEST`, but long
+/// texts get the room that others do not need, so that the rows stay low.
+fn columns(rows: &[Vec<String>]) -> Vec<f64> {
+    let count = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let mut room = 0.0;
+    let mut found = Vec::new();
+    for column in 0..count {
+        let texts = || rows.iter().filter_map(move |row| row.get(column));
+        let line = |text: &str| width(text) + MARGIN;
+        let cells: Vec<Vec<f64>> = texts()
+            .map(|cell| cell.split('\n').map(line).collect())
+            .collect();
+        let whole = cells.iter().flatten().copied().fold(0.0, f64::max);
+        // Names of columns stay on one line.
+        let head = texts().next().map_or(0.0, |head| line(head));
+        let words = texts().flat_map(|cell| cell.split_whitespace()).map(line);
+        let least = words.fold(head, f64::max).clamp(NARROWEST, WIDEST);
+        room += whole.clamp(NARROWEST, WIDEST) - least;
+        found.push(Column {
+            width: least,
+            most: whole.min(WIDEST_LONG),
+            cells,
+        });
+    }
+    share(&mut found, room, 2.0, MARGIN);
+    found.into_iter().map(|column| column.width).collect()
 }
 
 /// Puts a drawing on the sheet. Returns how many rows it covers.
@@ -164,7 +194,12 @@ fn insert(sheet: &mut Worksheet, row: u32, text: &str) -> std::result::Result<u3
 /// About how wide a line is, in the unit of Excel's columns. A code such as `TC_LOGIN_001` has to fit on one line.
 fn width(line: &str) -> f64 {
     line.chars()
-        .map(|char| if char.is_uppercase() { 1.5 } else { 1.1 })
+        .map(|char| match char {
+            // Dots to write on.
+            '…' => 2.1,
+            _ if char.is_uppercase() => 1.5,
+            _ => 1.1,
+        })
         .sum()
 }
 
@@ -249,6 +284,25 @@ mod tests {
         let rows = crate::reading::read("a.xlsx", &data).unwrap().passages;
         let texts: Vec<_> = rows.iter().map(|row| &row.text[..]).collect();
         assert_eq!(texts, ["Sau", "sai"]);
+    }
+
+    #[test]
+    fn long_texts_get_the_room_that_short_ones_leave() {
+        let long = "Hệ thống báo lỗi khi hai người đặt cùng một phòng. ".repeat(8);
+        let texts = |cells: &[&str]| cells.iter().map(|cell| cell.to_string()).collect();
+        let mut rows = vec![texts(&["Mã", "Vị trí", "Mức độ", "Vấn đề"])];
+        rows.push(texts(&[
+            "TC_DANGNHAP_001",
+            &"một ".repeat(12),
+            "Cao",
+            &long,
+        ]));
+        rows.extend((2..9).map(|_| texts(&["TC_DANGNHAP_002", "FR01", "Cao", &long])));
+        let widths = columns(&rows);
+        assert!(widths[0] >= width("TC_DANGNHAP_001"), "{widths:?}");
+        assert!(widths[1] < WIDEST && widths[3] > WIDEST, "{widths:?}");
+        assert!(widths.iter().sum::<f64>() <= 2.0 * WIDEST + widths[0] + widths[2] + 1.0);
+        assert!(columns(&[]).is_empty());
     }
 
     #[test]
