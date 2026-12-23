@@ -71,7 +71,7 @@ pub fn write(
     }
 }
 
-fn new_folder(output: &Path, name: &str) -> Outcome<PathBuf> {
+pub fn new_folder(output: &Path, name: &str) -> Outcome<PathBuf> {
     fs::create_dir_all(output)?;
     let names = (1..).map(|number| match number {
         1 => name.to_string(),
