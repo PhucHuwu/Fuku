@@ -1,0 +1,279 @@
+// A document in LaTeX as the reader sees it, page by page.
+import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
+import worker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../api";
+import { citedPlace, type Citation } from "../logic";
+import { Icon, Spinner, type Item } from "../ui";
+
+const load = async () => {
+  // The legacy build also works in older web views.
+  const reader = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  reader.GlobalWorkerOptions.workerSrc = worker;
+  return reader;
+};
+
+type Size = { width: number; height: number };
+type Loaded = { pdf: PDFDocumentProxy; sizes: Size[]; sources: string[] };
+
+async function open(folder: string, name: string, version: number | null): Promise<Loaded | string[]> {
+  const [reader, { pdf: data, sources, problems }] = await Promise.all([load(), api.previewDocument(folder, name, version)]);
+  if (!data) return problems;
+  const pdf = await reader.getDocument({ data: Uint8Array.from(atob(data), (char) => char.charCodeAt(0)) }).promise;
+  const pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, index) => pdf.getPage(index + 1)));
+  const sizes = pages.map((page) => {
+    const { width, height } = page.getViewport({ scale: 1 });
+    return { width, height };
+  });
+  return { pdf, sizes, sources };
+}
+
+const WIDEST = 860;
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+
+type Props = {
+  folder: string;
+  name: string;
+  version: number | null;
+  /** Changes when the document has to be loaded again. */
+  change: number;
+  onCite: (citation: Citation) => void;
+  onHeadings: (headings: Item[]) => void;
+  /** Missing for old versions, which nobody corrects. */
+  onRepair?: (problems: string[]) => void;
+};
+
+export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepair }: Props) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [room, setRoom] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [current, setCurrent] = useState(1);
+  const box = useRef<HTMLDivElement>(null);
+  const latest = useRef({ onCite, onHeadings });
+  latest.current = { onCite, onHeadings };
+
+  // The pages stay until there are new ones, so nothing jumps while the agent is writing.
+  useEffect(() => {
+    let wanted = true;
+    setBusy(true);
+    open(folder, name, version)
+      .then((found) => {
+        if (!wanted) return void (Array.isArray(found) || found.pdf.loadingTask.destroy());
+        setProblems(Array.isArray(found) ? found : []);
+        if (!Array.isArray(found)) setLoaded(found);
+      })
+      .catch((error) => wanted && setProblems([String(error)]))
+      .finally(() => wanted && setBusy(false));
+    return () => void (wanted = false);
+  }, [folder, name, version, change]);
+  useEffect(() => () => void loaded?.pdf.loadingTask.destroy(), [loaded]);
+
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setRoom(entry!.contentRect.width));
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, []);
+  useSteadySelection();
+
+  const scroller = () => box.current!.closest(".body")!;
+  const pages = () => [...box.current!.querySelectorAll<HTMLElement>(".page-sheet")];
+  const goTo = useCallback(async ({ pdf }: Loaded, target: unknown) => {
+    const place = typeof target === "string" ? await pdf.getDestination(target) : (target as unknown[] | null);
+    if (!place) return;
+    const index = await pdf.getPageIndex(place[0] as Parameters<PDFDocumentProxy["getPageIndex"]>[0]);
+    const element = pages()[index];
+    if (!element) return;
+    const view = (await pdf.getPage(index + 1)).getViewport({ scale: 1 });
+    const [, top = 0] = typeof place[3] === "number" ? view.convertToViewportPoint(Number(place[2] ?? 0), place[3]) : [];
+    scroller().scrollTo({ top: element.offsetTop + (Number(top) / view.height) * element.clientHeight - 14 });
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    let wanted = true;
+    type Outline = NonNullable<Awaited<ReturnType<PDFDocumentProxy["getOutline"]>>>;
+    const flat = (entries: Outline, level: number): Item[] =>
+      entries.flatMap(({ title, dest, items }) => [{ text: title, level, act: () => void goTo(loaded, dest) }, ...flat(items as Outline, level + 1)]);
+    void loaded.pdf.getOutline().then((outline) => wanted && latest.current.onHeadings(flat(outline ?? [], 0)));
+    return () => void (wanted = false);
+  }, [loaded, goTo]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const body = scroller();
+    const look = () => {
+      const middle = body.scrollTop + body.clientHeight / 2;
+      setCurrent(Math.max(1, pages().filter((page) => page.offsetTop <= middle).length));
+    };
+    look();
+    body.addEventListener("scroll", look, { passive: true });
+    return () => body.removeEventListener("scroll", look);
+  }, [loaded, room, zoom]);
+
+  const follow = useCallback(
+    (target: unknown) => {
+      if (!loaded) return;
+      const cited = citedPlace(target, loaded.sources);
+      if (cited) latest.current.onCite(cited);
+      else void goTo(loaded, target);
+    },
+    [loaded, goTo],
+  );
+  const step = (by: number) => setZoom((zoom) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(zoom) + by))]!);
+  const width = Math.round(Math.min(room, WIDEST) * zoom);
+
+  return (
+    <div className="pdf-pages" ref={box}>
+      {problems.length > 0 && (
+        <div className="notice problem" role="alert">
+          <Icon name="warning" />
+          <div>
+            {loaded ? "Bản mới còn lỗi nên bên dưới vẫn là bản dựng được trước đó." : "Tài liệu còn lỗi nên chưa dựng được PDF."}
+            <ul>
+              {problems.slice(0, 5).map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+          </div>
+          {onRepair && <button onClick={() => onRepair(problems)}>Nhờ AI sửa</button>}
+        </div>
+      )}
+      {!loaded && busy && (
+        <p className="muted making" role="status">
+          <Spinner /> Đang dựng PDF…
+        </p>
+      )}
+      {loaded && room > 0 && loaded.sizes.map((size, index) => <Page key={index} pdf={loaded.pdf} number={index + 1} size={size} width={width} onFollow={follow} />)}
+      {loaded && (
+        <div className="pager">
+          {busy && <Spinner />}
+          <span>
+            Trang {Math.min(current, loaded.sizes.length)}/{loaded.sizes.length}
+          </span>
+          <button className="icon" aria-label="Thu nhỏ" title="Thu nhỏ" disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}>
+            <Icon name="smaller" />
+          </button>
+          <button className="quiet" title="Vừa khung" onClick={() => setZoom(1)}>
+            {zoom * 100}%
+          </button>
+          <button className="icon" aria-label="Phóng to" title="Phóng to" disabled={zoom === ZOOMS.at(-1)} onClick={() => step(1)}>
+            <Icon name="attach" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type PageProps = { pdf: PDFDocumentProxy; number: number; size: Size; width: number; onFollow: (target: unknown) => void };
+
+/** Drawn when it comes near, and again when its size changes. */
+const Page = memo(function Page({ pdf, number, size, width, onFollow }: PageProps) {
+  const sheet = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setNear(entry!.isIntersecting), { root: sheet.current!.closest(".body"), rootMargin: "800px 0px" });
+    observer.observe(sheet.current!);
+    return () => observer.disconnect();
+  }, []);
+  const drawn = useRef<PDFDocumentProxy | null>(null);
+  useEffect(() => {
+    if (!near) return;
+    let stop = () => {};
+    const draw = async () => {
+      const page = await pdf.getPage(number);
+      const parts = await paint(page, width / size.width, onFollow, (cancel) => (stop = cancel));
+      if (parts) sheet.current?.replaceChildren(...parts);
+      drawn.current = pdf;
+    };
+    // While the user moves the edge of the preview, the old picture is stretched.
+    const timer = setTimeout(() => void draw().catch(() => undefined), drawn.current === pdf ? 200 : 0);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [near, pdf, number, size.width, width, onFollow]);
+  const scale = { "--total-scale-factor": width / size.width, "--scale-round-x": "1px", "--scale-round-y": "1px" } as React.CSSProperties;
+  return <div className="page-sheet" ref={sheet} style={{ width, height: (width * size.height) / size.width, ...scale }} />;
+});
+
+/** The picture, the text that can be selected above it, and the links. Nothing when it was cancelled. */
+async function paint(page: PDFPageProxy, scale: number, onFollow: (target: unknown) => void, onStart: (cancel: () => void) => void): Promise<HTMLElement[] | null> {
+  const { TextLayer } = await load();
+  const viewport = page.getViewport({ scale: scale * devicePixelRatio });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(viewport.width);
+  canvas.height = Math.round(viewport.height);
+  const text = document.createElement("div");
+  text.className = "textLayer";
+  const plain = page.getViewport({ scale: 1 });
+  const picture = page.render({ canvas, viewport });
+  const layer = new TextLayer({ textContentSource: page.streamTextContent({ includeMarkedContent: true }), container: text, viewport: plain });
+  let cancelled = false;
+  onStart(() => {
+    cancelled = true;
+    picture.cancel();
+    layer.cancel();
+  });
+  const [annotations] = await Promise.all([page.getAnnotations(), picture.promise, layer.render()]);
+  if (cancelled) return null;
+  const end = document.createElement("div");
+  end.className = "endOfContent";
+  text.append(end);
+  type Link = { subtype: string; rect: number[]; dest?: unknown; url?: string };
+  const links = (annotations as Link[])
+    .filter((one) => one.subtype === "Link")
+    .map(({ rect, dest, url }) => {
+      const [left, bottom, right, top] = rect as [number, number, number, number];
+      const [x1, y1] = plain.convertToViewportPoint(left, bottom) as [number, number];
+      const [x2, y2] = plain.convertToViewportPoint(right, top) as [number, number];
+      // Links do not lead out of the app, as in the other documents.
+      const link = document.createElement(dest ? "button" : "span");
+      link.className = "link";
+      link.title = url ?? (typeof dest === "string" && dest.startsWith("cite-") ? "Xem nguồn" : "Tới mục này");
+      Object.assign(link.style, {
+        left: `${(Math.min(x1, x2) / plain.width) * 100}%`,
+        top: `${(Math.min(y1, y2) / plain.height) * 100}%`,
+        width: `${(Math.abs(x2 - x1) / plain.width) * 100}%`,
+        height: `${(Math.abs(y2 - y1) / plain.height) * 100}%`,
+      });
+      if (dest) link.addEventListener("click", () => onFollow(dest));
+      return link;
+    });
+  return [canvas, text, ...links];
+}
+
+/** Without this, a selection jumps over the whole page as soon as the mouse is between two words: the web view then
+    takes the last element of the page. So an empty element that covers the page follows the end of the selection. */
+function useSteadySelection() {
+  useEffect(() => {
+    let before: Range | null = null;
+    const reset = () => {
+      for (const end of document.querySelectorAll<HTMLElement>(".textLayer .endOfContent")) {
+        end.closest(".textLayer")!.append(end);
+        end.classList.remove("active");
+      }
+    };
+    const change = () => {
+      const selection = getSelection();
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+      if (!range || range.collapsed) return;
+      const fromStart = before && (range.compareBoundaryPoints(Range.END_TO_END, before) === 0 || range.compareBoundaryPoints(Range.START_TO_END, before) === 0);
+      before = range.cloneRange();
+      const node = fromStart ? range.startContainer : range.endContainer;
+      const word = node instanceof Text ? node.parentElement : (node as HTMLElement);
+      const end = word?.closest(".textLayer")?.querySelector<HTMLElement>(".endOfContent");
+      if (!end || word === end || word!.classList.contains("textLayer")) return;
+      end.classList.add("active");
+      word!.parentElement!.insertBefore(end, fromStart ? word : word!.nextSibling);
+    };
+    document.addEventListener("selectionchange", change);
+    document.addEventListener("pointerup", reset);
+    return () => {
+      document.removeEventListener("selectionchange", change);
+      document.removeEventListener("pointerup", reset);
+    };
+  }, []);
+}

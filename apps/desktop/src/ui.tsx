@@ -4,6 +4,7 @@ import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   ArrowUp,
+  Award,
   AtSign,
   BookOpen,
   Bug,
@@ -30,6 +31,7 @@ import {
   type LucideIcon,
   MessageCircleQuestionMark,
   MessageSquare,
+  Minus,
   NotebookPen,
   Pencil,
   Pin,
@@ -125,6 +127,7 @@ const ICONS = {
   chat: SquarePen,
   check: Check,
   close: X,
+  code: FileCode,
   compare: GitCompare,
   contents: TableOfContents,
   copy: Copy,
@@ -146,14 +149,17 @@ const ICONS = {
   open: FolderOpen,
   panel: PanelLeft,
   preview: PanelRight,
+  professional: Award,
   read: FileSearch,
   search: Search,
   send: ArrowUp,
   skill: Sparkles,
+  smaller: Minus,
   stop: Square,
   talk: MessageSquare,
   trash: Trash2,
   warning: TriangleAlert,
+  word: FileText,
   write: PenLine,
 };
 

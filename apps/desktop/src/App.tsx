@@ -12,7 +12,7 @@ import { Projects } from "./screens/Projects";
 import { Sidebar, type Page } from "./screens/Sidebar";
 import { SettingsScreen } from "./screens/Settings";
 import { Skills } from "./screens/Skills";
-import { applySettings, callUser, loadSettings } from "./settings";
+import { applySettings, callUser, isProfessional, loadSettings, setProfessional } from "./settings";
 import { Icon, Problem } from "./ui";
 
 /** Stands for a conversation that has no id yet. */
@@ -35,6 +35,7 @@ export function App() {
   const [width, setWidth] = useState(50);
   const [wide, setWide] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [professional, showProfessional] = useState(false);
   const setDraft = (change: (draft: Draft) => Draft) => {
     const key = chat ?? NEW;
     setDrafts((drafts) => ({ ...drafts, [key]: change(drafts[key] ?? EMPTY) }));
@@ -57,6 +58,7 @@ export function App() {
       attempt(async () => {
         await api.openProject(next);
         setFolder(next);
+        showProfessional(isProfessional(next));
         setOverview(await api.overview(next));
         setChat(null);
         setShown(null);
@@ -124,6 +126,10 @@ export function App() {
       const next = await open({ directory: true, title: "Chọn thư mục dự án" });
       if (next) await enter(next);
     });
+  const changeProfessional = (on: boolean) => {
+    if (folder) setProfessional(folder, on);
+    showProfessional(on);
+  };
   const enterChat = (id: string) => {
     setChat(id);
     setPage("chat");
@@ -218,6 +224,8 @@ export function App() {
                   await loadConnection();
                 })
               }
+              professional={professional}
+              onProfessional={changeProfessional}
               skills={skills}
               document={shown?.kind === "document" ? shown.name : null}
               answering={overview.answering}
@@ -239,7 +247,8 @@ export function App() {
               documents={overview.documents}
               change={change}
               onChange={refresh}
-              onAsk={(text) => {
+              onAsk={(text, professional) => {
+                if (professional !== undefined) changeProfessional(professional);
                 setDraft((draft) => ({ ...draft, text }));
                 setPage("chat");
               }}

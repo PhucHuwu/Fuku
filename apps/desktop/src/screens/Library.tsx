@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Found } from "../api";
+import { splitName } from "../logic";
 import { FileIcon, Icon, Menu, NameInput, Problem } from "../ui";
 import type { Shown } from "./Preview";
 import { moveUnsaved } from "./Review";
@@ -44,10 +45,10 @@ export function Library({ folder, documents, shown, onShow, onChange }: Props) {
             <li key={name}>
               {naming === name ? (
                 <NameInput
-                  value={name.slice(0, -5)}
+                  value={splitName(name)[0]}
                   onDone={(next) => {
                     setNaming(null);
-                    if (next) void change(name, () => api.renameDocument(folder, name, next + name.slice(-5)).then(() => next + name.slice(-5)));
+                    if (next) void change(name, () => api.renameDocument(folder, name, next + splitName(name)[1]).then(() => next + splitName(name)[1]));
                   }}
                 />
               ) : (

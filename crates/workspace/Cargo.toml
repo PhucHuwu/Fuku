@@ -10,6 +10,7 @@ publish.workspace = true
 calamine.workspace = true
 fuku-diagram.workspace = true
 fuku-engine.workspace = true
+fuku-latex.workspace = true
 fuku-template.workspace = true
 pdf-extract.workspace = true
 pulldown-cmark.workspace = true

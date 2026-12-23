@@ -7,6 +7,7 @@ use std::{
     sync::Arc,
 };
 
+use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::ChatGpt;
 use fuku_workspace::{
     Conversation, Document, Found, Heading, Hit, Message, Reading, Skill, UseCases,
@@ -236,6 +237,7 @@ pub struct Sent {
     document: Option<String>,
     quote: Option<String>,
     skill: Option<String>,
+    professional: bool,
 }
 
 /// Starts an answer, which arrives as `chat` events. Returns the id of the conversation.
@@ -254,6 +256,7 @@ pub async fn send(
         document,
         quote,
         skill,
+        professional,
     } = message;
     if text.trim().is_empty() {
         return Err("Hãy nhập tin nhắn.".into());
@@ -264,6 +267,7 @@ pub async fn send(
         document,
         quote,
         skill,
+        professional,
     };
     desk.send(app, folder, conversation, rewind, message)
 }
@@ -303,6 +307,40 @@ pub fn document(
     version: Option<u32>,
 ) -> Answer<Document> {
     desk.project(folder)?.documents.load(&name, version)
+}
+
+/// Either the PDF or what has to be corrected before there can be one.
+#[derive(Default, Serialize)]
+pub struct PreviewView {
+    /// In Base64.
+    pdf: Option<String>,
+    sources: Vec<String>,
+    problems: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn preview_document(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    version: Option<u32>,
+) -> Answer<PreviewView> {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let preview = project.documents.preview(&name, version, &project.files);
+        Ok(match preview {
+            Ok(preview) => PreviewView {
+                pdf: Some(BASE64_STANDARD.encode(preview.pdf)),
+                sources: preview.sources,
+                problems: Vec::new(),
+            },
+            Err(problems) => PreviewView {
+                problems: problems.iter().map(ToString::to_string).collect(),
+                ..PreviewView::default()
+            },
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -384,6 +422,25 @@ pub async fn export_document(
     .await
 }
 
+/// Saves a document in LaTeX as a zip file for other LaTeX programs.
+#[tauri::command]
+pub async fn export_latex(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    version: Option<u32>,
+    file: PathBuf,
+) -> Answer {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let data = project
+            .documents
+            .export_latex(&name, version, &project.files)?;
+        write(&file, &data)
+    })
+    .await
+}
+
 fn write(file: &Path, data: &[u8]) -> Answer {
     fs::write(file, data).map_err(|error| match error.kind() {
         // Word and Excel lock the file they show.
@@ -434,15 +491,15 @@ pub fn delete_skill(desk: OnDesk, id: String) -> Answer {
     desk.skills.delete(&id)
 }
 
-const LOCKED: &str = "Không ghi được file. Nếu file đang mở trong Word hoặc Excel, hãy đóng lại hoặc lưu với tên khác.";
+const LOCKED: &str = "Không ghi được file. Nếu file đang mở trong chương trình khác, hãy đóng lại hoặc lưu với tên khác.";
 
-/// Opens an exported document in Word or Excel.
+/// Opens an exported document in Word, Excel or a PDF reader.
 #[tauri::command]
 pub fn open_file(app: AppHandle, file: PathBuf) -> Answer {
     // Nothing else may be started from the user interface.
     let allowed = file
         .extension()
-        .is_some_and(|end| end == "docx" || end == "xlsx");
+        .is_some_and(|end| end == "docx" || end == "xlsx" || end == "pdf");
     if !allowed || !file.is_file() {
         return Err("Không tìm thấy file.".into());
     }
