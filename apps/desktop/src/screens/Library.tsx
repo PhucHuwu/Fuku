@@ -168,8 +168,11 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
             {trash.map((one) => (
               <li key={one.id}>
                 <span className="gone">
-                  {one.kind === "document" ? <FileIcon path={one.name} /> : <Icon name="talk" />} <span>{one.name}</span>
-                  <small className="muted">{day(one.deleted)}</small>
+                  {one.kind === "document" ? <FileIcon path={one.name} /> : <Icon name="talk" />}
+                  <span>
+                    {one.name}
+                    <small className="muted">Xóa {day(one.deleted)}</small>
+                  </span>
                 </span>
                 <button onClick={() => void bringBack(one)}>Khôi phục</button>
                 <Delete label={`Xóa hẳn ${one.name}`} onDelete={() => void forget(api.deleteForGood(folder, one.id))} />

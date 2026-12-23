@@ -137,6 +137,7 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .title h2 + .quiet, .title > :last-child:not(h2) { margin-left: auto; margin-right: 0; }
 .gone { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 7px 9px; }
 .gone > span:not(.file) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gone small { display: block; }
 .gone > .glyph { color: var(--soft); }
 .late { color: inherit; background: var(--amber-pale); }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
