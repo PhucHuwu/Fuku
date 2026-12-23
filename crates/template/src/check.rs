@@ -18,7 +18,7 @@ use crate::{
     matching::match_outline,
     model::{Fixed, Item, Kind, Outline, Result, Row, clean, loose, paragraphs, shorten},
     ooxml::package::Package,
-    segments::{Segment, stands_alone},
+    segments::{Segment, is_upper, same_ignoring_case, stands_alone},
     template::{Data, Template, Value},
     xlsx,
 };
@@ -97,6 +97,8 @@ pub fn check_labels(sample: &[u8], labels: &Labels) -> Result<CheckResult> {
         .extend(find_leaks(&template, &compiled, &matched.data)?);
     result.issues.extend(find_links(&template, &result.kept)?);
     result.issues.extend(find_suspects(&result.kept));
+    result.issues.extend(find_pictures(&outline, &result.kept));
+    result.issues.extend(find_upper_case(&matched.data));
     if !result.failed() {
         result.success = Some(Success {
             template,
@@ -531,6 +533,54 @@ fn squeeze(text: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Pictures under a heading, unlike a logo on the cover, usually show the old project.
+fn find_pictures(outline: &Outline, kept: &[Kept]) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    for part in &outline.parts {
+        let mut heading = None;
+        for paragraph in part.items.iter().filter_map(Item::paragraph) {
+            if paragraph.heading.is_some() {
+                heading = Some(paragraph.plain());
+            }
+            let stays = || kept.iter().any(|kept| kept.id == paragraph.id);
+            if let Some(heading) = &heading
+                && paragraph.fixed == Some(Fixed::Image)
+                && stays()
+            {
+                let id = &paragraph.id;
+                let message = format!(
+                    "Hình {id} trong mục \"{}\" đang được giữ nguyên cho mọi tài liệu mới. Nếu đây là hình riêng của dự án cũ, hãy gán {id} trong blocks với text chỉ gồm một trường.",
+                    shorten(heading, 60)
+                );
+                issues.push(Issue::warning(Some(id), message));
+            }
+        }
+    }
+    issues
+}
+
+/// Two fields with one value, once in capital letters. One field does both, so people need not type it twice.
+fn find_upper_case(data: &Data) -> Vec<Issue> {
+    let texts = data.iter().filter_map(|(name, value)| match value {
+        Value::Text(text) => Some((name, text)),
+        _ => None,
+    });
+    let texts: Vec<_> = texts.collect();
+    let mut issues = Vec::new();
+    for &(upper, capitals) in texts.iter().filter(|(_, text)| is_upper(text)) {
+        let normal = texts
+            .iter()
+            .find(|(_, text)| !is_upper(text) && same_ignoring_case(text, capitals));
+        if let Some((name, _)) = normal {
+            let message = format!(
+                "Trường \"{upper}\" chỉ là \"{name}\" viết hoa. Hãy bỏ \"{upper}\" và dùng {{{{{name}}}}} ở cả hai chỗ, chữ hoa được giữ tự động."
+            );
+            issues.push(Issue::warning(None, message));
+        }
+    }
+    issues
 }
 
 /// Fixed text that looks like data of one project.

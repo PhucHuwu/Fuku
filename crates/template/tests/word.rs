@@ -503,6 +503,22 @@ mod wrong_labels {
     ];
 
     #[test]
+    fn diagrams_of_the_old_project_are_pointed_out() {
+        let mut labels = labels(SRS);
+        labels.blocks.retain(|block| block.id != "b30");
+        drop_unused_fields(&mut labels);
+        let result = check(SRS, &labels);
+        assert!(result.success.is_some());
+        let warnings: Vec<_> = result.issues.iter().map(|issue| &issue.message).collect();
+        // The logo on the cover is not one of them.
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            warnings[0].starts_with("Hình b30 trong mục \"Sơ đồ use case\" đang được giữ nguyên"),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
     fn are_explained() {
         for (what, change, expected) in CASES {
             let errors = errors(change);
