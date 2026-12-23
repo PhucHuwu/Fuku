@@ -592,6 +592,7 @@ async fn a_server_tells_its_models() {
 }
 
 /// Downloads the real program into a folder of this test. Nobody has signed in there.
+/// The installer also removes a Claude Code that npm has installed for everyone on the machine.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "downloads several hundred MB"]
 async fn claude_code_can_be_installed() {
