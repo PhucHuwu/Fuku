@@ -16,7 +16,7 @@ Cập nhật: 23/12/2026
 
 ## Đã thử
 
-Trong ứng dụng thật, với **model giả lập**: kết nối, viết SRS bằng kỹ năng, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu kỹ năng, xuất Word và Excel. CI được đặt để lặp lại việc này với bản đã cài trên Windows.
+Trong ứng dụng thật, với **model giả lập**: kết nối, viết SRS bằng kỹ năng, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu kỹ năng, xuất Word và Excel. CI lặp lại việc này với bản đã cài trên Windows và đã đạt. Nhờ đó tìm ra và sửa một lỗi chỉ có trên Windows: cửa sổ trắng trơn sau khi một thông báo lỗi biến mất.
 
 ## Thử với Claude thật
 
