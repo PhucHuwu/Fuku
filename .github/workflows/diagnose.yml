@@ -3,28 +3,21 @@ on: push
 jobs:
   install:
     runs-on: windows-latest
-    timeout-minutes: 6
+    timeout-minutes: 9
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
+      - uses: actions/checkout@v6
+      - run: cargo test -p fuku-engine --test engines --no-run
       - shell: pwsh
         run: |
-          $home2 = "$env:RUNNER_TEMP\home"; New-Item -ItemType Directory $home2 | Out-Null
           $before = (Get-Process).Id
-          $info = [System.Diagnostics.ProcessStartInfo]::new("powershell.exe")
-          "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "irm https://claude.ai/install.ps1 | iex" | % { $info.ArgumentList.Add($_) }
-          $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
-          $info.CreateNoWindow = $true
-          $info.Environment.Remove("PSModulePath") | Out-Null
-          $info.Environment["USERPROFILE"] = $home2; $info.Environment["HOME"] = $home2
+          $test = Start-Process cargo -ArgumentList "test -p fuku-engine --test engines -- --ignored installed --nocapture" -PassThru -NoNewWindow
           $watch = [Diagnostics.Stopwatch]::StartNew()
-          $p = [System.Diagnostics.Process]::Start($info); $p.StandardInput.Close()
-          $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
-          foreach ($i in 1..15) {
-            Start-Sleep 10
-            "--- $([int]$watch.Elapsed.TotalSeconds) s, exited: $($p.HasExited), output closed: $($out.IsCompleted)"
-            Get-CimInstance Win32_Process | ? { $_.ProcessId -notin $before -and $_.CommandLine -match "claude|install" } | % { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CommandLine)" }
-            if ($p.HasExited -and $out.IsCompleted) { break }
+          foreach ($i in 1..20) {
+            Start-Sleep 6
+            "--- $([int]$watch.Elapsed.TotalSeconds) s, exited: $($test.HasExited)"
+            Get-CimInstance Win32_Process | ? { $_.ProcessId -notin $before } | % { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.Name) $($_.CommandLine)" }
+            if ($test.HasExited) { break }
           }
-          if ($p.HasExited) { "exit code $($p.ExitCode)" }
-          if ($out.IsCompleted) { "output:"; $out.Result; "errors:"; $err.Result }
-          Get-ChildItem "$home2\.local\bin" -ErrorAction SilentlyContinue | Out-String
           exit 0

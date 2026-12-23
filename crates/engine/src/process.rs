@@ -1,4 +1,5 @@
 use std::{
+    future::pending,
     io,
     process::Stdio,
     sync::{Arc, Mutex},
@@ -158,8 +159,16 @@ impl Process {
     /// Waits for a program that has nothing to say but whether it worked. Fails with what it wrote about that.
     pub async fn finish(mut self) -> Result<(), String> {
         self.end_input();
-        while let Ok(Some(_)) = self.output.next_line().await {}
-        match self.child.wait().await {
+        let reading = async {
+            while let Ok(Some(_)) = self.output.next_line().await {}
+            pending().await
+        };
+        // It may leave others running, and those can also keep its output open. Only its own end counts.
+        let end = tokio::select! {
+            end = self.child.inner_mut().wait() => end,
+            end = reading => end,
+        };
+        match end {
             Ok(status) if status.success() => Ok(()),
             _ => Err(self.last_words().await),
         }
