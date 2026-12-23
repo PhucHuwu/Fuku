@@ -1,4 +1,4 @@
-import { Component, isValidElement, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, createContext, Fragment, isValidElement, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Award,
   AtSign,
+  Bookmark,
   BookOpen,
   Bug,
   ChartNoAxesColumn,
@@ -19,6 +20,8 @@ import {
   Ellipsis,
   File,
   FileCode,
+  FileDown,
+  FilePlus,
   FileSearch,
   FileSpreadsheet,
   FileText,
@@ -26,11 +29,13 @@ import {
   Folder,
   FolderOpen,
   Image,
+  GitBranch,
   GitCompare,
   ListChecks,
   type LucideIcon,
   MessageCircleQuestionMark,
   MessageSquare,
+  MessageSquarePlus,
   Minus,
   NotebookPen,
   Pencil,
@@ -45,6 +50,7 @@ import {
   Search,
   SearchCheck,
   Settings,
+  Share2,
   Sparkles,
   Square,
   SquarePen,
@@ -58,7 +64,8 @@ import {
   X,
 } from "lucide-react";
 import { Diagram } from "./Diagram";
-import { citationOf, documentMarks, fileName, type Citation } from "./logic";
+import { api } from "./api";
+import { citationOf, documentMarks, fileName, isPicture, withPictures, type Citation } from "./logic";
 
 export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -104,8 +111,8 @@ export function Spinner() {
   return <span className="spinner" aria-hidden />;
 }
 
-/** Asks once more before something is deleted. */
-export function Delete({ label, onDelete }: { label: string; onDelete: () => void }) {
+/** Asks once more before something is deleted for good. */
+export function Delete({ label, text, onDelete }: { label: string; text?: string; onDelete: () => void }) {
   const [asked, setAsked] = useState(false);
   if (asked) {
     return (
@@ -115,8 +122,8 @@ export function Delete({ label, onDelete }: { label: string; onDelete: () => voi
     );
   }
   return (
-    <button className="icon" aria-label={label} title={label} onClick={() => setAsked(true)}>
-      <Icon name="trash" />
+    <button className={text ? "quiet" : "icon"} aria-label={label} title={label} onClick={() => setAsked(true)}>
+      {text ?? <Icon name="trash" />}
     </button>
   );
 }
@@ -124,22 +131,28 @@ export function Delete({ label, onDelete }: { label: string; onDelete: () => voi
 const ICONS = {
   attach: Plus,
   back: ChevronLeft,
+  branch: GitBranch,
   chat: SquarePen,
   check: Check,
   close: X,
   code: FileCode,
+  comment: MessageSquarePlus,
   compare: GitCompare,
   contents: TableOfContents,
   copy: Copy,
   duplicate: CopyPlus,
   edit: Pencil,
+  export: FileDown,
   inspect: ListChecks,
+  keep: FilePlus,
   mention: AtSign,
   more: Ellipsis,
   notes: NotebookPen,
   pin: Pin,
+  remember: Bookmark,
   retry: RotateCcw,
   settings: Settings,
+  share: Share2,
   unpin: PinOff,
   document: Files,
   down: ChevronDown,
@@ -208,7 +221,7 @@ export function FileIcon({ path }: { path: string }) {
       ? (["word", FileText] as const)
       : /\.pdf$/i.test(path)
         ? (["pdf", FileText] as const)
-        : (["other", CODE.test(path) ? FileCode : File] as const);
+        : (["other", isPicture(path) ? Image : CODE.test(path) ? FileCode : File] as const);
   return (
     <span className={`file ${kind}`}>
       <Glyph className="glyph" strokeWidth={1.75} aria-hidden />
@@ -216,9 +229,29 @@ export function FileIcon({ path }: { path: string }) {
   );
 }
 
+/** The project whose pictures are shown. */
+export const ProjectFolder = createContext("");
+
+/** A picture of the project. Anything else is not found. */
+export function Picture({ path, text }: { path: string; text: string }) {
+  const folder = useContext(ProjectFolder);
+  const [address, setAddress] = useState<string | null>("");
+  useEffect(() => {
+    let current = true;
+    api.picture(folder, path).then(
+      (address) => current && setAddress(address),
+      () => current && setAddress(null),
+    );
+    return () => void (current = false);
+  }, [folder, path]);
+  if (address === null) return <span className="muted">[Thiếu ảnh {path}]</span>;
+  return address ? <img src={address} alt={text} /> : <Spinner />;
+}
+
 type Cite = (citation: Citation) => void;
 
-/** Text of the agent. Links do not lead out of the app, and pictures are not loaded, as both could give away content. */
+/** Text of the agent. Links do not lead out of the app, and only pictures of the project are shown, as anything from
+ * the web could give away content. */
 export function Rich({ text, onCite }: { text: string; onCite: Cite }) {
   const latest = useRef(onCite);
   latest.current = onCite;
@@ -242,7 +275,7 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
           </button>
         );
       },
-      img: ({ alt }) => <span>{alt}</span>,
+      img: ({ src, alt }) => <Picture path={decoded(String(src ?? ""))} text={alt ?? ""} />,
       pre: ({ children }) => {
         const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children.props : {};
         return code.className === "language-usecase" ? <Diagram text={String(code.children).trimEnd()} /> : <pre>{children}</pre>;
@@ -257,12 +290,29 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
   );
   return (
     <Markdown remarkPlugins={PLUGINS} urlTransform={(url) => (citationOf(url) ? url : defaultUrlTransform(url))} components={components}>
-      {text}
+      {withPictures(text)}
     </Markdown>
   );
 });
 
-export type Item = { text: string; icon?: IconName; act: () => void; /** Asks once more. */ danger?: boolean; chosen?: boolean; level?: number };
+/** Markdown turns paths into addresses. */
+function decoded(address: string): string {
+  try {
+    return decodeURIComponent(address);
+  } catch {
+    return address;
+  }
+}
+
+export type Item = {
+  text: string;
+  icon?: IconName;
+  act: () => void;
+  chosen?: boolean;
+  level?: number;
+  /** Heading above the first item of a group. */
+  group?: string;
+};
 
 type MenuProps = { label: string; className?: string; items: Item[] | (() => Item[]); children: ReactNode };
 
@@ -271,7 +321,6 @@ export function Menu({ label, className = "icon", items, children }: MenuProps) 
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<{ items: Item[]; place: React.CSSProperties } | null>(null);
-  const [asked, setAsked] = useState<string | null>(null);
   const show = () => {
     const { top, bottom, left, right } = button.current!.getBoundingClientRect();
     const down = bottom < innerHeight * 0.6;
@@ -279,7 +328,6 @@ export function Menu({ label, className = "icon", items, children }: MenuProps) 
       ...(down ? { top: bottom + 5, maxHeight: innerHeight - bottom - 20 } : { bottom: innerHeight - top + 5, maxHeight: top - 20 }),
       ...(left < innerWidth / 2 ? { left } : { right: innerWidth - right }),
     };
-    setAsked(null);
     setOpen({ items: typeof items === "function" ? items() : items, place });
   };
   const close = () => {
@@ -308,22 +356,22 @@ export function Menu({ label, className = "icon", items, children }: MenuProps) 
         createPortal(
           <div className="veil" onMouseDown={(event) => event.target === event.currentTarget && close()} onKeyDown={press}>
             <div className="menu" role="menu" aria-label={label} style={open.place} ref={list}>
-              {open.items.map(({ text, icon, act, danger, chosen, level }, index) => (
-                <button
-                  key={index}
-                  role="menuitem"
-                  className={danger ? "risky" : undefined}
-                  style={level ? { paddingLeft: 10 + level * 14 } : undefined}
-                  onClick={() => {
-                    if (danger && asked !== text) return setAsked(text);
-                    close();
-                    act();
-                  }}
-                >
-                  {icon && <Icon name={icon} />}
-                  <span>{asked === text ? "Xóa hẳn?" : text}</span>
-                  {chosen && <Icon name="check" />}
-                </button>
+              {open.items.map(({ text, icon, act, chosen, level, group }, index) => (
+                <Fragment key={index}>
+                  {group && group !== open.items[index - 1]?.group && <h2>{group}</h2>}
+                  <button
+                    role="menuitem"
+                    style={level ? { paddingLeft: 10 + level * 14 } : undefined}
+                    onClick={() => {
+                      close();
+                      act();
+                    }}
+                  >
+                    {icon && <Icon name={icon} />}
+                    <span>{text}</span>
+                    {chosen && <Icon name="check" />}
+                  </button>
+                </Fragment>
               ))}
             </div>
           </div>,
