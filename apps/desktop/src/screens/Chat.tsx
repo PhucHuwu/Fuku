@@ -301,7 +301,7 @@ function Composer({ folder, draft, skills, engine, note, running, sending, onDra
               key={skill.id}
               role="option"
               aria-selected={index === marked}
-              ref={index === marked ? (item) => item?.scrollIntoView({ block: "nearest" }) : undefined}
+              ref={index === marked ? (item) => void item?.scrollIntoView({ block: "nearest" }) : undefined}
               onMouseDown={(event) => {
                 event.preventDefault();
                 pick(skill);

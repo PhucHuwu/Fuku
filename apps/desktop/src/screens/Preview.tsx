@@ -195,7 +195,9 @@ function FileView({ folder, shown, onShow }: Props & { shown: Extract<Shown, { k
   useEffect(() => {
     api.readFile(folder, path).then(setReading, (error) => setProblem(String(error)));
   }, [folder, path]);
-  useEffect(() => cited.current?.scrollIntoView({ block: "center" }), [reading, first]);
+  useEffect(() => {
+    cited.current?.scrollIntoView({ block: "center" });
+  }, [reading, first]);
   const start = Math.max(0, (first ?? 1) - 1 - MOST_ROWS / 2);
   const rows = reading?.passages.slice(start, start + MOST_ROWS) ?? [];
   return (

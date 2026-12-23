@@ -52,8 +52,10 @@ impl Connection {
             return Ok(());
         };
         // Documents and the key must not travel in the clear, except on this machine.
-        let local = ["http://localhost", "http://127.0.0.1"];
-        if !url.starts_with("https://") && !local.iter().any(|start| url.starts_with(start)) {
+        let address = reqwest::Url::parse(url)
+            .map_err(|_| "Địa chỉ máy chủ chưa đúng. Ví dụ: https://ai.congty.vn/v1")?;
+        let local = matches!(address.host_str(), Some("localhost" | "127.0.0.1"));
+        if address.scheme() != "https" && !(address.scheme() == "http" && local) {
             return Err("Địa chỉ máy chủ phải bắt đầu bằng https://.".into());
         }
         if model.trim().is_empty() {
@@ -147,7 +149,15 @@ mod tests {
             let (api, url, model) = (Api::OpenaiChat, url.into(), "m".into());
             Connection::Server { api, url, model }.check()
         };
-        assert!(check("http://ai.example.com/v1").is_err());
+        for url in [
+            "http://ai.example.com/v1",
+            "http://localhost.example.com/v1",
+            "http://127.0.0.1@example.com/v1",
+            "https://",
+            "http://localhost:port",
+        ] {
+            assert!(check(url).is_err(), "{url}");
+        }
         assert!(check("https://ai.example.com/v1").is_ok());
         assert!(check("http://localhost:11434/v1").is_ok());
     }

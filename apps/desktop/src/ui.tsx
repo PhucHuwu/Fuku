@@ -1,11 +1,14 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { citationOf, documentMarks, fileName, type Citation } from "./logic";
 
 export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.scrollIntoView({ block: "nearest" }), [children]);
+  // Without the braces, React would take what the browser returns for a function that cleans up.
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, [children]);
   return (
     <div className="notice problem" role="alert" ref={box}>
       <div>{children}</div>
@@ -16,6 +19,27 @@ export function Problem({ children, onClose }: { children: ReactNode; onClose?: 
       )}
     </div>
   );
+}
+
+/** Shown instead of an empty window when a screen has a bug. */
+export class Safe extends Component<{ children: ReactNode }, { error: unknown }> {
+  state = { error: null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+  render() {
+    if (this.state.error === null) return this.props.children;
+    return (
+      <main className="page narrow">
+        <Problem>Fuku gặp lỗi khi hiện trang này. Tài liệu và cuộc trò chuyện của bạn vẫn còn. {String(this.state.error)}</Problem>
+        <div className="actions">
+          <button className="primary" onClick={() => location.reload()}>
+            Mở lại
+          </button>
+        </div>
+      </main>
+    );
+  }
 }
 
 export function Spinner() {
