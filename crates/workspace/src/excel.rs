@@ -1,6 +1,9 @@
 //! Writes a document as an Excel file: every heading with something below it becomes a sheet.
 
-use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder, Workbook, Worksheet, XlsxError};
+use fuku_diagram::UseCases;
+use rust_xlsxwriter::{
+    Color, Format, FormatAlign, FormatBorder, Image, Workbook, Worksheet, XlsxError,
+};
 
 use crate::{
     Files, Result,
@@ -10,6 +13,8 @@ use crate::{
 const LONGEST_NAME: usize = 31;
 /// Wider columns make a printed test case too small to read.
 const WIDEST: f64 = 38.0;
+/// Height of an empty row in pixels.
+const ROW: f32 = 20.0;
 
 pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
     let Parsed { blocks, sources } = parse(text, files);
@@ -105,6 +110,9 @@ fn build(sheets: &[(String, Vec<Block>)]) -> std::result::Result<Vec<u8>, XlsxEr
                     }
                     row += 1;
                 }
+                Block::Diagram(text) if UseCases::parse(text).is_ok() => {
+                    row += insert(sheet, row, text)? + 1;
+                }
                 block => {
                     for line in lines(block) {
                         sheet.write_string_with_format(
@@ -123,6 +131,18 @@ fn build(sheets: &[(String, Vec<Block>)]) -> std::result::Result<Vec<u8>, XlsxEr
         }
     }
     book.save_to_buffer()
+}
+
+/// Puts a drawing on the sheet. Returns how many rows it covers.
+fn insert(sheet: &mut Worksheet, row: u32, text: &str) -> std::result::Result<u32, XlsxError> {
+    let failed = XlsxError::ParameterError;
+    let diagram = UseCases::parse(text).map_err(failed)?;
+    let picture = diagram.draw();
+    let image = Image::new_from_buffer(&picture.png(2.0).map_err(failed)?)?
+        .set_scale_to_size(picture.width, picture.height, true)
+        .set_alt_text(diagram.describe());
+    sheet.insert_image(row, 0, &image)?;
+    Ok((picture.height / ROW).ceil() as u32)
 }
 
 /// About how wide a line is, in the unit of Excel's columns. A code such as `TC_LOGIN_001` has to fit on one line.
@@ -153,7 +173,7 @@ fn write_cell(
 fn lines(block: &Block) -> Vec<String> {
     match block {
         Block::Paragraph(spans) => plain(spans).lines().map(Into::into).collect(),
-        Block::Code(text) => text.lines().map(Into::into).collect(),
+        Block::Code(text) | Block::Diagram(text) => text.lines().map(Into::into).collect(),
         Block::Quote(blocks) => blocks.iter().flat_map(lines).collect(),
         Block::List { start, items } => {
             let mut all = Vec::new();
@@ -200,6 +220,19 @@ fn sheet_name(title: &str, known: &mut Vec<String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagrams_lie_above_what_follows_them() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let text = "# A\n\n```usecase\nX -> UC01\nUC01: Tên\n```\n\nSau\n\n```usecase\nsai\n```\n";
+        let data = write(text, &files).unwrap();
+        let zip = zip::ZipArchive::new(std::io::Cursor::new(&data)).unwrap();
+        assert!(zip.index_for_name("xl/media/image1.png").is_some());
+        let rows = crate::reading::read("a.xlsx", &data).unwrap().passages;
+        let texts: Vec<_> = rows.iter().map(|row| &row.text[..]).collect();
+        assert_eq!(texts, ["Sau", "sai"]);
+    }
 
     #[test]
     fn headings_become_sheets() {

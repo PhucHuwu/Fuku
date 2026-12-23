@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
-const PORT = 4977;
+const PORT = Number(process.env.DRIVER_PORT ?? 4977);
 const DEBUG_PORT = 4978;
 // Build machines with Windows can take long to start an engine.
 const WAIT = process.platform === "win32" ? 45_000 : 12_000;
@@ -65,6 +65,14 @@ export async function openApp(app, driver, env) {
         if (Date.now() > end) throw new Error(`still there: ${text}`);
       }
     },
+    /** Waits until a picture is loaded and has a size. */
+    shown: async (selector) => {
+      const script = "const image = document.querySelector(arguments[0]); return Boolean(image?.complete && image.naturalWidth && image.clientWidth)";
+      for (const end = Date.now() + WAIT; !(await call("POST", `${path}/execute/sync`, { script, args: [selector] })); await sleep(100)) {
+        if (Date.now() > end) throw new Error(`not shown: ${selector}`);
+      }
+      await sleep(200);
+    },
     click: async (text) => call("POST", `${await find(`//button[not(@disabled)][contains(normalize-space(.), "${text}")]`)}/click`, {}),
     clickOn: async (xpath) => call("POST", `${await find(xpath)}/click`, {}),
     type: async (field, text) => call("POST", `${await find(field.startsWith("//") ? field : label(field))}/value`, { text }),
@@ -76,6 +84,7 @@ export async function openApp(app, driver, env) {
       if (error) throw new Error(`${name}: ${error}`);
       return value;
     },
+    resize: async (width, height) => call("POST", `${path}/window/rect`, { width, height }),
     /** Runs JavaScript in the page. */
     script: (script) => call("POST", `${path}/execute/sync`, { script, args: [] }),
     screenshot: async (file) => writeFileSync(file, Buffer.from(await call("GET", `${path}/screenshot`), "base64")),

@@ -158,7 +158,7 @@ export function compare(before: string, after: string): Change[] {
   const lines = (text: string) =>
     text
       .split("\n")
-      .filter((line) => !/^([\s|:-]*|\[TOC\])$/i.test(line))
+      .filter((line) => !/^([\s|:-]*|\[TOC\]|```\w*)$/i.test(line))
       .map(readable);
   const words = (line: string) => line.split(/(\s+)/);
   const all: Change[] = [];

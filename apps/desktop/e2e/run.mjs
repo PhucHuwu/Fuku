@@ -1,5 +1,6 @@
 // Writes documents by talking to the AI in the real app, with a scripted model instead of a real account.
 // node e2e/run.mjs <app> <web driver> [folder for screenshots]
+// Set WINDOW to something like 1000x680 to use a window of that size.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,8 @@ const model = await startFakeModel(pictures ? 400 : 100);
 const profile = join(folder, "web view");
 const env = { ...process.env, FUKU_DATA: data, TAURI_WEBVIEW_AUTOMATION: "true", XDG_DATA_HOME: profile, WEBVIEW2_USER_DATA_FOLDER: profile };
 const page = await openApp(resolve(app), driver, env);
+const size = process.env.WINDOW?.split("x").map(Number);
+if (size) await page.resize(...size);
 let count = 0;
 const picture = async (name) => {
   if (!pictures) return;
@@ -72,6 +75,19 @@ try {
   await picture("written");
   const asked = JSON.stringify(model.requests);
   assert(asked.includes("CANCEL_BEFORE_HOURS") && !asked.includes("PASSWORD"), "the agent sees the project but no passwords");
+
+  step("look at a diagram");
+  await page.find('//aside//img[contains(@alt, "Bệnh nhân: UC01 Đặt lịch khám, UC02 Hủy lịch khám. Dịch vụ email: UC01")]');
+  await page.script('document.querySelector("aside .diagram").scrollIntoView({ block: "center" });');
+  await page.shown("aside .diagram img");
+  await picture("diagram");
+  await page.clickOn('//aside//button[@title="Phóng to"]');
+  await page.shown("dialog img");
+  await picture("diagram-large");
+  await page.clickOn('//dialog//button[@aria-label="Đóng"]');
+  await page.clickOn('//aside//button[@title="Yêu cầu sửa sơ đồ này"]');
+  await page.see("Đoạn đã chọn: “Hệ thống: Đặt lịch khám An Tâm");
+  await page.clickOn('//div[@class="attached"]//button');
 
   step("look at a source");
   await page.clickOn('//aside//button[contains(@class, "cite")][contains(., "booking.ts")]');
@@ -213,6 +229,7 @@ try {
     assert.equal(readFileSync(file).subarray(0, 2).toString(), "PK");
     if (pictures) writeFileSync(join(pictures, name), readFileSync(file));
   }
+  assert(readFileSync(join(folder, "SRS.docx")).includes("word/media/image1.png"), "the diagram is in the Word file");
   console.log("Documents were written in a conversation.");
 } catch (error) {
   await page.screenshot(join(pictures ?? ".", "failure.png")).catch(() => undefined);
