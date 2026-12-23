@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use crate::{
-    Engine, EngineError, Options, Result, TOOL_TOKEN,
+    Engine, EngineError, Options, Result, Said, TOOL_TOKEN,
     process::Process,
     tools::{SERVER, ToolServer},
 };
@@ -28,6 +28,7 @@ impl Claude {
             "stream-json",
             "--output-format",
             "stream-json",
+            "--include-partial-messages",
             "--no-session-persistence",
         ]);
         // No built-in tools and nothing from the user's own setup: settings, hooks, skills, tool servers.
@@ -76,7 +77,7 @@ impl Claude {
         })
     }
 
-    pub async fn ask(&mut self, text: &str) -> Result<String> {
+    pub async fn ask(&mut self, text: &str, said: &mut Said<'_>) -> Result<String> {
         let message = json!({ "type": "user", "message": { "role": "user", "content": text } });
         self.process.send(&message.to_string()).await;
         loop {
@@ -90,6 +91,12 @@ impl Claude {
                         None => EngineError::Unreachable,
                     };
                     self.process.retrying(error);
+                }
+                (Some("stream_event"), _) => {
+                    if let Some(text) = event["event"]["delta"]["text"].as_str() {
+                        self.process.answered();
+                        said(text);
+                    }
                 }
                 (Some("assistant"), _) => self.process.answered(),
                 (Some("result"), _) => {

@@ -1,12 +1,23 @@
 # Fuku
 
-Desktop app that helps business analysts and testers write SRS and test case documents with AI, using templates taken from their own documents. It drives the AI command line programs people already have, such as Claude Code, Codex and OpenCode.
+Desktop app in which business analysts and testers talk to an AI to write their documents: SRS, user stories, test plans, test cases and more. They open the folder of a project with its documents and source code, say what they need, and see the document next to the conversation. Fuku drives the AI command line programs people already have, such as Claude Code, Codex and OpenCode.
 
-Early development: there is no app yet, only the core and a command line program to try it. The plan is in [docs/plan.md](docs/plan.md) (Vietnamese).
+Its core is a set of skills and tools made for these documents:
+
+- `skills/` holds one skill for each kind of document, in the common `SKILL.md` format. Users can add their own, from a folder, a zip file or a sample document.
+- The tools read Word, Excel, PDF and source files, keep every version of a document, check citations and ids, and compare requirements with test cases.
+
+Early development. The plan is in [docs/plan.md](docs/plan.md) (Vietnamese).
 
 ## Development
 
-Requires Rust (the version is pinned in `rust-toolchain.toml`). Node is only needed to download the engines for the tests.
+Requires Rust (the version is pinned in `rust-toolchain.toml`). Node builds the user interface and downloads the engines.
+
+The desktop app contains the user interface, so build that first:
+
+```bash
+npm --prefix apps/desktop ci && npm --prefix apps/desktop run build
+```
 
 ```bash
 cargo test
@@ -17,8 +28,22 @@ node engines/install.mjs
 ```
 
 ```bash
-cargo test -p fuku-engine -p fuku-labelling -p fuku-documents --test engines -- --ignored
+cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored
 ```
+
+To run the app:
+
+```bash
+cd apps/desktop && npm run tauri dev
+```
+
+To build the Windows installer, on Windows:
+
+```bash
+cd apps/desktop && npm run bundle
+```
+
+`apps/desktop/e2e/run.mjs` writes documents in the real app with a scripted model. CI runs it with the installed app on Windows. On Linux, start it inside `keyctl session -` so that the app can keep the API key.
 
 To label a sample with a real account, which sends its content to the AI service:
 

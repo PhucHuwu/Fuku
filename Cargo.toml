@@ -9,21 +9,23 @@ rust-version = "1.97"
 publish = false
 
 [workspace.dependencies]
-fuku-documents = { path = "crates/documents" }
 fuku-engine = { path = "crates/engine" }
 fuku-labelling = { path = "crates/labelling" }
 fuku-template = { path = "crates/template" }
+fuku-workspace = { path = "crates/workspace" }
 
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 calamine = "0.40"
 clap = { version = "4.5", features = ["derive"] }
 pdf-extract = "0.12"
+pulldown-cmark = { version = "0.13", default-features = false }
 process-wrap = { version = "11.1", default-features = false, features = ["creation-flags", "job-object", "process-group", "tokio1"] }
 quick-xml = "0.43"
 rand = "0.10"
 regex = "1.13"
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
+rust_xlsxwriter = "0.107"
 schemars = "1.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -35,6 +37,7 @@ thiserror = "2.0"
 tokio = { version = "1.55", features = ["io-util", "net", "process", "rt", "time"] }
 tokio-util = "0.7"
 unicode-normalization = "0.1"
+walkdir = "2.5"
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]

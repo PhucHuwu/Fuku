@@ -1,147 +1,100 @@
-// Pure helpers, tested in logic.test.ts.
-import type { Content, Event, Passage, Project, ProjectView, Row, SectionRow, Shape, Source } from "./api";
+import type { ConversationView, Entry, Event, Progress, ToolEntry } from "./api";
 
-export type Step = "sources" | "questions" | "outline" | "content" | "export";
+export function addEvent(entries: Entry[], event: Event): Entry[] {
+  if (event.kind === "document") return entries;
+  if (event.kind === "entry") return [...entries, event.entry];
+  const last = entries.at(-1);
+  if (last?.kind === "agent") return [...entries.slice(0, -1), { ...last, text: last.text + event.text }];
+  return [...entries, { kind: "agent", text: event.text }];
+}
 
-export const STEPS: { id: Step; title: string }[] = [
-  { id: "sources", title: "Tài liệu nguồn" },
-  { id: "questions", title: "Câu hỏi" },
-  { id: "outline", title: "Danh sách chức năng" },
-  { id: "content", title: "Nội dung" },
-  { id: "export", title: "Xuất Word" },
-];
+/** Events that the loaded conversation already contains are left out. */
+export function follow(view: ConversationView, progress: Progress): ConversationView {
+  const { conversation, number, event } = progress;
+  if (conversation !== view.conversation.id || number <= view.number) return view;
+  if (!event) return { ...view, number, running: false };
+  const entries = addEvent(view.conversation.entries, event);
+  return { conversation: { ...view.conversation, entries }, number, running: true };
+}
 
-/** Steps that can be opened. Later ones need the result of earlier ones. */
-export function reachable(project: Project, step: Step): boolean {
-  switch (step) {
-    case "sources":
-      return true;
-    case "questions":
-      return (project.questions?.length ?? 0) > 0;
-    case "outline":
-      return project.outline !== null;
-    case "content":
-    case "export":
-      return Object.keys(project.sections).length > 0;
+export type Block = Exclude<Entry, ToolEntry> | { kind: "tools"; tools: ToolEntry[] };
+
+/** Puts what the agent did in a row together. */
+export function blocks(entries: Entry[]): Block[] {
+  const found: Block[] = [];
+  for (const entry of entries) {
+    const last = found.at(-1);
+    if (entry.kind !== "tool") found.push(entry);
+    else if (last?.kind === "tools") last.tools.push(entry);
+    else found.push({ kind: "tools", tools: [entry] });
   }
+  return found;
 }
 
-/** Where to go on when a document is opened. */
-export function currentStep(project: Project): Step {
-  if (reachable(project, "content")) return "content";
-  if (reachable(project, "outline")) return "outline";
-  if (reachable(project, "questions")) return "questions";
-  return "sources";
-}
+export type Citation = { path: string; first: number; last: number };
 
-export type Status = "missing" | "written" | "approved";
+const CITATION = /\[\[([^[\]\n]+?):(\d+)(?:\s*[-–]\s*(\d+))?\]\]/g;
 
-export function status(project: Project, section: string): Status {
-  const found = project.sections[section];
-  if (!found) return "missing";
-  return found.approved ? "approved" : "written";
-}
+type Node = { type: string; value?: string; url?: string; children?: Node[] };
 
-export function counts(view: ProjectView): Record<Status, number> {
-  const result = { missing: 0, written: 0, approved: 0 };
-  for (const section of view.sections) result[status(view.project, section.id)] += 1;
-  return result;
-}
-
-/** Ids in a cell, such as "TL1.3, TL1.4". */
-export function ids(text: string): string[] {
-  return [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
-}
-
-/** Everything a section refers to: its own sources and those of its rows. */
-export function citedBy(section: SectionRow, project: Project): string[] {
-  const written = project.sections[section.id];
-  if (!written) return [];
-  const cited = [...written.sources];
-  for (const table of section.shape.tables) {
-    if (!table.citations) continue;
-    for (const row of rows(written.content, table.name)) cited.push(...ids(row[table.citations] ?? ""));
+/** Splits text at its citations. */
+export function splitCitations(text: string): (string | Citation)[] {
+  const parts: (string | Citation)[] = [];
+  let end = 0;
+  for (const match of text.matchAll(CITATION)) {
+    if (match.index > end) parts.push(text.slice(end, match.index));
+    const first = Number(match[2]);
+    parts.push({ path: match[1]!.trim(), first, last: Number(match[3] ?? first) });
+    end = match.index + match[0].length;
   }
-  return [...new Set(cited)];
+  if (end < text.length) parts.push(text.slice(end));
+  return parts;
 }
 
-/** Passages that no section uses, so that the user can see what may have been missed. */
-export function unused(view: ProjectView): Set<string> {
-  const used = new Set(view.sections.flatMap((section) => citedBy(section, view.project)));
-  const passages = view.project.sources.flatMap((source) => source.passages);
-  return new Set(passages.filter((passage) => !passage.heading && !used.has(passage.id)).map((passage) => passage.id));
+const CITE = "#cite:";
+
+export function citationOf(link: string | undefined): Citation | null {
+  return link?.startsWith(CITE) ? (JSON.parse(decodeURIComponent(link.slice(CITE.length))) as Citation) : null;
 }
 
-export function findPassage(sources: Source[], id: string): { source: Source; passage: Passage } | null {
-  for (const source of sources) {
-    const passage = source.passages.find((one) => one.id === id);
-    if (passage) return { source, passage };
+/** For react-markdown: citations become links, and <br> a line break. All other HTML stays out. */
+export function documentMarks() {
+  const walk = (node: Node) => {
+    node.children = node.children?.flatMap((child): Node[] => {
+      walk(child);
+      if (child.type === "html" && /^<br\s*\/?>$/i.test(child.value ?? "")) return [{ type: "break" }];
+      if (child.type !== "text") return [child];
+      return splitCitations(child.value ?? "").map((part) =>
+        typeof part === "string"
+          ? { type: "text", value: part }
+          : { type: "link", url: CITE + encodeURIComponent(JSON.stringify(part)), children: [{ type: "text", value: fileName(part.path) }] },
+      );
+    });
+  };
+  return walk;
+}
+
+export type Sheet = { name: string; text: string };
+
+/** Every heading of an Excel document starts a sheet. */
+export function sheets(text: string): Sheet[] {
+  const found: Sheet[] = [];
+  for (const line of text.split("\n")) {
+    const heading = /^#{1,6}\s+(.*)$/.exec(line);
+    if (heading) found.push({ name: heading[1]!.trim(), text: "" });
+    else if (found.length > 0) found.at(-1)!.text += `${line}\n`;
+    else if (line.trim()) found.push({ name: "Sheet1", text: `${line}\n` });
   }
-  return null;
+  return found.filter((sheet) => sheet.text.trim());
 }
 
-/** "TL1.12" → "TL1 đoạn 12" */
-export function readable(id: string): string {
-  const [source, number] = id.split(".");
-  return `${source} đoạn ${number}`;
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
-export function rows(content: Content, name: string): Row[] {
-  const value = content[name];
-  return Array.isArray(value) ? value : [];
-}
-
-export function text(content: Content, name: string): string {
-  const value = content[name];
-  return typeof value === "string" ? value : "";
-}
-
-/** Points to confirm, the way they end up in the document. */
-export function openPoints(view: ProjectView): { section: SectionRow; text: string }[] {
-  const points: { section: SectionRow; text: string }[] = [];
-  for (const section of view.sections) {
-    const written = view.project.sections[section.id];
-    if (!written) continue;
-    for (const assumption of written.assumptions) points.push({ section, text: assumption });
-    for (const table of section.shape.tables) {
-      const { citations, code } = table;
-      if (!citations) continue;
-      for (const row of rows(written.content, table.name)) {
-        if (ids(row[citations] ?? "").length === 0) points.push({ section, text: `${row[code ?? ""] ?? ""} chưa có nguồn`.trim() });
-      }
-    }
-  }
-  return points;
-}
-
-export function emptyRow(shape: Shape, table: string): Row {
-  const columns = shape.tables.find((one) => one.name === table)?.columns ?? [];
-  return Object.fromEntries(columns.map((column) => [column.name, ""]));
-}
-
-export function describe(event: Event): string {
-  switch (event.kind) {
-    case "reading":
-      return `Đang đọc ${event.name}${event.pages > 1 ? `, trang ${event.page}/${event.pages}` : ""}`;
-    case "asked":
-      return event.count > 0 ? `Có ${event.count} điều cần hỏi bạn` : "Tài liệu đã đủ rõ, đang lập danh sách chức năng";
-    case "outlined":
-      return `Đã lập danh sách ${event.count} chức năng`;
-    case "writing":
-      return `Đang viết ${event.title} (${event.done + 1}/${event.total})`;
-    case "saved":
-      return "Đã viết xong một mục";
-  }
-}
-
-export function today(date = new Date()): string {
-  const two = (number: number) => String(number).padStart(2, "0");
-  return `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()}`;
-}
-
-/** Windows does not allow some characters in file names. */
-export function fileName(project: Project): string {
-  const name = project.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim();
-  const version = project.info["phien_ban"]?.replace(/[^\w.-]+/g, "");
-  return `SRS - ${name}${version ? ` - v${version}` : ""}.docx`;
+export function ago(seconds: number, now = Date.now()): string {
+  const days = Math.floor((new Date(now).setHours(0, 0, 0, 0) - new Date(seconds * 1000).setHours(0, 0, 0, 0)) / 86_400_000 + 0.5);
+  if (days <= 0) return "Hôm nay";
+  if (days === 1) return "Hôm qua";
+  return days < 7 ? "7 ngày qua" : "Trước đó";
 }
