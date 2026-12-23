@@ -9,7 +9,7 @@ pub type Result<T, E = EngineError> = std::result::Result<T, E>;
 pub enum EngineError {
     #[error("Chưa tìm thấy {0} trên máy này.")]
     NotInstalled(Engine),
-    #[error("Bạn chưa đăng nhập {0}.")]
+    #[error("Bạn chưa đăng nhập {0}. Hãy vào Kết nối AI để đăng nhập.")]
     NotSignedIn(Engine),
     #[error("{engine} không dùng được máy chủ kiểu {protocol}, chỉ dùng được {usable}.")]
     WrongProtocol {

@@ -52,6 +52,8 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
     return true;
   };
 
+  const connectClaude = () => connect(known(CLAUDE) ?? CLAUDE);
+
   const look = async () => {
     const claude = await api.claudeState();
     setFound((found) => found && { ...found, claude });
@@ -64,11 +66,11 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
   const install = () =>
     attempt("Đang tải và cài Claude Code, thường mất vài phút…", async () => {
       if (!(await api.installClaude())) return;
-      if ((await look()) === "ready") await connect(known(CLAUDE) ?? CLAUDE);
+      if ((await look()) === "ready") await connectClaude();
       else await signInToClaude();
     });
-  const latest = useRef(connect);
-  latest.current = connect;
+  const latest = useRef(connectClaude);
+  latest.current = connectClaude;
   useEffect(() => {
     if (!signing) return;
     let current = true;
@@ -77,7 +79,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
         await new Promise((resolve) => setTimeout(resolve, POLL));
         if (!current || (await look().catch(() => "signed-out")) !== "ready" || !current) continue;
         setSigning(false);
-        return attempt("", () => latest.current(CLAUDE));
+        return attempt("", () => latest.current());
       }
     };
     void wait();
@@ -181,7 +183,8 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
       <fieldset className="group" disabled={Boolean(work) || signing}>
         <h2>{connections.length > 0 ? "Thêm AI khác" : "Bạn đang có gì?"}</h2>
         <ul className="list ways">
-          {!known(CLAUDE) &&
+          {/* Someone who has signed out since then needs the button again. */}
+          {(!known(CLAUDE) || (claude && claude !== "ready")) &&
             way(
               "talk",
               "Gói Claude",
@@ -195,7 +198,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
               ) : claude === "signed-out" ? (
                 <button onClick={() => void attempt("", signInToClaude)}>Đăng nhập</button>
               ) : (
-                <button className="primary" onClick={() => void attempt("", () => connect(CLAUDE))}>
+                <button className="primary" onClick={() => void attempt("", connectClaude)}>
                   Dùng Claude
                 </button>
               ),
