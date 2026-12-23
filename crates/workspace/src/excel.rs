@@ -8,6 +8,8 @@ use crate::{
 };
 
 const LONGEST_NAME: usize = 31;
+/// Wider columns make a printed test case too small to read.
+const WIDEST: f64 = 38.0;
 
 pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
     let Parsed { blocks, sources } = parse(text, files);
@@ -74,7 +76,7 @@ fn build(sheets: &[(String, Vec<Block>)]) -> std::result::Result<Vec<u8>, XlsxEr
             .set_paper_size(9)
             .set_print_fit_to_pages(1, 0);
         let mut row = 0;
-        let mut widths: Vec<usize> = Vec::new();
+        let mut widths: Vec<f64> = Vec::new();
         let tables = blocks
             .iter()
             .filter(|block| matches!(block, Block::Table(_)))
@@ -86,13 +88,9 @@ fn build(sheets: &[(String, Vec<Block>)]) -> std::result::Result<Vec<u8>, XlsxEr
                     for (index, cells) in rows.iter().enumerate() {
                         for (column, cell) in cells.iter().enumerate() {
                             let text = plain(cell);
-                            let longest = text
-                                .split('\n')
-                                .map(|line| line.chars().count())
-                                .max()
-                                .unwrap_or(0);
+                            let longest = text.split('\n').map(width).fold(0.0, f64::max);
                             if widths.len() <= column {
-                                widths.push(0);
+                                widths.push(0.0);
                             }
                             widths[column] = widths[column].max(longest);
                             let format = if index == 0 { &head } else { &body };
@@ -121,10 +119,17 @@ fn build(sheets: &[(String, Vec<Block>)]) -> std::result::Result<Vec<u8>, XlsxEr
             }
         }
         for (column, width) in widths.iter().enumerate() {
-            sheet.set_column_width(column as u16, (*width as f64 * 1.15 + 2.0).clamp(8.0, 48.0))?;
+            sheet.set_column_width(column as u16, (width + 3.0).clamp(8.0, WIDEST))?;
         }
     }
     book.save_to_buffer()
+}
+
+/// About how wide a line is, in the unit of Excel's columns. A code such as `TC_LOGIN_001` has to fit on one line.
+fn width(line: &str) -> f64 {
+    line.chars()
+        .map(|char| if char.is_uppercase() { 1.5 } else { 1.1 })
+        .sum()
 }
 
 /// Counts are numbers. Everything else stays as it is written, such as `001` or something that looks like a formula.
