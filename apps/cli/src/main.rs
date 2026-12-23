@@ -11,7 +11,9 @@ use std::{
 };
 
 use clap::{Parser, Subcommand, ValueEnum};
-use fuku_engine::{Engine, EngineError, Options, Protocol, Provider, Session, find_engine};
+use fuku_engine::{
+    Engine, EngineError, Options, Protocol, Provider, check_connection, find_engine,
+};
 use fuku_labelling::{Progress, label};
 use fuku_template::{Data, Labels, Template, check_labels, render};
 
@@ -166,13 +168,8 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
         Action::Login { engine } => return login(options(engine.into(), None, engines)?),
         Action::Test { model } => {
             let options = options(model.engine.into(), model.provider()?, engines)?;
-            let answer = runtime()?.block_on(async {
-                let mut session = Session::open(options, vec![ping()]).await?;
-                let answer = session.ask("Trả lời đúng một câu ngắn: Kết nối tốt.").await;
-                session.close().await;
-                answer
-            })?;
-            println!("{answer}");
+            runtime()?.block_on(check_connection(options))?;
+            println!("Kết nối tốt.");
         }
         Action::Template {
             file,
@@ -233,15 +230,6 @@ fn show(progress: Progress) {
             warnings,
         } => println!("  Kiểm tra lần {attempt}: {errors} lỗi, {warnings} cảnh báo"),
     }
-}
-
-/// An agent without tools counts as not connected, so the test offers a harmless one.
-fn ping() -> fuku_engine::Tool {
-    fuku_engine::Tool::new(
-        "ping",
-        "Chỉ để kiểm tra kết nối",
-        |_: serde_json::Map<String, serde_json::Value>| Ok("pong".into()),
-    )
 }
 
 fn options(engine: Engine, provider: Option<Provider>, engines: &Path) -> Outcome<Options> {

@@ -1,5 +1,15 @@
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
+use rand::RngExt;
+use schemars::JsonSchema;
+use serde::Deserialize;
 use tokio::process::Command;
 
 use crate::{
@@ -138,5 +148,33 @@ impl Session {
             Driver::Claude(engine) => engine.close().await,
             Driver::Codex(_) => {}
         }
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Code {
+    code: String,
+}
+
+/// Makes sure that the account works and that the model can use tools. Costs one very small request.
+pub async fn check_connection(options: Options) -> Result<()> {
+    let code = rand::rng().random_range(1000..10_000).to_string();
+    let request = format!("Hãy gọi công cụ check với code là \"{code}\", rồi trả lời: Xong.");
+    let received = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&received);
+    let check = Tool::new("check", "Kiểm tra kết nối", move |input: Code| {
+        if input.code.trim() != code {
+            return Err("Mã chưa đúng.".into());
+        }
+        seen.store(true, Ordering::Relaxed);
+        Ok("Mã đúng.".into())
+    });
+    let mut session = Session::open(options, vec![check]).await?;
+    session.ask(&request).await?;
+    session.close().await;
+    if received.load(Ordering::Relaxed) {
+        Ok(())
+    } else {
+        Err(EngineError::NoTools)
     }
 }

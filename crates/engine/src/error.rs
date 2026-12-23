@@ -25,6 +25,12 @@ pub enum EngineError {
     Unavailable,
     #[error("Không kết nối được tới máy chủ AI. Hãy kiểm tra mạng và địa chỉ máy chủ.")]
     Unreachable,
+    #[error(
+        "Đã kết nối, nhưng model này không dùng được công cụ của Fuku. Hãy chọn model khác mạnh hơn."
+    )]
+    NoTools,
+    #[error("Đăng nhập chưa thành công. Hãy thử lại.")]
+    SignInFailed,
     #[error("{engine} gặp lỗi: {detail}")]
     Failed { engine: Engine, detail: String },
 }

@@ -10,6 +10,7 @@ publish.workspace = true
 axum.workspace = true
 process-wrap.workspace = true
 rand.workspace = true
+reqwest.workspace = true
 rmcp.workspace = true
 schemars.workspace = true
 serde.workspace = true

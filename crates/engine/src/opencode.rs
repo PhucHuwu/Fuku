@@ -11,6 +11,7 @@ use crate::{
 
 const ENGINE: Engine = Engine::OpenCode;
 const PROVIDER: &str = "fuku-custom";
+const DELETE_TIMEOUT: Duration = Duration::from_secs(5);
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// OpenCode as an ACP agent: JSON-RPC over the process's input and output.
@@ -37,6 +38,8 @@ impl OpenCode {
         // Never fall back to free models, whose providers may keep what they are sent.
         command.env("OPENCODE_DISABLE_FREE_MODELS", "1");
         if let Some(provider) = &options.provider {
+            // There is no account to remember, so conversations need not touch the disk either.
+            command.env("OPENCODE_DB", ":memory:");
             command
                 .env(PROVIDER_KEY, &provider.api_key)
                 .env("OPENCODE_DISABLE_MODELS_FETCH", "1");
@@ -61,6 +64,9 @@ impl OpenCode {
                     json!({ "protocolVersion": 1, "clientInfo": client, "clientCapabilities": {} }),
                 )
                 .await?;
+            if options.provider.is_none() {
+                opencode.forget_conversations().await;
+            }
             opencode
                 .request(
                     "session/new",
@@ -95,8 +101,23 @@ impl OpenCode {
         }
     }
 
-    pub async fn close(self) {
+    pub async fn close(mut self) {
+        if !self.session.is_empty() {
+            let session = json!({ "sessionId": self.session });
+            let _ = timeout(DELETE_TIMEOUT, self.request("session/delete", session)).await;
+        }
         self.process.close().await;
+    }
+
+    /// Conversations contain the user's documents. Those that were interrupted are still there.
+    async fn forget_conversations(&mut self) {
+        let Ok(list) = self.request("session/list", json!({})).await else {
+            return;
+        };
+        for session in list["sessions"].as_array().into_iter().flatten() {
+            let session = json!({ "sessionId": session["sessionId"] });
+            let _ = self.request("session/delete", session).await;
+        }
     }
 
     async fn request(&mut self, method: &str, params: Value) -> Result<Value> {

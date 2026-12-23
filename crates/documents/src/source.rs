@@ -74,23 +74,27 @@ pub fn read_source(id: &str, name: &str, data: &[u8]) -> Result<Source, SourceEr
         "txt" | "md" | "csv" | "log" => plain(&decode(data)?),
         _ => return Err(SourceError::Unsupported),
     };
-    let passages: Vec<Passage> = passages
-        .into_iter()
-        .flat_map(split)
-        .enumerate()
-        .map(|(index, passage)| Passage {
-            id: format!("{id}.{}", index + 1),
-            ..passage
-        })
-        .collect();
+    let passages: Vec<Passage> = passages.into_iter().flat_map(split).collect();
     if passages.is_empty() {
         return Err(SourceError::Empty);
     }
-    Ok(Source {
-        id: id.into(),
+    let mut source = Source {
+        id: String::new(),
         name: name.into(),
         passages,
-    })
+    };
+    source.rename(id);
+    Ok(source)
+}
+
+impl Source {
+    /// Gives the source and its passages another id. Only for sources that nothing refers to yet.
+    pub fn rename(&mut self, id: &str) {
+        self.id = id.into();
+        for (index, passage) in self.passages.iter_mut().enumerate() {
+            passage.id = format!("{id}.{}", index + 1);
+        }
+    }
 }
 
 fn refused(error: fuku_template::TemplateError) -> SourceError {

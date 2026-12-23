@@ -10,12 +10,14 @@ mod locate;
 mod opencode;
 mod process;
 mod session;
+mod sign_in;
 mod tools;
 
 pub use engine::{Engine, Protocol, Provider};
 pub use error::{EngineError, Result};
 pub use locate::find_engine;
-pub use session::{Options, Session};
+pub use session::{Options, Session, check_connection};
+pub use sign_in::ChatGpt;
 pub use tools::Tool;
 
 // Secrets only travel through the environment and are never written to a file.

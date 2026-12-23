@@ -122,6 +122,12 @@ impl Process {
 
     /// Waits for the next event. After an error the process is of no more use.
     pub async fn next(&mut self) -> Result<Value> {
+        // Anything that is not JSON is meant for a person at a terminal.
+        self.find(|line| serde_json::from_str(line).ok()).await
+    }
+
+    /// Waits for a line that `read` understands.
+    pub async fn find<T>(&mut self, read: impl Fn(&str) -> Option<T>) -> Result<T> {
         loop {
             let line = match &self.trouble {
                 Some(trouble) => timeout_at(trouble.give_up_at(), self.output.next_line())
@@ -130,9 +136,8 @@ impl Process {
                 None => self.output.next_line().await,
             };
             let Ok(Some(line)) = line else { break };
-            // Anything that is not JSON is meant for a person at a terminal.
-            if let Ok(event) = serde_json::from_str(&line) {
-                return Ok(event);
+            if let Some(found) = read(&line) {
+                return Ok(found);
             }
         }
         let _ = timeout(EXIT_TIMEOUT, &mut self.reading_errors).await;

@@ -1,0 +1,153 @@
+use std::{fs, time::Duration};
+
+use reqwest::{Client, Method};
+use serde_json::{Value, json};
+use tokio::time::{sleep, timeout};
+
+use crate::{Engine, EngineError, Options, Result, process::Process};
+
+const START_TIMEOUT: Duration = Duration::from_secs(60);
+const POLL: Duration = Duration::from_secs(1);
+const INTEGRATION: &str = "integration/openai";
+/// OpenAI's own way for open source programs to use a ChatGPT plan.
+const METHOD: &str = "chatgpt-token-sharing";
+
+/// Signing in to a ChatGPT account through OpenCode, which keeps the account in Fuku's folder.
+/// Fuku only opens the page and never sees the password or the token. Dropping it cancels.
+pub struct ChatGpt {
+    server: Server,
+    attempt: String,
+    /// The page where the user signs in.
+    pub url: String,
+}
+
+impl ChatGpt {
+    pub async fn start(options: &Options) -> Result<Self> {
+        let server = Server::start(options).await?;
+        // Ways to sign in appear shortly after the start.
+        let offered = async {
+            loop {
+                let found = server.call(Method::GET, INTEGRATION, None).await;
+                let methods = found.ok().map(|mut found| found["data"]["methods"].take());
+                let methods = methods.as_ref().and_then(Value::as_array);
+                if methods.is_some_and(|all| all.iter().any(|method| method["id"] == METHOD)) {
+                    return;
+                }
+                sleep(POLL / 4).await;
+            }
+        };
+        timeout(START_TIMEOUT, offered)
+            .await
+            .map_err(|_| options.failed("không có cách đăng nhập ChatGPT"))?;
+        let path = format!("{INTEGRATION}/connect/oauth");
+        let body = json!({ "methodID": METHOD });
+        let started = server.call(Method::POST, &path, Some(body)).await?;
+        let text = |name: &str| started["data"][name].as_str().map(String::from);
+        match (text("attemptID"), text("url")) {
+            // The page is opened in the user's browser, so it must be what it claims to be.
+            (Some(attempt), Some(url)) if url.starts_with("https://auth.openai.com/") => Ok(Self {
+                server,
+                attempt,
+                url,
+            }),
+            _ => Err(EngineError::SignInFailed),
+        }
+    }
+
+    /// Waits until the user has finished on the page.
+    pub async fn finish(self) -> Result<()> {
+        let path = format!("{INTEGRATION}/connect/oauth/{}", self.attempt);
+        loop {
+            let state = self.server.call(Method::GET, &path, None).await?;
+            match state["data"]["status"].as_str() {
+                Some("pending") => sleep(POLL).await,
+                Some("complete") => return Ok(()),
+                _ => return Err(EngineError::SignInFailed),
+            }
+        }
+    }
+
+    pub async fn is_signed_in(options: &Options) -> Result<bool> {
+        let server = Server::start(options).await?;
+        Ok(!server.accounts().await?.is_empty())
+    }
+
+    pub async fn sign_out(options: &Options) -> Result<()> {
+        let server = Server::start(options).await?;
+        for id in server.accounts().await? {
+            let path = format!("credential/{id}");
+            server.call(Method::DELETE, &path, None).await?;
+        }
+        Ok(())
+    }
+}
+
+/// OpenCode's own interface, on this machine only and behind a password.
+struct Server {
+    _process: Process,
+    client: Client,
+    url: String,
+    password: String,
+}
+
+impl Server {
+    async fn start(options: &Options) -> Result<Self> {
+        for folder in [&options.work_dir, &options.state_dir] {
+            fs::create_dir_all(folder).map_err(|error| options.failed(error))?;
+        }
+        let password = format!("{:032x}", rand::random::<u128>());
+        let mut command = options.isolated_command();
+        command
+            .args(["serve", "--hostname", "127.0.0.1", "--port", "0"])
+            .env("OPENCODE_SERVER_PASSWORD", &password)
+            .env("OPENCODE_CONFIG_CONTENT", r#"{"update":"disable"}"#)
+            .env("OPENCODE_CONFIG_PROJECT_DISABLE", "1")
+            .env("OPENCODE_DISABLE_CLAUDE_CODE", "1")
+            .env("OPENCODE_DISABLE_FREE_MODELS", "1");
+        let mut process = Process::start(Engine::OpenCode, command)?;
+        let address = process.find(|line| {
+            let (_, address) = line.split_once("listening on ")?;
+            Some(address.trim().to_string())
+        });
+        let url = timeout(START_TIMEOUT, address)
+            .await
+            .map_err(|_| options.failed("quá thời gian chờ khởi động"))??;
+        // A company proxy must not get in between.
+        let client = Client::builder().no_proxy().build();
+        Ok(Self {
+            _process: process,
+            client: client.map_err(|error| options.failed(error))?,
+            url,
+            password,
+        })
+    }
+
+    /// Ids of the accounts OpenCode keeps.
+    async fn accounts(&self) -> Result<Vec<String>> {
+        let found = self.call(Method::GET, "credential", None).await?;
+        let accounts = found["data"].as_array().into_iter().flatten();
+        Ok(accounts
+            .filter(|account| account["integrationID"] == "openai")
+            .filter_map(|account| account["id"].as_str().map(Into::into))
+            .collect())
+    }
+
+    async fn call(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value> {
+        let failed = |error: reqwest::Error| EngineError::Failed {
+            engine: Engine::OpenCode,
+            detail: error.to_string(),
+        };
+        let mut request = self
+            .client
+            .request(method, format!("{}/api/{path}", self.url))
+            .basic_auth("opencode", Some(&self.password));
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let response = request.send().await.map_err(failed)?;
+        let response = response.error_for_status().map_err(failed)?;
+        let text = response.text().await.map_err(failed)?;
+        // Some answers are empty.
+        Ok(serde_json::from_str(&text).unwrap_or_default())
+    }
+}

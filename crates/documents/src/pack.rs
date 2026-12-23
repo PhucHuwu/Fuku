@@ -75,7 +75,6 @@ pub(crate) struct TableSpec {
 pub(crate) struct Units {
     /// The section that follows.
     pub before: String,
-    pub title: String,
     pub group: String,
     pub group_title: String,
     pub repeat: String,
@@ -176,8 +175,9 @@ impl Pack {
         self.views(&[], |field| self.spec.info.contains(&field.name))
     }
 
-    pub fn units_title(&self) -> &str {
-        &self.spec.units.title
+    /// Start of the ids of units, such as `UC`.
+    pub fn unit_prefix(&self) -> &str {
+        &self.spec.units.prefix
     }
 
     fn table(&self, table: &TableSpec) -> TableView {
