@@ -59,6 +59,17 @@ const IMPLICIT: [&str; 21] = [
     "threadedComment",
 ];
 
+/// Properties that say nothing about the content.
+const KEPT_PROPERTIES: [&str; 7] = [
+    "Application",
+    "AppVersion",
+    "DocSecurity",
+    "ScaleCrop",
+    "LinksUpToDate",
+    "SharedDoc",
+    "HyperlinksChanged",
+];
+
 impl Package {
     pub fn open(data: &[u8]) -> Result<Self> {
         let unreadable = || {
@@ -195,6 +206,155 @@ impl Package {
             .into_iter()
             .find(|rel| rel.kind == kind && self.has(&rel.target))
             .map(|rel| rel.target)
+    }
+
+    /// Deletes a relationship and the part it leads to.
+    pub fn forget(&mut self, rel: &Relationship) {
+        self.dom.detach(rel.element);
+        if !rel.external {
+            self.delete(&rel.target);
+        }
+    }
+
+    /// Title, author, dates and so on belong to the old project.
+    pub fn forget_properties(&mut self) -> Result<()> {
+        for rel in self.relationships("") {
+            match rel.kind.as_str() {
+                "core-properties" | "extended-properties" if self.has(&rel.target) => {
+                    let root = self.root(&rel.target)?;
+                    for property in self.dom.children(root) {
+                        if !KEPT_PROPERTIES.contains(&self.dom.name(property)) {
+                            self.dom.detach(property);
+                        }
+                    }
+                }
+                // The last one is a ribbon with buttons for macros.
+                "custom-properties" | "thumbnail" | "extensibility" => self.forget(&rel),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Office templates and files with macros become plain documents. Says whether there were macros.
+    pub fn make_plain(&mut self, main: &str, content_type: &str) -> bool {
+        self.set_content_type(main, content_type);
+        let macros: Vec<Relationship> = self
+            .relationships(main)
+            .into_iter()
+            .filter(|rel| matches!(rel.kind.as_str(), "vbaProject" | "attachedToolbars"))
+            .collect();
+        for rel in &macros {
+            self.forget(rel);
+        }
+        !macros.is_empty()
+    }
+
+    /// Name and root element of all parts of one kind that a part uses.
+    pub fn related_roots(&mut self, part: &str, kind: &str) -> Result<Vec<(String, Node)>> {
+        let mut found = Vec::new();
+        for rel in self.relationships(part) {
+            if rel.kind == kind && self.has(&rel.target) {
+                let root = self.root(&rel.target)?;
+                found.push((rel.target, root));
+            }
+        }
+        Ok(found)
+    }
+
+    pub fn content_type(&self, part: &str) -> Option<String> {
+        let entry = self.override_of(part)?;
+        self.dom.attr(entry, "ContentType").map(Into::into)
+    }
+
+    pub fn set_content_type(&mut self, part: &str, content_type: &str) {
+        let root = self.roots[CONTENT_TYPES];
+        let entry = self.override_of(part).unwrap_or_else(|| {
+            let entry = self.dom.create(root, "Override");
+            self.dom.set_attr(entry, "PartName", format!("/{part}"));
+            self.dom.append(root, entry);
+            entry
+        });
+        self.dom.set_attr(entry, "ContentType", content_type);
+    }
+
+    fn override_of(&self, part: &str) -> Option<Node> {
+        let overrides = self
+            .dom
+            .children_named(self.roots[CONTENT_TYPES], "Override");
+        let is = |entry: &Node| {
+            let name = self.dom.attr(*entry, "PartName").unwrap_or_default();
+            name.strip_prefix('/') == Some(part)
+        };
+        overrides.into_iter().find(is)
+    }
+
+    /// Copies a part together with parts that can only belong to one other part, such as the charts of a sheet.
+    /// Pictures and the like are shared. Returns the name of the copy.
+    pub fn copy_part(&mut self, part: &str) -> Result<String> {
+        const OWNED: [&str; 7] = [
+            "drawing",
+            "chart",
+            "chartEx",
+            "chartStyle",
+            "chartColorStyle",
+            "table",
+            "vmlDrawing",
+        ];
+        let copy = self.free_name(part);
+        let root = self.root(part)?;
+        let root = self.dom.copy(root);
+        self.entries.push((copy.clone(), Vec::new()));
+        self.roots.insert(copy.clone(), root);
+        if let Some(content_type) = self.content_type(part) {
+            self.set_content_type(&copy, &content_type);
+        }
+        if let Some(&rels) = self.roots.get(&rels_name(part)) {
+            let rels = self.dom.copy(rels);
+            self.entries.push((rels_name(&copy), Vec::new()));
+            self.roots.insert(rels_name(&copy), rels);
+            for rel in self.relationships(&copy) {
+                if OWNED.contains(&rel.kind.as_str()) && self.has(&rel.target) {
+                    let target = self.copy_part(&rel.target)?;
+                    self.dom
+                        .set_attr(rel.element, "Target", format!("/{target}"));
+                }
+            }
+        }
+        Ok(copy)
+    }
+
+    /// The same name with another number: xl/worksheets/sheet3.xml → xl/worksheets/sheet7.xml.
+    fn free_name(&self, part: &str) -> String {
+        let (stem, extension) = part.rsplit_once('.').unwrap_or((part, "xml"));
+        let stem = stem.trim_end_matches(|char: char| char.is_ascii_digit());
+        (1..)
+            .map(|number| format!("{stem}{number}.{extension}"))
+            .find(|name| !self.has(name))
+            .expect("there are more numbers than parts")
+    }
+
+    /// Adds a relationship of the same kind as an existing one. Returns its id.
+    pub fn copy_relationship(&mut self, like: &Relationship, target: &str) -> String {
+        let list = self
+            .dom
+            .parent(like.element)
+            .expect("relationships are in a list");
+        let taken: HashSet<String> = self
+            .dom
+            .children(list)
+            .into_iter()
+            .filter_map(|rel| self.dom.attr(rel, "Id").map(Into::into))
+            .collect();
+        let id = (1..)
+            .map(|number| format!("rId{number}"))
+            .find(|id| !taken.contains(id))
+            .expect("there are more numbers than relationships");
+        let copy = self.dom.copy(like.element);
+        self.dom.set_attr(copy, "Id", id.as_str());
+        self.dom.set_attr(copy, "Target", format!("/{target}"));
+        self.dom.append(list, copy);
+        id
     }
 
     /// The main part: word/document.xml or xl/workbook.xml.

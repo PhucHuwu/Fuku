@@ -49,6 +49,9 @@ pub struct Paragraph {
     /// Content that is not text, such as a picture or an Excel formula.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fixed: Option<Fixed>,
+    /// The formula of an Excel cell. `text` is its last result.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub formula: Option<String>,
     /// For footnotes: the paragraph the note is attached to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub anchor: Option<String>,
@@ -96,6 +99,20 @@ impl Fixed {
 pub struct Cell {
     pub id: String,
     pub items: Vec<Item>,
+    /// How many columns and rows a merged Excel cell covers.
+    pub columns: u32,
+    pub rows: u32,
+}
+
+impl Cell {
+    pub(crate) fn new(id: String, items: Vec<Item>) -> Self {
+        Self {
+            id,
+            items,
+            columns: 1,
+            rows: 1,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

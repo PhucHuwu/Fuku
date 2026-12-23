@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     compile::{Compiled, Range, RepeatInfo},
-    model::{Item, Kind, ListKind, Paragraph, Result, TemplateError, paragraphs},
+    model::{Item, Kind, ListKind, Paragraph, Result, paragraphs},
     ooxml::dom::{Dom, Node},
     segments::{Segment, Segments},
     tags::{TagKind, Tags, UPPER, variant_of},
@@ -25,11 +25,7 @@ pub fn build(sample: &[u8], compiled: &Compiled) -> Result<Template> {
         .flat_map(|part| paragraphs(&part.items))
         .map(|paragraph| paragraph.text.as_str())
         .collect();
-    let tags = Tags::for_text(&texts.join("\n")).ok_or_else(|| {
-        TemplateError::new(
-            "File mẫu đã dùng hết các ký hiệu «», ⟦⟧ và {{}} nên không đánh dấu chỗ điền được.",
-        )
-    })?;
+    let tags = Tags::for_sample(&texts.join("\n"))?;
     let mut builder = Builder {
         file,
         compiled,
@@ -69,8 +65,11 @@ impl Builder<'_, '_> {
         let compiled = self.compiled;
         let mut manifest = Manifest::new(compiled, Kind::Docx, self.tags.delimiters.clone());
         let body = self.file.package.root(&self.file.main)?;
-        for (repeat, spec) in compiled.repeats.iter().zip(&mut manifest.repeats) {
-            spec.own_lists = self.own_lists(repeat, body);
+        for repeat in &compiled.repeats {
+            let lists = self.own_lists(repeat, body);
+            if let Some(spec) = manifest.repeat(&repeat.name) {
+                spec.own_lists.extend(lists);
+            }
         }
 
         let all: HashMap<String, Paragraph> = self

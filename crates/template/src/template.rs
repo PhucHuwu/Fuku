@@ -25,6 +25,20 @@ pub struct Manifest {
     pub delimiters: Delimiters,
     pub fields: Vec<FieldInfo>,
     pub repeats: Vec<RepeatSpec>,
+    /// The sheets of an Excel file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sheets: Vec<SheetSpec>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SheetSpec {
+    /// Its name in the template file.
+    pub tab: String,
+    /// Its name in new documents, which can contain tags.
+    pub name: String,
+    /// The innermost repeat that copies this sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -36,23 +50,42 @@ pub struct RepeatSpec {
     /// Numbered lists that belong to this repeat: each instance starts again from 1.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own_lists: Vec<String>,
+    /// Columns such as "B:B" in which neighbouring rows of an Excel file are merged when they have the same value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merged: Vec<String>,
+    /// Running numbers in formulas of an Excel file start again in every instance.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restarts: bool,
 }
 
 impl Manifest {
     pub(crate) fn new(compiled: &Compiled, kind: Kind, delimiters: Delimiters) -> Self {
-        let repeats = compiled.repeats.iter().map(|repeat| RepeatSpec {
-            name: repeat.name.clone(),
-            label: repeat.label.clone(),
-            scope: repeat.scope.clone(),
-            own_lists: Vec::new(),
-        });
-        Self {
+        let mut manifest = Self {
             version: 1,
             kind,
             delimiters,
             fields: compiled.fields.clone(),
-            repeats: repeats.collect(),
+            repeats: Vec::new(),
+            sheets: Vec::new(),
+        };
+        for repeat in &compiled.repeats {
+            // One list can fill several places.
+            if manifest.repeat(&repeat.name).is_none() {
+                manifest.repeats.push(RepeatSpec {
+                    name: repeat.name.clone(),
+                    label: repeat.label.clone(),
+                    scope: repeat.scope.clone(),
+                    own_lists: Vec::new(),
+                    merged: Vec::new(),
+                    restarts: false,
+                });
+            }
         }
+        manifest
+    }
+
+    pub(crate) fn repeat(&mut self, name: &str) -> Option<&mut RepeatSpec> {
+        self.repeats.iter_mut().find(|repeat| repeat.name == name)
     }
 }
 

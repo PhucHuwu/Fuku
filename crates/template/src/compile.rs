@@ -6,8 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     labels::{Issue, Labels, RepeatLabel},
-    model::{Cell, Fixed, Item, Kind, Outline, Paragraph, Row, Table, clean, shorten},
+    model::{Cell, Fixed, Item, Kind, Outline, Paragraph, Row, Table, clean, paragraphs, shorten},
     segments::{Everywhere, Segment, Segments, is_upper, same_ignoring_case},
+    xlsx::{
+        formula::{Reference, Token, tokens},
+        layout::same_name,
+    },
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +87,8 @@ pub enum Pattern<'a> {
 pub struct Content<'a> {
     pub id: &'a str,
     pub field: Option<&'a str>,
+    /// Paragraphs, tables or rows.
+    pub kinds: HashSet<std::mem::Discriminant<Item>>,
     /// Things the area contains in the sample, so they may appear in this area of other files as well.
     pub headings: HashSet<u8>,
     pub texts: HashSet<String>,
@@ -166,6 +172,7 @@ pub fn compile<'a>(outline: &'a Outline, labels: &'a Labels) -> Compiled<'a> {
         outline,
         labels,
         entries: HashMap::new(),
+        covered: HashMap::new(),
         labelled: HashMap::new(),
         spans: Vec::new(),
         taken: HashSet::new(),
@@ -182,6 +189,8 @@ struct Compiler<'a> {
     outline: &'a Outline,
     labels: &'a Labels,
     entries: HashMap<&'a str, Entry<'a>>,
+    /// Cells hidden by the merged cell to their left.
+    covered: HashMap<&'a str, &'a str>,
     /// Labels from `blocks`, by paragraph or cell id.
     labelled: HashMap<&'a str, Segments>,
     spans: Vec<Span<'a>>,
@@ -214,10 +223,14 @@ impl<'a> Compiler<'a> {
                 }
             }
             let patterns = self.sequence(&part.items, 0, part.items.len(), &[]);
+            if patterns.is_empty() && self.outline.kind == Kind::Xlsx {
+                self.error(None, "Không thể bỏ mọi trang tính của file Excel.");
+            }
             self.out.parts.push(patterns);
         }
         self.report_unused();
         self.settle_fields();
+        self.check_shared_lists();
     }
 
     fn error(&mut self, id: Option<&str>, message: impl Into<String>) {
@@ -239,8 +252,13 @@ impl<'a> Compiler<'a> {
                 Item::Paragraph(_) => {}
                 Item::Table(table) => self.register(&table.rows),
                 Item::Row(row) => {
-                    for cell in &row.cells {
+                    for (index, cell) in row.cells.iter().enumerate() {
                         self.entries.insert(&cell.id, Entry::Cell(cell));
+                        let covered = row.cells[index + 1..]
+                            .iter()
+                            .take(cell.columns as usize - 1);
+                        self.covered
+                            .extend(covered.map(|other| (other.id.as_str(), cell.id.as_str())));
                         self.register(&cell.items);
                     }
                 }
@@ -311,7 +329,6 @@ impl<'a> Compiler<'a> {
                 everywhere: field.everywhere.as_deref().map(clean),
             });
         }
-        let mut names = HashSet::new();
         for repeat in &labels.repeats {
             self.check_name(&repeat.name);
             if self.out.field(&repeat.name).is_some() {
@@ -319,15 +336,6 @@ impl<'a> Compiler<'a> {
                     None,
                     format!(
                         "\"{}\" vừa là tên trường vừa là tên phần lặp. Hãy đặt khác nhau.",
-                        repeat.name
-                    ),
-                );
-            }
-            if !names.insert(&repeat.name) {
-                self.error(
-                    None,
-                    format!(
-                        "Phần lặp \"{}\" được khai báo hai lần. Mỗi vùng lặp cần một tên riêng.",
                         repeat.name
                     ),
                 );
@@ -399,6 +407,15 @@ impl<'a> Compiler<'a> {
             let (Some(region), Some(mut example)) = (region, example) else {
                 continue;
             };
+            let text = region.items().iter().find_map(Item::paragraph);
+            if let (Kind::Xlsx, Some(text)) = (self.outline.kind, text) {
+                let id = &text.id;
+                self.error(
+                    Some(id),
+                    format!("Vùng lặp \"{name}\" phải gồm các dòng, ví dụ s1!5–s1!9, hoặc các trang tính. {id} không phải dòng."),
+                );
+                continue;
+            }
             if !example.is_among(region.siblings)
                 || example.from < region.from
                 || example.to > region.to
@@ -424,13 +441,25 @@ impl<'a> Compiler<'a> {
             });
         }
         for removed in &labels.remove {
-            if let Some(range) = self.range(&removed.from, &removed.to, "Phần bỏ đi") {
-                self.spans.push(Span {
-                    range,
-                    kind: SpanKind::Remove,
-                    opened: false,
-                });
+            let Some(range) = self.range(&removed.from, &removed.to, "Phần bỏ đi") else {
+                continue;
+            };
+            let sheet = range
+                .items()
+                .iter()
+                .find_map(|item| item.id().strip_suffix("!tab"));
+            if let Some(sheet) = sheet {
+                let message = format!(
+                    "Không bỏ riêng tên trang tính được. Hãy gán nhãn cho {sheet}!tab, hoặc bỏ cả trang tính bằng mã {sheet}."
+                );
+                self.error(Some(range.first().id()), message);
+                continue;
             }
+            self.spans.push(Span {
+                range,
+                kind: SpanKind::Remove,
+                opened: false,
+            });
         }
     }
 
@@ -460,6 +489,11 @@ impl<'a> Compiler<'a> {
                     }
                 },
             };
+            if let Some(cell) = self.covered.get(id) {
+                let message = format!("{id} nằm trong ô gộp {cell}. Hãy gán nhãn cho {cell}.");
+                self.error(Some(id), message);
+                continue;
+            }
             let segments = Segments::parse(&block.text);
             let unknown: Vec<String> = segments
                 .names()
@@ -613,6 +647,11 @@ impl<'a> Compiler<'a> {
         let (example, label) = match span.kind {
             SpanKind::Remove => {
                 self.out.removed.push(range);
+                if scope.is_empty() {
+                    let ids = range.items().iter().map(Item::id);
+                    self.out.ignored.extend(ids);
+                    return None;
+                }
                 return Some(Pattern::Content(content(range.first().id(), None, range)));
             }
             SpanKind::Content(field) => {
@@ -635,6 +674,18 @@ impl<'a> Compiler<'a> {
             SpanKind::Repeat(example, label) => (example, label),
         };
         let index = self.out.repeats.len();
+        let same = |other: &&RepeatInfo| other.name == label.name;
+        if let Some(other) = self.out.repeats.iter().find(same)
+            && other.scope != scope
+        {
+            let first = other.region.first().id();
+            let message = format!(
+                "Phần lặp \"{}\" ở {} và ở {first} không cùng cấp: một chỗ nằm trong phần lặp khác. Hãy đặt hai tên khác nhau.",
+                label.name,
+                range.first().id()
+            );
+            self.error(Some(range.first().id()), message);
+        }
         self.out.repeats.push(RepeatInfo {
             name: label.name.clone(),
             label: label.label.clone(),
@@ -739,13 +790,22 @@ impl<'a> Compiler<'a> {
         range: Option<Range<'a>>,
     ) -> Option<Pattern<'a>> {
         let id = &item.id;
-        if let Some(fixed) = item.fixed {
+        let whole = label
+            .as_ref()
+            .is_some_and(|label| label.only_field().is_some());
+        // The value can take the place of a formula, but it cannot be written into the middle of one.
+        let value = item.fixed == Some(Fixed::Formula) && whole;
+        if let Some(fixed) = item.fixed.filter(|_| !value) {
             if let Some(label) = label {
                 match label.only_field() {
                     Some(field) if fixed == Fixed::Image => {
                         self.record(FieldType::Image, scope, field, String::new(), None);
                         self.out.segments.insert(id, label);
                     }
+                    _ if fixed == Fixed::Formula => self.error(
+                        Some(id),
+                        format!("{id} là công thức nên không chèn trường vào giữa được. Hãy để nguyên công thức, hoặc gán cả ô là một trường."),
+                    ),
                     _ => self.error(
                         Some(id),
                         format!("{id} là {}, không điền chữ vào được.", item.plain()),
@@ -947,6 +1007,93 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Two lists get one name if they are the same list in two places. Something should show that they are.
+    fn check_shared_lists(&mut self) {
+        let mut messages = Vec::new();
+        for (index, place) in self.out.repeats.iter().enumerate() {
+            let others = self.out.repeats.iter().enumerate();
+            let others = others.filter(|(other, _)| *other != index);
+            let others: Vec<&RepeatInfo> = others
+                .map(|(_, other)| other)
+                .filter(|other| other.name == place.name)
+                .collect();
+            let linked = |other: &&RepeatInfo| {
+                self.share_a_field(place, other)
+                    || self.reads(&place.example, &other.region)
+                    || self.reads(&other.example, &place.region)
+            };
+            if let Some(other) = others.first()
+                && !others.iter().any(linked)
+            {
+                let ids =
+                    |range: &Range<'a>| format!("{}–{}", range.first().id(), range.last().id());
+                let message = format!(
+                    "Phần lặp \"{}\" ở {} dùng chung tên với {} nhưng không có trường hay công thức nào liên quan. Nếu là danh sách khác, hãy đặt tên riêng. Nếu là cùng một danh sách, hãy dùng chung tên trường.",
+                    place.name,
+                    ids(&place.region),
+                    ids(&other.region)
+                );
+                messages.push((place.region.first().id(), message));
+            }
+        }
+        for (id, message) in messages {
+            self.warn(Some(id), message);
+        }
+    }
+
+    fn share_a_field(&self, a: &RepeatInfo<'a>, b: &RepeatInfo<'a>) -> bool {
+        !self
+            .fields_in(&a.example)
+            .is_disjoint(&self.fields_in(&b.example))
+    }
+
+    /// Names of the fields in a range, except for those that have the same value everywhere.
+    fn fields_in(&self, range: &Range<'a>) -> HashSet<&str> {
+        let inside = paragraphs(range.items());
+        let ids: HashSet<&str> = inside.iter().map(|item| item.id.as_str()).collect();
+        let short = ids.iter().filter_map(|id| self.out.segments.get(id));
+        let long = self.out.contents.iter();
+        let long = long.filter(|(_, range)| ids.contains(range.first().id()));
+        let local = |name: &&str| {
+            let field = self.out.field(name);
+            field.is_some_and(|field| field.everywhere.is_none())
+        };
+        short
+            .flat_map(Segments::names)
+            .chain(long.map(|(name, _)| *name))
+            .filter(local)
+            .collect()
+    }
+
+    /// Whether formulas in one range of an Excel file use rows or sheets of another range.
+    fn reads(&self, formulas: &Range, range: &Range) -> bool {
+        let sheets = &self.outline.parts[0].items;
+        let name = |sheet: &Item| match sheet {
+            Item::Table(table) => table.rows.first()?.paragraph().map(|tab| tab.text.clone()),
+            _ => None,
+        };
+        let ids: HashSet<&str> = range.items().iter().map(Item::id).collect();
+        paragraphs(formulas.items()).into_iter().any(|paragraph| {
+            let formula = paragraph.formula.as_deref().unwrap_or_default();
+            let own = paragraph.id.split('!').next().unwrap_or_default();
+            tokens(formula).into_iter().any(|token| {
+                let Token::Reference(Reference { sheet, from, .. }) = token else {
+                    return false;
+                };
+                let sheet = match sheet {
+                    None => own,
+                    Some(other) => sheets
+                        .iter()
+                        .find(|item| name(item).is_some_and(|name| same_name(&name, &other)))
+                        .map_or("", Item::id),
+                };
+                let row = from.and_then(|from| from.row).map(|row| row.at);
+                ids.contains(sheet)
+                    || row.is_some_and(|row| ids.contains(format!("{sheet}!{row}").as_str()))
+            })
+        })
+    }
+
     /// Content areas of fields that turned out to be short strings become ordinary paragraphs.
     fn settle_patterns(&mut self, patterns: Vec<Pattern<'a>>) -> Vec<Pattern<'a>> {
         let mut out = Vec::new();
@@ -1007,6 +1154,7 @@ fn content<'a>(id: &'a str, field: Option<&'a str>, range: Range<'a>) -> Content
     Content {
         id,
         field,
+        kinds: range.items().iter().map(std::mem::discriminant).collect(),
         headings: paragraphs()
             .filter_map(|paragraph| paragraph.heading)
             .collect(),

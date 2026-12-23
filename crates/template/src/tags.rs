@@ -8,7 +8,10 @@
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::{model::ListKind, template::BlockKind};
+use crate::{
+    model::{ListKind, Result, TemplateError},
+    template::BlockKind,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TagKind {
@@ -53,12 +56,15 @@ impl Tags {
         }
     }
 
-    /// Picks a pair of delimiters the sample does not use.
-    pub fn for_text(text: &str) -> Option<Self> {
-        let (start, end) = CHOICES
-            .into_iter()
-            .find(|(start, end)| !text.contains(start) && !text.contains(end))?;
-        Some(Self::new(Delimiters(start.into(), end.into())))
+    /// Picks a pair of delimiters that the text of the sample does not use.
+    pub fn for_sample(text: &str) -> Result<Self> {
+        let unused = |(start, end): &(&str, &str)| !text.contains(start) && !text.contains(end);
+        let (start, end) = CHOICES.into_iter().find(unused).ok_or_else(|| {
+            TemplateError::new(
+                "File mẫu đã dùng hết các ký hiệu «», ⟦⟧ và {{}} nên không đánh dấu chỗ điền được.",
+            )
+        })?;
+        Ok(Self::new(Delimiters(start.into(), end.into())))
     }
 
     pub fn write(&self, kind: TagKind, name: &str, variant: &str) -> String {
@@ -151,7 +157,7 @@ mod tests {
     #[test]
     fn writes_what_it_reads() {
         for delimiters in ["", "«", "« ⟧"] {
-            let tags = Tags::for_text(delimiters).unwrap();
+            let tags = Tags::for_sample(delimiters).unwrap();
             let text = format!(
                 "a {} b {}",
                 tags.write(TagKind::Open, "use_case", ""),
@@ -177,7 +183,7 @@ mod tests {
                 TagKind::Close
             );
         }
-        assert!(Tags::for_text("« ⟦ {{").is_none());
+        assert!(Tags::for_sample("« ⟦ {{").is_err());
     }
 
     #[test]
