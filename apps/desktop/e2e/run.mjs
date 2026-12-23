@@ -159,6 +159,33 @@ try {
   await picture("check");
   await page.click("Xong");
 
+  step("write a professional document");
+  await page.clickOn('//button[@aria-pressed][contains(., "Chuyên nghiệp")]');
+  await page.type(message, "Viết quy trình đặt lịch");
+  await page.clickOn(send);
+  await page.see("Đã viết Quy trình.pdf.");
+  const talk = JSON.stringify(model.requests.at(-1));
+  assert(talk.includes("chế độ chuyên nghiệp") && talk.includes("Dòng 5: Dấu { ở dòng này"), "the agent is told how to write LaTeX and what is wrong");
+  const words = (text) => `//aside//*[@class="textLayer"]//*[contains(., "${text}")]`;
+  await page.find(words("Quy trình đặt lịch khám"));
+  await picture("pdf-cover");
+  await page.clickOn('//button[@aria-label="Mục lục"]');
+  await item("Quy tắc");
+  await page.find(words("Sơ đồ use case"));
+  await page.find('//div[@class="pager"][contains(., "Trang 3/3")]');
+  await picture("pdf");
+  await page.clickOn('(//aside//button[@title="Xem nguồn"])[last()]');
+  await page.find('//li[@class="chosen"][contains(., "CANCEL_BEFORE_HOURS")]');
+  await page.clickOn('//aside//header//button[contains(., "Tài liệu")]');
+  await page.find(words("Quy trình đặt lịch khám"));
+  await page.script(
+    'const word = [...document.querySelectorAll("aside .textLayer span")].find((one) => one.textContent.includes("đặt lịch khám")); getSelection().selectAllChildren(word);',
+  );
+  await page.click("Yêu cầu sửa đoạn này");
+  await page.see("Đoạn đã chọn: “Quy trình đặt lịch khám”");
+  await page.clickOn('//div[@class="attached"]//button');
+  await page.clickOn('//button[@aria-pressed="true"]');
+
   step("stop an answer, and go on");
   await page.type(message, "Kể chuyện dài");
   await page.clickOn(send);
@@ -223,10 +250,10 @@ try {
   await page.see("Bệnh nhân có được đổi lịch");
 
   step("export");
-  for (const name of ["SRS.docx", "Test case.xlsx"]) {
+  for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {
     const file = join(folder, name);
     await page.command("export_document", { folder: project, name, version: null, file });
-    assert.equal(readFileSync(file).subarray(0, 2).toString(), "PK");
+    assert.equal(readFileSync(file).subarray(0, 2).toString(), name.endsWith(".pdf") ? "%P" : "PK");
     if (pictures) writeFileSync(join(pictures, name), readFileSync(file));
   }
   assert(readFileSync(join(folder, "SRS.docx")).includes("word/media/image1.png"), "the diagram is in the Word file");

@@ -6,6 +6,7 @@ mod conversation;
 mod documents;
 mod excel;
 mod files;
+mod latex;
 mod markdown;
 mod reading;
 mod skills;
@@ -15,11 +16,14 @@ use std::{io, path::Path, sync::Arc};
 
 pub use agent::{Chat, Message};
 pub use conversation::{Conversation, Conversations, Entry, Event, Heading, Hit};
-pub use documents::{Citation, Document, Documents};
+pub use documents::{Citation, Document, Documents, Preview};
 pub use files::{Files, Found};
 pub use fuku_diagram::UseCases;
+pub use fuku_latex::{Latex, Problem};
 pub use reading::{Passage, Reading, ReadingError};
 pub use skills::{Skill, Skills};
+
+use latex::Printer;
 
 /// Folder inside the project where Fuku keeps its own files.
 const OWN: &str = ".fuku";
@@ -37,7 +41,8 @@ pub struct Project {
 }
 
 impl Project {
-    pub fn open(folder: &Path) -> Result<Arc<Self>> {
+    /// Without `latex`, documents in LaTeX can be written but not turned into PDF files.
+    pub fn open(folder: &Path, latex: Option<Arc<Latex>>) -> Result<Arc<Self>> {
         let files = Files::open(folder)?;
         let own = files.root().join(OWN);
         let prepare = || -> io::Result<()> {
@@ -47,7 +52,10 @@ impl Project {
         };
         prepare().map_err(|error| format!("Không ghi được vào thư mục này: {error}"))?;
         Ok(Arc::new(Self {
-            documents: Documents::new(own.join("documents")),
+            documents: Documents::new(
+                own.join("documents"),
+                Printer::new(latex, own.join("cache")),
+            ),
             conversations: Conversations::new(own.join("conversations")),
             files,
         }))

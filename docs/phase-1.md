@@ -12,6 +12,7 @@ Cập nhật: 23/12/2026
 | Trò chuyện | Chữ hiện dần, thấy AI đang đọc và viết gì, dừng được, thử lại, sửa và gửi lại tin nhắn cũ, đính kèm, kéo thả hoặc nhắc file bằng `@`. Lịch sử được lưu, nhắn tiếp được, ghim, đổi tên và tìm theo nội dung được |
 | Quy ước dự án | Viết một lần, AI làm theo trong mọi cuộc trò chuyện của dự án |
 | Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file |
+| Chế độ chuyên nghiệp | Nút bật trong khung soạn tin. AI viết bằng LaTeX, Fuku dựng PDF có bìa, mục lục, công thức, sơ đồ và biểu đồ. Xem trước từng trang, bấm nguồn, phóng to, bôi đen để yêu cầu sửa; xuất PDF hoặc mã LaTeX; đổi qua lại với Word. Không cần cài LaTeX, không cần mạng để dựng |
 | Sơ đồ use case | Vẽ từ tài liệu và mã nguồn, thành file riêng hoặc trong SRS. Phóng to, lưu ảnh, bấm để yêu cầu sửa. Dùng Times New Roman của máy; máy không có thì dùng Tinos, phông mở có chữ rộng bằng nhau |
 | Kỹ năng | 16 kỹ năng có sẵn cho BA và Tester; thêm từ thư mục, file .zip hoặc từ tài liệu mẫu |
 | Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ use case lệch với tài liệu, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
@@ -19,7 +20,7 @@ Cập nhật: 23/12/2026
 
 ## Đã thử
 
-Trong ứng dụng thật, với **model giả lập**: kết nối, viết SRS có sơ đồ bằng kỹ năng, phóng to sơ đồ, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu kỹ năng, tự sửa và so sánh, quy ước dự án, gửi lại tin nhắn cũ, tìm và ghim cuộc trò chuyện, xuất Word và Excel. CI lặp lại việc này với bản đã cài trên Windows. Nhờ đó tìm ra và sửa hai lỗi: cửa sổ trắng trơn sau khi một thông báo lỗi biến mất, và nút "Mục lục" biến mất khi cửa sổ nhỏ.
+Trong ứng dụng thật, với **model giả lập**: kết nối, viết SRS có sơ đồ bằng kỹ năng, phóng to sơ đồ, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu kỹ năng, tự sửa và so sánh, quy ước dự án, gửi lại tin nhắn cũ, tìm và ghim cuộc trò chuyện, viết tài liệu ở chế độ chuyên nghiệp, xuất Word, Excel và PDF. CI lặp lại việc này với bản đã cài trên Windows. Nhờ đó tìm ra và sửa hai lỗi: cửa sổ trắng trơn sau khi một thông báo lỗi biến mất, và nút "Mục lục" biến mất khi cửa sổ nhỏ.
 
 ## Thử với Claude thật
 

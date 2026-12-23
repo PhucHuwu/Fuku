@@ -26,6 +26,9 @@ type Props = {
   engine: string;
   /** Only a Claude account has models to choose from. */
   model: Extract<Connection, { kind: "claude" }> | null;
+  /** Whether new documents are written in LaTeX and become PDF files. */
+  professional: boolean;
+  onProfessional: (on: boolean) => void;
   onModel: (model: string | null) => void;
   onEngine: () => void;
   onDraft: (change: (draft: Draft) => Draft) => void;
@@ -33,7 +36,8 @@ type Props = {
   onShow: (shown: Shown) => void;
 };
 
-export function Chat({ folder, id, draft, skills, document, documents, answering, engine, model, onModel, onEngine, onDraft, onStarted, onShow }: Props) {
+export function Chat(props: Props) {
+  const { folder, id, draft, skills, document, documents, answering, engine, model, professional, onProfessional, onModel, onEngine, onDraft, onStarted, onShow } = props;
   const [view, setView] = useState<ConversationView | null>(null);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
@@ -88,7 +92,7 @@ export function Chat({ folder, id, draft, skills, document, documents, answering
     setProblem("");
     atEnd.current = true;
     try {
-      onStarted(await api.send(folder, id, { ...message, document }, rewind));
+      onStarted(await api.send(folder, id, { ...message, document, professional }, rewind));
       if (rewind === null) onDraft(() => EMPTY);
       else setTurn((turn) => turn + 1);
     } catch (error) {
@@ -117,6 +121,8 @@ export function Chat({ folder, id, draft, skills, document, documents, answering
         documents={documents}
         engine={engine}
         model={model}
+        professional={professional}
+        onProfessional={onProfessional}
         onModel={onModel}
         onEngine={onEngine}
         running={running}
@@ -355,7 +361,7 @@ function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) =
           <FileIcon path={name} />
           <span>
             <strong>{name}</strong>
-            <span className="muted">{name.endsWith(".xlsx") ? "Bảng tính Excel" : "Tài liệu Word"}</span>
+            <span className="muted">{name.endsWith(".xlsx") ? "Bảng tính Excel" : name.endsWith(".pdf") ? "PDF chuyên nghiệp" : "Tài liệu Word"}</span>
           </span>
           <span className="look">Xem</span>
         </button>
@@ -377,6 +383,8 @@ type ComposerProps = {
   model: Props["model"];
   onModel: Props["onModel"];
   onEngine: () => void;
+  professional: boolean;
+  onProfessional: Props["onProfessional"];
   running: boolean;
   sending: boolean;
   onDraft: Props["onDraft"];
@@ -384,7 +392,8 @@ type ComposerProps = {
   onSend: () => void;
 };
 
-function Composer({ folder, draft, skills, documents, engine, model, onModel, onEngine, running, sending, onDraft, onProblem, onSend }: ComposerProps) {
+function Composer(props: ComposerProps) {
+  const { folder, draft, skills, documents, engine, model, professional, onProfessional, onModel, onEngine, running, sending, onDraft, onProblem, onSend } = props;
   const input = useRef<HTMLTextAreaElement>(null);
   const [marked, setMarked] = useState(0);
   const [hovering, setHovering] = useState(false);
@@ -523,8 +532,20 @@ function Composer({ folder, draft, skills, documents, engine, model, onModel, on
         <button className="icon" aria-label="Đính kèm tài liệu" title="Đính kèm tài liệu" onClick={() => void choose()}>
           <Icon name="attach" />
         </button>
-        <button className="quiet" onClick={() => change({ text: "/" })}>
-          <Icon name="skill" /> Kỹ năng
+        <button className="quiet" aria-label="Kỹ năng" title="Chọn kỹ năng" onClick={() => change({ text: "/" })}>
+          <Icon name="skill" /> <span>Kỹ năng</span>
+        </button>
+        <button
+          className="quiet toggle"
+          aria-pressed={professional}
+          title={
+            professional
+              ? "Đang bật: tài liệu mới viết bằng LaTeX và xuất ra PDF. Bấm để quay lại Word."
+              : "Viết tài liệu bằng LaTeX, xuất ra PDF trình bày như sách: bìa, mục lục, công thức, hình vẽ"
+          }
+          onClick={() => onProfessional(!professional)}
+        >
+          <Icon name="professional" /> <span>Chuyên nghiệp</span>
         </button>
         <span className="gap" />
         <Menu
