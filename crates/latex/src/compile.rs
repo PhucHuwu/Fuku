@@ -117,6 +117,8 @@ impl Latex {
     /// Whether it worked, or nothing when it took too long.
     fn run(&self, folder: &Path) -> io::Result<Option<bool>> {
         let messages = fs::File::create(folder.join("messages.txt"))?;
+        // Tectonic takes `C:\folder` for the address of a website, but not the long form `\\?\C:\folder`.
+        let packages = fs::canonicalize(&self.packages)?;
         let mut command = Command::new(&self.program);
         command
             .current_dir(folder)
@@ -128,7 +130,7 @@ impl Latex {
                 "never",
                 "--bundle",
             ])
-            .arg(&self.packages)
+            .arg(packages)
             .arg("main.tex")
             .env("TECTONIC_CACHE_DIR", &self.cache)
             .env("TECTONIC_UNTRUSTED_MODE", "1")
