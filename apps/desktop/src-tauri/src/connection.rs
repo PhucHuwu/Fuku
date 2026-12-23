@@ -52,7 +52,7 @@ impl Connection {
             return Ok(());
         };
         // Documents and the key must not travel in the clear, except on this machine.
-        let address = reqwest::Url::parse(url)
+        let address = tauri::Url::parse(url)
             .map_err(|_| "Địa chỉ máy chủ chưa đúng. Ví dụ: https://ai.congty.vn/v1")?;
         let local = matches!(address.host_str(), Some("localhost" | "127.0.0.1"));
         if address.scheme() != "https" && !(address.scheme() == "http" && local) {
