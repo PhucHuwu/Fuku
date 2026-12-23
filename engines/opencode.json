@@ -1,0 +1,12 @@
+{
+  "version": "2.6.7",
+  "url": "https://github.com/anomalyco/opencode/releases/download/v2.6.7/",
+  "files": {
+    "win32-x64": { "name": "opencode-windows-x64.zip", "sha256": "f0714eb89b2dc8390b75f1a739f7ac6bd1a873b046db6673672dd9d8d939f1c2" },
+    "win32-arm64": { "name": "opencode-windows-arm64.zip", "sha256": "bef0125416678332c391f9ef3f806b4b83961350572017f8639c6ded2660c385" },
+    "darwin-x64": { "name": "opencode-darwin-x64.zip", "sha256": "b13e35a091aa5660a878ec47f572665c954259de610bdcbbe8377f2a6ee9350c" },
+    "darwin-arm64": { "name": "opencode-darwin-arm64.zip", "sha256": "d9e33dc8611784f98bfdf290a43fa3cd08c6c3da81e241bea583fe09c728ce51" },
+    "linux-x64": { "name": "opencode-linux-x64.tar.gz", "sha256": "528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217" },
+    "linux-arm64": { "name": "opencode-linux-arm64.tar.gz", "sha256": "0dfa90d9c80b232d017b6d14432306e47ed491eb9e99efdf2a8c2b4e261ee184" }
+  }
+}

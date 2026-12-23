@@ -1,0 +1,9 @@
+{
+  "name": "fuku-engine-adapters",
+  "private": true,
+  "description": "ACP adapters for Claude Code and Codex (install with --omit=optional to skip the bundled engines)",
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.119.2",
+    "@agentclientprotocol/codex-acp": "2.17.0"
+  }
+}

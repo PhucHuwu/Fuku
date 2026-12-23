@@ -1,0 +1,14 @@
+node_modules/
+engines/opencode/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+
+# This repository is public. Real company documents must never be committed:
+# keep samples in private/ and trial output in output/.
+private/
+output/
+
+# Lock files Office creates while a document is open
+~$*

@@ -1,0 +1,8 @@
+{
+  "name": "fuku-engine-claude",
+  "private": true,
+  "description": "Claude Code, for tests only. App users install Claude Code themselves.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.356"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "fuku-engine-codex",
+  "private": true,
+  "description": "Codex CLI, for tests only.",
+  "dependencies": {
+    "@openai/codex": "0.179.0"
+  }
+}
