@@ -1,9 +1,10 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { api, type ConversationView, type Progress, type Role, type Skill, type ToolEntry } from "../api";
-import { blocks, fileName, follow, summary, written, type Block } from "../logic";
-import { FileIcon, Icon, Problem, Rich, SkillIcon, type IconName } from "../ui";
+import { api, type ConversationView, type Progress, type Connection, type Role, type Skill, type ToolEntry } from "../api";
+import { blocks, fileName, fold, follow, mention, summary, written, type Block } from "../logic";
+import { FileIcon, Icon, Menu, Problem, Rich, SkillIcon, type IconName } from "../ui";
+import { MODELS } from "./Connection";
 import type { Shown } from "./Preview";
 import { ROLES } from "./Skills";
 
@@ -20,18 +21,24 @@ type Props = {
   skills: Skill[];
   /** The document on the right. */
   document: string | null;
+  documents: string[];
   answering: string | null;
   engine: string;
+  /** Only a Claude account has models to choose from. */
+  model: Extract<Connection, { kind: "claude" }> | null;
+  onModel: (model: string | null) => void;
   onEngine: () => void;
   onDraft: (change: (draft: Draft) => Draft) => void;
   onStarted: (id: string) => void;
   onShow: (shown: Shown) => void;
 };
 
-export function Chat({ folder, id, draft, skills, document, answering, engine, onEngine, onDraft, onStarted, onShow }: Props) {
+export function Chat({ folder, id, draft, skills, document, documents, answering, engine, model, onModel, onEngine, onDraft, onStarted, onShow }: Props) {
   const [view, setView] = useState<ConversationView | null>(null);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
+  /** Counts the messages that were taken back, after which the conversation is loaded again. */
+  const [turn, setTurn] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
   /** Whether the user is reading the end, which then stays in sight. */
   const atEnd = useRef(true);
@@ -60,7 +67,7 @@ export function Chat({ folder, id, draft, skills, document, answering, engine, o
       current = false;
       void stop.then((stop) => stop());
     };
-  }, [folder, id]);
+  }, [folder, id, turn]);
 
   useEffect(() => {
     if (atEnd.current) scroll.current?.scrollTo({ top: scroll.current.scrollHeight });
@@ -74,14 +81,16 @@ export function Chat({ folder, id, draft, skills, document, answering, engine, o
   }, []);
 
   const running = view?.running ?? false;
-  const send = async () => {
-    if (!draft.text.trim() || sending || running) return;
+  /** `rewind` is the entry of an earlier message to replace. */
+  const send = async (message: Draft, rewind: number | null = null) => {
+    if (!message.text.trim() || sending || running) return;
     setSending(true);
     setProblem("");
     atEnd.current = true;
     try {
-      onStarted(await api.send(folder, id, { ...draft, document }));
-      onDraft(() => EMPTY);
+      onStarted(await api.send(folder, id, { ...message, document }, rewind));
+      if (rewind === null) onDraft(() => EMPTY);
+      else setTurn((turn) => turn + 1);
     } catch (error) {
       setProblem(String(error));
     } finally {
@@ -94,27 +103,34 @@ export function Chat({ folder, id, draft, skills, document, answering, engine, o
   return (
     <div className={id ? "chat" : "chat fresh"}>
       <div className="messages" ref={scroll} onScroll={({ currentTarget: box }) => (atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60)}>
-        {id ? view && <Messages view={view} onShow={onShow} /> : <h1>Bạn cần tài liệu gì cho {fileName(folder)}?</h1>}
+        {id ? (
+          view && <Messages view={view} skills={skills} onShow={onShow} onAgain={(message, entry) => void send(message, entry)} />
+        ) : (
+          <h1>Bạn cần tài liệu gì cho {fileName(folder)}?</h1>
+        )}
       </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       <Composer
         folder={folder}
         draft={draft}
         skills={skills}
+        documents={documents}
         engine={engine}
+        model={model}
+        onModel={onModel}
         onEngine={onEngine}
         running={running}
         sending={sending}
         onDraft={onDraft}
         onProblem={setProblem}
-        onSend={() => void send()}
+        onSend={() => void send(draft)}
       />
       <p className="hint">
         {elsewhere
           ? "AI đang trả lời ở cuộc trò chuyện khác."
           : id
             ? "AI có thể sai. Hãy đọc lại tài liệu trước khi dùng."
-            : "Enter để gửi, Shift + Enter để xuống dòng, / để chọn kỹ năng"}
+            : "Gõ / để chọn kỹ năng, @ để nhắc tới một file"}
       </p>
       {!id && <Starts skills={skills} onPick={pick} />}
     </div>
@@ -150,14 +166,28 @@ function Starts({ skills, onPick }: { skills: Skill[]; onPick: (skill: Skill) =>
   );
 }
 
-function Messages({ view, onShow }: { view: ConversationView; onShow: (shown: Shown) => void }) {
-  const all = blocks(view.conversation.entries);
+type MessagesProps = { view: ConversationView; skills: Skill[]; onShow: (shown: Shown) => void; onAgain: (message: Draft, entry: number) => void };
+
+function Messages({ view, skills, onShow, onAgain }: MessagesProps) {
+  const { entries } = view.conversation;
+  const all = blocks(entries);
   const last = all.at(-1);
+  const asked = entries.flatMap((entry, index) => (entry.kind === "user" ? [{ entry, index }] : []));
+  const again = ({ entry, index }: (typeof asked)[number], text = entry.text) =>
+    onAgain({ text, files: entry.files, quote: entry.quote, skill: skills.find((skill) => skill.title === entry.skill)?.id ?? null }, index);
+  let count = 0;
   return (
     <div className="thread">
-      {all.map((block, index) => (
-        <Message key={index} block={block} busy={view.running && block === last} onShow={onShow} />
-      ))}
+      {all.map((block, index) => {
+        if (block.kind !== "user") return <Message key={index} block={block} busy={view.running && block === last} onShow={onShow} />;
+        const message = asked[count++]!;
+        return <Asked key={index} block={block} last={message === asked.at(-1)} onShow={onShow} onAgain={view.running ? undefined : (text) => again(message, text)} />;
+      })}
+      {!view.running && (last?.kind === "error" || last?.kind === "stopped") && asked.length > 0 && (
+        <button className="again" onClick={() => again(asked.at(-1)!)}>
+          <Icon name="retry" /> Thử lại
+        </button>
+      )}
       {view.running && last?.kind !== "agent" && (
         <div className="thinking" role="status">
           Đang làm…
@@ -167,25 +197,80 @@ function Messages({ view, onShow }: { view: ConversationView; onShow: (shown: Sh
   );
 }
 
-function Message({ block, busy, onShow }: { block: Block; busy: boolean; onShow: (shown: Shown) => void }) {
-  switch (block.kind) {
-    case "user":
-      return (
-        <div className="bubble">
-          {block.skill && (
-            <span className="tag">
-              <Icon name="skill" /> {block.skill}
-            </span>
-          )}
-          {block.quote && <blockquote>{block.quote}</blockquote>}
-          <div>{block.text}</div>
-          {block.files.map((file) => (
-            <button key={file} className="chip" onClick={() => onShow({ kind: "file", path: file })}>
-              <FileIcon path={file} /> {fileName(file)}
-            </button>
-          ))}
+type AskedProps = {
+  block: Extract<Block, { kind: "user" }>;
+  last: boolean;
+  onShow: (shown: Shown) => void;
+  /** Missing while the agent is answering. */
+  onAgain?: (text: string) => void;
+};
+
+/** A message of the user, which can be changed and sent again. */
+function Asked({ block, last, onShow, onAgain }: AskedProps) {
+  const [text, setText] = useState<string | null>(null);
+  if (text !== null && onAgain) {
+    const send = () => {
+      if (!text.trim()) return;
+      setText(null);
+      onAgain(text);
+    };
+    return (
+      <div className="bubble editing">
+        <textarea
+          aria-label="Sửa tin nhắn"
+          autoFocus
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape") setText(null);
+            if (event.key !== "Enter" || event.shiftKey) return;
+            event.preventDefault();
+            send();
+          }}
+        />
+        <small className="muted">
+          {last ? "Câu trả lời cũ sẽ được thay." : "Cuộc trò chuyện cũ vẫn giữ nguyên, phần gửi lại nằm ở một cuộc trò chuyện mới."} Tài liệu đã viết không bị đổi lại.
+        </small>
+        <div className="actions">
+          <button onClick={() => setText(null)}>Hủy</button>
+          <button className="primary" disabled={!text.trim()} onClick={send}>
+            Gửi lại
+          </button>
         </div>
-      );
+      </div>
+    );
+  }
+  return (
+    <div className="asked">
+      <div className="bubble">
+        {block.skill && (
+          <span className="tag">
+            <Icon name="skill" /> {block.skill}
+          </span>
+        )}
+        {block.quote && <blockquote>{block.quote}</blockquote>}
+        <div>{block.text}</div>
+        {block.files.map((file) => (
+          <button key={file} className="chip" onClick={() => onShow({ kind: "file", path: file })}>
+            <FileIcon path={file} /> {fileName(file)}
+          </button>
+        ))}
+      </div>
+      <div className="tools-row">
+        {onAgain && (
+          <button className="icon" aria-label="Sửa và gửi lại" title="Sửa và gửi lại" onClick={() => setText(block.text)}>
+            <Icon name="edit" />
+          </button>
+        )}
+        <CopyText text={block.text} />
+      </div>
+    </div>
+  );
+}
+
+function Message({ block, busy, onShow }: { block: Exclude<Block, { kind: "user" }>; busy: boolean; onShow: (shown: Shown) => void }) {
+  switch (block.kind) {
     case "agent":
       return (
         <div className="answer">
@@ -279,11 +364,18 @@ function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) =
   );
 }
 
+const MOST_OFFERED = 30;
+
+type Offer = { key: string; icon: React.ReactNode; title: string; note: string; act: () => void };
+
 type ComposerProps = {
   folder: string;
   draft: Draft;
   skills: Skill[];
+  documents: string[];
   engine: string;
+  model: Props["model"];
+  onModel: Props["onModel"];
   onEngine: () => void;
   running: boolean;
   sending: boolean;
@@ -292,22 +384,44 @@ type ComposerProps = {
   onSend: () => void;
 };
 
-function Composer({ folder, draft, skills, engine, onEngine, running, sending, onDraft, onProblem, onSend }: ComposerProps) {
+function Composer({ folder, draft, skills, documents, engine, model, onModel, onEngine, running, sending, onDraft, onProblem, onSend }: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [marked, setMarked] = useState(0);
   const [hovering, setHovering] = useState(false);
   const skill = skills.find((skill) => skill.id === draft.skill);
   const change = (next: Partial<Draft>) => onDraft((draft) => ({ ...draft, ...next }));
-  const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+  const [caret, setCaret] = useState(0);
+  const [files, setFiles] = useState<string[] | null>(null);
   const wanted = /^\/([^\n]*)$/.exec(draft.text)?.[1];
-  const offered = wanted === undefined ? [] : skills.filter((skill) => plain(`${skill.title} ${skill.id}`).includes(plain(wanted)));
+  const named = mention(draft.text, caret);
+  const offered: Offer[] =
+    wanted !== undefined
+      ? skills
+          .filter((skill) => fold(`${skill.title} ${skill.id}`).includes(fold(wanted)))
+          .map((skill) => ({ key: skill.id, icon: <SkillIcon id={skill.id} />, title: skill.title, note: skill.description, act: () => pick(skill) }))
+      : named
+        ? [
+            ...documents.map((name) => ({ key: `d ${name}`, icon: <FileIcon path={name} />, title: name, note: "Tài liệu trong Fuku", act: () => put(`"${name}" `) })),
+            ...(files ?? []).map((path) => ({ key: path, icon: <FileIcon path={path} />, title: fileName(path), note: path, act: () => put("", path) })),
+          ]
+            .filter((one) => fold(one.note + one.title).includes(fold(named.words)))
+            .slice(0, MOST_OFFERED)
+        : [];
+  const mentioning = named !== null;
+  useEffect(() => {
+    if (mentioning)
+      api.files(folder).then(
+        (found) => setFiles(found.map((file) => file.path)),
+        () => undefined,
+      );
+  }, [folder, mentioning]);
 
   useEffect(() => {
     const box = input.current;
     box?.focus();
     box?.setSelectionRange(box.value.length, box.value.length);
   }, [draft.skill, draft.quote]);
-  useEffect(() => setMarked(0), [wanted]);
+  useEffect(() => setMarked(0), [wanted, named?.words]);
 
   const attach = async (files: string[]) => {
     for (const file of files) {
@@ -333,27 +447,35 @@ function Composer({ folder, draft, skills, engine, onEngine, running, sending, o
     if (files) await attach(files);
   };
   const pick = (skill: Skill) => change({ skill: skill.id, text: skill.example });
+  /** Puts text in the place of what was typed after the @, or attaches a file. */
+  const put = (text: string, file?: string) => {
+    if (!named) return;
+    const before = draft.text.slice(0, named.start) + text;
+    change({ text: before + draft.text.slice(caret), files: file && !draft.files.includes(file) ? [...draft.files, file] : draft.files });
+    setCaret(before.length);
+    requestAnimationFrame(() => input.current?.setSelectionRange(before.length, before.length));
+  };
 
   return (
     <div className={hovering ? "composer hovering" : "composer"}>
       {hovering && <div className="drop">Thả file để đính kèm</div>}
       {offered.length > 0 && (
-        <ul className="offer" role="listbox" aria-label="Kỹ năng">
-          {offered.map((skill, index) => (
+        <ul className="offer" role="listbox" aria-label={named ? "File và tài liệu" : "Kỹ năng"}>
+          {offered.map((offer, index) => (
             <li
-              key={skill.id}
+              key={offer.key}
               role="option"
               aria-selected={index === marked}
               ref={index === marked ? (item) => void item?.scrollIntoView({ block: "nearest" }) : undefined}
               onMouseDown={(event) => {
                 event.preventDefault();
-                pick(skill);
+                offer.act();
               }}
             >
-              <SkillIcon id={skill.id} />
+              {offer.icon}
               <span>
-                <strong>{skill.title}</strong>
-                <span className="muted">{skill.description}</span>
+                <strong>{offer.title}</strong>
+                <span className="muted">{offer.note}</span>
               </span>
             </li>
           ))}
@@ -374,7 +496,11 @@ function Composer({ folder, draft, skills, engine, onEngine, running, sending, o
         aria-label="Tin nhắn"
         placeholder={draft.quote ? "Bạn muốn sửa đoạn này thế nào?" : "Bạn muốn viết hoặc sửa tài liệu gì?"}
         value={draft.text}
-        onChange={(event) => change({ text: event.target.value })}
+        onChange={(event) => {
+          setCaret(event.target.selectionStart);
+          change({ text: event.target.value });
+        }}
+        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
         onKeyDown={(event) => {
           // While a Vietnamese keyboard composes a word, Enter belongs to it.
           if (event.nativeEvent.isComposing) return;
@@ -384,10 +510,12 @@ function Composer({ folder, draft, skills, engine, onEngine, running, sending, o
             setMarked((marked) => (marked + step + offered.length) % offered.length);
           } else if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
-            if (offered[marked]) pick(offered[marked]);
+            if (offered[marked]) offered[marked].act();
             else onSend();
           } else if (event.key === "Escape" && offered.length > 0) {
-            change({ text: "" });
+            // The caret at another place ends the offer.
+            if (named) setCaret(0);
+            else change({ text: "" });
           }
         }}
       />
@@ -399,9 +527,16 @@ function Composer({ folder, draft, skills, engine, onEngine, running, sending, o
           <Icon name="skill" /> Kỹ năng
         </button>
         <span className="gap" />
-        <button className="quiet engine" title="Đổi AI" onClick={onEngine}>
+        <Menu
+          label="Đổi AI"
+          className="quiet engine"
+          items={[
+            ...(model ? MODELS.map(([one, name, note]) => ({ text: `${name}: ${note}`, chosen: one === (model.model ?? null), act: () => onModel(one) })) : []),
+            { text: model ? "Dùng tài khoản khác" : "Đổi tài khoản hoặc model", icon: "settings" as const, act: onEngine },
+          ]}
+        >
           <span>{engine}</span> <Icon name="down" />
-        </button>
+        </Menu>
         {running ? (
           <button className="round" aria-label="Dừng" title="Dừng" onClick={() => void api.cancel()}>
             <Icon name="stop" />

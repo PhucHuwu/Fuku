@@ -9,14 +9,16 @@ Cập nhật: 23/12/2026
 | Bộ cài Windows | Cài cho riêng người dùng, không cần quyền admin. OpenCode đi kèm sẵn |
 | Kết nối tài khoản | Claude (qua Claude Code đã cài trên máy), ChatGPT, khóa API hoặc máy chủ riêng |
 | Dự án | Mở một thư mục. AI xem được Word, Excel, PDF, file chữ và mã nguồn trong đó, không đọc file mật khẩu và không sửa file gốc |
-| Trò chuyện | Chữ hiện dần, thấy AI đang đọc và viết gì, dừng được, đính kèm hoặc kéo thả file, lịch sử được lưu và nhắn tiếp được |
-| Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, xem và dùng lại bản cũ, xuất file |
+| Trò chuyện | Chữ hiện dần, thấy AI đang đọc và viết gì, dừng được, thử lại, sửa và gửi lại tin nhắn cũ, đính kèm, kéo thả hoặc nhắc file bằng `@`. Lịch sử được lưu, nhắn tiếp được, ghim, đổi tên và tìm theo nội dung được |
+| Quy ước dự án | Viết một lần, AI làm theo trong mọi cuộc trò chuyện của dự án |
+| Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file |
 | Kỹ năng | 15 kỹ năng có sẵn cho BA và Tester; thêm từ thư mục, file .zip hoặc từ tài liệu mẫu |
-| Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case |
+| Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
+| Cài đặt | Nền sáng hoặc tối, cỡ chữ, báo khi AI làm xong, model của Claude, phím tắt |
 
 ## Đã thử
 
-Trong ứng dụng thật, với **model giả lập**: kết nối, viết SRS bằng kỹ năng, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu kỹ năng, xuất Word và Excel. CI lặp lại việc này với bản đã cài trên Windows và đã đạt. Nhờ đó tìm ra và sửa một lỗi chỉ có trên Windows: cửa sổ trắng trơn sau khi một thông báo lỗi biến mất.
+Trong ứng dụng thật, với **model giả lập**: kết nối, viết SRS bằng kỹ năng, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu kỹ năng, tự sửa và so sánh, quy ước dự án, gửi lại tin nhắn cũ, tìm và ghim cuộc trò chuyện, xuất Word và Excel. CI lặp lại việc này với bản đã cài trên Windows và đã đạt. Nhờ đó tìm ra và sửa một lỗi chỉ có trên Windows: cửa sổ trắng trơn sau khi một thông báo lỗi biến mất.
 
 ## Thử với Claude thật
 

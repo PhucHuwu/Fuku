@@ -69,7 +69,11 @@ const SCRIPTS = [
     ["trace_coverage", { requirements: "SRS.docx", tests: "Test case.xlsx" }],
     "Đã viết 3 test case. Mọi yêu cầu đều có test.",
   ],
-  ["Lưu mẫu", ["save_skill", { title: "SRS mẫu An Tâm", description: "Viết SRS theo mẫu của An Tâm", instructions: "# SRS mẫu An Tâm\n\n1. Đọc biên bản." }], "Đã lưu kỹ năng."],
+  [
+    "Lưu mẫu",
+    ["save_skill", { title: "SRS mẫu An Tâm", description: "Viết SRS theo mẫu của An Tâm", instructions: "# SRS mẫu An Tâm\n\n1. Đọc biên bản." }],
+    "Đã lưu kỹ năng.",
+  ],
 ];
 
 function text(content) {
@@ -119,7 +123,10 @@ export async function startFakeModel(delay) {
       const call = { index: 0, id: `call_${body.messages.length}`, type: "function", function: { name, arguments: JSON.stringify(step[1]) } };
       send(chunk({ delta: { role: "assistant", tool_calls: [call] } }));
     }
-    send({ ...chunk({ delta: {}, finish_reason: typeof step === "string" ? "stop" : "tool_calls" }), usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } });
+    send({
+      ...chunk({ delta: {}, finish_reason: typeof step === "string" ? "stop" : "tool_calls" }),
+      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+    });
     response.end("data: [DONE]\n\n");
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -4,13 +4,19 @@ import { api, type ConnectionView, type Overview, type Skill } from "./api";
 import { fileName } from "./logic";
 import { Chat, EMPTY, type Draft } from "./screens/Chat";
 import { ConnectionScreen, connectionName } from "./screens/Connection";
+import { Instructions } from "./screens/Instructions";
 import { Library } from "./screens/Library";
+import { Palette } from "./screens/Palette";
 import { Preview, type Shown } from "./screens/Preview";
 import { Projects } from "./screens/Projects";
 import { Sidebar, type Page } from "./screens/Sidebar";
+import { SettingsScreen } from "./screens/Settings";
 import { Skills } from "./screens/Skills";
+import { applySettings, callUser, loadSettings } from "./settings";
 import { Icon, Problem } from "./ui";
 
+/** Stands for a conversation that has no id yet. */
+const NEW = "new";
 const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
@@ -18,7 +24,8 @@ export function App() {
   const [folder, setFolder] = useState<string | null>(null);
   const [wanted, setPage] = useState<Page>("projects");
   const [chat, setChat] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  /** What the user is typing, for each conversation. */
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [shown, setShown] = useState<Shown | null>(null);
   const [overview, setOverview] = useState(NOTHING);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -27,6 +34,11 @@ export function App() {
   const [problem, setProblem] = useState("");
   const [width, setWidth] = useState(50);
   const [wide, setWide] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const setDraft = (change: (draft: Draft) => Draft) => {
+    const key = chat ?? NEW;
+    setDrafts((drafts) => ({ ...drafts, [key]: change(drafts[key] ?? EMPTY) }));
+  };
 
   const attempt = useCallback(async (work: () => Promise<unknown>) => {
     try {
@@ -48,19 +60,21 @@ export function App() {
         setOverview(await api.overview(next));
         setChat(null);
         setShown(null);
-        setDraft(EMPTY);
+        setDrafts({});
         if (go) setPage("chat");
       }),
     [attempt],
   );
 
-  const start = (next: Partial<Draft>) => {
+  /** What was typed before stays, unless there is something else to begin with. */
+  const start = (next?: Partial<Draft>) => {
     setChat(null);
-    setDraft({ ...EMPTY, ...next });
+    if (next) setDrafts((drafts) => ({ ...drafts, [NEW]: { ...EMPTY, ...next } }));
     setPage("chat");
   };
 
   useEffect(() => {
+    applySettings(loadSettings());
     void loadSkills();
     // Go on where the user was.
     void attempt(async () => {
@@ -83,6 +97,7 @@ export function App() {
       }
       if (event?.kind === "entry" && event.entry.kind === "tool" && event.entry.action === "learn") void loadSkills();
       if (event?.kind !== "text") void refresh();
+      if (!event) callUser();
     });
     return () => void stop.then((stop) => stop());
   }, [folder, chat, refresh, loadSkills]);
@@ -90,7 +105,7 @@ export function App() {
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-      const act = { b: () => setWide((wide) => !wide), n: () => folder && start({}) }[event.key.toLowerCase()];
+      const act = { b: () => setWide((wide) => !wide), n: () => folder && start(), k: () => setSearching(true), ",": () => setPage("settings") }[event.key.toLowerCase()];
       if (!act) return;
       event.preventDefault();
       act();
@@ -109,13 +124,34 @@ export function App() {
       const next = await open({ directory: true, title: "Chọn thư mục dự án" });
       if (next) await enter(next);
     });
+  const enterChat = (id: string) => {
+    setChat(id);
+    setPage("chat");
+  };
   const use = (skill: Skill) => start({ skill: skill.id, text: skill.example });
   const title = page === "chat" ? overview.conversations.find((one) => one.id === chat)?.title : undefined;
   const latest = shown ?? (overview.documents[0] ? { kind: "document" as const, name: overview.documents[0], version: null } : null);
+  const show = (shown: Shown) => {
+    setShown(shown);
+    if (page !== "library") setPage("chat");
+  };
   const preview = folder && shown && (page === "chat" || page === "library");
 
   return (
     <div className="shell">
+      {searching && (
+        <Palette
+          folder={folder}
+          overview={overview}
+          skills={skills}
+          onClose={() => setSearching(false)}
+          onNew={() => start()}
+          onPage={setPage}
+          onChat={enterChat}
+          onShow={show}
+          onUse={use}
+        />
+      )}
       {!wide && (
         <Sidebar
           onHide={() => setWide(true)}
@@ -125,12 +161,11 @@ export function App() {
           overview={overview}
           connection={engine}
           onPage={setPage}
-          onNew={() => start({})}
-          onChat={(id) => {
-            if (id !== chat) setDraft(EMPTY);
-            setChat(id);
-            setPage("chat");
-          }}
+          onSearch={() => setSearching(true)}
+          onNew={() => start()}
+          onChat={enterChat}
+          onRename={(id, name) => void attempt(() => api.renameConversation(folder!, id, name).then(refresh))}
+          onPin={(id, pinned) => void attempt(() => api.pinConversation(folder!, id, pinned).then(refresh))}
           onDelete={(id) =>
             void attempt(async () => {
               await api.deleteConversation(folder!, id);
@@ -160,17 +195,29 @@ export function App() {
           {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
           {page === "connection" ? (
             <ConnectionScreen view={connection} onChange={loadConnection} onDone={connection.connection ? () => setPage(folder ? "chat" : "projects") : undefined} />
+          ) : page === "settings" ? (
+            <SettingsScreen />
           ) : page === "skills" ? (
             <Skills skills={skills} canUse={Boolean(folder)} onUse={use} onChange={loadSkills} />
           ) : page === "projects" || !folder ? (
             <Projects current={folder} onOpen={(next) => void enter(next)} onChoose={choose} />
+          ) : page === "instructions" ? (
+            <Instructions key={folder} folder={folder} />
           ) : page === "library" ? (
             <Library folder={folder} documents={overview.documents} shown={shown} onShow={setShown} onChange={refresh} />
           ) : (
             <Chat
               folder={folder}
               id={chat}
-              draft={draft}
+              draft={drafts[chat ?? NEW] ?? EMPTY}
+              documents={overview.documents}
+              model={connection.connection?.kind === "claude" ? connection.connection : null}
+              onModel={(model) =>
+                void attempt(async () => {
+                  await api.saveConnection({ kind: "claude", model }, null);
+                  await loadConnection();
+                })
+              }
               skills={skills}
               document={shown?.kind === "document" ? shown.name : null}
               answering={overview.answering}
@@ -189,7 +236,13 @@ export function App() {
               key={folder}
               folder={folder}
               shown={shown}
+              documents={overview.documents}
               change={change}
+              onChange={refresh}
+              onAsk={(text) => {
+                setDraft((draft) => ({ ...draft, text }));
+                setPage("chat");
+              }}
               onShow={setShown}
               onQuote={(quote) => {
                 setDraft((draft) => ({ ...draft, quote }));
