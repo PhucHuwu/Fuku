@@ -1,4 +1,4 @@
-// Downloads and verifies the engines: node engines/install.mjs [opencode|claude|codex|adapters]...
+// Downloads and verifies the engines: node engines/install.mjs [opencode|claude|codex]...
 // Versions are pinned in opencode.json and in the package-lock.json files.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -14,9 +14,9 @@ function run(command, args, options = {}) {
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (exit code ${result.status})`);
 }
 
-function npmInstall(name, extra = []) {
+function npmInstall(name) {
   // npm is a .cmd file on Windows and needs a shell. Every argument here is a constant.
-  run("npm", ["ci", "--no-audit", "--no-fund", ...extra], { cwd: path.join(here, name), shell: process.platform === "win32" });
+  run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: path.join(here, name), shell: process.platform === "win32" });
 }
 
 async function installOpenCode() {
@@ -53,7 +53,6 @@ async function installOpenCode() {
 }
 
 const steps = {
-  adapters: () => npmInstall("adapters", ["--omit=optional"]),
   opencode: installOpenCode,
   claude: () => npmInstall("claude"),
   codex: () => npmInstall("codex"),
