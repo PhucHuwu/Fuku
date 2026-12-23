@@ -85,7 +85,7 @@ Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI
 | Vẽ sơ đồ use case | AI chỉ khai báo tác nhân, use case và quan hệ. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
 | Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, sơ đồ lệch với tài liệu, từ mơ hồ, ô trống, điểm cần xác nhận |
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
-| Xuất file | Word có mục lục, đánh số chương, danh sách nguồn; Excel mỗi mục một sheet; PDF dựng từ LaTeX |
+| Xuất file | Word có mục lục, đánh số chương, danh sách nguồn (có thể bỏ nguồn khi gửi khách); Excel mỗi mục một sheet; PDF dựng từ LaTeX |
 | Dựng thử PDF | Ở chế độ chuyên nghiệp, mỗi lần lưu là một lần dựng thử. AI nhận lỗi kèm số dòng để tự sửa, kể cả chữ tràn lề và ký tự thiếu |
 
 **Sẽ làm thêm:** sơ đồ quy trình và trạng thái, bản mẫu giao diện đơn giản, sinh dữ liệu test theo biên và tổ hợp.

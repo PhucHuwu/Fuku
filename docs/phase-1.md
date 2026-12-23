@@ -14,7 +14,7 @@ Cập nhật: 23/12/2026
 | Hàng đợi, rẽ nhánh | Nhắn tiếp khi AI đang làm, tin nhắn chờ tới lượt. Rẽ nhánh từ một câu trả lời để thử hướng khác. Xuất cuộc trò chuyện ra Word, lưu một câu trả lời thành tài liệu |
 | Ảnh | Dán ảnh chụp màn hình hoặc dùng ảnh trong dự án. AI nhìn được ảnh và chèn vào tài liệu Word, Excel, PDF |
 | Quy ước dự án | Viết một lần, AI làm theo trong mọi cuộc trò chuyện của dự án |
-| Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file |
+| Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file. Có thể xuất không kèm nguồn để gửi khách hoặc để ký |
 | Nhận xét | Ghi nhận xét ở nhiều chỗ trong tài liệu, rồi gửi AI sửa một lần |
 | Nguồn đã đổi | Khi file nguồn đổi sau lúc viết, Fuku chỉ ra đoạn cũ và đoạn mới. Người dùng nhờ AI cập nhật, bấm "Vẫn đúng", hoặc cập nhật vị trí nếu đoạn đó chỉ dời chỗ |
 | Thùng rác | Tài liệu và cuộc trò chuyện đã xóa giữ 30 ngày, có nút hoàn tác ngay lúc xóa. Xuất mọi tài liệu thành một file .zip |
@@ -30,7 +30,7 @@ Trong ứng dụng thật, với **model giả lập**: kết nối, viết SRS 
 
 ## Thử với Claude thật
 
-Dữ liệu tự tạo trong `evals/library`: biên bản họp, email và mã nguồn, có cài sẵn ba chỗ nói khác nhau. Mới thử một lượt cho mỗi kỹ năng.
+Dữ liệu tự tạo, có cài sẵn lỗi để chấm: `evals/library` (thư viện trường: biên bản họp, email, mã nguồn) và `evals/meeting-rooms` (đặt phòng họp: thêm SRS, kết quả kiểm thử, biên bản nghiệm thu mẫu). Mới thử một, hai lượt cho mỗi kỹ năng.
 
 | Yêu cầu | Kết quả |
 |---|---|
@@ -46,13 +46,35 @@ Dữ liệu tự tạo trong `evals/library`: biên bản họp, email và mã n
 | "Viết tài liệu cho dự án này", cố ý mơ hồ | Hỏi 3 câu có phương án để chọn, trong đó có chỗ biên bản và mã nguồn nói khác nhau, rồi dừng chờ |
 | Đổi mã nguồn từ 24 thành 12 giờ, rồi "cập nhật SRS.docx" (nút có sẵn trong app) | Sửa đúng các chỗ ghi 24 giờ và số dòng của nguồn, giữ nguyên phần khác. Nhắc rằng con số này chưa có trong biên bản họp. 10 giây |
 
-Đọc lại không thấy số liệu nào bị bịa: phần lớn chỗ AI tự đề xuất đều ghi "(Giả định, cần xác nhận)". Còn một số luồng lỗi AI tự thêm mà không ghi, ví dụ thẻ không hợp lệ. Lần thử này làm lộ ra vài lỗi trình bày khi xuất Word và Excel, đã sửa.
+Các kỹ năng còn lại, chấm theo lỗi cài sẵn và số đếm bằng code. Mỗi lần mất từ 20 giây tới gần 2 phút:
+
+| Kỹ năng | Kết quả |
+|---|---|
+| Biên bản họp | Tách đúng điều đã chốt với điều mới đề xuất. Việc không ai nhận thì ghi "Cần xác nhận", ý kiến không rõ của ai thì không gán tên |
+| Rà soát yêu cầu | 26 góp ý, trong đó có đủ 13/13 lỗi cài sẵn trong SRS |
+| Báo cáo kiểm thử | 164 test, mọi số theo chức năng và mức ưu tiên đều đúng. Chỉ ra bảng tổng hợp gõ tay bị sai và một lỗi ghi "đã sửa" nhưng test vẫn không đạt |
+| Mô tả chức năng từ mã nguồn | Tìm đủ 8/8 chỗ bất thường đã cài, và một lỗi thật ngoài dự kiến: đặt được lịch qua đêm |
+| Câu hỏi làm rõ yêu cầu | 27 câu có phương án trả lời, đủ mọi chỗ các nguồn nói khác nhau |
+| Đối chiếu yêu cầu với test | Đúng 4 yêu cầu chưa có test và 2 test không thuộc yêu cầu nào |
+| Phân tích thay đổi | "Giáo viên chỉ được mượn 5 cuốn trong 30 ngày": đúng 5 test phải sửa trong 111 test, 2 quy tắc và 1 dòng mã nguồn. Tự nêu câu hỏi về sách giáo viên đang giữ theo hạn mức cũ |
+| Kế hoạch kiểm thử | Hỏi về người, ngày giao và phạm vi thay vì tự đặt ra. Chia hai đợt 62 và 49 test, mọi số đều khớp với bộ test |
+| User story | 14 story, 61 tiêu chí chấp nhận, phủ cả 10 chức năng của SRS |
+| Mô tả quy trình | Hỏi trước khi viết. Phần hiện tại mà nguồn không nói thì ghi "Chưa có thông tin" hoặc "Giả định". Bản Word chưa có lưu đồ, chỉ chế độ chuyên nghiệp mới vẽ được |
+| Học mẫu | Học từ 2 biên bản nghiệm thu, không giữ lại tên hay số liệu cũ. Dùng lại ở dự án khác thì đúng thứ tự mục, đúng cột và câu chữ |
+
+Những lần thử này làm lộ ra lỗi của Fuku khi xuất file, đã sửa:
+
+- Nguồn trong Excel ghi "đoạn 167", không ai tìm lại được. Giờ ghi tên sheet và số dòng, với PDF thì ghi số trang.
+- Mã test bị ngắt đôi trong bảng Word, cột chữ dài thì hẹp mà cột ngắn lại rộng.
+- Biên bản theo mẫu bị đánh số hai lần ("2. II."), quốc hiệu nằm dưới tiêu đề, phần ký có khung và rơi sang trang riêng.
+
+Đọc lại không thấy số liệu nào bị bịa: phần lớn chỗ AI tự đề xuất đều ghi "(Giả định, cần xác nhận)". Còn một số luồng lỗi AI tự thêm mà không ghi, ví dụ thẻ không hợp lệ.
 
 Thử lại: `fuku chat evals/library "Viết SRS cho dự án này"`.
 
 ## Chưa thử
 
-- **Chất lượng của 11 kỹ năng còn lại**, và chất lượng với engine khác Claude Code.
+- **Chất lượng với engine khác Claude Code**, và khi chạy lặp lại nhiều lần.
 - Đăng nhập ChatGPT và Claude thật trong ứng dụng trên Windows.
 - Tài liệu thật của công ty và dự án có rất nhiều file.
 - Mở file kết quả bằng Microsoft Word và Excel. Mới xem bằng LibreOffice.
