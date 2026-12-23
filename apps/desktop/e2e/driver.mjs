@@ -11,9 +11,11 @@ const PROCESSES = "Get-CimInstance Win32_Process | Where-Object Name -match 'fuk
 
 export async function openApp(app, driver, env) {
   const windows = process.platform === "win32";
-  const programs = [spawn(driver, [`--port=${PORT}`], { env, stdio: ["ignore", "inherit", "inherit"] })];
+  // The driver on a build machine can be one version ahead of the web view.
+  const options = windows ? ["--disable-build-check"] : [];
+  const programs = [spawn(driver, [`--port=${PORT}`, ...options], { env, stdio: ["ignore", "inherit", "inherit"] })];
   const stop = () => programs.forEach((program) => program.kill());
-  // The driver for WebView2 does not find apps that choose their own profile folder, so it is told where to look.
+  // The driver does not find an app that chooses its own profile folder, so it connects to a port of the app.
   if (windows) programs.push(spawn(app, [], { env: { ...env, FUKU_DEBUG_PORT: String(DEBUG_PORT) }, stdio: "inherit" }));
   const call = async (method, path, body) => {
     const response = await fetch(`http://127.0.0.1:${PORT}${path}`, { method, body: body && JSON.stringify(body), headers: { "content-type": "application/json" } });
