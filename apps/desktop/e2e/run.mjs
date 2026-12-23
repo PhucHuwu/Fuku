@@ -20,7 +20,8 @@ const picture = async (name) => {
   mkdirSync(pictures, { recursive: true });
   await page.screenshot(join(pictures, `${++count}-${name}.png`));
 };
-const step = (name) => console.log(`- ${name}`);
+const start = Date.now();
+const step = (name) => console.log(`- ${name} (${Math.round((Date.now() - start) / 1000)} s)`);
 
 try {
   step("connect an account");
@@ -139,6 +140,8 @@ try {
   console.log("Documents were written in a conversation.");
 } catch (error) {
   await page.screenshot(join(pictures ?? ".", "failure.png")).catch(() => undefined);
+  const text = await page.script("return document.body.innerText").catch(String);
+  console.log(`After ${Math.round((Date.now() - start) / 1000)} s and ${model.requests.length} requests to the model, the app showed:\n${text}`);
   throw error;
 } finally {
   await page.close();
