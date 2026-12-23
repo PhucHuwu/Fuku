@@ -1,0 +1,21 @@
+{
+  "name": "fuku",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "engines": "node engines/install.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:engines": "node --test --test-concurrency=1 \"packages/engine/test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}
