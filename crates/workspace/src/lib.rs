@@ -30,7 +30,7 @@ pub use conversation::{
 };
 pub use documents::{Citation, Comment, Document, Documents, Preview};
 pub use files::{Files, Found};
-pub use fuku_diagram::UseCases;
+pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
 pub use reading::{Passage, Reading, ReadingError};
 pub use skills::{Skill, Skills};

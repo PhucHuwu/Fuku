@@ -137,8 +137,8 @@ export const api = {
   emptyTrash: (folder: string) => invoke<void>("empty_trash", { folder }),
   /** Returns what is wrong with the documents that are left out. */
   exportAll: (folder: string, file: string) => invoke<string[]>("export_all", { folder, file }),
-  drawDiagram: (text: string) => invoke<Drawing>("draw_diagram", { text }),
-  saveDiagram: (text: string, file: string) => invoke<void>("save_diagram", { text, file }),
+  drawDiagram: (kind: string, text: string) => invoke<Drawing>("draw_diagram", { kind, text }),
+  saveDiagram: (kind: string, text: string, file: string) => invoke<void>("save_diagram", { kind, text, file }),
   exportDocument: (folder: string, name: string, version: number | null, sources: boolean, file: string) =>
     invoke<void>("export_document", { folder, name, version, sources, file }),
   exportLatex: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_latex", { folder, name, version, file }),

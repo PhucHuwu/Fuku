@@ -89,6 +89,9 @@ try {
   await page.clickOn('//aside//button[@title="Yêu cầu sửa sơ đồ này"]');
   await page.see("Đoạn đã chọn: “Hệ thống: Đặt lịch khám An Tâm");
   await page.clickOn('//div[@class="attached"]//button');
+  await page.find('//aside//img[contains(@alt, "Hệ thống: B2 Ca còn trống? → Không thì B1, Có thì B3")]');
+  await page.script('[...document.querySelectorAll("aside .diagram")].at(-1).scrollIntoView({ block: "center" });');
+  await picture("flowchart");
 
   step("look at a source");
   await page.clickOn('//aside//button[contains(@class, "cite")][contains(., "booking.ts")]');
@@ -430,7 +433,7 @@ try {
     assert.equal(readFileSync(file).subarray(0, 2).toString(), name.endsWith(".pdf") ? "%P" : "PK");
     if (pictures) writeFileSync(join(pictures, name), readFileSync(file));
   }
-  assert(readFileSync(join(folder, "SRS.docx")).includes("word/media/image1.png"), "the diagram is in the Word file");
+  assert(readFileSync(join(folder, "SRS.docx")).includes("word/media/image2.png"), "both diagrams are in the Word file");
   assert(readFileSync(join(data, "preferences.json"), "utf8").includes('"high"'), "how long the AI may think is kept");
   const plain = join(folder, "plain.docx");
   await page.command("export_document", { folder: project, name: "SRS.docx", version: null, sources: false, file: plain });

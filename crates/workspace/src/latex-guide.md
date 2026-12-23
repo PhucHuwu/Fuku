@@ -26,7 +26,7 @@ UC01 & Cho mượn sách & Quét mã trên thẻ và trên sách \\\hline
 - Nhắc tới mục, bảng, hình bằng \label và \autoref: chữ "mục", "Bảng", "Hình" có sẵn, không gõ thêm.
 
 Hình vẽ, đặt trong \begin{figure}[H]\centering … \caption{…}\end{figure}
-- Sơ đồ use case: Fuku tự vẽ từ khối \begin{usecase} … \end{usecase}, bên trong viết giống khối ```usecase, không ghi nguồn.
-- Quy trình, trạng thái, kiến trúc, tuần tự: tikzpicture. Thư viện có sẵn: positioning, arrows.meta, shapes.geometric, shapes.multipart, shapes.misc, fit, calc, chains, matrix, backgrounds, automata, trees, decorations.pathreplacing. Đặt nút bằng right=of, below=of với node distance và text width để chữ không đè nhau; hình rộng tối đa 15 cm. Màu có sẵn: accent (xanh đậm), soft (nền xanh nhạt), faint (xám).
+- Sơ đồ use case và lưu đồ quy trình: Fuku tự vẽ từ khối \begin{usecase} … \end{usecase} và \begin{flowchart} … \end{flowchart}, bên trong viết giống khối ```usecase và ```flowchart, không ghi nguồn. Đừng vẽ lưu đồ bằng tikz.
+- Trạng thái, kiến trúc, tuần tự: tikzpicture. Thư viện có sẵn: positioning, arrows.meta, shapes.geometric, shapes.multipart, shapes.misc, fit, calc, chains, matrix, backgrounds, automata, trees, decorations.pathreplacing. Đặt nút bằng right=of, below=of với node distance và text width để chữ không đè nhau; hình rộng tối đa 15 cm. Màu có sẵn: accent (xanh đậm), soft (nền xanh nhạt), faint (xám).
 - Cây chức năng: forest. Tiến độ: ganttchart. Biểu đồ số liệu: axis (pgfplots), số viết thẳng trong coordinates.
 - Có thể tự tạo lệnh bằng \newcommand. Không đọc hay ghi file, không dùng gói khác: lệnh nào Fuku không cho dùng sẽ được báo khi lưu.

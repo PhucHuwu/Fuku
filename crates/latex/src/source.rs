@@ -35,7 +35,8 @@ const CHANGEABLE: [&str; 5] = [
 const OWN: &str = "own";
 /// These are shown as they are written.
 const CODE: [&str; 4] = ["code", "verbatim", "lstlisting", "minted"];
-const DIAGRAM: &str = "usecase";
+/// Drawn by the crate that knows how.
+const DIAGRAMS: [&str; 2] = ["usecase", "flowchart"];
 /// Fuku does this part.
 const FRAME: [&str; 8] = [
     "documentclass",
@@ -54,8 +55,8 @@ pub trait Outside {
     fn citation(&mut self, inner: &str) -> Option<String>;
     /// The end of the file name, such as `png`, and the content.
     fn picture(&mut self, path: &str) -> Result<(String, Vec<u8>), String>;
-    /// A PNG file and its width in points.
-    fn diagram(&mut self, text: &str) -> Result<(Vec<u8>, f32), String>;
+    /// A PNG file and its width in points. `kind` is the name of the environment.
+    fn diagram(&mut self, kind: &str, text: &str) -> Result<(Vec<u8>, f32), String>;
 }
 
 /// A file that lies next to the document while it is compiled.
@@ -341,7 +342,7 @@ impl<'a> Reader<'a> {
     fn environment(&mut self, step: &str) {
         let start = self.at;
         let name = self.group().unwrap_or_default();
-        if step == "begin" && (name == DIAGRAM || CODE.contains(&name)) {
+        if step == "begin" && (DIAGRAMS.contains(&name) || CODE.contains(&name)) {
             return self.block(name);
         }
         if self.own_environments.contains(name) {
@@ -371,8 +372,8 @@ impl<'a> Reader<'a> {
         let first = whole.lines().next().unwrap_or_default();
         // The rest of the first line can only be options, such as the language.
         let text = whole[first.len()..].trim_matches('\n').trim_end();
-        let written = if name == DIAGRAM {
-            match self.outside.diagram(text) {
+        let written = if DIAGRAMS.contains(&name) {
+            match self.outside.diagram(name, text) {
                 Ok((data, width)) => {
                     let name = self.add("diagram", "png", data);
                     format!("\\fukudiagram{{{name}}}{{{width:.1}pt}}")
@@ -460,7 +461,7 @@ impl<'a> Reader<'a> {
     fn new_environment(&mut self) {
         match self.group() {
             Some(name) if self.own_environments.contains(name) => {
-                if ENVIRONMENTS.contains(name) || CODE.contains(&name) || name == DIAGRAM {
+                if ENVIRONMENTS.contains(name) || CODE.contains(&name) || DIAGRAMS.contains(&name) {
                     self.problem(format!(
                         "Môi trường \"{name}\" đã có sẵn, hãy đặt tên khác."
                     ));
@@ -532,7 +533,7 @@ mod tests {
                 .map(|_| ("png".into(), path.into()))
                 .ok_or_else(|| format!("no {path}"))
         }
-        fn diagram(&mut self, text: &str) -> Result<(Vec<u8>, f32), String> {
+        fn diagram(&mut self, _: &str, text: &str) -> Result<(Vec<u8>, f32), String> {
             Ok((text.into(), 200.0))
         }
     }
