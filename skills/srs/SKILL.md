@@ -21,7 +21,7 @@ Kết quả: một file Word, ví dụ `SRS.docx`. Khung theo ISO/IEC/IEEE 29148
 - [TOC]
 - Giới thiệu: mục đích; phạm vi, gồm cả phần **không** làm; thuật ngữ; tài liệu tham khảo.
 - Mô tả tổng quan: bối cảnh; bảng tác nhân (tên, vai trò, quyền); ràng buộc; giả định và phụ thuộc.
-- Yêu cầu chức năng: mở đầu bằng bảng danh sách use case (Mã, Tên, Tác nhân, Ưu tiên). Sau đó mỗi use case là một mục `### UC01 – Tên`.
+- Yêu cầu chức năng: mở đầu bằng sơ đồ use case (theo kỹ năng `use-case-diagram`) và bảng danh sách use case (Mã, Tên, Tác nhân, Ưu tiên), cùng mã và tên như nhau. Sau đó mỗi use case là một mục `### UC01 – Tên`.
 - Quy tắc nghiệp vụ: bảng Mã (BR01), Quy tắc, Áp dụng cho.
 - Yêu cầu dữ liệu: bảng trường của từng đối tượng chính (Trường, Kiểu, Bắt buộc, Ràng buộc).
 - Yêu cầu phi chức năng: bảng Mã (NFR01), Loại, Yêu cầu, Cách đo.

@@ -4,6 +4,9 @@ use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, T
 
 use crate::{Citation, Files, documents::CITATION, files::unit};
 
+/// Language of the code blocks that are shown as a diagram.
+const USE_CASES: &str = "usecase";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Block {
     Heading(usize, Vec<Span>),
@@ -16,6 +19,8 @@ pub enum Block {
     /// The first row is the header.
     Table(Vec<Vec<Vec<Span>>>),
     Code(String),
+    /// Text that a use case diagram is drawn from.
+    Diagram(String),
     Quote(Vec<Block>),
     Contents,
     PageBreak,
@@ -57,12 +62,34 @@ pub fn parse(text: &str, files: &Files) -> Parsed {
         // Escaped, or it could be taken for a link.
         format!("\\[{}, {unit} {range}\\]", index + 1)
     });
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
-    let mut events = Parser::new_ext(&text, options);
+    let mut events = Parser::new_ext(&text, options());
     Parsed {
         blocks: blocks(&mut events),
         sources,
     }
+}
+
+fn options() -> Options {
+    Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH
+}
+
+/// The use case diagrams of a document.
+pub fn diagrams(text: &str) -> Vec<String> {
+    fn collect(blocks: Vec<Block>, found: &mut Vec<String>) {
+        for block in blocks {
+            match block {
+                Block::Diagram(text) => found.push(text),
+                Block::Quote(blocks) => collect(blocks, found),
+                Block::List { items, .. } => {
+                    items.into_iter().for_each(|item| collect(item, found));
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut found = Vec::new();
+    collect(blocks(&mut Parser::new_ext(text, options())), &mut found);
+    found
 }
 
 /// Reads until the end of the element that surrounds the blocks.
@@ -157,7 +184,7 @@ fn table(events: &mut Parser) -> Block {
     Block::Table(rows)
 }
 
-fn code(events: &mut Parser, _: &CodeBlockKind) -> Block {
+fn code(events: &mut Parser, kind: &CodeBlockKind) -> Block {
     let mut text = String::new();
     for event in events {
         match event {
@@ -166,7 +193,11 @@ fn code(events: &mut Parser, _: &CodeBlockKind) -> Block {
             _ => {}
         }
     }
-    Block::Code(text.trim_end().into())
+    let text = text.trim_end().to_string();
+    match kind {
+        CodeBlockKind::Fenced(language) if &**language == USE_CASES => Block::Diagram(text),
+        _ => Block::Code(text),
+    }
 }
 
 fn spans(events: &mut Parser) -> Vec<Span> {
@@ -296,5 +327,7 @@ mod tests {
             ("B".into(), "1\n2".into())
         );
         assert_eq!(blocks[5..], [Block::PageBreak, Block::Code("code".into())]);
+        let text = "```usecase\nA -> UC01\n```\n\n1. x\n   ```usecase\n   B -> UC02\n   ```\n";
+        assert_eq!(diagrams(text), ["A -> UC01", "B -> UC02"]);
     }
 }

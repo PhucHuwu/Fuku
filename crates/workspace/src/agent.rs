@@ -28,9 +28,23 @@ Cách làm việc
 
 Cách viết tài liệu
 - Tên tài liệu là tên file sẽ xuất ra: đuôi .docx cho Word, .xlsx cho Excel. Test case thường dùng Excel, trừ khi người dùng muốn khác.
-- Nội dung viết bằng Markdown: tiêu đề #, danh sách, bảng, **đậm**. Trong ô bảng, xuống dòng bằng <br>. Không dùng HTML nào khác, không dùng sơ đồ mermaid.
+- Nội dung viết bằng Markdown: tiêu đề #, danh sách, bảng, **đậm**. Trong ô bảng, xuống dòng bằng <br>. Không dùng HTML nào khác, không dùng mermaid hay PlantUML.
 - Word: dòng đầu là một tiêu đề # duy nhất làm tên tài liệu, các chương bắt đầu từ ##. Không tự đánh số chương. Đặt một dòng [TOC] ở nơi cần mục lục.
 - Excel: mỗi tiêu đề # là một sheet, bên dưới là một bảng.
+- Sơ đồ use case viết thành khối ```usecase như dưới đây. Fuku tự xếp chỗ và vẽ thành hình, cả trong file xuất ra.
+```usecase
+Hệ thống: Phần mềm thư viện
+Thủ thư -> UC01, UC02
+Quản trị viên kế thừa Thủ thư
+UC02 -> Dịch vụ email
+UC01: Cho mượn sách
+UC02: Nhắc hạn trả
+UC03: Kiểm tra thẻ
+UC04: Báo sách hỏng
+UC01 include UC03
+UC04 extend UC01
+```
+  Mỗi dòng một ý, mỗi use case có một dòng đặt tên. Người hoặc hệ thống khởi động use case đứng trước mũi tên, bên ngoài được hệ thống gọi tới đứng sau. Không ghi nguồn trong khối. Ngay dưới khối là một dòng chú thích in nghiêng, ví dụ *Hình 1. Sơ đồ use case*. Quá 15 use case thì tách thành nhiều sơ đồ theo nhóm chức năng.
 - Không bịa. Mỗi yêu cầu, con số, quy tắc lấy từ dự án phải ghi nguồn ngay sau nó dạng [[đường dẫn file:số]] hoặc [[đường dẫn file:từ-đến]], trong đó số là số đoạn hoặc số dòng mà read_file và search hiển thị. Điều người dùng nói trong cuộc trò chuyện thì không cần ghi nguồn.
 - Điều cần có mà không nguồn nào nói thì ghi rõ "(Giả định, cần xác nhận)".
 - Các nguồn mâu thuẫn nhau thì nói cho người dùng biết và hỏi, đừng tự chọn trong im lặng.
@@ -275,7 +289,7 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
             "Đã lưu.".into()
         } else {
             format!(
-                "Đã lưu, nhưng các nguồn này chưa đúng, hãy sửa bằng edit_document:\n{}",
+                "Đã lưu, nhưng các chỗ này chưa đúng, hãy sửa bằng edit_document:\n{}",
                 problems.join("\n")
             )
         })
@@ -359,7 +373,7 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
         ),
         tool!(
             "check_document",
-            "Kiểm tra tài liệu trong Fuku hoặc file của dự án: mã trùng, mã không tồn tại, từ mơ hồ, ô trống, điểm cần xác nhận",
+            "Kiểm tra tài liệu trong Fuku hoặc file của dự án: mã trùng, mã không tồn tại, sơ đồ use case lệch với tài liệu, từ mơ hồ, ô trống, điểm cần xác nhận",
             |input: Name, project, report| {
                 let result = project.check(&input.name);
                 tell(&report, "check", &input.name, result.is_ok());

@@ -8,7 +8,9 @@ use std::{
 };
 
 use fuku_engine::ChatGpt;
-use fuku_workspace::{Conversation, Document, Found, Heading, Hit, Message, Reading, Skill};
+use fuku_workspace::{
+    Conversation, Document, Found, Heading, Hit, Message, Reading, Skill, UseCases,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
@@ -377,14 +379,42 @@ pub async fn export_document(
     let project = desk.project(folder)?;
     blocking(move || {
         let data = project.documents.export(&name, version, &project.files)?;
-        fs::write(&file, data).map_err(|error| match error.kind() {
-            // Word and Excel lock the file they show.
-            ErrorKind::PermissionDenied | ErrorKind::ResourceBusy => LOCKED.into(),
-            _ if error.raw_os_error() == Some(32) && cfg!(windows) => LOCKED.into(),
-            _ => format!("Không lưu được: {error}"),
+        write(&file, &data)
+    })
+    .await
+}
+
+fn write(file: &Path, data: &[u8]) -> Answer {
+    fs::write(file, data).map_err(|error| match error.kind() {
+        // Word and Excel lock the file they show.
+        ErrorKind::PermissionDenied | ErrorKind::ResourceBusy => LOCKED.into(),
+        _ if error.raw_os_error() == Some(32) && cfg!(windows) => LOCKED.into(),
+        _ => format!("Không lưu được: {error}"),
+    })
+}
+
+#[derive(Serialize)]
+pub struct Drawing {
+    svg: String,
+    /// The diagram in words.
+    description: String,
+}
+
+#[tauri::command]
+pub async fn draw_diagram(text: String) -> Answer<Drawing> {
+    blocking(move || {
+        let diagram = UseCases::parse(&text)?;
+        Ok(Drawing {
+            svg: diagram.draw().svg,
+            description: diagram.describe(),
         })
     })
     .await
+}
+
+#[tauri::command]
+pub async fn save_diagram(text: String, file: PathBuf) -> Answer {
+    blocking(move || write(&file, &UseCases::parse(&text)?.draw().png(3.0)?)).await
 }
 
 #[tauri::command]
