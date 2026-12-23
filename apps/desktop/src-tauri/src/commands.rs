@@ -10,8 +10,8 @@ use std::{
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, Limit};
 use fuku_workspace::{
-    Comment, Conversation, Deleted, Document, Found, Heading, Hit, Kind, Message, Outdated,
-    Reading, Skill, UseCases,
+    Comment, Conversation, Deleted, Diagram, Document, Found, Heading, Hit, Kind, Message,
+    Outdated, Reading, Skill,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -611,9 +611,9 @@ pub struct Drawing {
 }
 
 #[tauri::command]
-pub async fn draw_diagram(text: String) -> Answer<Drawing> {
+pub async fn draw_diagram(kind: String, text: String) -> Answer<Drawing> {
     blocking(move || {
-        let diagram = UseCases::parse(&text)?;
+        let diagram = Diagram::parse(&kind, &text)?;
         Ok(Drawing {
             svg: diagram.draw().svg,
             description: diagram.describe(),
@@ -623,8 +623,8 @@ pub async fn draw_diagram(text: String) -> Answer<Drawing> {
 }
 
 #[tauri::command]
-pub async fn save_diagram(text: String, file: PathBuf) -> Answer {
-    blocking(move || write(&file, &UseCases::parse(&text)?.draw().png(3.0)?)).await
+pub async fn save_diagram(kind: String, text: String, file: PathBuf) -> Answer {
+    blocking(move || write(&file, &Diagram::parse(&kind, &text)?.draw().png(3.0)?)).await
 }
 
 #[tauri::command]

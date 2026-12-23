@@ -7,8 +7,8 @@ use regex::Regex;
 
 use crate::{Citation, Files, documents::CITATION, files::whereabouts};
 
-/// Language of the code blocks that are shown as a diagram.
-const USE_CASES: &str = "usecase";
+/// The kind and the text of a diagram.
+pub type Drawing = (&'static str, String);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Block {
@@ -22,8 +22,7 @@ pub enum Block {
     /// The first row is the header.
     Table(Vec<Vec<Vec<Span>>>),
     Code(String),
-    /// Text that a use case diagram is drawn from.
-    Diagram(String),
+    Diagram(Drawing),
     /// A picture of the project, on a line of its own.
     Picture {
         path: String,
@@ -157,7 +156,7 @@ const PICTURE_WRITTEN: &str = "![$1](<$2>)";
 /// What Fuku has to draw or insert.
 #[derive(Default)]
 pub struct Figures {
-    pub diagrams: Vec<String>,
+    pub diagrams: Vec<Drawing>,
     /// Paths in the project.
     pub pictures: Vec<String>,
 }
@@ -166,7 +165,7 @@ pub fn figures(text: &str) -> Figures {
     fn collect(blocks: Vec<Block>, found: &mut Figures) {
         for block in blocks {
             match block {
-                Block::Diagram(text) => found.diagrams.push(text),
+                Block::Diagram(drawing) => found.diagrams.push(drawing),
                 Block::Picture { path, .. } => found.pictures.push(path),
                 Block::Quote(blocks) => collect(blocks, found),
                 Block::List { items, .. } => {
@@ -316,8 +315,16 @@ fn code(events: &mut Parser, kind: &CodeBlockKind) -> Block {
     }
     let text = text.trim_end().to_string();
     match kind {
-        CodeBlockKind::Fenced(language) if &**language == USE_CASES => Block::Diagram(text),
-        _ => Block::Code(text),
+        CodeBlockKind::Fenced(language) => {
+            match fuku_diagram::KINDS
+                .iter()
+                .find(|kind| ***kind == **language)
+            {
+                Some(kind) => Block::Diagram((kind, text)),
+                None => Block::Code(text),
+            }
+        }
+        CodeBlockKind::Indented => Block::Code(text),
     }
 }
 
@@ -469,7 +476,15 @@ mod tests {
         );
         assert_eq!(blocks[5..], [Block::PageBreak, Block::Code("code".into())]);
         let text = "```usecase\nA -> UC01\n```\n\n1. x\n   ```usecase\n   B -> UC02\n   ```\n";
-        assert_eq!(figures(text).diagrams, ["A -> UC01", "B -> UC02"]);
+        let drawn = |text: &str| ("usecase", text.to_string());
+        assert_eq!(
+            figures(text).diagrams,
+            [drawn("A -> UC01"), drawn("B -> UC02")]
+        );
+        assert_eq!(
+            figures("```flowchart\n1 -> 2\n```\n\n```mermaid\nA\n```").diagrams,
+            [("flowchart", "1 -> 2".into())]
+        );
     }
 
     #[test]

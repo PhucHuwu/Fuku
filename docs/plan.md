@@ -82,7 +82,7 @@ Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI
 | Báo các bước | Danh sách việc của lượt trả lời, tích dần khi xong |
 | Viết và sửa | Tạo, viết tiếp, thay đúng một đoạn; mỗi lượt sửa là một phiên bản |
 | Kiểm tra nguồn | Báo ngay khi trích dẫn tới file hoặc dòng không có thật. Fuku giữ nội dung của từng nguồn lúc viết, nên về sau biết nguồn nào đã đổi và đổi thành gì |
-| Vẽ sơ đồ use case | AI chỉ khai báo tác nhân, use case và quan hệ. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
+| Vẽ sơ đồ use case, lưu đồ quy trình | AI chỉ khai báo tác nhân, use case, bước và mũi tên. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
 | Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, sơ đồ lệch với tài liệu, từ mơ hồ, ô trống, điểm cần xác nhận |
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
 | Xuất file | Word có mục lục, đánh số chương, danh sách nguồn (có thể bỏ nguồn khi gửi khách); Excel mỗi mục một sheet; PDF dựng từ LaTeX |

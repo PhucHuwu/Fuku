@@ -6,7 +6,7 @@ use std::{
     sync::LazyLock,
 };
 
-use fuku_diagram::UseCases;
+use fuku_diagram::Diagram;
 use regex::Regex;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -188,7 +188,7 @@ impl Writer<'_> {
             let signs = matches!(blocks.get(index + 1), Some(Block::Table(rows)) if signed(rows));
             let after = index.checked_sub(1).map(|before| &blocks[before]);
             match (after, block) {
-                (_, Block::Diagram(text)) => self.diagram(text, caption),
+                (_, Block::Diagram((kind, text))) => self.diagram(kind, text, caption),
                 (_, Block::Picture { path, text }) => self.picture(path, text, caption),
                 (Some(Block::Diagram(_) | Block::Picture { .. }), Block::Paragraph(spans))
                     if is_caption(block) =>
@@ -205,8 +205,8 @@ impl Writer<'_> {
     }
 
     /// A drawing in the size of a page at most. Text that cannot be drawn stays text.
-    fn diagram(&mut self, text: &str, caption: bool) {
-        let drawn = UseCases::parse(text).and_then(|diagram| {
+    fn diagram(&mut self, kind: &str, text: &str, caption: bool) {
+        let drawn = Diagram::parse(kind, text).and_then(|diagram| {
             let picture = diagram.draw();
             Ok((picture.png(SHARPNESS)?, picture, diagram.describe()))
         });
@@ -301,7 +301,7 @@ impl Writer<'_> {
                 };
                 self.paragraph(r#"<w:pStyle w:val="Code"/>"#, &[span]);
             }
-            Block::Diagram(text) => self.diagram(text, false),
+            Block::Diagram((kind, text)) => self.diagram(kind, text, false),
             Block::Picture { path, text } => self.picture(path, text, false),
             Block::Quote(blocks) => self.blocks(blocks, indent + 1),
             Block::Contents => self.contents(),
@@ -665,7 +665,7 @@ mod tests {
     fn diagrams_become_pictures() {
         let folder = tempfile::tempdir().unwrap();
         let files = Files::open(folder.path()).unwrap();
-        let text = "# SRS\n\n```usecase\nBệnh nhân -> UC01\nUC01: Đặt \"lịch\"\n```\n\n*Hình 1. Sơ đồ*\n\n```usecase\nsai\n```\n";
+        let text = "# SRS\n\n```usecase\nBệnh nhân -> UC01\nUC01: Đặt \"lịch\"\n```\n\n*Hình 1. Sơ đồ*\n\n```usecase\nsai\n```\n\n```flowchart\nB1: Ký \"tên\"\nBắt đầu -> B1 -> Kết thúc\n```\n";
         let data = write(text, &files).unwrap();
         let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
         let names: Vec<_> = zip
@@ -673,12 +673,19 @@ mod tests {
             .map(|name| name.unwrap().into_owned())
             .collect();
         let pictures = names.iter().filter(|name| name.contains("media"));
-        assert_eq!(pictures.collect::<Vec<_>>(), ["word/media/image1.png"]);
+        assert_eq!(
+            pictures.collect::<Vec<_>>(),
+            ["word/media/image1.png", "word/media/image2.png"]
+        );
         let mut document = String::new();
         let mut part = zip.by_name("word/document.xml").unwrap();
         std::io::Read::read_to_string(&mut part, &mut document).unwrap();
         assert!(document.contains(r#"r:embed="picture1""#), "{document}");
         assert!(document.contains("UC01 Đặt &quot;lịch&quot;"), "{document}");
+        assert!(
+            document.contains("B1 Ký &quot;tên&quot; → Kết thúc"),
+            "{document}"
+        );
         assert!(document.contains(r#"<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:i/>"#));
         // What cannot be drawn is not lost.
         assert!(document.contains(">sai</w:t>"), "{document}");

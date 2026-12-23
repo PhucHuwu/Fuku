@@ -25,7 +25,7 @@ impl Outside for Outer {
     fn picture(&mut self, _: &str) -> Result<(String, Vec<u8>), String> {
         Ok(("png".into(), PICTURE.into()))
     }
-    fn diagram(&mut self, _: &str) -> Result<(Vec<u8>, f32), String> {
+    fn diagram(&mut self, _: &str, _: &str) -> Result<(Vec<u8>, f32), String> {
         Ok((PICTURE.into(), 900.0))
     }
 }

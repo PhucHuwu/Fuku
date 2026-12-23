@@ -40,7 +40,23 @@ const USE_CASES = `### UC01 – Đặt lịch khám
 
 ### UC02 – Hủy lịch khám
 
-Bệnh nhân chỉ được hủy trước giờ khám 24 giờ [[src/booking.ts:2]].`;
+Bệnh nhân chỉ được hủy trước giờ khám 24 giờ [[src/booking.ts:2]].
+
+## Luồng đặt lịch
+
+\`\`\`flowchart
+[Bệnh nhân]
+B1: Chọn bác sĩ và ca khám
+[Hệ thống]
+B2: Ca còn trống?
+B3: Lưu lịch, gửi email
+Bắt đầu -> B1 -> B2
+B2 -> B1: Không
+B2 -> B3: Có
+B3 -> Kết thúc
+\`\`\`
+
+*Hình 2. Lưu đồ đặt lịch*`;
 const TESTS = `# Đặt lịch
 
 | Mã | Yêu cầu | Tiêu đề | Các bước | Kết quả mong đợi | Ưu tiên |
@@ -74,6 +90,15 @@ Bệnh nhân -> UC01
 UC01: Đặt lịch khám
 \end{usecase}
 \caption{Sơ đồ use case}
+\end{figure}
+
+\begin{figure}[H]\centering
+\begin{flowchart}
+B1: Chọn ca khám
+B2: Nhận email xác nhận
+Bắt đầu -> B1 -> B2 -> Kết thúc
+\end{flowchart}
+\caption{Lưu đồ đặt lịch}
 \end{figure}`;
 
 const step = (text, state) => ({ text, state });

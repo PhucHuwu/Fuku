@@ -2,12 +2,12 @@
 
 use std::{collections::BTreeSet, fmt::Write as _, sync::LazyLock};
 
-use fuku_diagram::UseCases;
+use fuku_diagram::{Diagram, Flowchart, UseCases};
 use regex::Regex;
 
 use crate::{
     Files, Now, Outdated, Project, Reading, Result, Source, latex,
-    markdown::{Block, Parsed, parse, plain},
+    markdown::{Block, Drawing, Parsed, parse, plain},
 };
 
 /// Ids such as UC01, NFR-02 or TC_LOGIN_001.
@@ -125,7 +125,7 @@ impl Project {
         let text = self.documents.load(name, None);
         let drawings = text.map(|document| document.diagrams());
         section(
-            "Sơ đồ use case cần xem lại",
+            "Sơ đồ cần xem lại",
             compare(&drawings.unwrap_or_default(), &lines),
         );
         section("Từ mơ hồ, khó kiểm thử", vague(&lines));
@@ -280,18 +280,83 @@ fn undefined(lines: &[Line]) -> Vec<String> {
 }
 
 /// What is wrong in the diagrams, and where they differ from the text around them.
-fn compare(drawings: &[String], lines: &[Line]) -> Vec<String> {
+fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     let mut problems = Vec::new();
-    let mut diagrams = Vec::new();
-    for drawing in drawings {
-        match UseCases::parse(drawing) {
-            Ok(diagram) => {
-                problems.extend(diagram.problems());
-                diagrams.push(diagram);
-            }
-            Err(problem) => problems.push(format!("Chưa vẽ được. {problem}")),
+    let (mut use_cases, mut flowcharts, mut whole) = (Vec::new(), Vec::new(), true);
+    for (kind, text) in drawings {
+        let diagram = Diagram::parse(kind, text);
+        problems.extend(match &diagram {
+            Ok(diagram) => diagram.problems(),
+            Err(problem) => vec![problem.clone()],
+        });
+        match diagram {
+            Ok(Diagram::UseCases(diagram)) => use_cases.push(diagram),
+            Ok(Diagram::Flowchart(diagram)) => flowcharts.push(diagram),
+            Err(_) => whole = false,
         }
     }
+    problems.extend(compare_use_cases(&use_cases, whole, lines));
+    problems.extend(compare_steps(&flowcharts, whole, lines));
+    problems
+}
+
+/// Whether somebody is mentioned in the text.
+fn unknown<'a>(names: impl Iterator<Item = &'a String>, lines: &[Line]) -> Vec<&'a String> {
+    let text = lines.iter().map(|line| line.text.to_lowercase());
+    let text = text.collect::<Vec<_>>().join("\n");
+    let mut seen = BTreeSet::new();
+    names
+        .filter(|name| seen.insert(*name) && !text.contains(&name.to_lowercase()))
+        .collect()
+}
+
+/// The steps of a process stand in a table too, with their ids in the first column. `whole` is false when some
+/// diagrams could not be read.
+fn compare_steps(charts: &[Flowchart], whole: bool, lines: &[Line]) -> Vec<String> {
+    let family = |id: &str| {
+        let letters = id.split(|char: char| char.is_ascii_digit()).next();
+        letters.unwrap_or_default().to_string()
+    };
+    let drawn: BTreeSet<&str> = charts.iter().flat_map(Flowchart::ids).collect();
+    // Numbers alone may count anything.
+    let mut families: BTreeSet<String> = drawn.iter().map(|id| family(id)).collect();
+    families.remove("");
+    let rows = lines.iter().filter(|line| line.table.is_some());
+    let cells = rows.filter_map(|line| line.text.split(" | ").next().map(str::trim));
+    let steps = |cell: &&str| {
+        !cell.contains(char::is_whitespace)
+            && cell.contains(|char: char| char.is_ascii_digit())
+            && families.contains(&family(cell))
+    };
+    let written: BTreeSet<&str> = cells.filter(steps).collect();
+    let mut problems = Vec::new();
+    if !written.is_empty() {
+        if whole {
+            for id in written.difference(&drawn) {
+                problems.push(format!(
+                    "{id} có trong bảng các bước nhưng không có trong lưu đồ"
+                ));
+            }
+        }
+        for id in drawn.difference(&written) {
+            if families.contains(&family(id)) {
+                problems.push(format!(
+                    "{id} có trong lưu đồ nhưng không có trong bảng các bước"
+                ));
+            }
+        }
+        let lanes = charts.iter().flat_map(|chart| &chart.lanes);
+        for name in unknown(lanes, lines) {
+            problems.push(format!(
+                "Làn \"{name}\" của lưu đồ không được nhắc tới trong tài liệu"
+            ));
+        }
+    }
+    problems
+}
+
+fn compare_use_cases(diagrams: &[UseCases], whole: bool, lines: &[Line]) -> Vec<String> {
+    let mut problems = Vec::new();
     let drawn: Vec<_> = diagrams.iter().flat_map(|diagram| &diagram.cases).collect();
     let kinds: BTreeSet<&str> = drawn.iter().map(|case| kind(&case.id)).collect();
     let written = lines.iter().filter_map(defined);
@@ -301,7 +366,7 @@ fn compare(drawings: &[String], lines: &[Line]) -> Vec<String> {
         return problems;
     }
     // One that cannot be drawn may hold the missing ones.
-    if diagrams.len() == drawings.len() {
+    if whole {
         for id in &written {
             if !drawn.iter().any(|case| case.id == *id) {
                 problems.push(format!("{id} có trong tài liệu nhưng không có trong sơ đồ"));
@@ -328,16 +393,11 @@ fn compare(drawings: &[String], lines: &[Line]) -> Vec<String> {
             ));
         }
     }
-    let text = lines.iter().map(|line| line.text.to_lowercase());
-    let text = text.collect::<Vec<_>>().join("\n");
-    let mut seen = BTreeSet::new();
-    for actor in diagrams.iter().flat_map(|diagram| &diagram.actors) {
-        if seen.insert(&actor.name) && !text.contains(&actor.name.to_lowercase()) {
-            let name = &actor.name;
-            problems.push(format!(
-                "Tác nhân \"{name}\" không được nhắc tới trong tài liệu"
-            ));
-        }
+    let actors = diagrams.iter().flat_map(|diagram| &diagram.actors);
+    for name in unknown(actors.map(|actor| &actor.name), lines) {
+        problems.push(format!(
+            "Tác nhân \"{name}\" không được nhắc tới trong tài liệu"
+        ));
     }
     problems
 }
@@ -441,6 +501,33 @@ mod tests {
         assert!(report.contains("cần xem lại (1):"), "{report}");
         let (_, report) = check("Bác sĩ -> UC01\nUC01: Khám", "");
         assert!(report.starts_with("Không tìm thấy"), "{report}");
+    }
+
+    #[test]
+    fn flowcharts_are_compared_with_the_steps() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        let check = |steps: &str| {
+            let text = format!(
+                "# Quy trình\n\n```flowchart\n[Thủ thư]\nB1: Quét thẻ\nB2: Ghi phiếu\nBắt đầu -> B1 -> B2 -> Kết thúc\n```\n\n| Bước | Người thực hiện | Việc làm |\n|---|---|---|\n{steps}"
+            );
+            let problems = project
+                .documents
+                .save("Quy trình.docx", &text, &project.files);
+            assert!(problems.unwrap().is_empty());
+            project.check("Quy trình.docx").unwrap()
+        };
+        let report = check("| B1 | Thủ thư | Quét thẻ |\n| B2 | Thủ thư | Ghi phiếu |\n");
+        assert!(report.starts_with("Không tìm thấy"), "{report}");
+        let report = check("| B1 | Bạn đọc | Đưa thẻ |\n| B3 | Bạn đọc | Ký |\n");
+        for expected in [
+            "Sơ đồ cần xem lại (3):",
+            "B3 có trong bảng các bước nhưng",
+            "B2 có trong lưu đồ nhưng",
+            "Làn \"Thủ thư\" của lưu đồ không được nhắc tới",
+        ] {
+            assert!(report.contains(expected), "{expected}: {report}");
+        }
     }
 
     #[test]

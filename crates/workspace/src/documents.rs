@@ -7,7 +7,7 @@ use std::{
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
-use fuku_diagram::UseCases;
+use fuku_diagram::Diagram;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -51,7 +51,7 @@ impl Document {
         self.name.ends_with(PDF)
     }
 
-    pub(crate) fn diagrams(&self) -> Vec<String> {
+    pub(crate) fn diagrams(&self) -> Vec<markdown::Drawing> {
         if self.latex() {
             latex::diagrams(&self.text)
         } else {
@@ -241,10 +241,8 @@ impl Documents {
         } else {
             markdown::figures(text)
         };
-        for diagram in figures.diagrams {
-            if let Err(problem) = UseCases::parse(&diagram) {
-                problems.push(format!("Sơ đồ use case chưa vẽ được. {problem}"));
-            }
+        for (kind, text) in figures.diagrams {
+            problems.extend(Diagram::parse(kind, &text).err());
         }
         for path in figures.pictures {
             if let Err(problem) = files.picture(&path) {

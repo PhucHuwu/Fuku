@@ -9,6 +9,9 @@ pub const LINE: &str = "#475467";
 
 pub type Point = (f32, f32);
 
+/// Of the corners of an arrow.
+const ROUND: f32 = 5.0;
+
 #[derive(Default)]
 pub struct Canvas {
     body: String,
@@ -73,6 +76,96 @@ impl Canvas {
             r#"<path fill="{fill}" stroke="{LINE}" stroke-width="1.2" stroke-linejoin="round" d="M{:.1} {:.1}L{:.1} {:.1}L{:.1} {:.1}{end}"/>"#,
             left.0, left.1, tip.0, tip.1, right.0, right.1
         );
+    }
+
+    /// A line with round corners that ends in an arrowhead.
+    pub fn arrow(&mut self, points: &[Point]) {
+        let towards = |from: Point, to: Point, length: f32| {
+            let whole = (to.0 - from.0).hypot(to.1 - from.1).max(0.01);
+            let share = (length / whole).min(1.0);
+            (
+                from.0 + (to.0 - from.0) * share,
+                from.1 + (to.1 - from.1) * share,
+            )
+        };
+        let (Some(first), [.., before, tip]) = (points.first(), points) else {
+            return;
+        };
+        let mut path = format!("M{:.1} {:.1}", first.0, first.1);
+        for corner in points.windows(3) {
+            let length = |a: Point, b: Point| (a.0 - b.0).hypot(a.1 - b.1);
+            let round =
+                (length(corner[0], corner[1]).min(length(corner[1], corner[2])) / 2.0).min(ROUND);
+            let (from, to) = (
+                towards(corner[1], corner[0], round),
+                towards(corner[1], corner[2], round),
+            );
+            let _ = write!(
+                path,
+                "L{:.1} {:.1}Q{:.1} {:.1} {:.1} {:.1}",
+                from.0, from.1, corner[1].0, corner[1].1, to.0, to.1
+            );
+        }
+        // The line ends inside of its head, which is sharper than the line.
+        let neck = towards(*tip, *before, 8.0);
+        let end = towards(*tip, *before, 6.0);
+        let _ = write!(path, "L{:.1} {:.1}", end.0, end.1);
+        self.stroke(&path, false);
+        let (dx, dy) = ((tip.1 - neck.1) * 0.45, (tip.0 - neck.0) * 0.45);
+        let _ = write!(
+            self.body,
+            r#"<path fill="{LINE}" d="M{:.1} {:.1}L{:.1} {:.1}L{:.1} {:.1}Z"/>"#,
+            neck.0 + dx,
+            neck.1 - dy,
+            tip.0,
+            tip.1,
+            neck.0 - dx,
+            neck.1 + dy
+        );
+    }
+
+    fn rectangle(&mut self, (x, y): Point, (width, height): (f32, f32), round: f32, look: &str) {
+        let _ = write!(
+            self.body,
+            r##"<rect x="{:.1}" y="{:.1}" width="{width:.1}" height="{height:.1}" rx="{round:.1}" {look}/>"##,
+            x - width / 2.0,
+            y - height / 2.0
+        );
+    }
+
+    /// A step around its middle.
+    pub fn block(&mut self, middle: Point, size: (f32, f32)) {
+        let look = format!(r##"fill="#eef2f8" stroke="{LINE}" stroke-width="1.2""##);
+        self.rectangle(middle, size, 4.0, &look);
+    }
+
+    /// Where a process starts or ends.
+    pub fn pill(&mut self, middle: Point, size: (f32, f32)) {
+        let look = format!(r##"fill="#ffffff" stroke="{INK}" stroke-width="1.6""##);
+        self.rectangle(middle, size, size.1.min(34.0) / 2.0, &look);
+    }
+
+    /// A decision around its middle.
+    pub fn diamond(&mut self, (x, y): Point, (width, height): (f32, f32)) {
+        let (half, tall) = (width / 2.0, height / 2.0);
+        let _ = write!(
+            self.body,
+            r##"<path fill="#fff7e6" stroke="{LINE}" stroke-width="1.2" stroke-linejoin="round" d="M{:.1} {y:.1}L{x:.1} {:.1}L{:.1} {y:.1}L{x:.1} {:.1}Z"/>"##,
+            x - half,
+            y - tall,
+            x + half,
+            y + tall
+        );
+    }
+
+    /// A frame with a title at its top.
+    pub fn lane(&mut self, (x, y): Point, (width, height): (f32, f32), title: f32) {
+        for (height, fill) in [(height, "#ffffff"), (title, "#e4e9f1")] {
+            let _ = write!(
+                self.body,
+                r##"<rect x="{x:.1}" y="{y:.1}" width="{width:.1}" height="{height:.1}" fill="{fill}" stroke="#98a2b3" stroke-width="1"/>"##
+            );
+        }
     }
 
     pub fn ellipse(&mut self, (x, y): Point, rx: f32, ry: f32) {

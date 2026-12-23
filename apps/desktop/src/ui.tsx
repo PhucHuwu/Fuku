@@ -63,7 +63,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { Diagram } from "./Diagram";
+import { Diagram, DIAGRAMS } from "./Diagram";
 import { api } from "./api";
 import { citationOf, documentMarks, fileName, isPicture, isSigned, withPictures, type Citation } from "./logic";
 
@@ -278,7 +278,8 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
       img: ({ src, alt }) => <Picture path={decoded(String(src ?? ""))} text={alt ?? ""} />,
       pre: ({ children }) => {
         const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children.props : {};
-        return code.className === "language-usecase" ? <Diagram text={String(code.children).trimEnd()} /> : <pre>{children}</pre>;
+        const kind = code.className?.replace("language-", "") ?? "";
+        return kind in DIAGRAMS ? <Diagram kind={kind} text={String(code.children).trimEnd()} /> : <pre>{children}</pre>;
       },
       table: ({ node, children }) => (
         <div className="scroll">

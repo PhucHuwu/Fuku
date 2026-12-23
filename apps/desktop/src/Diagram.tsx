@@ -7,14 +7,18 @@ import { Icon, Problem } from "./ui";
 /** Puts part of a document in the message box, to ask for a change there. Null where that makes no sense. */
 export const Ask = createContext<((text: string) => void) | null>(null);
 
+/** What people call the diagrams that Fuku draws, by the language of their code block. */
+export const DIAGRAMS: Record<string, string> = { usecase: "Sơ đồ use case", flowchart: "Lưu đồ" };
+
 /** Drawings by their text, so that a document can be drawn again without a flicker. */
 const drawings = new Map<string, Drawing>();
 const MOST = 100;
 
-/** A use case diagram. The app draws it from its text, the same as in the exported file. */
-export function Diagram({ text }: { text: string }) {
+/** The app draws a diagram from its text, the same as in the exported file. */
+export function Diagram({ kind, text }: { kind: string; text: string }) {
   const ask = useContext(Ask);
-  const [drawing, setDrawing] = useState(drawings.get(text) ?? null);
+  const key = `${kind}\n${text}`;
+  const [drawing, setDrawing] = useState(drawings.get(key) ?? null);
   const [problem, setProblem] = useState("");
   const [failed, setFailed] = useState("");
   const [large, setLarge] = useState(false);
@@ -22,10 +26,10 @@ export function Diagram({ text }: { text: string }) {
   useEffect(() => {
     let current = true;
     setProblem("");
-    api.drawDiagram(text).then(
+    api.drawDiagram(kind, text).then(
       (drawing) => {
         if (drawings.size >= MOST) drawings.clear();
-        drawings.set(text, drawing);
+        drawings.set(key, drawing);
         if (current) setDrawing(drawing);
       },
       (error) => {
@@ -33,13 +37,13 @@ export function Diagram({ text }: { text: string }) {
       },
     );
     return () => void (current = false);
-  }, [text]);
+  }, [kind, key, text]);
 
   const saveIt = async () => {
     setFailed("");
     try {
-      const file = await save({ defaultPath: "Sơ đồ use case.png", filters: [{ name: "Ảnh PNG", extensions: ["png"] }] });
-      if (file) await api.saveDiagram(text, file);
+      const file = await save({ defaultPath: `${DIAGRAMS[kind]}.png`, filters: [{ name: "Ảnh PNG", extensions: ["png"] }] });
+      if (file) await api.saveDiagram(kind, text, file);
     } catch (error) {
       setFailed(String(error));
     }
@@ -49,7 +53,7 @@ export function Diagram({ text }: { text: string }) {
   if (problem) {
     return (
       <>
-        {ask && <Problem>Sơ đồ use case chưa vẽ được. {problem}</Problem>}
+        {ask && <Problem>{problem}</Problem>}
         <pre>{text}</pre>
       </>
     );
@@ -73,7 +77,7 @@ export function Diagram({ text }: { text: string }) {
       </div>
       {failed && <Problem onClose={() => setFailed("")}>{failed}</Problem>}
       {large && (
-        <Large onClose={() => setLarge(false)} onSave={() => void saveIt()}>
+        <Large title={DIAGRAMS[kind]!} onClose={() => setLarge(false)} onSave={() => void saveIt()}>
           {picture}
         </Large>
       )}
@@ -81,16 +85,16 @@ export function Diagram({ text }: { text: string }) {
   );
 }
 
-function Large({ children, onClose, onSave }: { children: React.ReactNode; onClose: () => void; onSave: () => void }) {
+function Large({ title, children, onClose, onSave }: { title: string; children: React.ReactNode; onClose: () => void; onSave: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current!.showModal();
   }, []);
   // Outside of the document, whose letters and colours are not those of the app.
   return createPortal(
-    <dialog className="large" aria-label="Sơ đồ use case" ref={dialog} onClose={onClose} onClick={(event) => event.target === dialog.current && onClose()}>
+    <dialog className="large" aria-label={title} ref={dialog} onClose={onClose} onClick={(event) => event.target === dialog.current && onClose()}>
       <header>
-        <strong>Sơ đồ use case</strong>
+        <strong>{title}</strong>
         <button onClick={onSave}>
           <Icon name="picture" /> Lưu ảnh
         </button>
