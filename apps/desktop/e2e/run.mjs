@@ -1,16 +1,16 @@
-// Writes a document from start to finish in the real app, with a scripted model instead of a real account.
+// Writes documents by talking to the AI in the real app, with a scripted model instead of a real account.
 // node e2e/run.mjs <app> <web driver> [folder for screenshots]
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { openApp } from "./driver.mjs";
 import { KEY, startFakeModel } from "./fake-model.mjs";
 
 const [app, driver, pictures] = process.argv.slice(2);
 const folder = mkdtempSync(join(tmpdir(), "Fuku thử nghiệm "));
 const data = join(folder, "data");
-const model = await startFakeModel(pictures ? 700 : 100);
+const model = await startFakeModel(pictures ? 400 : 100);
 const profile = join(folder, "web view");
 const env = { ...process.env, FUKU_DATA: data, TAURI_WEBVIEW_AUTOMATION: "true", XDG_DATA_HOME: profile, WEBVIEW2_USER_DATA_FOLDER: profile };
 const page = await openApp(resolve(app), driver, env);
@@ -40,87 +40,113 @@ try {
   await picture("connected");
   const settings = readdirSync(data).filter((name) => name.endsWith(".json"));
   assert(!settings.some((name) => readFileSync(join(data, name), "utf8").includes(KEY)), "the key must not be in a file");
-  await page.click("Bắt đầu");
 
-  step("create a document");
-  await page.type("Tên dự án", "Đặt lịch khám An Tâm");
-  await page.type("Người lập", "Lan");
-  await picture("new");
-  await page.click("Tạo");
-  await page.see("Kéo file vào đây");
-  await picture("no-sources");
-  const [{ id }] = await page.command("projects");
-  const notes = join(folder, "Biên bản họp.txt");
-  writeFileSync(notes, "Phòng khám An Tâm cần trang web đặt lịch.\n\nMỗi ca khám dài 20 phút.\n\nBệnh nhân hủy lịch trước 24 giờ.\n\nChỉ bác sĩ phụ trách xem được hồ sơ.\n\nPhòng khám nghỉ Chủ nhật.\n");
-  writeFileSync(join(folder, "hỏng.docx"), "not a document");
-  const problems = await page.command("add_sources", { id, files: [notes, notes, join(folder, "hỏng.docx")] });
-  assert.equal(problems.length, 2, String(problems));
-  const reopen = async () => {
-    await page.click("Tất cả tài liệu");
-    await page.click("Đặt lịch khám An Tâm");
+  step("open a project");
+  const project = join(folder, "Đặt lịch khám");
+  const put = (path, text) => {
+    mkdirSync(dirname(join(project, path)), { recursive: true });
+    writeFileSync(join(project, path), text);
   };
-  await reopen();
-  await page.click("Biên bản họp.txt");
-  await page.see("Mỗi ca khám dài 20 phút.");
-  await picture("sources");
+  put("Biên bản họp.txt", "Phòng khám An Tâm cần trang web đặt lịch.\n\nMỗi ca khám dài 20 phút.\n\nChỉ bác sĩ phụ trách xem được hồ sơ.\n");
+  put("src/booking.ts", "// Rules for appointments\nexport const CANCEL_BEFORE_HOURS = 24;\n");
+  put(".env", "PASSWORD=1\n");
+  // The dialog of the system cannot be tested. The app opens the last project when it starts.
+  await page.command("open_project", { folder: project });
+  await page.script("location.reload()");
+  await page.see("Bạn cần tài liệu gì cho Đặt lịch khám?");
+  await picture("new-chat");
 
-  step("answer questions");
-  await page.click("Cho AI đọc tài liệu");
-  await page.see("Những điều cần hỏi bạn");
-  await page.click("24 giờ");
-  await picture("questions");
-  await page.click("Lập danh sách chức năng");
-
-  step("review the outline");
-  await page.find('//input[@value="Nhắc lịch khám"]');
-  await picture("outline");
-  await page.click("Duyệt và viết nội dung");
-
-  step("write, and stop in the middle");
-  await page.find('//aside//span[contains(@class, "written")]');
+  step("write a document with a skill");
+  const message = '//textarea[@aria-label="Tin nhắn"]';
+  const send = '//button[@aria-label="Gửi"]';
+  await page.type(message, "/srs");
+  await page.clickOn('//*[@role="option"][contains(., "Viết SRS")]');
+  await page.see("Kỹ năng: Viết SRS");
+  await picture("skill-chosen");
+  await page.clickOn(send);
+  await page.see("Đặc tả yêu cầu: Đặt lịch khám An Tâm");
   await picture("writing");
-  await page.click("Dừng");
-  await page.click("mục còn thiếu");
-  await page.find('//aside[not(.//span[contains(@class, "missing")]) and not(.//span[@class="spinner"])]//li');
-  await page.clickOn('//button[contains(@class, "entry")][contains(., "Đặt lịch khám")]');
-  await page.see("Nguồn của mục này");
-  await picture("section");
-  await page.type("Mô tả", " Do người dùng thêm.");
-  await page.clickOn('//button[contains(@class, "entry")][contains(., "phi chức năng")]');
-  await page.see("Cần xác nhận");
-  await picture("table");
-  await page.clickOn('//button[contains(@class, "entry")][contains(., "Đặt lịch khám")]');
-  await page.type('//input[@aria-label="Nhờ AI sửa mục này"]', "Thêm email xác nhận");
-  await page.click("Sửa bằng AI");
-  await page.find('//button[contains(., "Sửa bằng AI")][@disabled]');
-  const written = async () => (await page.command("project", { id })).project.sections["UC01"];
-  while ((await written()).version < 3) await new Promise((next) => setTimeout(next, 100));
-  await page.see("Đã duyệt 0/6 mục");
-  for (let done = 1; done <= 6; done++) {
-    await page.clickOn('//article//button[normalize-space(.)="Duyệt"][not(@disabled)]');
-    await page.see(`Đã duyệt ${done}/6 mục`);
-  }
+  await page.see("Bệnh nhân có được đổi lịch");
+  await page.find(send);
+  await picture("written");
+  const asked = JSON.stringify(model.requests);
+  assert(asked.includes("CANCEL_BEFORE_HOURS") && !asked.includes("PASSWORD"), "the agent sees the project but no passwords");
+
+  step("look at a source");
+  await page.clickOn('//aside//button[contains(@class, "cite")][contains(., "booking.ts")]');
+  await page.find('//li[@class="chosen"][contains(., "CANCEL_BEFORE_HOURS")]');
+  await picture("source");
+  await page.clickOn('//aside//header//button[contains(., "Tài liệu")]');
+
+  step("change a selected part");
+  await page.find('//aside//li[contains(., "chọn ca và xác nhận")]');
+  await page.script('const item = [...document.querySelectorAll("aside li")].find((one) => one.textContent.includes("chọn ca và xác nhận")); getSelection().selectAllChildren(item);');
+  await page.click("Yêu cầu sửa đoạn này");
+  await page.see("Đoạn đã chọn");
+  await page.type(message, "Thêm email xác nhận");
+  await picture("quote");
+  await page.clickOn(send);
+  await page.see("Hệ thống gửi email xác nhận.");
+  await page.see("Bản 2/2");
+  await page.see("Đã thêm bước gửi email");
+  await page.find('//main//button[@aria-label="Gửi"]');
+  await page.clickOn('//button[@aria-label="Bản trước"]');
+  await page.see("Đây là bản cũ");
+  await picture("old-version");
+
+  step("write test cases, in a new conversation");
+  await page.click("Cuộc trò chuyện mới");
+  await page.type(message, "Viết test case cho SRS.docx");
+  await page.clickOn(send);
+  await page.see("Mọi yêu cầu đều có test.");
+  await page.clickOn('//*[@role="tab"][contains(., "Hủy lịch")]');
+  await page.see("TC_HL_001");
+  await picture("test-cases");
+
+  step("stop an answer, and go on");
+  await page.type(message, "Kể chuyện dài");
+  await page.clickOn(send);
+  await page.see("Ngày xưa có một dự án");
+  await page.clickOn('//button[@aria-label="Dừng"]');
+  await page.see("Bạn đã dừng câu trả lời này.");
+  await page.type(message, "Lưu mẫu này thành kỹ năng");
+  await page.clickOn(send);
+  await page.see("Đã lưu kỹ năng.");
+  const again = JSON.stringify(model.requests.at(-1));
+  assert(again.includes("Cuộc trò chuyện từ trước tới giờ") && again.includes("Viết test case cho SRS.docx"), "a new agent knows what was said before");
+  await picture("stopped");
+
+  step("other pages");
+  await page.clickOn('//nav//button[contains(., "Kỹ năng")]');
+  await page.see("SRS mẫu An Tâm");
+  await picture("skills");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.see("src/booking.ts");
+  await picture("library");
+  await page.clickOn('//nav//button[contains(., "Dự án")]');
+  await page.see("Đang mở");
+  await picture("projects");
+  await page.clickOn('//nav//button[@title="Viết SRS cho dự án này"]');
+  await page.see("Bệnh nhân có được đổi lịch");
 
   step("export");
-  await page.clickOn('//nav//button[contains(., "Xuất Word")]');
-  await page.see("điểm cần xác nhận");
-  await picture("export");
-  const file = join(folder, "SRS.docx");
-  await page.command("export_project", { id, file });
-  assert.equal(readFileSync(file).subarray(0, 2).toString(), "PK");
-  if (pictures) writeFileSync(join(pictures, "SRS.docx"), readFileSync(file));
-  await page.clickOn('//nav//button[contains(., "Tài liệu nguồn")]');
-  await page.see("đoạn chưa được dùng");
-  await picture("unused-passages");
-  await page.click("Tất cả tài liệu");
-  await page.see("Đã viết 6/6 mục");
-  await picture("home");
-  console.log("The document was written from start to finish.");
+  for (const name of ["SRS.docx", "Test case.xlsx"]) {
+    const file = join(folder, name);
+    await page.command("export_document", { folder: project, name, version: null, file });
+    assert.equal(readFileSync(file).subarray(0, 2).toString(), "PK");
+    if (pictures) writeFileSync(join(pictures, name), readFileSync(file));
+  }
+  console.log("Documents were written in a conversation.");
 } catch (error) {
   await page.screenshot(join(pictures ?? ".", "failure.png")).catch(() => undefined);
   throw error;
 } finally {
   await page.close();
   model.stop();
-  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  try {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch (error) {
+    // The app may still be writing while it closes. That says nothing about the documents.
+    console.log(`The temporary folder is left behind: ${error.message}`);
+  }
 }

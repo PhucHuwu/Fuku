@@ -149,7 +149,7 @@ export function ConnectionScreen({ view, onChange, onDone }: { view: ConnectionV
       )}
 
       {state.problem && <Problem>{state.problem}</Problem>}
-      {state.good && <div className="notice good">Kết nối tốt. Bạn có thể bắt đầu tạo tài liệu.</div>}
+      {state.good && <div className="notice good">Kết nối tốt. Bạn có thể bắt đầu.</div>}
       <div className="actions">
         {state.busy ? (
           <>

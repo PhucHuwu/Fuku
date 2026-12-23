@@ -8,52 +8,39 @@ export type Connection = { kind: "claude" } | { kind: "chatgpt" } | { kind: "ser
 
 export type ConnectionView = { connection: Connection | null; has_key: boolean; has_claude: boolean };
 
-export type Field = { name: string; label: string; guide: string; long: boolean };
+export type ToolEntry = { kind: "tool"; action: string; target: string; ok: boolean };
 
-export type Table = { name: string; label: string; columns: Field[]; code: string | null; citations: string | null };
+export type Entry =
+  | { kind: "user"; text: string; files: string[]; quote: string | null; skill: string | null }
+  | { kind: "agent"; text: string }
+  | ToolEntry
+  | { kind: "error"; text: string }
+  | { kind: "stopped" };
 
-export type Shape = { fields: Field[]; tables: Table[] };
+export type Conversation = { id: string; title: string; changed: number; entries: Entry[] };
 
-export type Row = Record<string, string>;
+export type ConversationView = { conversation: Conversation; number: number; running: boolean };
 
-export type Content = Record<string, string | Row[]>;
+export type Heading = { id: string; title: string; changed: number };
 
-export type Passage = { id: string; text: string; heading?: boolean; place?: string };
+export type Overview = { conversations: Heading[]; documents: string[]; answering: string | null };
 
-export type Source = { id: string; name: string; passages: Passage[] };
+export type Event = { kind: "text"; text: string } | { kind: "entry"; entry: Entry } | { kind: "document"; name: string };
 
-export type Question = { id: string; text: string; why: string; options: string[]; answer: string };
+/** No event means that the agent is done. */
+export type Progress = { folder: string; conversation: string; number: number; event: Event | null };
 
-export type Planned = { id: string; title: string; summary: string; sources: string[] };
+export type Message = { text: string; files: string[]; document: string | null; quote: string | null; skill: string | null };
 
-export type Outline = { groups: { title: string; items: Planned[] }[] };
+export type Found = { path: string; size: number };
 
-export type Section = { content: Content; sources: string[]; assumptions: string[]; version: number; approved: boolean };
+export type Reading = { lines: boolean; passages: { text: string; heading: boolean; place: string | null }[] };
 
-export type Project = {
-  id: string;
-  name: string;
-  info: Record<string, string>;
-  sources: Source[];
-  questions: Question[] | null;
-  outline: Outline | null;
-  sections: Record<string, Section>;
-};
+export type Document = { name: string; text: string; version: number; latest: number };
 
-export type SectionRow = { id: string; title: string; group: string | null; shape: Shape };
+export type Role = "ba" | "tester" | "common";
 
-export type ProjectView = { project: Project; sources: Source[]; sections: SectionRow[] };
-
-export type Summary = { id: string; name: string; changed: number; written: number; total: number };
-
-export type Job = { step: "questions" } | { step: "outline" } | { step: "write" } | { step: "rewrite"; section: string; wish: string };
-
-export type Event =
-  | { kind: "reading"; name: string; page: number; pages: number }
-  | { kind: "asked"; count: number }
-  | { kind: "outlined"; count: number }
-  | { kind: "writing"; section: string; title: string; done: number; total: number }
-  | { kind: "saved"; section: string };
+export type Skill = { id: string; title: string; description: string; role: Role; example: string; instructions: string; own: boolean };
 
 export const api = {
   connection: () => invoke<ConnectionView>("connection"),
@@ -62,23 +49,24 @@ export const api = {
   signIn: () => invoke<boolean>("sign_in"),
   signOut: () => invoke<void>("sign_out"),
   cancel: () => invoke<void>("cancel"),
-  documentInfo: () => invoke<Field[]>("document_info"),
-  projects: () => invoke<Summary[]>("projects"),
-  createProject: (name: string, info: Record<string, string>) => invoke<string>("create_project", { name, info }),
-  deleteProject: (id: string) => invoke<void>("delete_project", { id }),
-  project: (id: string) => invoke<ProjectView>("project", { id }),
-  saveInfo: (id: string, name: string, info: Record<string, string>) => invoke<void>("save_info", { id, name, info }),
-  addSources: (id: string, files: string[]) => invoke<string[]>("add_sources", { id, files }),
-  removeSource: (id: string, source: string) => invoke<void>("remove_source", { id, source }),
-  saveAnswers: (id: string, answers: Record<string, string>) => invoke<void>("save_answers", { id, answers }),
-  saveOutline: (id: string, outline: Outline) => invoke<void>("save_outline", { id, outline }),
-  saveSection: (id: string, section: string, content: Content, assumptions: string[]) =>
-    invoke<void>("save_section", { id, section, content, assumptions }),
-  approveSection: (id: string, section: string, approved: boolean) => invoke<void>("approve_section", { id, section, approved }),
-  startJob: (id: string, job: Job) => invoke<boolean>("start_job", { id, job }),
-  runningJob: () => invoke<string | null>("running_job"),
-  exportProject: (id: string, file: string) => invoke<void>("export_project", { id, file }),
+  recentProjects: () => invoke<string[]>("recent_projects"),
+  openProject: (folder: string) => invoke<void>("open_project", { folder }),
+  forgetProject: (folder: string) => invoke<void>("forget_project", { folder }),
+  overview: (folder: string) => invoke<Overview>("overview", { folder }),
+  conversation: (folder: string, id: string) => invoke<ConversationView>("conversation", { folder, id }),
+  deleteConversation: (folder: string, id: string) => invoke<void>("delete_conversation", { folder, id }),
+  send: (folder: string, conversation: string | null, message: Message) => invoke<string>("send", { folder, conversation, message }),
+  files: (folder: string) => invoke<Found[]>("files", { folder }),
+  readFile: (folder: string, path: string) => invoke<Reading>("read_file", { folder, path }),
+  attach: (folder: string, file: string) => invoke<string>("attach", { folder, file }),
+  document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
+  restoreDocument: (folder: string, name: string, version: number) => invoke<void>("restore_document", { folder, name, version }),
+  deleteDocument: (folder: string, name: string) => invoke<void>("delete_document", { folder, name }),
+  exportDocument: (folder: string, name: string, version: number | null, file: string) =>
+    invoke<void>("export_document", { folder, name, version, file }),
+  skills: () => invoke<Skill[]>("skills"),
+  installSkills: (from: string) => invoke<string[]>("install_skills", { from }),
+  deleteSkill: (id: string) => invoke<void>("delete_skill", { id }),
   openFile: (file: string) => invoke<void>("open_file", { file }),
-  onProgress: (handle: (project: string, event: Event) => void) =>
-    listen<{ project: string; event: Event }>("progress", ({ payload }) => handle(payload.project, payload.event)),
+  onProgress: (handle: (progress: Progress) => void) => listen<Progress>("chat", ({ payload }) => handle(payload)),
 };

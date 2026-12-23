@@ -3,7 +3,7 @@ use std::{fs, path::PathBuf};
 use serde_json::{Value, json};
 
 use crate::{
-    Engine, EngineError, Options, PROVIDER_KEY, Result, TOOL_TOKEN,
+    Engine, EngineError, Options, PROVIDER_KEY, Result, Said, TOOL_TOKEN,
     process::Process,
     tools::{SERVER, ToolServer},
 };
@@ -43,6 +43,7 @@ impl Codex {
         text: &str,
         options: &Options,
         tools: &ToolServer,
+        said: &mut Said<'_>,
     ) -> Result<String> {
         let mut command = options.isolated_command();
         command
@@ -110,6 +111,9 @@ impl Codex {
                     process.answered();
                     if event["item"]["type"] == "agent_message" {
                         answer = text_of(&event["item"]["text"]);
+                        if event["type"] == "item.completed" {
+                            said(&answer);
+                        }
                     }
                 }
                 Some("turn.failed") => {

@@ -1,54 +1,36 @@
 import { expect, test } from "vitest";
-import type { Project, ProjectView, SectionRow } from "./api";
-import { citedBy, counts, currentStep, fileName, ids, openPoints, today, unused } from "./logic";
+import type { ConversationView, Event } from "./api";
+import { ago, blocks, citationOf, documentMarks, follow, sheets, splitCitations } from "./logic";
 
-const project: Project = {
-  id: "1",
-  name: 'Đặt lịch: "An Tâm" / 2026',
-  info: { phien_ban: "1.0" },
-  sources: [
-    {
-      id: "TL1",
-      name: "a.txt",
-      passages: [
-        { id: "TL1.1", text: "Tiêu đề", heading: true },
-        { id: "TL1.2", text: "Hai" },
-        { id: "TL1.3", text: "Ba" },
-        { id: "TL1.4", text: "Bốn" },
-      ],
-    },
-  ],
-  questions: [],
-  outline: { groups: [{ title: "N", items: [{ id: "UC01", title: "A", summary: "", sources: [] }] }] },
-  sections: {
-    UC01: { content: {}, sources: ["TL1.2"], assumptions: ["Có thể hủy"], version: 1, approved: true },
-    nfr: { content: { ds: [{ ma: "NFR01", nguon: "TL1.4, TL1.2" }, { ma: "NFR02", nguon: "" }] }, sources: [], assumptions: [], version: 1, approved: false },
-  },
-};
-const column = (name: string) => ({ name, label: name, guide: "", long: false });
-const table = { name: "ds", label: "", columns: [column("ma"), column("nguon")], code: "ma", citations: "nguon" };
-const sections: SectionRow[] = [
-  { id: "gioi-thieu", title: "Giới thiệu", group: null, shape: { fields: [], tables: [] } },
-  { id: "UC01", title: "UC01 – A", group: "N", shape: { fields: [], tables: [] } },
-  { id: "nfr", title: "Phi chức năng", group: null, shape: { fields: [], tables: [table] } },
-];
-const view: ProjectView = { project, sources: project.sources, sections };
+const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [] }, number: 5, running: true };
 
-test("citations of rows count as citations of the section", () => {
-  expect(ids("TL1.4; TL1.2,\nTL1.4")).toEqual(["TL1.4", "TL1.2"]);
-  expect(citedBy(sections[2]!, project)).toEqual(["TL1.4", "TL1.2"]);
-  expect([...unused(view)]).toEqual(["TL1.3"]);
+test("only new events of the open conversation are added", () => {
+  const send = (view: ConversationView, number: number, event: Event | null, conversation = "a") => follow(view, { folder: "", conversation, number, event });
+  const text = (text: string): Event => ({ kind: "text", text });
+  expect(send(view, 5, text("cũ"))).toBe(view);
+  expect(send(view, 6, text("khác"), "b")).toBe(view);
+  const tool: Event = { kind: "entry", entry: { kind: "tool", action: "read", target: "a.txt", ok: true } };
+  let now = send(send(send(view, 6, text("Xin ")), 7, text("chào")), 8, tool);
+  now = send(send(now, 9, tool), 10, null);
+  expect(now.running).toBe(false);
+  expect(blocks(now.conversation.entries).map((block) => (block.kind === "tools" ? block.tools.length : block.kind))).toEqual(["agent", 2]);
+  expect(now.conversation.entries[0]).toEqual({ kind: "agent", text: "Xin chào" });
 });
 
-test("the state of a document is summed up", () => {
-  expect(counts(view)).toEqual({ missing: 1, written: 1, approved: 1 });
-  expect(openPoints(view).map((point) => point.text)).toEqual(["Có thể hủy", "NFR02 chưa có nguồn"]);
-  expect(currentStep(project)).toBe("content");
-  expect(currentStep({ ...project, sections: {} })).toBe("outline");
-  expect(currentStep({ ...project, sections: {}, outline: null })).toBe("sources");
+test("citations become links", () => {
+  expect(splitCitations("20 phút [[Biên bản.txt:2-3]].")).toEqual(["20 phút ", { path: "Biên bản.txt", first: 2, last: 3 }, "."]);
+  const tree = { type: "root", children: [{ type: "text", value: "x [[src/a.ts:4]]" }, { type: "html", value: "<br>" }] as { type: string; value?: string; url?: string }[] };
+  documentMarks()(tree);
+  expect(tree.children.map((node) => node.type)).toEqual(["text", "link", "break"]);
+  expect(citationOf(tree.children[1]!.url)).toEqual({ path: "src/a.ts", first: 4, last: 4 });
 });
 
-test("file names are allowed on Windows", () => {
-  expect(fileName(project)).toBe("SRS - Đặt lịch An Tâm 2026 - v1.0.docx");
-  expect(today(new Date(2026, 0, 5))).toBe("05/01/2026");
+test("sheets start at headings", () => {
+  expect(sheets("# Trống\n\n# Đăng nhập\n\n| A |\n|---|\n").map((sheet) => sheet.name)).toEqual(["Đăng nhập"]);
+});
+
+test("conversations are grouped by day", () => {
+  const now = new Date(2026, 11, 23, 9).getTime();
+  const at = (day: number, hour: number) => ago(new Date(2026, 11, day, hour).getTime() / 1000, now);
+  expect([at(23, 1), at(22, 23), at(18, 9), at(1, 9)]).toEqual(["Hôm nay", "Hôm qua", "7 ngày qua", "Trước đó"]);
 });

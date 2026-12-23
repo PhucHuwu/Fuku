@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use crate::{
-    Engine, EngineError, Options, PROVIDER_KEY, Protocol, Provider, Result,
+    Engine, EngineError, Options, PROVIDER_KEY, Protocol, Provider, Result, Said,
     process::Process,
     tools::{SERVER, ToolServer},
 };
@@ -87,11 +87,13 @@ impl OpenCode {
         Ok(opencode)
     }
 
-    pub async fn ask(&mut self, text: &str) -> Result<String> {
+    pub async fn ask(&mut self, text: &str, said: &mut Said<'_>) -> Result<String> {
         self.answer.clear();
         let prompt =
             json!({ "sessionId": self.session, "prompt": [{ "type": "text", "text": text }] });
-        let result = self.request("session/prompt", prompt).await?;
+        let result = self
+            .request_and_listen("session/prompt", prompt, said)
+            .await?;
         match result["stopReason"].as_str() {
             Some("end_turn") => Ok(std::mem::take(&mut self.answer)),
             reason => Err(EngineError::Failed {
@@ -121,6 +123,15 @@ impl OpenCode {
     }
 
     async fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+        self.request_and_listen(method, params, &mut |_| {}).await
+    }
+
+    async fn request_and_listen(
+        &mut self,
+        method: &str,
+        params: Value,
+        said: &mut Said<'_>,
+    ) -> Result<Value> {
         self.last_id += 1;
         self.send(
             json!({ "jsonrpc": "2.0", "id": self.last_id, "method": method, "params": params }),
@@ -138,7 +149,7 @@ impl OpenCode {
                     };
                 }
                 None => {}
-                Some("session/update") => self.listen(&message["params"]["update"]),
+                Some("session/update") => self.listen(&message["params"]["update"], said),
                 Some(method) if !message["id"].is_null() => {
                     // Fuku's tools need no approval, so a request for permission is for something out of bounds.
                     let reply = match method {
@@ -160,11 +171,13 @@ impl OpenCode {
         self.process.send(&message.to_string()).await;
     }
 
-    fn listen(&mut self, update: &Value) {
+    fn listen(&mut self, update: &Value, said: &mut Said<'_>) {
         match update["sessionUpdate"].as_str() {
             Some("agent_message_chunk") => {
                 self.process.answered();
-                self.answer += update["content"]["text"].as_str().unwrap_or_default();
+                let text = update["content"]["text"].as_str().unwrap_or_default();
+                self.answer += text;
+                said(text);
             }
             Some("tool_call") => {
                 self.process.answered();

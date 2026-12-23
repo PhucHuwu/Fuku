@@ -16,6 +16,7 @@ mod tools;
 pub use engine::{Engine, Protocol, Provider};
 pub use error::{EngineError, Result};
 pub use locate::find_engine;
+pub(crate) use session::Said;
 pub use session::{Options, Session, check_connection};
 pub use sign_in::ChatGpt;
 pub use tools::Tool;

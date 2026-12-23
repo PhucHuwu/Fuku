@@ -1,0 +1,65 @@
+import { useEffect, useState } from "react";
+import { api, type Found } from "../api";
+import { Delete, Icon, Problem } from "../ui";
+import type { Shown } from "./Preview";
+
+const MOST_SHOWN = 300;
+
+type Props = { folder: string; documents: string[]; shown: Shown | null; onShow: (shown: Shown | null) => void; onChange: () => Promise<unknown> };
+
+export function Library({ folder, documents, shown, onShow, onChange }: Props) {
+  const [files, setFiles] = useState<Found[] | null>(null);
+  const [filter, setFilter] = useState("");
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    api.files(folder).then(setFiles, (error) => setProblem(String(error)));
+  }, [folder]);
+  const wanted = filter.trim().toLowerCase().normalize();
+  const found = files?.filter((file) => file.path.toLowerCase().normalize().includes(wanted)) ?? [];
+
+  async function remove(name: string) {
+    try {
+      await api.deleteDocument(folder, name);
+      if (shown?.kind === "document" && shown.name === name) onShow(null);
+      await onChange();
+    } catch (error) {
+      setProblem(String(error));
+    }
+  }
+
+  return (
+    <div className="page">
+      <h1>Tài liệu</h1>
+      {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
+      <section className="group">
+        <h2>Đã viết trong Fuku</h2>
+        {documents.length === 0 && <p className="muted">Chưa có tài liệu nào. Hãy nhờ AI viết trong cuộc trò chuyện.</p>}
+        <ul className="list">
+          {documents.map((name) => (
+            <li key={name}>
+              <button className="open row" onClick={() => onShow({ kind: "document", name, version: null })}>
+                <Icon name="document" /> <strong>{name}</strong>
+              </button>
+              <Delete label={`Xóa ${name}`} onDelete={() => void remove(name)} />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="group">
+        <h2>File của dự án</h2>
+        <input type="search" aria-label="Tìm file" placeholder="Tìm theo tên file" value={filter} onChange={(event) => setFilter(event.target.value)} />
+        {files && found.length === 0 && <p className="muted">Không có file nào.</p>}
+        <ul className="files">
+          {found.slice(0, MOST_SHOWN).map(({ path }) => (
+            <li key={path}>
+              <button className="quiet" onClick={() => onShow({ kind: "file", path })}>
+                {path}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {found.length > MOST_SHOWN && <p className="muted">Còn {found.length - MOST_SHOWN} file nữa. Gõ tên để tìm.</p>}
+      </section>
+    </div>
+  );
+}

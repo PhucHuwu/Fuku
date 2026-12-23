@@ -17,6 +17,9 @@ use crate::{
     environment::base_environment, opencode::OpenCode, tools::ToolServer,
 };
 
+/// Receives the agent's words as they come.
+pub(crate) type Said<'a> = dyn FnMut(&str) + Send + 'a;
+
 /// How to start an engine.
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -127,10 +130,16 @@ impl Session {
     /// Sends a request and waits for the agent to finish. Returns its closing message.
     /// To cancel, drop the session. After an error, start a new one.
     pub async fn ask(&mut self, text: &str) -> Result<String> {
+        self.chat(text, |_| {}).await
+    }
+
+    /// Like `ask`, and passes on what the agent says while it says it.
+    pub async fn chat(&mut self, text: &str, mut said: impl FnMut(&str) + Send) -> Result<String> {
+        let said = &mut said;
         let answer = match &mut self.driver {
-            Driver::OpenCode(engine) => engine.ask(text).await,
-            Driver::Claude(engine) => engine.ask(text).await,
-            Driver::Codex(engine) => engine.ask(text, &self.options, &self.tools).await,
+            Driver::OpenCode(engine) => engine.ask(text, said).await,
+            Driver::Claude(engine) => engine.ask(text, said).await,
+            Driver::Codex(engine) => engine.ask(text, &self.options, &self.tools, said).await,
         }
         .map_err(|error| self.options.clarify(error))?;
         // Without its tools the agent can only claim to have done the work.

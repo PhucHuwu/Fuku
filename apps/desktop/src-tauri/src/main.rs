@@ -29,7 +29,7 @@ fn main() {
             if cfg!(debug_assertions) {
                 engines = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../engines").into();
             }
-            app.manage(desk::Desk::new(data, engines));
+            app.manage(std::sync::Arc::new(desk::Desk::new(data, engines)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -39,21 +39,23 @@ fn main() {
             commands::sign_in,
             commands::sign_out,
             commands::cancel,
-            commands::document_info,
-            commands::projects,
-            commands::create_project,
-            commands::delete_project,
-            commands::project,
-            commands::save_info,
-            commands::add_sources,
-            commands::remove_source,
-            commands::save_answers,
-            commands::save_outline,
-            commands::save_section,
-            commands::approve_section,
-            commands::start_job,
-            commands::running_job,
-            commands::export_project,
+            commands::recent_projects,
+            commands::open_project,
+            commands::forget_project,
+            commands::overview,
+            commands::conversation,
+            commands::delete_conversation,
+            commands::send,
+            commands::files,
+            commands::read_file,
+            commands::attach,
+            commands::document,
+            commands::restore_document,
+            commands::delete_document,
+            commands::export_document,
+            commands::skills,
+            commands::install_skills,
+            commands::delete_skill,
             commands::open_file,
         ])
         .run(tauri::generate_context!())

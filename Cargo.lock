@@ -1329,7 +1329,6 @@ name = "fuku-cli"
 version = "0.0.0"
 dependencies = [
  "clap",
- "fuku-documents",
  "fuku-engine",
  "fuku-labelling",
  "fuku-template",
@@ -1343,8 +1342,8 @@ name = "fuku-desktop"
 version = "0.0.0"
 dependencies = [
  "axum",
- "fuku-documents",
  "fuku-engine",
+ "fuku-workspace",
  "keyring",
  "reqwest",
  "serde",
@@ -1355,25 +1354,6 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "fuku-documents"
-version = "0.0.0"
-dependencies = [
- "axum",
- "calamine",
- "fuku-engine",
- "fuku-template",
- "pdf-extract",
- "rand",
- "regex",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
  "tokio",
 ]
 
@@ -1422,6 +1402,30 @@ dependencies = [
  "serde_json",
  "similar",
  "unicode-normalization",
+ "zip",
+]
+
+[[package]]
+name = "fuku-workspace"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "calamine",
+ "fuku-engine",
+ "fuku-template",
+ "pdf-extract",
+ "pulldown-cmark",
+ "rand",
+ "regex",
+ "rust_xlsxwriter",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "unicode-normalization",
+ "walkdir",
  "zip",
 ]
 
@@ -3170,6 +3174,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags",
+ "memchr",
+ "unicase",
+]
+
+[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3400,6 +3415,15 @@ dependencies = [
  "unicode-general-category",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "rust_xlsxwriter"
+version = "0.107.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aa9eb129d2e27b0ae98885cabe9e6389acfd98c31181294552828b0c6907a248"
+dependencies = [
+ "zip",
 ]
 
 [[package]]
@@ -4706,6 +4730,12 @@ dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "unicase"
+version = "2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
 
 [[package]]
 name = "unicode-bidi"

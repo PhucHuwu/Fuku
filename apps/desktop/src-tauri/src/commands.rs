@@ -1,26 +1,25 @@
 //! What the user interface can ask for. Errors are messages for the user.
 
-use std::{collections::BTreeMap, fs, io::ErrorKind, path::PathBuf, sync::Arc};
-
-use fuku_documents::{
-    Entry, Event, FieldView, Job, Outline, Project, Shape, StoreError, Summary, export,
-    read_source, run, srs,
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+    sync::Arc,
 };
+
 use fuku_engine::ChatGpt;
-use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use fuku_workspace::{Conversation, Document, Found, Heading, Message, Reading, Skill};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     connection::{Connection, has_claude, key, save_key},
-    desk::{Desk, Outcome},
+    desk::{Desk, Outcome, last_event},
 };
 
 type Answer<T = ()> = Result<T, String>;
-type OnDesk<'a> = State<'a, Desk>;
-
-/// Larger files are almost certainly not notes or requirements.
-const LARGEST_SOURCE: u64 = 50 * 1024 * 1024;
+type OnDesk<'a> = State<'a, Arc<Desk>>;
 
 fn text(error: impl ToString) -> String {
     error.to_string()
@@ -54,6 +53,7 @@ pub fn save_connection(desk: OnDesk, connection: Connection, key: Option<String>
     if let (Connection::Server { url, .. }, Some(key)) = (&connection, key) {
         save_key(url, key.trim())?;
     }
+    desk.forget();
     connection.save(&desk.data)
 }
 
@@ -79,12 +79,14 @@ pub async fn sign_in(app: AppHandle, desk: OnDesk<'_>) -> Answer<bool> {
     if desk.run(None, work).await? == Outcome::Cancelled {
         return Ok(false);
     }
+    desk.forget();
     Connection::ChatGpt.save(&desk.data)?;
     Ok(true)
 }
 
 #[tauri::command]
 pub async fn sign_out(desk: OnDesk<'_>) -> Answer {
+    desk.forget();
     let options = Connection::ChatGpt.options(&desk.data, &desk.engines)?;
     ChatGpt::sign_out(&options).await.map_err(text)
 }
@@ -94,297 +96,233 @@ pub fn cancel(desk: OnDesk) {
     desk.cancel();
 }
 
-/// What the user fills in about a document.
+const RECENT: &str = "recent.json";
+const MOST_RECENT: usize = 20;
+
+/// Folders the user has opened, newest first.
 #[tauri::command]
-pub fn document_info() -> Vec<FieldView> {
-    srs().info()
-}
-
-#[tauri::command]
-pub fn projects(desk: OnDesk) -> Answer<Vec<Summary>> {
-    desk.store
-        .list(|project| project.targets(srs()).len())
-        .map_err(text)
-}
-
-#[tauri::command]
-pub fn create_project(
-    desk: OnDesk,
-    name: String,
-    info: BTreeMap<String, String>,
-) -> Answer<String> {
-    let project = Project {
-        name: named(&name)?,
-        pack: srs().spec.id.clone(),
-        info,
-        ..Project::default()
-    };
-    Ok(desk.store.create(project).map_err(text)?.id)
-}
-
-fn named(name: &str) -> Answer<String> {
-    let name = name.trim();
-    if name.is_empty() {
-        return Err("Hãy nhập tên dự án.".into());
-    }
-    Ok(name.into())
-}
-
-#[tauri::command]
-pub fn delete_project(desk: OnDesk, id: String) -> Answer {
-    if desk.running_project().as_ref() == Some(&id) {
-        return Err("AI đang viết tài liệu này. Hãy dừng trước khi xóa.".into());
-    }
-    desk.store.delete(&id).map_err(text)
-}
-
-#[derive(Serialize)]
-pub struct ProjectView {
-    project: Project,
-    /// Everything that can be cited, the answers included.
-    sources: Vec<fuku_documents::Source>,
-    sections: Vec<SectionRow>,
-}
-
-#[derive(Serialize)]
-pub struct SectionRow {
-    id: String,
-    title: String,
-    /// Heading of the group it belongs to, for items of the outline.
-    group: Option<String>,
-    shape: Shape,
-}
-
-#[tauri::command]
-pub fn project(desk: OnDesk, id: String) -> Answer<ProjectView> {
-    let project = desk.store.load(&id).map_err(text)?;
-    let groups: BTreeMap<&str, &str> = project
-        .outline
-        .iter()
-        .flat_map(|outline| &outline.groups)
-        .flat_map(|group| {
-            group
-                .items
-                .iter()
-                .map(|item| (item.id.as_str(), group.title.as_str()))
-        })
-        .collect();
-    let sections = project
-        .targets(srs())
+pub fn recent_projects(desk: OnDesk) -> Vec<PathBuf> {
+    let data = fs::read(desk.data.join(RECENT)).unwrap_or_default();
+    let folders: Vec<PathBuf> = serde_json::from_slice(&data).unwrap_or_default();
+    folders
         .into_iter()
-        .map(|target| SectionRow {
-            group: groups
-                .get(target.id.as_str())
-                .map(|title| title.to_string()),
-            id: target.id,
-            title: target.title,
-            shape: target.shape,
-        })
-        .collect();
-    Ok(ProjectView {
-        sources: project.all_sources(),
-        sections,
-        project,
+        .filter(|folder| folder.is_dir())
+        .collect()
+}
+
+#[tauri::command]
+pub fn open_project(desk: OnDesk, folder: PathBuf) -> Answer {
+    desk.project(folder.clone())?;
+    let mut folders = recent_projects(desk.clone());
+    folders.retain(|known| *known != folder);
+    folders.insert(0, folder);
+    folders.truncate(MOST_RECENT);
+    save_recent(&desk.data, &folders)
+}
+
+/// Removes a folder from the list. The folder itself stays as it is.
+#[tauri::command]
+pub fn forget_project(desk: OnDesk, folder: PathBuf) -> Answer {
+    let mut folders = recent_projects(desk.clone());
+    folders.retain(|known| *known != folder);
+    save_recent(&desk.data, &folders)
+}
+
+fn save_recent(data: &Path, folders: &[PathBuf]) -> Answer {
+    let list = serde_json::to_vec(folders).map_err(text)?;
+    fs::create_dir_all(data)
+        .and_then(|()| fs::write(data.join(RECENT), list))
+        .map_err(|error| format!("Không lưu được danh sách dự án: {error}"))
+}
+
+#[derive(Serialize)]
+pub struct Overview {
+    conversations: Vec<Heading>,
+    documents: Vec<String>,
+    /// The conversation the agent is answering in.
+    answering: Option<String>,
+}
+
+#[tauri::command]
+pub fn overview(desk: OnDesk, folder: PathBuf) -> Answer<Overview> {
+    let project = desk.project(folder)?;
+    Ok(Overview {
+        conversations: project.conversations.list(),
+        documents: project.documents.list(),
+        answering: desk.answering().map(|record| record.id.clone()),
+    })
+}
+
+#[derive(Serialize)]
+pub struct ConversationView {
+    conversation: Conversation,
+    /// Number of the last event that is included.
+    number: u64,
+    running: bool,
+}
+
+#[tauri::command]
+pub fn conversation(desk: OnDesk, folder: PathBuf, id: String) -> Answer<ConversationView> {
+    if let Some(record) = desk.answering().filter(|record| record.id == id) {
+        let (conversation, number) = record.snapshot();
+        return Ok(ConversationView {
+            conversation,
+            number,
+            running: true,
+        });
+    }
+    let number = last_event();
+    let conversation = desk.project(folder)?.conversations.load(&id)?;
+    Ok(ConversationView {
+        conversation,
+        number,
+        running: false,
     })
 }
 
 #[tauri::command]
-pub fn save_info(desk: OnDesk, id: String, name: String, info: BTreeMap<String, String>) -> Answer {
-    let name = named(&name)?;
-    let change = |project: &mut Project| {
-        (project.name, project.info) = (name, info);
-        Ok(())
-    };
-    desk.store.update(&id, change).map_err(text)
+pub fn delete_conversation(desk: OnDesk, folder: PathBuf, id: String) -> Answer {
+    if desk.answering().is_some_and(|record| record.id == id) {
+        return Err("AI đang trả lời ở cuộc trò chuyện này. Hãy dừng trước khi xóa.".into());
+    }
+    desk.forget();
+    desk.project(folder)?.conversations.delete(&id)
 }
 
-/// Returns a message for every file that could not be read.
+#[derive(Deserialize)]
+pub struct Sent {
+    text: String,
+    files: Vec<String>,
+    document: Option<String>,
+    quote: Option<String>,
+    skill: Option<String>,
+}
+
+/// Starts an answer, which arrives as `chat` events. Returns the id of the conversation.
 #[tauri::command]
-pub async fn add_sources(desk: OnDesk<'_>, id: String, files: Vec<PathBuf>) -> Answer<Vec<String>> {
-    let store = Arc::clone(&desk.store);
-    let work = move || {
-        let mut problems = Vec::new();
-        for file in files {
-            let name = file
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string();
-            let read = || {
-                let size = fs::metadata(&file).map_err(text)?.len();
-                if size > LARGEST_SOURCE {
-                    return Err("File lớn hơn 50 MB.".to_string());
-                }
-                // Reading can take a while, so the project is not locked meanwhile.
-                read_source("TL", &name, &fs::read(&file).map_err(text)?).map_err(text)
-            };
-            match read() {
-                Ok(mut source) => store
-                    .update(&id, |project| {
-                        if project.sources.iter().any(|known| {
-                            known.name == source.name && texts(known).eq(texts(&source))
-                        }) {
-                            return Err(format!("{name}: tài liệu này đã có."));
-                        }
-                        source.rename(&project.next_id("TL"));
-                        project.sources.push(source);
-                        Ok(())
-                    })
-                    .or_else(|error| match error {
-                        StoreError::Refused(message) => {
-                            problems.push(message);
-                            Ok(())
-                        }
-                        error => Err(text(error)),
-                    })?,
-                Err(problem) => problems.push(format!("{name}: {problem}")),
-            }
-        }
-        Ok(problems)
+pub async fn send(
+    app: AppHandle,
+    desk: OnDesk<'_>,
+    folder: String,
+    conversation: Option<String>,
+    message: Sent,
+) -> Answer<String> {
+    let Sent {
+        text,
+        files,
+        document,
+        quote,
+        skill,
+    } = message;
+    if text.trim().is_empty() {
+        return Err("Hãy nhập tin nhắn.".into());
+    }
+    let message = Message {
+        text,
+        files,
+        document,
+        quote,
+        skill,
     };
+    desk.send(app, folder, conversation, message)
+}
+
+#[tauri::command]
+pub async fn files(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Found>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.files.list())).await
+}
+
+#[tauri::command]
+pub async fn read_file(desk: OnDesk<'_>, folder: PathBuf, path: String) -> Answer<Reading> {
+    let project = desk.project(folder)?;
+    blocking(move || project.files.read(&path).map(|reading| (*reading).clone())).await
+}
+
+/// Returns the path of the file in the project.
+#[tauri::command]
+pub async fn attach(desk: OnDesk<'_>, folder: PathBuf, file: PathBuf) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || project.files.attach(&file)).await
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Answer<T> + Send + 'static,
+) -> Answer<T> {
     tauri::async_runtime::spawn_blocking(work)
         .await
         .map_err(text)?
 }
 
-fn texts(source: &fuku_documents::Source) -> impl Iterator<Item = &String> {
-    source.passages.iter().map(|passage| &passage.text)
-}
-
 #[tauri::command]
-pub fn remove_source(desk: OnDesk, id: String, source: String) -> Answer {
-    let change = |project: &mut Project| {
-        let uses = project.uses_of(srs(), &source);
-        if !uses.is_empty() {
-            return Err(format!(
-                "Chưa xóa được vì tài liệu này đang là nguồn của: {}.",
-                uses.join(", ")
-            ));
-        }
-        project.sources.retain(|known| known.id != source);
-        Ok(())
-    };
-    desk.store.update(&id, change).map_err(text)
-}
-
-/// Question id → answer.
-#[tauri::command]
-pub fn save_answers(desk: OnDesk, id: String, answers: BTreeMap<String, String>) -> Answer {
-    let change = |project: &mut Project| {
-        for question in project.questions.iter_mut().flatten() {
-            if let Some(answer) = answers.get(&question.id) {
-                question.answer = answer.trim().into();
-            }
-        }
-        Ok(())
-    };
-    desk.store.update(&id, change).map_err(text)
-}
-
-#[tauri::command]
-pub fn save_outline(desk: OnDesk, id: String, outline: Outline) -> Answer {
-    let prefix = srs().unit_prefix();
-    desk.store
-        .update(&id, |project| project.set_outline(outline, prefix))
-        .map_err(text)
-}
-
-#[tauri::command]
-pub fn save_section(
+pub fn document(
     desk: OnDesk,
-    id: String,
-    section: String,
-    content: Entry,
-    assumptions: Vec<String>,
+    folder: PathBuf,
+    name: String,
+    version: Option<u32>,
+) -> Answer<Document> {
+    desk.project(folder)?.documents.load(&name, version)
+}
+
+#[tauri::command]
+pub fn restore_document(desk: OnDesk, folder: PathBuf, name: String, version: u32) -> Answer {
+    let project = desk.project(folder)?;
+    project.documents.restore(&name, version, &project.files)
+}
+
+#[tauri::command]
+pub fn delete_document(desk: OnDesk, folder: PathBuf, name: String) -> Answer {
+    desk.project(folder)?.documents.delete(&name)
+}
+
+#[tauri::command]
+pub async fn export_document(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    version: Option<u32>,
+    file: PathBuf,
 ) -> Answer {
-    let change = |project: &mut Project| {
-        let target = project
-            .target(srs(), &section)
-            .ok_or("Mục này không còn trong tài liệu.")?;
-        let sources = project
-            .sections
-            .get(&section)
-            .map(|section| section.sources.clone());
-        project.save_section(
-            &target,
-            content,
-            sources.unwrap_or_default(),
-            assumptions,
-            false,
-        )
-    };
-    desk.store.update(&id, change).map_err(text)
-}
-
-#[tauri::command]
-pub fn approve_section(desk: OnDesk, id: String, section: String, approved: bool) -> Answer {
-    let change = |project: &mut Project| {
-        let section = project
-            .sections
-            .get_mut(&section)
-            .ok_or("Mục này chưa được viết.")?;
-        section.approved = approved;
-        Ok(())
-    };
-    desk.store.update(&id, change).map_err(text)
-}
-
-#[derive(Clone, Serialize)]
-struct Progress {
-    project: String,
-    event: Event,
-}
-
-/// Has the agent do one step. Progress is sent as `progress` events. Returns false when the user cancelled.
-#[tauri::command]
-pub async fn start_job(app: AppHandle, desk: OnDesk<'_>, id: String, job: Job) -> Answer<bool> {
-    let options = desk.options()?;
-    let store = Arc::clone(&desk.store);
-    let project = id.clone();
-    let report = move |event| {
-        let progress = Progress {
-            project: id.clone(),
-            event,
-        };
-        let _ = app.emit("progress", progress);
-    };
-    let key = project.clone();
-    let work = async move {
-        run(options, store, &project, srs(), job, report)
-            .await
-            .map_err(text)
-    };
-    Ok(desk.run(Some(key), work).await? != Outcome::Cancelled)
-}
-
-/// Id of the project the agent is working on.
-#[tauri::command]
-pub fn running_job(desk: OnDesk) -> Option<String> {
-    desk.running_project()
-}
-
-#[tauri::command]
-pub async fn export_project(desk: OnDesk<'_>, id: String, file: PathBuf) -> Answer {
-    let project = desk.store.load(&id).map_err(text)?;
-    let data = export(&project, srs()).map_err(text)?;
-    fs::write(&file, data).map_err(|error| match error.kind() {
-        // Word locks the document it shows.
-        ErrorKind::PermissionDenied | ErrorKind::ResourceBusy => {
-            "Không ghi được file. Nếu file đang mở trong Word, hãy đóng lại hoặc lưu với tên khác."
-                .into()
-        }
-        _ if error.raw_os_error() == Some(32) && cfg!(windows) => {
-            "File đang mở trong Word. Hãy đóng lại hoặc lưu với tên khác.".into()
-        }
-        _ => format!("Không lưu được: {error}"),
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let data = project.documents.export(&name, version, &project.files)?;
+        fs::write(&file, data).map_err(|error| match error.kind() {
+            // Word and Excel lock the file they show.
+            ErrorKind::PermissionDenied | ErrorKind::ResourceBusy => LOCKED.into(),
+            _ if error.raw_os_error() == Some(32) && cfg!(windows) => LOCKED.into(),
+            _ => format!("Không lưu được: {error}"),
+        })
     })
+    .await
 }
 
-/// Opens an exported document in Word.
+#[tauri::command]
+pub fn skills(desk: OnDesk) -> Vec<Skill> {
+    desk.skills.list()
+}
+
+/// Adds the skills of a folder or a zip file. Returns their titles.
+#[tauri::command]
+pub async fn install_skills(desk: OnDesk<'_>, from: PathBuf) -> Answer<Vec<String>> {
+    let skills = Arc::clone(&desk.skills);
+    blocking(move || skills.install(&from)).await
+}
+
+#[tauri::command]
+pub fn delete_skill(desk: OnDesk, id: String) -> Answer {
+    desk.skills.delete(&id)
+}
+
+const LOCKED: &str = "Không ghi được file. Nếu file đang mở trong Word hoặc Excel, hãy đóng lại hoặc lưu với tên khác.";
+
+/// Opens an exported document in Word or Excel.
 #[tauri::command]
 pub fn open_file(app: AppHandle, file: PathBuf) -> Answer {
     // Nothing else may be started from the user interface.
-    if file.extension().is_none_or(|extension| extension != "docx") || !file.is_file() {
+    let allowed = file
+        .extension()
+        .is_some_and(|end| end == "docx" || end == "xlsx");
+    if !allowed || !file.is_file() {
         return Err("Không tìm thấy file.".into());
     }
     app.opener()

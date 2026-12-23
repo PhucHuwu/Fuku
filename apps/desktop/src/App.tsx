@@ -1,38 +1,185 @@
+import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useState } from "react";
-import { api, type ConnectionView } from "./api";
-import { ConnectionScreen } from "./screens/Connection";
-import { Home } from "./screens/Home";
-import { ProjectScreen } from "./screens/Project";
+import { api, type ConnectionView, type Overview, type Skill } from "./api";
+import { fileName } from "./logic";
+import { Chat, EMPTY, type Draft } from "./screens/Chat";
+import { ConnectionScreen, connectionName } from "./screens/Connection";
+import { Library } from "./screens/Library";
+import { Preview, type Shown } from "./screens/Preview";
+import { Projects } from "./screens/Projects";
+import { Sidebar, type Page } from "./screens/Sidebar";
+import { Skills } from "./screens/Skills";
 import { Problem } from "./ui";
 
-type Place = { at: "home" } | { at: "connection" } | { at: "project"; id: string };
+const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
-  const [place, setPlace] = useState<Place | null>(null);
   const [connection, setConnection] = useState<ConnectionView | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
+  const [wanted, setPage] = useState<Page>("projects");
+  const [chat, setChat] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [overview, setOverview] = useState(NOTHING);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  /** Counts the changes of documents, so that the preview loads them again. */
+  const [change, setChange] = useState(0);
   const [problem, setProblem] = useState("");
+  const [width, setWidth] = useState(50);
 
-  const load = useCallback(async () => {
+  const attempt = useCallback(async (work: () => Promise<unknown>) => {
     try {
-      const found = await api.connection();
-      setConnection(found);
-      // Only at the start: after a failed check the user must stay and see why.
-      setPlace((now) => now ?? { at: found.connection ? "home" : "connection" });
+      setProblem("");
+      await work();
     } catch (error) {
       setProblem(String(error));
     }
   }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const loadSkills = useCallback(() => attempt(async () => setSkills(await api.skills())), [attempt]);
+  const loadConnection = useCallback(() => attempt(async () => setConnection(await api.connection())), [attempt]);
+  const refresh = useCallback(() => attempt(async () => folder && setOverview(await api.overview(folder))), [attempt, folder]);
 
-  if (!connection || !place) return problem ? <Problem>{problem}</Problem> : null;
-  const home = () => setPlace({ at: "home" });
-  if (place.at === "connection" || !connection.connection) {
-    return <ConnectionScreen view={connection} onChange={load} onDone={connection.connection ? home : undefined} />;
-  }
-  if (place.at === "project") {
-    return <ProjectScreen key={place.id} id={place.id} connection={connection.connection} onLeave={home} />;
-  }
-  return <Home connection={connection.connection} onOpen={(id) => setPlace({ at: "project", id })} onConnection={() => setPlace({ at: "connection" })} />;
+  const enter = useCallback(
+    (next: string, go = true) =>
+      attempt(async () => {
+        await api.openProject(next);
+        setFolder(next);
+        setOverview(await api.overview(next));
+        setChat(null);
+        setShown(null);
+        setDraft(EMPTY);
+        if (go) setPage("chat");
+      }),
+    [attempt],
+  );
+
+  useEffect(() => {
+    void loadSkills();
+    // Go on where the user was.
+    void attempt(async () => {
+      const found = await api.connection();
+      setConnection(found);
+      // The page stays when the first connection is saved, because checking it may fail.
+      if (!found.connection) setPage("connection");
+      const [last] = await api.recentProjects();
+      if (last) await enter(last, Boolean(found.connection));
+    });
+  }, [attempt, enter, loadSkills]);
+
+  useEffect(() => {
+    if (!folder) return;
+    const stop = api.onProgress(({ folder: where, conversation, event }) => {
+      if (where !== folder) return;
+      if (event?.kind === "document") {
+        setChange((count) => count + 1);
+        if (conversation === chat || chat === null) setShown({ kind: "document", name: event.name, version: null });
+      }
+      if (event?.kind === "entry" && event.entry.kind === "tool" && event.entry.action === "learn") void loadSkills();
+      if (event?.kind !== "text") void refresh();
+    });
+    return () => void stop.then((stop) => stop());
+  }, [folder, chat, refresh, loadSkills]);
+
+  if (!connection) return problem ? <Problem>{problem}</Problem> : null;
+  // Nothing works without an account.
+  const page = connection.connection ? wanted : "connection";
+  const engine = connection.connection ? connectionName(connection.connection) : "Chưa có";
+
+  const choose = () =>
+    attempt(async () => {
+      const next = await open({ directory: true, title: "Chọn thư mục dự án" });
+      if (next) await enter(next);
+    });
+  const start = (next: Partial<Draft>) => {
+    setChat(null);
+    setDraft({ ...EMPTY, ...next });
+    setPage("chat");
+  };
+  const use = (skill: Skill) => start({ skill: skill.id, text: skill.example });
+  const preview = folder && shown && (page === "chat" || page === "library");
+
+  return (
+    <div className="shell">
+      <Sidebar
+        project={folder && fileName(folder)}
+        page={page}
+        chat={chat}
+        overview={overview}
+        connection={engine}
+        onPage={setPage}
+        onNew={() => start({})}
+        onChat={(id) => {
+          if (id !== chat) setDraft(EMPTY);
+          setChat(id);
+          setPage("chat");
+        }}
+        onDelete={(id) =>
+          void attempt(async () => {
+            await api.deleteConversation(folder!, id);
+            if (id === chat) setChat(null);
+            await refresh();
+          })
+        }
+      />
+      <div className="stage" style={preview ? { gridTemplateColumns: `minmax(360px, ${100 - width}fr) 6px minmax(340px, ${width}fr)` } : undefined}>
+        <main>
+          {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
+          {page === "connection" ? (
+            <ConnectionScreen view={connection} onChange={loadConnection} onDone={connection.connection ? () => setPage(folder ? "chat" : "projects") : undefined} />
+          ) : page === "skills" ? (
+            <Skills skills={skills} canUse={Boolean(folder)} onUse={use} onChange={loadSkills} />
+          ) : page === "projects" || !folder ? (
+            <Projects current={folder} onOpen={(next) => void enter(next)} onChoose={choose} />
+          ) : page === "library" ? (
+            <Library folder={folder} documents={overview.documents} shown={shown} onShow={setShown} onChange={refresh} />
+          ) : (
+            <Chat
+              folder={folder}
+              id={chat}
+              draft={draft}
+              skills={skills}
+              document={shown?.kind === "document" ? shown.name : null}
+              answering={overview.answering}
+              engine={engine}
+              onDraft={setDraft}
+              onStarted={setChat}
+              onShow={setShown}
+            />
+          )}
+        </main>
+        {preview && (
+          <>
+            <Divider onMove={setWidth} />
+            <Preview
+              key={folder}
+              folder={folder}
+              shown={shown}
+              change={change}
+              onShow={setShown}
+              onQuote={(quote) => {
+                setDraft((draft) => ({ ...draft, quote }));
+                setPage("chat");
+              }}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Changes how much room the preview gets, in percent. */
+function Divider({ onMove }: { onMove: (width: number) => void }) {
+  return (
+    <div
+      className="divider"
+      onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+      onPointerMove={(event) => {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        const stage = event.currentTarget.parentElement!.getBoundingClientRect();
+        const share = ((stage.right - event.clientX) / stage.width) * 100;
+        onMove(Math.min(75, Math.max(25, share)));
+      }}
+    />
+  );
 }

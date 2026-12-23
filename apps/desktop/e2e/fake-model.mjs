@@ -3,77 +3,125 @@ import { createServer } from "node:http";
 
 export const KEY = "e2e-key";
 
-const useCase = {
-  tac_nhan: "Bệnh nhân",
-  mo_ta: "Bệnh nhân chọn bác sĩ và giờ khám trên trang web.",
-  tien_dieu_kien: "Bệnh nhân đã đăng nhập.",
-  ket_qua: "Lịch khám được ghi nhận.",
-  luong_chinh: "1. Bệnh nhân chọn bác sĩ.\n2. Hệ thống hiện các ca còn trống.\n3. Bệnh nhân chọn ca và xác nhận.",
-  luong_thay_the: "2a. Không còn ca trống: hệ thống gợi ý ngày gần nhất.",
-  quy_tac: "1. Mỗi ca khám dài 20 phút.\n2. Lịch chỉ được hủy trước 24 giờ.",
-};
+const SRS = `# Đặc tả yêu cầu: Đặt lịch khám An Tâm
 
-const SECTIONS = {
-  "gioi-thieu": [{ muc_dich: "Mô tả yêu cầu của hệ thống đặt lịch khám.", pham_vi: "Gồm:\n- Đặt lịch\n- Hủy lịch", ds_thuat_ngu: [{ thuat_ngu: "Ca khám", giai_thich: "Khoảng thời gian 20 phút." }] }, ["TL1.1"], []],
-  "tong-quan": [{ boi_canh: "Phòng khám đang nhận lịch qua điện thoại.", rang_buoc: "- Chạy trên trình duyệt", ds_vai_tro: [{ vai_tro: "Bệnh nhân", mo_ta_vai_tro: "Đặt và hủy lịch" }] }, ["TL1.1"], []],
-  "phi-chuc-nang": [{ ds_nfr: [{ ma_nfr: "", nhom_nfr: "Hiệu năng", yeu_cau_nfr: "Trang đặt lịch mở trong 2 giây.", nguon_nfr: "" }, { ma_nfr: "", nhom_nfr: "Bảo mật", yeu_cau_nfr: "Chỉ bác sĩ phụ trách xem được hồ sơ.", nguon_nfr: "TL1.4" }] }, [], []],
-};
+| Dự án | Đặt lịch khám An Tâm |
+|---|---|
+| Phiên bản | 1.0 |
 
-const item = (title, summary, sources) => ({ id: "", title, summary, sources });
-const OUTLINE = {
-  groups: [
-    { title: "Lịch khám", items: [item("Đặt lịch khám", "Bệnh nhân chọn bác sĩ và giờ khám.", ["TL1.2"]), item("Hủy lịch khám", "Bệnh nhân hủy lịch đã đặt.", ["TL1.3"])] },
-    { title: "Nhắc lịch", items: [item("Nhắc lịch khám", "Hệ thống nhắn tin trước ngày khám.", [])] },
+[TOC]
+
+## Giới thiệu
+
+Trang web giúp bệnh nhân đặt lịch khám không cần gọi điện [[Biên bản họp.txt:1]].
+
+## Yêu cầu chức năng
+
+| Mã | Tên | Tác nhân |
+|---|---|---|
+| UC01 | Đặt lịch khám | Bệnh nhân |
+| UC02 | Hủy lịch khám | Bệnh nhân |
+`;
+const USE_CASES = `### UC01 – Đặt lịch khám
+
+1. Bệnh nhân chọn bác sĩ.
+2. Hệ thống hiện các ca còn trống, mỗi ca 20 phút [[Biên bản họp.txt:3]].
+3. Bệnh nhân chọn ca và xác nhận.
+
+### UC02 – Hủy lịch khám
+
+Bệnh nhân chỉ được hủy trước giờ khám 24 giờ [[src/booking.ts:2]].`;
+const TESTS = `# Đặt lịch
+
+| Mã | Yêu cầu | Tiêu đề | Các bước | Kết quả mong đợi | Ưu tiên |
+|---|---|---|---|---|---|
+| TC_DL_001 | UC01 | Đặt ca còn trống | 1. Chọn bác sĩ<br>2. Chọn ca 08:00<br>3. Xác nhận | Hiện "Đặt lịch thành công" | Cao |
+| TC_DL_002 | UC01 | Đặt ca đã có người | 1. Chọn ca 08:20 đã kín | Ca không chọn được | Cao |
+
+# Hủy lịch
+
+| Mã | Yêu cầu | Tiêu đề | Các bước | Kết quả mong đợi | Ưu tiên |
+|---|---|---|---|---|---|
+| TC_HL_001 | UC02 | Hủy trước đúng 24 giờ | 1. Mở lịch<br>2. Bấm **Hủy** | Lịch chuyển sang "Đã hủy" [[src/booking.ts:2]] | Cao |
+`;
+
+/** What the AI does for each request of the test: calls of tools, then an answer. */
+const SCRIPTS = [
+  [
+    "Viết SRS",
+    ["use_skill", { name: "srs" }],
+    ["list_files", {}],
+    ["read_file", { path: "Biên bản họp.txt" }],
+    ["search", { text: "24" }],
+    ["write_document", { name: "SRS.docx", content: SRS }],
+    ["add_to_document", { name: "SRS.docx", content: USE_CASES }],
+    ["check_document", { name: "SRS.docx" }],
+    "Tôi đã viết **SRS.docx** với 2 use case.\n\nCần bạn xác nhận:\n- Bệnh nhân có được đổi lịch thay vì hủy không?",
   ],
-};
-const QUESTIONS = {
-  questions: [
-    { text: "Bệnh nhân được hủy lịch trước giờ khám bao lâu?", why: "Biên bản nói 24 giờ, email nói 12 giờ.", options: ["24 giờ", "12 giờ"] },
-    { text: "Tin nhắn nhắc lịch gửi qua kênh nào?", why: "Tài liệu chỉ nói có nhắc lịch.", options: ["SMS", "Zalo", "Email"] },
+  [
+    "Thêm email",
+    ["edit_document", { name: "SRS.docx", old: "3. Bệnh nhân chọn ca và xác nhận.", new: "3. Bệnh nhân chọn ca và xác nhận.\n4. Hệ thống gửi email xác nhận." }],
+    "Đã thêm bước gửi email xác nhận vào UC01.",
   ],
-};
+  [
+    "Viết test case",
+    ["write_document", { name: "Test case.xlsx", content: TESTS }],
+    ["trace_coverage", { requirements: "SRS.docx", tests: "Test case.xlsx" }],
+    "Đã viết 3 test case. Mọi yêu cầu đều có test.",
+  ],
+  ["Lưu mẫu", ["save_skill", { title: "SRS mẫu An Tâm", description: "Viết SRS theo mẫu của An Tâm", instructions: "# SRS mẫu An Tâm\n\n1. Đọc biên bản." }], "Đã lưu kỹ năng."],
+];
 
 function text(content) {
   return typeof content === "string" ? content : (content ?? []).map((part) => part.text ?? "").join("\n");
 }
 
-/** What the AI does next: a tool call, or null when it is done. */
+/** What the AI does next: a tool call or its answer. */
 function next(messages) {
   const last = messages.findLastIndex((message) => message.role === "user");
   const request = text(messages[last].content);
-  if (messages.slice(last).some((message) => message.role === "tool")) return null;
+  const done = messages.slice(last).filter((message) => message.role === "tool").length;
   const code = /check với code là "(\d+)"/.exec(request);
-  if (code) return ["check", { code: code[1] }];
-  const section = /section = "([^"]+)"/.exec(request)?.[1];
-  if (section) {
-    const [content, sources, assumptions] = SECTIONS[section] ?? [{ ...useCase }, ["TL1.2", "HD.1"], ["Bệnh nhân được đặt lịch trước tối đa 30 ngày."]];
-    if (request.includes("Người dùng muốn sửa: ")) content.mo_ta += " Có gửi email xác nhận.";
-    return ["save_section", { section, content, sources, assumptions }];
-  }
-  if (request.includes("Việc bây giờ: tìm")) return ["save_questions", QUESTIONS];
-  if (request.includes("Việc bây giờ: lập")) return ["save_outline", OUTLINE];
-  throw new Error(`unexpected request: ${request.slice(0, 300)}`);
+  if (code) return done ? "Xong." : ["check", { code: code[1] }];
+  // The first message also holds the instructions.
+  const said = request.split("Tin nhắn của người dùng:").at(-1);
+  if (said.includes("Kể chuyện dài")) return "Ngày xưa có một dự án phần mềm. ".repeat(400);
+  const script = SCRIPTS.find(([name]) => said.includes(name));
+  if (!script) throw new Error(`unexpected request: ${said.slice(-300)}`);
+  return script[done + 1];
 }
 
 export async function startFakeModel(delay) {
+  const requests = [];
   const server = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     if (request.headers.authorization !== `Bearer ${KEY}`) return response.writeHead(401).end("{}");
     if (request.url.endsWith("/models")) return response.end('{"object":"list","data":[{"id":"fake","object":"model"}]}');
     const body = JSON.parse(Buffer.concat(chunks).toString());
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    requests.push(body);
+    const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+    await wait(delay);
     const tools = (body.tools ?? []).map((tool) => tool.function.name);
-    const call = tools.length > 0 ? next(body.messages) : null;
-    const name = call && tools.find((tool) => tool.endsWith(call[0]));
-    const delta = call
-      ? { role: "assistant", tool_calls: [{ index: 0, id: `call_${body.messages.length}`, type: "function", function: { name, arguments: JSON.stringify(call[1]) } }] }
-      : { role: "assistant", content: "Xong." };
-    const chunk = (choice) => ({ id: "c", object: "chat.completion.chunk", created: 1, model: "fake", choices: [{ index: 0, ...choice }] });
-    const events = [chunk({ delta, finish_reason: null }), { ...chunk({ delta: {}, finish_reason: call ? "tool_calls" : "stop" }), usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }];
+    // Without tools it is about something else, such as a title for the conversation.
+    const step = tools.length > 0 ? next(body.messages) : "Xong.";
+    const chunk = (choice) => ({ id: "c", object: "chat.completion.chunk", created: 1, model: "fake", choices: [{ index: 0, finish_reason: null, ...choice }] });
+    const send = (event) => response.write(`data: ${JSON.stringify(event)}\n\n`);
     response.writeHead(200, { "content-type": "text/event-stream" });
-    response.end(`${events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")}data: [DONE]\n\n`);
+    if (typeof step === "string") {
+      for (const part of step.match(/[^]{1,12}/g)) {
+        if (response.destroyed) return;
+        send(chunk({ delta: { role: "assistant", content: part } }));
+        await wait(10);
+      }
+    } else {
+      const name = tools.find((tool) => tool.endsWith(step[0]));
+      const call = { index: 0, id: `call_${body.messages.length}`, type: "function", function: { name, arguments: JSON.stringify(step[1]) } };
+      send(chunk({ delta: { role: "assistant", tool_calls: [call] } }));
+    }
+    send({ ...chunk({ delta: {}, finish_reason: typeof step === "string" ? "stop" : "tool_calls" }), usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } });
+    response.end("data: [DONE]\n\n");
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return { url: `http://127.0.0.1:${server.address().port}/v1`, stop: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}/v1`, requests, stop: () => server.close() };
 }
