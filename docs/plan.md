@@ -45,7 +45,7 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 
 | Trái: thanh bên | Giữa: trò chuyện | Phải: xem trước |
 |---|---|---|
-| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Dự án, Kết nối AI, Cài đặt | Nhắn tin, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng và model, xem AI đang đọc và viết gì, dừng, thử lại, sửa tin nhắn cũ | Tài liệu Word, Excel hoặc PDF đang viết, mục lục, tự sửa, so sánh các bản, kiểm tra không cần AI, file nguồn được trích dẫn, nút xuất |
+| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Dự án, Kết nối AI, Cài đặt | Nhắn tin, dán ảnh, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng, model và mức suy nghĩ, trả lời câu hỏi của AI bằng nút, xem các bước AI đang làm, nhắn tiếp trong lúc chờ, dừng, thử lại, sửa tin nhắn cũ, rẽ nhánh | Tài liệu Word, Excel hoặc PDF đang viết, mục lục, tự sửa, nhận xét nhiều chỗ, so sánh các bản, kiểm tra không cần AI, cảnh báo nguồn đã đổi, file nguồn được trích dẫn, nút xuất |
 
 **Một buổi làm việc**
 
@@ -77,16 +77,20 @@ Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI
 
 | Công cụ | Việc |
 |---|---|
-| Đọc và tìm | Word, Excel, PDF, mọi file chữ và mã nguồn; mỗi đoạn có số để trích dẫn |
+| Đọc và tìm | Word, Excel, PDF, mọi file chữ và mã nguồn; mỗi đoạn có số để trích dẫn. Ảnh thì AI nhìn trực tiếp và chèn được vào tài liệu |
+| Hỏi người dùng | Câu hỏi có phương án để bấm chọn. AI dừng lại chờ trả lời |
+| Báo các bước | Danh sách việc của lượt trả lời, tích dần khi xong |
 | Viết và sửa | Tạo, viết tiếp, thay đúng một đoạn; mỗi lượt sửa là một phiên bản |
-| Kiểm tra nguồn | Báo ngay khi trích dẫn tới file hoặc dòng không có thật |
+| Kiểm tra nguồn | Báo ngay khi trích dẫn tới file hoặc dòng không có thật. Fuku giữ nội dung của từng nguồn lúc viết, nên về sau biết nguồn nào đã đổi và đổi thành gì |
 | Vẽ sơ đồ use case | AI chỉ khai báo tác nhân, use case và quan hệ. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
 | Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, sơ đồ lệch với tài liệu, từ mơ hồ, ô trống, điểm cần xác nhận |
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
 | Xuất file | Word có mục lục, đánh số chương, danh sách nguồn; Excel mỗi mục một sheet; PDF dựng từ LaTeX |
 | Dựng thử PDF | Ở chế độ chuyên nghiệp, mỗi lần lưu là một lần dựng thử. AI nhận lỗi kèm số dòng để tự sửa, kể cả chữ tràn lề và ký tự thiếu |
 
-**Sẽ làm thêm:** sơ đồ quy trình và trạng thái, bản mẫu giao diện đơn giản, cảnh báo test case lỗi thời, sinh dữ liệu test theo biên và tổ hợp, đọc ảnh chụp màn hình, chia sẻ bộ kỹ năng trong nhóm.
+**Sẽ làm thêm:** sơ đồ quy trình và trạng thái, bản mẫu giao diện đơn giản, sinh dữ liệu test theo biên và tổ hợp.
+
+**Để sau, vì gửi hoặc lấy dữ liệu ngoài máy nên cần quyết định riêng:** đọc trang web, kết nối Jira và Confluence, chạy theo lịch.
 
 ## 5. Trích xuất template
 
