@@ -2,6 +2,8 @@ node_modules/
 target/
 __pycache__/
 engines/opencode/
+engines/tectonic/
+engines/latex/
 dist/
 *.log
 .DS_Store

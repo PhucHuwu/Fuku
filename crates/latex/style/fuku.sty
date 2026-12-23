@@ -1,0 +1,167 @@
+% The look of the documents that Fuku writes in its professional mode. Compile with XeLaTeX or Tectonic.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{fuku}
+
+\RequirePackage[a4paper,left=30mm,right=20mm,top=25mm,bottom=22mm,headheight=16pt,headsep=8mm,footskip=11mm]{geometry}
+\RequirePackage{etoolbox,calc,array,xltabular,multirow,makecell,booktabs,pdflscape,float,needspace,graphicx,enumitem,ragged2e,setspace,parskip,titlesec,tocloft,fancyhdr,lastpage,caption,fvextra,mathtools,multicol,newunicodechar,pifont,scrextend}
+\RequirePackage[normalem]{ulem}
+\RequirePackage[export]{adjustbox}
+\RequirePackage[table,svgnames]{xcolor}
+\RequirePackage[math-style=ISO]{unicode-math}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{forest,pgfplots,pgfgantt}
+\definecolor{accent}{HTML}{1F3A5F}
+\definecolor{soft}{HTML}{E9EEF5}
+\definecolor{faint}{HTML}{6B7280}
+\usetikzlibrary{arrows.meta,automata,backgrounds,calc,chains,decorations.pathreplacing,fit,matrix,positioning,shapes.geometric,shapes.multipart,shapes.misc,trees}
+\pgfplotsset{compat=1.18,every axis/.append style={enlarge y limits={upper,value=0.2},axis line style={black!50},tick style={black!50}},
+  cycle list={{accent,fill=accent!75,mark=*},{orange!80!black,fill=orange!60,mark=square*},{teal!80!black,fill=teal!50,mark=triangle*},{black!60,fill=black!25,mark=diamond*}}}
+\ganttset{y unit title=6mm,y unit chart=7mm,title height=1,title/.append style={fill=soft,draw=black!35},hgrid style/.style={black!15},vgrid={black!15},
+  bar height=.5,bar/.append style={fill=accent!65,draw=accent},group/.append style={fill=accent,draw=accent},milestone/.append style={fill=accent,draw=accent},link/.append style={accent}}
+\RequirePackage[unicode,hidelinks,bookmarksnumbered]{hyperref}
+\RequirePackage{xurl}
+
+% Fonts. Fuku puts copies of Times New Roman next to the document when the computer has it.
+\IfFileExists{times-regular.ttf}{%
+  \setmainfont{times}[Extension=.ttf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]%
+}{\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]}
+\setmonofont{lmmono10-regular.otf}[ItalicFont=lmmono10-italic.otf,BoldFont=lmmono10-regular.otf,Scale=MatchLowercase]
+\setmathfont{texgyretermes-math.otf}
+\newunicodechar{✓}{\ensuremath{\checkmark}}
+\newunicodechar{✔}{\ensuremath{\checkmark}}
+
+% Vietnamese words are never divided, so lines need more freedom between the words.
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\tolerance=2000
+\emergencystretch=3em
+\setstretch{1.15}
+\setlist{nosep,topsep=2pt,itemsep=2pt}
+\setlist[description]{style=nextline,leftmargin=1.5em}
+\raggedbottom
+
+\renewcommand\contentsname{Mục lục}
+\renewcommand\listfigurename{Danh sách hình}
+\renewcommand\listtablename{Danh sách bảng}
+\renewcommand\figurename{Hình}
+\renewcommand\tablename{Bảng}
+\renewcommand\appendixname{Phụ lục}
+\renewcommand\partname{Phần}
+\renewcommand\today{\the\day/\the\month/\the\year}
+\AtBeginDocument{%
+  \def\sectionautorefname{mục}\def\subsectionautorefname{mục}\def\subsubsectionautorefname{mục}%
+  \def\figureautorefname{Hình}\def\tableautorefname{Bảng}\def\equationautorefname{công thức}\def\footnoteautorefname{chú thích}%
+  \def\itemautorefname{mục}\def\appendixautorefname{Phụ lục}}
+
+
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+% The color stays inside the lines: before or after them, it would let a page end between two headings.
+\newcommand\fuku@colored{\textcolor{accent}}
+\titleformat{\section}{\Large\bfseries}{\fuku@colored{\thesection.}}{0.5em}{\fuku@colored}
+\titleformat{\subsection}{\large\bfseries}{\fuku@colored{\thesubsection.}}{0.5em}{\fuku@colored}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\fuku@colored{\thesubsubsection.}}{0.5em}{\fuku@colored}
+\titleformat{\paragraph}{\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{18pt plus 4pt}{8pt}
+\titlespacing*{\subsection}{0pt}{14pt plus 3pt}{5pt}
+\titlespacing*{\subsubsection}{0pt}{11pt plus 2pt}{4pt}
+\titlespacing*{\paragraph}{0pt}{9pt plus 2pt}{3pt}
+% A heading goes to the next page together with the start of what it is about.
+\newcommand\sectionbreak{\needspace{8\baselineskip}}
+\newcommand\subsectionbreak{\needspace{6\baselineskip}}
+\newcommand\subsubsectionbreak{\needspace{5\baselineskip}}
+\newcommand\paragraphbreak{\needspace{4\baselineskip}}
+\setlength\cftbeforesecskip{5pt}
+\renewcommand\cftsecleader{\cftdotfill{\cftdotsep}}
+\renewcommand\cfttoctitlefont{\Large\bfseries\color{accent}}
+\renewcommand\cftloftitlefont{\Large\bfseries\color{accent}}
+\renewcommand\cftlottitlefont{\Large\bfseries\color{accent}}
+\renewcommand\cftsecaftersnum{.}
+\renewcommand\cftsubsecaftersnum{.}
+\renewcommand\cftsubsubsecaftersnum{.}
+\tocloftpagestyle{fancy}
+\captionsetup{font={small,it},labelsep=period,skip=6pt}
+
+\newcommand\fuku@title{}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand\headrulewidth{0.4pt}
+\renewcommand\headrule{{\color{black!25}\hrule width\headwidth height\headrulewidth}}
+\fancyhead[L]{\small\color{faint}\nouppercase{\fuku@title}}
+\fancyhead[R]{\small\color{faint}\nouppercase{\rightmark}}
+\fancyfoot[C]{\small\color{faint}Trang \thepage/\pageref*{LastPage}}
+% The right mark is the first one of a page, the left mark would be the last one.
+\renewcommand\sectionmark[1]{\markboth{#1}{#1}}
+\renewcommand\subsectionmark[1]{}
+
+% \cover{title={...}, kind={...}, project={...}, organisation={...}, version={...}, date={...}, author={...}}
+\pgfkeys{/fuku/cover/.cd,
+  title/.store in=\fuku@cover@title, kind/.store in=\fuku@cover@kind, project/.store in=\fuku@cover@project,
+  organisation/.store in=\fuku@cover@organisation, version/.store in=\fuku@cover@version,
+  date/.store in=\fuku@cover@date, author/.store in=\fuku@cover@author}
+\newcommand\fuku@fact[2]{\ifdefvoid{#2}{}{\textbf{#1} & #2 \\[3pt]}}
+\newcommand\cover[1]{%
+  \begingroup
+  \let\fuku@cover@title\@empty\let\fuku@cover@kind\@empty\let\fuku@cover@project\@empty\let\fuku@cover@organisation\@empty
+  \let\fuku@cover@version\@empty\let\fuku@cover@date\@empty\let\fuku@cover@author\@empty
+  \pgfqkeys{/fuku/cover}{#1}%
+  \global\let\fuku@title\fuku@cover@title
+  \hypersetup{pdftitle={\fuku@cover@title},pdfauthor={\fuku@cover@author}}%
+  \thispagestyle{empty}%
+  \begin{center}
+    \ifdefvoid{\fuku@cover@organisation}{}{{\large\bfseries\MakeUppercase{\fuku@cover@organisation}\par}}
+    \vspace*{0.24\textheight}
+    \ifdefvoid{\fuku@cover@kind}{}{{\large\color{faint}\MakeUppercase{\fuku@cover@kind}\par}\vspace{10pt}}
+    {\Huge\bfseries\color{accent}\setstretch{1.1}\fuku@cover@title\par}
+    \vspace{14pt}{\color{accent}\rule{42mm}{1.2pt}\par}\vspace{18pt}
+    {\large\begin{tabular}{@{}r@{\hspace{1.2em}}l@{}}
+      \fuku@fact{Dự án}{\fuku@cover@project}%
+      \fuku@fact{Phiên bản}{\fuku@cover@version}%
+      \fuku@fact{Ngày}{\fuku@cover@date}%
+      \fuku@fact{Người viết}{\fuku@cover@author}%
+    \end{tabular}\par}
+  \end{center}
+  \clearpage
+  \endgroup}
+
+% \begin{datatable}{W{.12} X W{.2}}{ID & Name & Actor} ... \end{datatable}: goes over several pages and repeats its header.
+\newcolumntype{W}[1]{>{\RaggedRight\arraybackslash}p{\dimexpr#1\linewidth-2\tabcolsep-1.2\arrayrulewidth\relax}}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\renewcommand\tabularxcolumn[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\renewcommand\arraystretch{1.25}
+\arrayrulecolor{black!35}
+\setlength\LTpre{6pt}
+\setlength\LTpost{8pt}
+\patchcmd\LT@start{\penalty\z@}{\penalty\if@nobreak\@M\else\z@\fi}{}{\PackageWarning{fuku}{Tables may be parted from their headings}}
+\AfterEndEnvironment{datatable}{\@nobreakfalse}
+\newcommand\fuku@liststart{\ifvmode\leavevmode\par\vskip-\baselineskip\nobreak\else\par\fi}
+\newcommand\fuku@listend{\par\vspace{-\baselineskip}}
+\newenvironment{datatable}[2]{%
+  \small
+  % Lists in a cell start at its top and end at its bottom.
+  \setlist[itemize]{nosep,leftmargin=1.2em,before=\fuku@liststart,after=\fuku@listend}%
+  \setlist[enumerate]{nosep,leftmargin=1.6em,before=\fuku@liststart,after=\fuku@listend}%
+  \xltabular{\linewidth}{|#1|}\hline\rowcolor{soft}#2\\\hline\endhead}{\endxltabular}
+
+% A box for what the reader must not miss.
+\newtcolorbox{callout}[1][Lưu ý]{enhanced,breakable,colback=soft,colframe=accent,boxrule=0pt,leftrule=2.5pt,arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
+  fonttitle=\bfseries,coltitle=accent,attach title to upper={\par\smallskip},title={#1}}
+
+% Code lies in a file of its own.
+\newcommand\fukucode[1]{\VerbatimInput[fontsize=\small,breaklines,breakanywhere,frame=single,rulecolor=\color{black!20},framesep=6pt,numbers=none]{#1}}
+
+% Fuku writes these for its citations and diagrams.
+\newenvironment{sources}{\section*{Nguồn trích dẫn}\description[style=sameline,leftmargin=2.2em,font=\normalfont]\small}{\enddescription}
+\newcommand\fukucite[3]{\hyperlink{cite-#1-#2}{\textcolor{accent}{\footnotesize[#1, #3]}}}
+\newcommand\fukusource[3]{\item[{[#1]}] \forcsvlist{\fuku@anchor{#1}}{#2}#3}
+\newcommand\fuku@anchor[2]{\raisebox{1em}[0pt][0pt]{\hypertarget{cite-#1-#2}{}}}
+\newcommand\fukudiagram[2]{\par{\centering\includegraphics[width=#2,max width=\linewidth,max totalheight=0.82\textheight]{#1}\par}}
+
+% Nothing in the text may read a file. LaTeX itself looks for its fonts and pictures with the first stream, and
+% \fukucode reads with the other one.
+\let\fuku@openin\openin
+\protected\def\fuku@guard#1{%
+  \ifx#1\@inputcheck\expandafter\fuku@openin\expandafter#1\else
+  \ifx#1\FV@InFile\expandafter\expandafter\expandafter\fuku@openin\expandafter\expandafter\expandafter#1\else
+    \PackageError{fuku}{Data cannot be read from files, write the values here, such as "coordinates {(1,2) (3,4)}"}{}\fi\fi}
+\AtEndPreamble{\AtBeginDocument{\let\openin\fuku@guard}}

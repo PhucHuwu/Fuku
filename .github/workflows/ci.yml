@@ -55,13 +55,17 @@ jobs:
         with:
           path: |
             engines/opencode
+            engines/tectonic
+            engines/latex
             engines/*/node_modules
-          key: engines-${{ matrix.os }}-${{ hashFiles('engines/opencode.json', 'engines/*/package-lock.json') }}
+          key: engines-${{ matrix.os }}-${{ hashFiles('engines/*.json', 'engines/latex.mjs', 'engines/*/package-lock.json') }}
       - name: Install engines
         if: steps.engines.outputs.cache-hit != 'true'
         run: node engines/install.mjs
       - name: Engine tests
         run: cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored
+      - name: LaTeX tests
+        run: cargo test -p fuku-latex -- --ignored
 
   installer:
     name: Windows installer
@@ -78,8 +82,8 @@ jobs:
             target
           key: rust-installer-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: rust-installer-
-      - name: Install OpenCode
-        run: node engines/install.mjs opencode
+      - name: Install the engines that come with the app
+        run: node engines/install.mjs opencode tectonic latex
       - name: Build
         working-directory: apps/desktop
         run: npm ci --no-audit --no-fund && npm run bundle

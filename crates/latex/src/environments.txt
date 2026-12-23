@@ -1,0 +1,4 @@
+itemize enumerate description center flushleft flushright quote quotation minipage samepage spacing landscape multicols
+tabular tabular* tabularx longtable xltabular datatable table figure callout abstract
+equation equation* align align* gather gather* multline multline* displaymath math cases matrix pmatrix bmatrix vmatrix aligned array
+tikzpicture scope axis semilogxaxis semilogyaxis loglogaxis ganttchart forest

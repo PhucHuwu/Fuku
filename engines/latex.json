@@ -1,0 +1,38 @@
+{
+  "mirror": "https://archive.ubuntu.com/ubuntu/",
+  "archives": {
+    "pool/universe/t/texlive-base/texlive-base_2023.20240207-1_all.deb": "d5fb8e71ede65344896349498fc9d8931dfdc69892c601f0c406c2767ccd6216",
+    "pool/universe/t/texlive-base/texlive-fonts-recommended_2023.20240207-1_all.deb": "350ff2efe82e901158ef589530473c8c838fd19a75aa793da5b53d81ec41de80",
+    "pool/universe/t/texlive-base/texlive-latex-base_2023.20240207-1_all.deb": "abab46588cb0071216b440e2f7b1daaba57d768b1e8974e42c0b5a12f1c7b1d0",
+    "pool/universe/t/texlive-base/texlive-latex-recommended_2023.20240207-1_all.deb": "5dfb6d1082e5eba3a6f7fcc6f0e10c9864fceb4491abbb69d3a9480b908ae75c",
+    "pool/universe/t/texlive-extra/texlive-latex-extra_2023.20240207-1_all.deb": "db88906dc6c7d814edbb878041d75e389c6d898b76fa5dc2efe71abb9da5f0fd",
+    "pool/universe/t/texlive-base/texlive-pictures_2023.20240207-1_all.deb": "d2c81e3e52d4f53bcf00b43660096018c50c6c1eef7368fa1bdaa13d464d3638",
+    "pool/universe/t/texlive-extra/texlive-plain-generic_2023.20240207-1_all.deb": "9074b74e3f84795f1a2e2c868786da6dba134fda152afc3e9c6b24315445c8b9",
+    "pool/universe/t/texlive-base/texlive-xetex_2023.20240207-1_all.deb": "4222708e7bb02a4cd6f4d025e9d8179d6c5b2378db4eb16b865b720ceef782f3",
+    "pool/universe/l/lmodern/fonts-lmodern_2.005-1_all.deb": "fc102f8a6b349950fa2744cf390429eb704b4189dc578b375dbf12312aaa9b3c",
+    "pool/universe/t/tex-gyre/fonts-texgyre_20180621-6_all.deb": "dc743718ece939f4a868e15012e383aa9bf6501ed6857c895835911053ef250a",
+    "pool/universe/t/tex-gyre/fonts-texgyre-math_20180621-6_all.deb": "cf32a345cc4324a80dbc3b90579da469249c5863560bb8430b1d79a4d6d63aed"
+  },
+  "generic": [
+    "atbegshi", "bigintcalc", "bitset", "etexcmds", "gettitlestring", "hyphen", "iftex", "infwarerr", "intcalc", "kvdefinekeys",
+    "listofitems", "ltxcmds", "pdfescape", "pdftexcmds", "pgf", "pgfplots", "stringenc", "ulem", "unicode-data",
+    "uniquecounter", "xkeyval", "xstring", "soul", "catchfile"
+  ],
+  "latex": [
+    "adjustbox", "amsfonts", "amsmath", "appendix", "arydshln", "atveryend", "auxhook", "base", "bookmark", "booktabs", "caption",
+    "carlisle", "changepage", "chngcntr", "cleveref", "collectbox", "colortbl", "csquotes", "currfile", "diagbox", "elocalloc", "enumitem",
+    "environ", "epstopdf-pkg", "eso-pic", "etoolbox", "everysel", "extsizes", "fancyhdr", "fancyvrb", "filehook", "float", "fontspec",
+    "footmisc", "forest", "framed", "fvextra", "geometry", "graphics", "graphics-cfg", "graphics-def", "hopatch", "hycolor", "hyperref",
+    "ifmtarg", "ifoddpage", "inlinedef", "koma-script", "kvoptions", "kvsetkeys", "l3backend", "l3kernel", "l3packages", "lastpage",
+    "latexconfig", "letltxmacro", "lineno", "listings", "ltablex", "ltxkeys", "makecell", "marginnote", "mathtools", "mdframed",
+    "multirow", "needspace", "newfloat", "newunicodechar", "oberdiek", "parskip", "pdfcol", "pdflscape", "pgf", "pgf-umlsd",
+    "pgfgantt", "pgfopts", "pgfplots", "pict2e", "placeins", "ragged2e", "realboxes", "refcount", "relsize",
+    "rerunfilecheck", "sectsty", "setspace", "subfig", "tcolorbox", "tex-ini-files", "threeparttable", "threeparttablex",
+    "tikz-ext", "tikzfill", "tikzpagenodes", "titlesec", "tocloft", "todonotes", "tools", "translator", "trimspaces", "unicode-math", "upquote",
+    "url", "varwidth", "wrapfig", "xcolor", "xifthen", "xkeyval", "xltabular", "xpatch", "xurl", "zref"
+  ],
+  "fonts": [
+    "lmmono10-regular.otf", "lmmono10-italic.otf", "lmroman10-regular.otf", "lmroman10-bold.otf", "lmroman10-italic.otf", "lmroman12-regular.otf", "lmroman12-bold.otf", "lmroman12-italic.otf",
+    "texgyretermes-regular.otf", "texgyretermes-bold.otf", "texgyretermes-italic.otf", "texgyretermes-bolditalic.otf", "texgyretermes-math.otf"
+  ]
+}

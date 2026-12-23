@@ -1,0 +1,58 @@
+# Everything a document may use. LaTeX can read and write any file of the computer, so a command is only
+# listed here when none of its arguments can name a file, build the name of another command or change how
+# the rest is read. Commands that the document defines itself are renamed, see source.rs.
+
+# Parts of a document
+section subsection subsubsection paragraph subparagraph appendix tableofcontents listoffigures listoftables
+label ref pageref autoref nameref eqref hyperref hyperlink hypertarget phantomsection addcontentsline
+caption captionof footnote footnotemark footnotetext item cover
+newpage clearpage pagebreak nopagebreak linebreak nolinebreak newline par noindent indent needspace
+vspace hspace vfill hfill hfil hrulefill dotfill smallskip medskip bigskip quad qquad enspace thinspace
+centering raggedright raggedleft RaggedRight RaggedLeft Centering allowbreak nobreak sloppy fussy
+thispagestyle pagestyle thepage thesection thesubsection thesubsubsection today
+
+# Text
+textbf textit emph underline uline sout textsc texttt textrm textsf textmd textup textsl textnormal
+textsuperscript textsubscript bfseries itshape scshape ttfamily rmfamily sffamily mdseries upshape slshape
+normalfont em tiny scriptsize footnotesize small normalsize large Large LARGE huge Huge selectfont fontsize
+MakeUppercase MakeLowercase textbackslash textasciitilde textasciicircum textbar textless textgreater
+textendash textemdash textbullet textellipsis textdegree textregistered texttrademark copyright dots ldots
+checkmark ding slash
+color textcolor colorbox fcolorbox definecolor colorlet
+mbox makebox fbox framebox parbox raisebox rule resizebox scalebox rotatebox strut phantom hphantom vphantom rlap llap
+
+# Lengths and numbers
+linewidth textwidth columnwidth textheight tabcolsep arraystretch arrayrulewidth parindent parskip baselineskip
+itemsep topsep parsep leftmargin fboxsep fboxrule setlength addtolength setlist stretch setstretch relax
+setcounter addtocounter arabic roman Roman alph Alph value labelitemi labelitemii labelenumi labelenumii
+ifnum ifodd ifdim ifcase else fi or
+
+# Tables and pictures
+hline cline toprule midrule bottomrule cmidrule addlinespace multicolumn multirow makecell thead tabularnewline
+endhead endfirsthead endfoot endlastfoot arraybackslash extrarowheight rowcolor cellcolor columncolor rowcolors
+arrayrulecolor includegraphics
+
+# Formulas
+frac dfrac tfrac sqrt sum prod int oint lim infty max min log ln exp sin cos tan arg sup inf gcd det mod bmod pmod
+binom text mathrm mathbf mathit mathcal mathbb mathsf mathtt operatorname left right middle big Big bigg Bigg bigl bigr Bigl Bigr
+hat bar vec tilde dot ddot widehat widetilde overline overbrace underbrace underset overset stackrel substack
+cdots vdots ddots cdot times div pm mp ast star circ bullet le leq ge geq ne neq approx equiv sim simeq cong propto
+ll gg prec succ in notin ni subset supset subseteq supseteq cup cap bigcup bigcap setminus emptyset varnothing
+forall exists nexists neg lnot land lor wedge vee oplus otimes to gets iff implies mapsto
+rightarrow leftarrow Rightarrow Leftarrow leftrightarrow Leftrightarrow longrightarrow longleftarrow Longrightarrow
+Longleftarrow Longleftrightarrow uparrow downarrow Uparrow Downarrow updownarrow nearrow searrow swarrow nwarrow
+langle rangle lfloor rfloor lceil rceil lvert rvert lVert rVert vert Vert mid nmid parallel perp angle triangle
+square blacksquare lozenge partial nabla ell hbar Re Im prime dagger ddagger therefore because colon
+limits nolimits displaystyle textstyle scriptstyle ensuremath nonumber notag tag
+alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi pi varpi rho varrho
+sigma varsigma tau upsilon phi varphi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega
+
+# Drawings
+tikz tikzset tikzstyle node nodepart draw path fill filldraw coordinate foreach breakforeach matrix clip shade shadedraw pic
+useasboundingbox pgfmathsetmacro pgfmathtruncatemacro pgfmathsetlengthmacro pgfmathparse pgfmathresult pgfmathprintnumber
+pgfplotsset addplot addlegendentry legend closedcycle forestset
+gantttitle gantttitlelist gantttitlecalendar ganttbar ganttgroup ganttmilestone ganttlink ganttnewline ganttalignnewline
+ganttset ganttlinkedbar ganttlinkedgroup ganttlinkedmilestone
+
+# Commands of its own
+newcommand providecommand renewcommand def newenvironment
