@@ -12,6 +12,7 @@
   "scripts": {
     "engines": "node engines/install.mjs",
     "typecheck": "tsc --noEmit",
+    "test": "node --test \"packages/template/test/*.test.ts\"",
     "test:engines": "node --test --test-concurrency=1 \"packages/engine/test/*.test.ts\""
   },
   "devDependencies": {
