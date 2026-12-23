@@ -1,0 +1,125 @@
+use std::{fs, path::PathBuf};
+
+use tokio::process::Command;
+
+use crate::{
+    Engine, EngineError, Provider, Result, Tool, claude::Claude, codex::Codex,
+    environment::base_environment, opencode::OpenCode, tools::ToolServer,
+};
+
+/// How to start an engine.
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub engine: Engine,
+    /// The engine's program file.
+    pub program: PathBuf,
+    /// Where the agent works. Always a folder owned by Fuku, never the user's documents.
+    pub work_dir: PathBuf,
+    /// Where Fuku keeps the engine's own files, separate from the user's personal ones.
+    pub state_dir: PathBuf,
+    /// When missing, the account signed in to the engine is used.
+    pub provider: Option<Provider>,
+}
+
+impl Options {
+    pub(crate) fn command(&self) -> Command {
+        let mut command = Command::new(&self.program);
+        command
+            .env_clear()
+            .envs(base_environment(std::env::vars_os()))
+            .current_dir(&self.work_dir);
+        command
+    }
+
+    /// Like `command`, for an engine that does not need the user's home folder, where personal settings live.
+    pub(crate) fn isolated_command(&self) -> Command {
+        let mut command = self.command();
+        command
+            .env("HOME", &self.state_dir)
+            .env("USERPROFILE", &self.state_dir);
+        command
+    }
+
+    /// With a server of the user's own there is nothing to sign in to. The problem is the key.
+    fn clarify(&self, error: EngineError) -> EngineError {
+        if self.provider.is_some() && matches!(error, EngineError::NotSignedIn(_)) {
+            EngineError::Rejected
+        } else {
+            error
+        }
+    }
+
+    pub(crate) fn failed(&self, error: impl ToString) -> EngineError {
+        EngineError::Failed {
+            engine: self.engine,
+            detail: error.to_string(),
+        }
+    }
+}
+
+/// A conversation with an agent that can only act through the given tools. Dropping it stops the engine.
+pub struct Session {
+    driver: Driver,
+    tools: ToolServer,
+    options: Options,
+}
+
+enum Driver {
+    OpenCode(OpenCode),
+    Claude(Claude),
+    Codex(Codex),
+}
+
+impl Session {
+    pub async fn open(options: Options, tools: Vec<Tool>) -> Result<Self> {
+        if let Some(provider) = &options.provider {
+            provider.check(options.engine)?;
+        }
+        for folder in [&options.work_dir, &options.state_dir] {
+            fs::create_dir_all(folder).map_err(|error| options.failed(error))?;
+        }
+        let tools = ToolServer::start(tools)
+            .await
+            .map_err(|error| options.failed(error))?;
+        let driver = match options.engine {
+            Engine::OpenCode => Driver::OpenCode(
+                OpenCode::start(&options, &tools)
+                    .await
+                    .map_err(|error| options.clarify(error))?,
+            ),
+            Engine::Claude => Driver::Claude(Claude::start(&options, &tools)?),
+            Engine::Codex => Driver::Codex(Codex::new(&options)?),
+        };
+        Ok(Self {
+            driver,
+            tools,
+            options,
+        })
+    }
+
+    /// Sends a request and waits for the agent to finish. Returns its closing message.
+    /// To cancel, drop the session. After an error, start a new one.
+    pub async fn ask(&mut self, text: &str) -> Result<String> {
+        let answer = match &mut self.driver {
+            Driver::OpenCode(engine) => engine.ask(text).await,
+            Driver::Claude(engine) => engine.ask(text).await,
+            Driver::Codex(engine) => engine.ask(text, &self.options, &self.tools).await,
+        }
+        .map_err(|error| self.options.clarify(error))?;
+        // Without its tools the agent can only claim to have done the work.
+        if !self.tools.offered() {
+            return Err(self
+                .options
+                .failed("không kết nối được với công cụ của Fuku"));
+        }
+        Ok(answer)
+    }
+
+    pub async fn close(self) {
+        match self.driver {
+            Driver::OpenCode(engine) => engine.close().await,
+            Driver::Claude(engine) => engine.close().await,
+            Driver::Codex(_) => {}
+        }
+    }
+}
