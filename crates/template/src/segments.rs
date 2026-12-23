@@ -130,6 +130,10 @@ impl Segments {
     pub fn read(&self, raw: &str) -> Option<Vec<Found>> {
         let target = clean_with_origins(raw);
         let text = target.text.as_str();
+        // Large workbooks consist mostly of fixed text, and building an expression takes long.
+        if !self.has_field() && self.show() == text {
+            return Some(Vec::new());
+        }
         let captures = self
             .pattern
             .get_or_init(|| self.to_regex())
