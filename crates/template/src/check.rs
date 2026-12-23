@@ -95,6 +95,7 @@ pub fn check_labels(sample: &[u8], labels: &Labels) -> Result<CheckResult> {
     result
         .issues
         .extend(find_leaks(&template, &compiled, &matched.data)?);
+    result.issues.extend(find_links(&template, &result.kept)?);
     result.issues.extend(find_suspects(&result.kept));
     if !result.failed() {
         result.success = Some(Success {
@@ -168,7 +169,8 @@ fn is_kept(id: &str, siblings: &[Item], compiled: &Compiled) -> bool {
             .all(|repeat| !inside(&repeat.region) || inside(&repeat.example))
 }
 
-struct Line {
+struct Line<'o> {
+    item: &'o Item,
     id: String,
     key: String,
     text: String,
@@ -199,8 +201,28 @@ fn compare(before: &Outline, after: &Outline, compiled: &Compiled) -> Vec<Issue>
         compiled.field(compiled.segments.get(id)?.only_field()?)
     });
     let actual = to_lines(after, &HashSet::new(), |_| None);
-    let (missing, extra, pairs) = diff(&expected, &actual);
+    let mut reformatted = Vec::new();
+    let (missing, extra, pairs) = diff(&expected, &actual, |a, b| {
+        let found = xlsx::compare::reformatted(a.item, b.item);
+        let same = found.is_some();
+        reformatted.extend(found.into_iter().flatten());
+        same
+    });
     let mut issues = Vec::new();
+    if let Some((first, _)) = reformatted.first() {
+        const SHOWN: usize = 3;
+        let shown = reformatted.iter().take(SHOWN);
+        let list: Vec<String> = shown
+            .map(|(a, b)| format!("{} \"{}\" thành \"{}\"", a.id, a.text, b.text))
+            .collect();
+        let more = if reformatted.len() > SHOWN { "…" } else { "" };
+        let message = format!(
+            "Có {} ô viết ngày hoặc số khác với bản mẫu của phần lặp nên sẽ hiện theo bản mẫu: {}{more}. Không cần sửa nhãn.",
+            reformatted.len(),
+            list.join(", ")
+        );
+        issues.push(Issue::warning(Some(&first.id), message));
+    }
     for (lines, what) in [(missing, "Thiếu"), (extra, "Thừa")] {
         for line in lines.iter().take(8) {
             let id = if what == "Thiếu" {
@@ -263,11 +285,11 @@ fn compare(before: &Outline, after: &Outline, compiled: &Compiled) -> Vec<Issue>
     issues
 }
 
-fn to_lines<'f>(
-    outline: &Outline,
+fn to_lines<'o, 'f>(
+    outline: &'o Outline,
     dropped: &HashSet<&str>,
     picture: impl Fn(&str) -> Option<&'f FieldInfo>,
-) -> Vec<Line> {
+) -> Vec<Line<'o>> {
     let mut lines = Vec::new();
     for part in &outline.parts {
         // Text boxes are renumbered when a repeat copies them, so they only share a prefix.
@@ -294,6 +316,7 @@ fn to_lines<'f>(
                 |field| format!("[Chèn hình: {}]", field.label),
             );
             lines.push(Line {
+                item,
                 id: item.id().into(),
                 key: format!("{place} {}", loose(&text)),
                 text,
@@ -323,11 +346,19 @@ fn weight(row: &Row) -> Option<bool> {
     filled.iter().all(|&bold| bold == first).then_some(first)
 }
 
-type Diff<'l> = (Vec<&'l Line>, Vec<&'l Line>, Vec<(&'l Line, &'l Line)>);
+type Diff<'l, 'o> = (
+    Vec<&'l Line<'o>>,
+    Vec<&'l Line<'o>>,
+    Vec<(&'l Line<'o>, &'l Line<'o>)>,
+);
 
-/// Lines only in `a`, lines only in `b`, and pairs of equal lines.
-fn diff<'l>(a: &'l [Line], b: &'l [Line]) -> Diff<'l> {
-    let keys = |lines: &'l [Line]| {
+/// Lines only in `a`, lines only in `b`, and pairs of equal lines. `same` decides about lines with different texts.
+fn diff<'l, 'o>(
+    a: &'l [Line<'o>],
+    b: &'l [Line<'o>],
+    mut same: impl FnMut(&Line<'o>, &Line<'o>) -> bool,
+) -> Diff<'l, 'o> {
+    let keys = |lines: &'l [Line<'o>]| {
         lines
             .iter()
             .map(|line| line.key.as_str())
@@ -338,6 +369,15 @@ fn diff<'l>(a: &'l [Line], b: &'l [Line]) -> Diff<'l> {
         let (left, right) = (&a[change.old_range()], &b[change.new_range()]);
         if matches!(change, DiffOp::Equal { .. }) {
             pairs.extend(left.iter().zip(right));
+        } else if left.len() == right.len() {
+            for (left, right) in left.iter().zip(right) {
+                if same(left, right) {
+                    pairs.push((left, right));
+                } else {
+                    missing.push(left);
+                    extra.push(right);
+                }
+            }
         } else {
             missing.extend(left);
             extra.extend(right);
@@ -399,6 +439,44 @@ fn find_leaks(template: &Template, compiled: &Compiled, data: &Data) -> Result<V
         }
     }
     Ok(issues)
+}
+
+/// Addresses that people do not see because they are behind a text or a picture.
+fn find_links(template: &Template, kept: &[Kept]) -> Result<Option<Issue>> {
+    static FORMULA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<f[ >][^<]*</f>").unwrap());
+    static ADDRESS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"(?i)\b(?:https?|ftp|file)://[^\s"&<]+"#).unwrap());
+    const SHOWN: usize = 5;
+    let package = Package::open(&template.file)?;
+    let mut addresses = package.addresses();
+    for name in package.xml_names() {
+        let text = package.text(&name);
+        let formulas = FORMULA.find_iter(&text).map(|found| found.as_str());
+        let found = formulas.flat_map(|formula| ADDRESS.find_iter(formula));
+        addresses.extend(found.map(|address| address.as_str().to_string()));
+    }
+    addresses.retain(|address| {
+        let address = address.trim_start_matches("mailto:");
+        !kept.iter().any(|kept| kept.text.contains(address))
+    });
+    if addresses.is_empty() {
+        return Ok(None);
+    }
+    let shown = addresses.iter().take(SHOWN);
+    let list: Vec<String> = shown
+        .map(|address| format!("\"{}\"", shorten(address, 90)))
+        .collect();
+    let more = match addresses.len().saturating_sub(SHOWN) {
+        0 => String::new(),
+        more => format!(" và {more} địa chỉ khác"),
+    };
+    Ok(Some(Issue::warning(
+        None,
+        format!(
+            "Liên kết tới {}{more} vẫn nằm trong template và sẽ có trong mọi tài liệu mới.",
+            list.join(", ")
+        ),
+    )))
 }
 
 fn collect_values<'d>(data: &'d Data, compiled: &Compiled, out: &mut BTreeSet<&'d str>) {

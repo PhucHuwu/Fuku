@@ -138,6 +138,8 @@ fn read_cell(workbook: &Workbook, cell: Node) -> Option<Paragraph> {
         return None;
     }
     let look = workbook.styles.of(dom, cell);
+    let plain = formula.is_none() && dom.child(cell, "v").is_some();
+    let is_number = plain && matches!(dom.attr(cell, "t"), None | Some("n"));
     let runs = dom.find(cell, &["r"]);
     let bold = |&run: &Node| {
         dom.child(run, "rPr")
@@ -159,6 +161,7 @@ fn read_cell(workbook: &Workbook, cell: Node) -> Option<Paragraph> {
         bold,
         fixed: formula.is_some().then_some(Fixed::Formula),
         formula,
+        format: is_number.then_some(look.format),
         ..Paragraph::default()
     })
 }

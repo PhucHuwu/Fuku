@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// Number format of a cell.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Format {
     General,
     /// "@": what is typed into the cell stays text.
@@ -26,7 +26,7 @@ pub enum DatePart {
     Text(String),
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Section {
     /// Digits of the integer part and the text between them. None stands for a digit.
     integer: Vec<Option<String>>,

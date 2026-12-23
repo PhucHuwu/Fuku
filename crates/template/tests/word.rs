@@ -5,10 +5,12 @@ mod common;
 use std::collections::HashSet;
 
 use common::{
-    build, check, data, fixture, hidden_text, labels, lines_of, messages, part, part_names,
+    add_part, build, check, data, drop_unused_fields, edit_part, fixture, hidden_text, labels,
+    lines_of, messages, part, part_names,
 };
 use fuku_template::{
-    BlockLabel, ContentLabel, Data, Labels, Level, RepeatLabel, read_outline, render,
+    BlockLabel, ContentLabel, Data, Labels, Level, RemoveLabel, RepeatLabel, check_labels,
+    read_outline, render,
 };
 use regex::Regex;
 use serde_json::{Value, json};
@@ -279,6 +281,104 @@ mod filling {
         let file = render(&build(SRS).template, &Data::new()).unwrap();
         assert!(lines_of(&file).iter().any(|line| line == "Người lập | "));
         assert!(!hidden_text(&file).contains('«'));
+    }
+}
+
+/// Things that Word and people do, but the generated samples do not have.
+mod unusual_files {
+    use super::*;
+
+    #[test]
+    fn word_templates_and_files_with_macros_become_plain_documents() {
+        const PLAIN: &str =
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
+        let types = "[Content_Types].xml";
+        let template = edit_part(&fixture(SRS), types, |xml| {
+            xml.replace(PLAIN, &PLAIN.replace("document.main", "template.main"))
+        });
+        let with_macros = edit_part(&fixture(SRS), types, |xml| {
+            let main = "application/vnd.ms-word.document.macroEnabled.main+xml";
+            let binary = r#"<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/><Default "#;
+            xml.replace(PLAIN, main).replacen("<Default ", binary, 1)
+        });
+        let with_macros = edit_part(&with_macros, "word/_rels/document.xml.rels", |xml| {
+            let kind = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
+            let link =
+                format!(r#"<Relationship Id="rId99" Type="{kind}" Target="vbaProject.bin"/>"#);
+            xml.replace("</Relationships>", &format!("{link}</Relationships>"))
+        });
+        let with_macros = add_part(&with_macros, "word/vbaProject.bin", "Sub Old()");
+        for sample in [template, with_macros] {
+            let result = check_labels(&sample, &labels(SRS)).unwrap();
+            assert_eq!(messages(&result), "");
+            let file = result.success.unwrap().template.file;
+            assert!(part(&file, types).contains(PLAIN));
+            assert!(!part_names(&file).contains(&"word/vbaProject.bin".to_string()));
+        }
+    }
+
+    #[test]
+    fn removed_tables_and_rows_are_gone() {
+        let mut labels = labels(SRS);
+        labels.repeats.retain(|repeat| repeat.name != "lich_su");
+        labels.blocks.retain(|block| {
+            !["b10.", "b7.r5."]
+                .iter()
+                .any(|start| block.id.starts_with(start))
+        });
+        drop_unused_fields(&mut labels);
+        for (from, to) in [("b9", "b10"), ("b7.r5", "b7.r5")] {
+            labels.remove.push(RemoveLabel {
+                from: from.into(),
+                to: to.into(),
+                why: String::new(),
+            });
+        }
+        let result = check(SRS, &labels);
+        assert_eq!(messages(&result), "");
+        let lines = lines_of(&result.success.unwrap().template.file).join("\n");
+        assert!(lines.contains("Người lập"), "{lines}");
+        for gone in ["Người duyệt", "Lịch sử thay đổi", "Người sửa"] {
+            assert!(!lines.contains(gone), "{gone} in {lines}");
+        }
+    }
+
+    #[test]
+    fn addresses_behind_links_are_pointed_out() {
+        let link = |id: &str, target: &str| {
+            format!(
+                r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{target}" TargetMode="External"/>"#
+            )
+        };
+        let sample = edit_part(&fixture(SRS), "word/_rels/document.xml.rels", |xml| {
+            let links = link("rId98", "https://jira.example.com/AT")
+                + &link("rId99", "https://example.com/cu");
+            xml.replace("</Relationships>", &format!("{links}</Relationships>"))
+        });
+        // One link on a heading that stays, one on a value that is replaced.
+        let sample = edit_part(&sample, "word/document.xml", |xml| {
+            let texts = [("Mục đích", "rId98"), ("AT-SRS-01", "rId99")];
+            texts.iter().fold(xml, |xml, (text, id)| {
+                let end = xml.find(&format!(">{text}</w:t></w:r>")).unwrap();
+                let start = xml[..end].rfind("<w:r>").unwrap();
+                let end = end + text.len() + "></w:t></w:r>".len();
+                format!(
+                    r#"{}<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="{id}">{}</w:hyperlink>{}"#,
+                    &xml[..start],
+                    &xml[start..end],
+                    &xml[end..]
+                )
+            })
+        });
+        let result = check_labels(&sample, &labels(SRS)).unwrap();
+        assert_eq!(messages(&result), "");
+        let warnings = result.issues.iter().map(|issue| issue.message.as_str());
+        assert_eq!(
+            warnings.collect::<Vec<_>>(),
+            [
+                "Liên kết tới \"https://jira.example.com/AT\" vẫn nằm trong template và sẽ có trong mọi tài liệu mới."
+            ]
+        );
     }
 }
 

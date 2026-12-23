@@ -1,6 +1,6 @@
 //! Looks of cells.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use super::number::Format;
 use crate::{
@@ -24,7 +24,7 @@ pub struct Styles {
 
 #[derive(Clone, Debug)]
 pub struct Look {
-    pub format: Format,
+    pub format: Arc<Format>,
     pub bold: bool,
     /// Size of the letters.
     pub size: f64,
@@ -40,7 +40,7 @@ const NORMAL_SIZE: f64 = 11.0;
 impl Default for Look {
     fn default() -> Self {
         Self {
-            format: Format::General,
+            format: Arc::new(Format::General),
             bold: false,
             size: NORMAL_SIZE,
             fill: None,
@@ -72,12 +72,12 @@ impl Styles {
             let items = dom.child(sheet, name).map(|list| dom.children(list));
             items.unwrap_or_default()
         };
-        let formats: HashMap<u32, Format> = list("numFmts")
+        let formats: HashMap<u32, Arc<Format>> = list("numFmts")
             .into_iter()
             .filter_map(|format| {
                 let id = number(dom, format, "numFmtId")?;
                 let code = dom.attr(format, "formatCode")?;
-                Some((id, Format::new(code, date1904)))
+                Some((id, Arc::new(Format::new(code, date1904))))
             })
             .collect();
         let letters: Vec<Look> = list("fonts")
@@ -104,7 +104,7 @@ impl Styles {
                 format: formats
                     .get(&format)
                     .cloned()
-                    .unwrap_or_else(|| Format::builtin(format, date1904)),
+                    .unwrap_or_else(|| Arc::new(Format::builtin(format, date1904))),
                 fill: fills.get(id("fillId") as usize).cloned().flatten(),
                 wraps: dom
                     .child(look, "alignment")

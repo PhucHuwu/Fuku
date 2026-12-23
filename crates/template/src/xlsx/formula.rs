@@ -1,11 +1,6 @@
 //! References to cells, alone and inside formulas.
 
-use std::{
-    fmt::{self, Display, Write},
-    sync::LazyLock,
-};
-
-use regex::Regex;
+use std::fmt::{self, Display, Write};
 
 pub const MAX_ROW: u32 = 1 << 20;
 const MAX_COLUMN: u32 = 1 << 14;
@@ -253,31 +248,38 @@ fn area(text: &str) -> Option<(Corner, Option<Corner>, usize)> {
 
 /// Reads "B5", "$B$5", "B" or "5".
 pub fn corner(word: &str) -> Option<Corner> {
-    static PATTERN: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^(?:(\$?)([A-Za-z]{1,3}))?(?:(\$?)(\d{1,7}))?$").unwrap());
-    let found = PATTERN.captures(word)?;
-    let column = match found.get(2) {
-        Some(letters) => Some(Line {
-            at: column_number(letters.as_str())?,
-            fixed: &found[1] == "$",
+    /// The letters or digits at the start, and whether they are fixed. Called for every cell again and again,
+    /// so this is not a regular expression.
+    fn line<'w>(rest: &mut &'w str, most: usize, is: fn(&u8) -> bool) -> Option<(&'w str, bool)> {
+        let name = rest.strip_prefix('$').unwrap_or(rest);
+        let length = name.bytes().take_while(is).count();
+        if !(1..=most).contains(&length) {
+            return None;
+        }
+        let fixed = name.len() < rest.len();
+        let (name, after) = name.split_at(length);
+        *rest = after;
+        Some((name, fixed))
+    }
+    let mut rest = word;
+    let column = match line(&mut rest, 3, u8::is_ascii_alphabetic) {
+        Some((letters, fixed)) => Some(Line {
+            at: column_number(letters)?,
+            fixed,
         }),
         None => None,
     };
-    let row = match found.get(4) {
-        Some(digits) => {
-            let row = digits
-                .as_str()
-                .parse()
-                .ok()
-                .filter(|row| (1..=MAX_ROW).contains(row));
+    let row = match line(&mut rest, 7, u8::is_ascii_digit) {
+        Some((digits, fixed)) => {
+            let row = digits.parse().ok();
             Some(Line {
-                at: row?,
-                fixed: &found[3] == "$",
+                at: row.filter(|row| (1..=MAX_ROW).contains(row))?,
+                fixed,
             })
         }
         None => None,
     };
-    (column.is_some() || row.is_some()).then_some(Corner { column, row })
+    (rest.is_empty() && (column.is_some() || row.is_some())).then_some(Corner { column, row })
 }
 
 /// A block of cells such as A5:H9. Whole columns have no rows, whole rows have no columns.
@@ -308,6 +310,22 @@ impl Area {
             rows: self.rows.map(|_| (from, to)),
             ..self
         }
+    }
+
+    /// The same columns, from one row to another.
+    pub fn at_rows(self, from: u32, to: u32) -> Self {
+        Self {
+            rows: Some((from, to)),
+            ..self
+        }
+    }
+
+    pub fn overlaps(&self, other: &Self) -> bool {
+        let meet = |a: Option<(u32, u32)>, b: Option<(u32, u32)>| match (a, b) {
+            (Some((a, b)), Some((c, d))) => a <= d && c <= b,
+            _ => true,
+        };
+        meet(self.columns, other.columns) && meet(self.rows, other.rows)
     }
 
     pub fn contains(&self, column: u32, row: u32) -> bool {

@@ -1,10 +1,12 @@
 //! Shared model for Word and Excel. Labelling, matching and self-checks only work on this model,
 //! so they do not need to know the original file type.
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+use crate::xlsx::number::Format;
 
 /// The sample cannot be used. The message can be shown to the user as is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +54,9 @@ pub struct Paragraph {
     /// The formula of an Excel cell. `text` is its last result.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub formula: Option<String>,
+    /// How an Excel cell shows the number or date it holds.
+    #[serde(skip)]
+    pub(crate) format: Option<Arc<Format>>,
     /// For footnotes: the paragraph the note is attached to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub anchor: Option<String>,

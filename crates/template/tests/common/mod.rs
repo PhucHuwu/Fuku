@@ -36,6 +36,25 @@ pub fn messages(result: &CheckResult) -> String {
         .join("\n")
 }
 
+/// Removes fields that no label uses any more.
+pub fn drop_unused_fields(labels: &mut Labels) {
+    let used: Vec<String> = labels
+        .blocks
+        .iter()
+        .map(|block| block.text.clone())
+        .chain(
+            labels
+                .contents
+                .iter()
+                .map(|content| format!("{{{{{}}}}}", content.field)),
+        )
+        .collect();
+    labels.fields.retain(|field| {
+        let tag = format!("{{{{{}}}}}", field.name);
+        field.everywhere.is_some() || used.iter().any(|text| text.contains(&tag))
+    });
+}
+
 pub fn data(json: serde_json::Value) -> Data {
     serde_json::from_value(json).unwrap()
 }

@@ -167,6 +167,7 @@ impl Builder<'_, '_> {
             self.fill_outside(sheet)?;
             self.drop_drawings(sheet)?;
         }
+        self.find_crossing_merges();
         let plan = self.plan(&mut manifest);
         for (index, columns) in self.merged_columns() {
             if let Some(spec) = manifest.repeat(&compiled.repeats[index].name) {
@@ -373,6 +374,30 @@ impl Builder<'_, '_> {
             });
         }
         plan
+    }
+
+    /// Merged cells that reach into a repeat but end in the middle of it: probably the repeat starts or ends elsewhere.
+    fn find_crossing_merges(&mut self) {
+        for repeat in &self.repeats {
+            let (first, last) = repeat.region;
+            let crosses = |area: &Area| {
+                let (top, bottom) = area.all_rows();
+                let from_above = top < first && (first..last).contains(&bottom);
+                let from_below = bottom > last && (first + 1..=last).contains(&top);
+                from_above || from_below
+            };
+            let sheet = self.workbook.sheets[repeat.sheet].root;
+            let areas = merged(&self.workbook.package.dom, sheet);
+            if let Some(area) = areas.iter().find(|area| crosses(area)) {
+                let sheet = repeat.sheet + 1;
+                let message = format!(
+                    "Ô gộp {area} ở trang tính \"{}\" nằm vắt qua mép của phần lặp \"{}\" (s{sheet}!{first}–s{sheet}!{last}). Hãy kiểm tra lại dòng đầu và dòng cuối của phần lặp.",
+                    self.names[repeat.sheet], self.compiled.repeats[repeat.index].name
+                );
+                let id = format!("s{sheet}!{first}");
+                self.issues.push(Issue::warning(Some(&id), message));
+            }
+        }
     }
 
     /// Cells merged across several instances of a repeat, e.g. one screen for three test cases. New documents merge
