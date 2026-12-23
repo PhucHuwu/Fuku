@@ -11,7 +11,10 @@ use std::{
 };
 
 use fake_model::{FakeModel, KEY, Step};
-use fuku_engine::{Engine, EngineError, Options, Protocol, Provider, Session, Tool, find_engine};
+use fuku_engine::{
+    ChatGpt, Engine, EngineError, Options, Protocol, Provider, Session, Tool, check_connection,
+    find_engine,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -450,4 +453,57 @@ async fn explains_that_an_engine_is_missing() {
         Session::open(options, vec![]).await.err(),
         Some(EngineError::NotInstalled(Engine::Claude))
     );
+}
+
+/// The whole sign-in needs an account. This goes as far as the page where the user would sign in.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the real engines"]
+async fn a_chatgpt_sign_in_can_be_started_and_cancelled() {
+    let machine = Machine::new();
+    let options = machine.options(Engine::OpenCode, None);
+    let sign_in = ChatGpt::start(&options).await.unwrap();
+    assert!(sign_in.url.contains("127.0.0.1"), "{}", sign_in.url);
+    let waiting = tokio::time::timeout(Duration::from_secs(2), sign_in.finish()).await;
+    assert!(waiting.is_err(), "nobody has signed in: {waiting:?}");
+    assert!(!ChatGpt::is_signed_in(&options).await.unwrap());
+    ChatGpt::sign_out(&options).await.unwrap();
+}
+
+/// Conversations contain the user's documents, so nothing of them may stay behind.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the real engines"]
+async fn opencode_keeps_no_conversations() {
+    let machine = Machine::new();
+    let model = FakeModel::start(vec![Step::Say("Đã đọc.")]).await;
+    let options = machine.options(Engine::OpenCode, Some(model.provider(Protocol::OpenAiChat)));
+    let state = options.state_dir.clone();
+    let mut session = Session::open(options, vec![save_section(&Saved::default())])
+        .await
+        .unwrap();
+    session.ask("CONFIDENTIAL-PLAN-7291").await.unwrap();
+    session.close().await;
+    let mut folders = vec![state];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap().map(Result::unwrap) {
+            if entry.file_type().unwrap().is_dir() {
+                folders.push(entry.path());
+            } else if let Ok(data) = fs::read(entry.path()) {
+                let text = String::from_utf8_lossy(&data);
+                assert!(
+                    !text.contains("CONFIDENTIAL-PLAN-7291"),
+                    "{:?}",
+                    entry.path()
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the real engines"]
+async fn a_model_without_tools_does_not_pass_the_connection_check() {
+    let machine = Machine::new();
+    let model = FakeModel::start(vec![Step::Say("Xong.")]).await;
+    let options = machine.options(Engine::OpenCode, Some(model.provider(Protocol::OpenAiChat)));
+    assert_eq!(check_connection(options).await, Err(EngineError::NoTools));
 }
