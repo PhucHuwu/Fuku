@@ -8,7 +8,23 @@ mod desk;
 
 use tauri::Manager;
 
+/// Lets a test control the web view on Windows, which ignores the usual environment variables for that.
+fn open_debug_port(config: &mut tauri::Config) {
+    let port = std::env::var("FUKU_DEBUG_PORT").ok();
+    let Some(port) = port.and_then(|port| port.parse::<u16>().ok()) else {
+        return;
+    };
+    for window in &mut config.app.windows {
+        // The first part is what Tauri sets by itself.
+        window.additional_browser_args = Some(format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
+        ));
+    }
+}
+
 fn main() {
+    let mut context = tauri::generate_context!();
+    open_debug_port(context.config_mut());
     tauri::Builder::default()
         // Two windows of Fuku would work on the same files.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -58,6 +74,6 @@ fn main() {
             commands::delete_skill,
             commands::open_file,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("the window could not be opened");
 }
