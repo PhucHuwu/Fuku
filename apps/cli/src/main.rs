@@ -1,0 +1,274 @@
+//! Tries Fuku's engines and template extraction from a terminal, before there is an app.
+
+mod output;
+
+use std::{
+    env,
+    error::Error,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
+
+use clap::{Parser, Subcommand, ValueEnum};
+use fuku_engine::{Engine, EngineError, Options, Protocol, Provider, Session, find_engine};
+use fuku_labelling::{Progress, label};
+use fuku_template::{Data, Labels, Template, check_labels, render};
+
+/// Holds the key of the user's own model server, so that it never shows up in the history of the terminal.
+const KEY: &str = "FUKU_API_KEY";
+
+type Outcome<T = ()> = Result<T, Box<dyn Error>>;
+
+#[derive(Parser)]
+#[command(
+    name = "fuku",
+    about = "Bản thử nghiệm của Fuku: tạo template từ tài liệu mẫu"
+)]
+struct Arguments {
+    /// Nơi chứa các engine đi kèm
+    #[arg(long, global = true, default_value = "engines")]
+    engines: PathBuf,
+    #[command(subcommand)]
+    action: Action,
+}
+
+#[derive(Subcommand)]
+enum Action {
+    /// Kiểm tra máy này có những engine nào
+    Engines,
+    /// Đăng nhập tài khoản cho Codex hoặc OpenCode
+    Login { engine: Name },
+    /// Hỏi thử một câu để kiểm tra kết nối (tốn một lượt dùng rất nhỏ)
+    Test {
+        #[command(flatten)]
+        model: Model,
+    },
+    /// Nhờ AI gán nhãn một file mẫu rồi dựng template
+    Template {
+        /// File mẫu .docx hoặc .xlsx. Nội dung file được gửi tới dịch vụ AI bạn chọn
+        file: PathBuf,
+        #[command(flatten)]
+        model: Model,
+        #[arg(long, default_value = "output")]
+        output: PathBuf,
+    },
+    /// Dựng lại template sau khi sửa tay file nhãn
+    Check {
+        file: PathBuf,
+        labels: PathBuf,
+        #[arg(long, default_value = "output")]
+        output: PathBuf,
+    },
+    /// Điền nội dung vào template
+    Fill {
+        /// Thư mục kết quả của lệnh template
+        folder: PathBuf,
+        /// Nội dung cần điền, cùng dạng với file data.json trong thư mục đó
+        data: PathBuf,
+        /// File kết quả
+        target: PathBuf,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Name {
+    Claude,
+    Codex,
+    Opencode,
+}
+
+impl From<Name> for Engine {
+    fn from(name: Name) -> Self {
+        match name {
+            Name::Claude => Self::Claude,
+            Name::Codex => Self::Codex,
+            Name::Opencode => Self::OpenCode,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Api {
+    OpenaiChat,
+    OpenaiResponses,
+    Anthropic,
+}
+
+#[derive(clap::Args)]
+struct Model {
+    #[arg(long, value_enum, default_value = "claude")]
+    engine: Name,
+    /// Địa chỉ máy chủ AI riêng. Khóa API đặt trong biến môi trường FUKU_API_KEY
+    #[arg(long, requires = "model", requires = "api")]
+    url: Option<String>,
+    /// Tên model trên máy chủ riêng
+    #[arg(long, requires = "url")]
+    model: Option<String>,
+    /// Chuẩn API của máy chủ riêng
+    #[arg(long, value_enum, requires = "url")]
+    api: Option<Api>,
+}
+
+impl Model {
+    fn provider(&self) -> Outcome<Option<Provider>> {
+        let (Some(url), Some(model), Some(api)) = (&self.url, &self.model, self.api) else {
+            return Ok(None);
+        };
+        let api_key = env::var(KEY).map_err(|_| format!("Chưa đặt biến môi trường {KEY}."))?;
+        Ok(Some(Provider {
+            protocol: match api {
+                Api::OpenaiChat => Protocol::OpenAiChat,
+                Api::OpenaiResponses => Protocol::OpenAiResponses,
+                Api::Anthropic => Protocol::Anthropic,
+            },
+            base_url: url.clone(),
+            api_key,
+            model: model.clone(),
+        }))
+    }
+}
+
+fn main() -> ExitCode {
+    match run(Arguments::parse()) {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(arguments: Arguments) -> Outcome<ExitCode> {
+    let engines = &arguments.engines;
+    match arguments.action {
+        Action::Engines => {
+            for engine in [Engine::Claude, Engine::Codex, Engine::OpenCode] {
+                match find_engine(engine, engines) {
+                    Some(program) => println!("{engine}: {}", program.display()),
+                    None => println!("{engine}: chưa có"),
+                }
+            }
+        }
+        Action::Login { engine } => return login(options(engine.into(), None, engines)?),
+        Action::Test { model } => {
+            let options = options(model.engine.into(), model.provider()?, engines)?;
+            let answer = runtime()?.block_on(async {
+                let mut session = Session::open(options, vec![ping()]).await?;
+                let answer = session.ask("Trả lời đúng một câu ngắn: Kết nối tốt.").await;
+                session.close().await;
+                answer
+            })?;
+            println!("{answer}");
+        }
+        Action::Template {
+            file,
+            model,
+            output,
+        } => {
+            let sample = read(&file)?;
+            let options = options(model.engine.into(), model.provider()?, engines)?;
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            println!("Đang gửi nội dung \"{name}\" cho {}…", options.engine);
+            let work = label(options, &name, sample.clone(), show);
+            let labelled = runtime()?.block_on(work)?;
+            println!("AI đã lưu nhãn {} lần.", labelled.attempts);
+            return output::write(&output, &file, &sample, &labelled.labels, &labelled.result);
+        }
+        Action::Check {
+            file,
+            labels,
+            output,
+        } => {
+            let sample = read(&file)?;
+            let labels: Labels = parse(&labels)?;
+            let result = check_labels(&sample, &labels)?;
+            return output::write(&output, &file, &sample, &labels, &result);
+        }
+        Action::Fill {
+            folder,
+            data,
+            target,
+        } => {
+            let template = Template {
+                file: read(&output::template_in(&folder)?)?,
+                manifest: parse(&folder.join(output::MANIFEST))?,
+            };
+            let data: Data = parse(&data)?;
+            output::create(&target, &render(&template, &data)?)?;
+            println!("Đã tạo {}", target.display());
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn show(progress: Progress) {
+    match progress {
+        Progress::Reading { page, pages } => println!("  Đọc trang {page}/{pages}"),
+        Progress::Checked {
+            attempt,
+            errors,
+            warnings,
+        } => println!("  Kiểm tra lần {attempt}: {errors} lỗi, {warnings} cảnh báo"),
+    }
+}
+
+/// An agent without tools counts as not connected, so the test offers a harmless one.
+fn ping() -> fuku_engine::Tool {
+    fuku_engine::Tool::new(
+        "ping",
+        "Chỉ để kiểm tra kết nối",
+        |_: serde_json::Map<String, serde_json::Value>| Ok("pong".into()),
+    )
+}
+
+fn options(engine: Engine, provider: Option<Provider>, engines: &Path) -> Outcome<Options> {
+    let program = find_engine(engine, engines).ok_or(EngineError::NotInstalled(engine))?;
+    let folder = data_folder()?;
+    Ok(Options {
+        engine,
+        program: std::path::absolute(program)?,
+        work_dir: folder.join("work"),
+        state_dir: folder.join("engines"),
+        provider,
+    })
+}
+
+/// Where Fuku keeps its own files, apart from the user's documents.
+fn data_folder() -> Outcome<PathBuf> {
+    if let Some(folder) = env::var_os("LOCALAPPDATA") {
+        return Ok(PathBuf::from(folder).join("Fuku"));
+    }
+    let home = env::home_dir().ok_or("Không tìm thấy thư mục của người dùng.")?;
+    Ok(home.join(".local").join("share").join("fuku"))
+}
+
+fn login(options: Options) -> Outcome<ExitCode> {
+    let Some(mut command) = options.sign_in()? else {
+        println!(
+            "Fuku dùng tài khoản bạn đã đăng nhập trong Claude Code. Hãy mở Claude Code và đăng nhập ở đó, rồi chạy: fuku test"
+        );
+        return Ok(ExitCode::SUCCESS);
+    };
+    let status = command.status()?;
+    Ok(if status.success() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+}
+
+fn read(file: &Path) -> Outcome<Vec<u8>> {
+    std::fs::read(file)
+        .map_err(|error| format!("Không đọc được {}: {error}", file.display()).into())
+}
+
+fn parse<T: serde::de::DeserializeOwned>(file: &Path) -> Outcome<T> {
+    serde_json::from_slice(&read(file)?)
+        .map_err(|error| format!("{} chưa đúng định dạng: {error}", file.display()).into())
+}
