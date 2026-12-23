@@ -1,0 +1,22 @@
+Ghi chú nhanh họp dự án đặt phòng họp, thứ Tư 25/11/2026, 14h-15h, phòng 301
+Dữ liệu giả, chỉ dùng để thử Fuku.
+
+có mặt: chị Hạnh (hành chính), anh Vũ (trưởng nhóm), Mai (BA), Tùng (lập trình), Yến (tester). anh Long bên bảo vệ vắng, có xin phép
+
+- Hạnh kể: tuần nào cũng 3-4 vụ trùng phòng, toàn cãi nhau trước cửa
+- mọi người đồng ý: đặt trước được tối đa 30 ngày
+- đặt tối đa 4 tiếng / lần. Vũ muốn 3 tiếng nhưng Hạnh bảo họp quý kéo dài cả buổi -> chốt 4
+- phòng trên 20 chỗ phải chờ hành chính duyệt. ok hết
+- nếu không ai tới thì tự nhả phòng sau 15p. Tùng hỏi làm sao biết có người tới -> bấm "Nhận phòng" trên máy tính bảng ở cửa
+- Mai đề xuất cho khách ngoài công ty đặt phòng luôn. Vũ ngại chuyện bảo mật, để bàn sau
+- hủy phòng: trước giờ họp 30 phút. Hạnh muốn ai hủy muộn quá 3 lần thì khóa đặt 1 tuần, chưa thống nhất
+- trưa nay cơm gà, ai chưa trả tiền thì chuyển cho Yến
+- có người bảo máy chiếu phòng 302 hỏng cả tháng rồi
+- Tùng: máy tính bảng ở cửa chưa mua. Cần báo giá 6 cái
+- nhắc lịch qua email trước 10 phút, ai cũng ok
+- quay lại vụ nhả phòng: 15p lâu quá, đổi thành 10 phút, chốt luôn
+- báo cáo tỉ lệ dùng phòng hàng tháng cho sếp, xem cột nào thì Hạnh gửi mẫu, thứ 6 tuần sau
+- Mai viết lại SRS theo các ý trên, xong trước 2/12
+- phải hỏi anh Long vụ thẻ ra vào có nối được với hệ thống không
+- Yến cần tài khoản test, Tùng tạo trong hôm nay
+- họp lại 9/12, vẫn 14h

@@ -71,14 +71,41 @@ pub async fn run(
         chat.send(&message, said).await?;
         println!();
     }
+    let used = chat.usage().clone();
+    println!(
+        "\nTokens: {} read, {} written, {} s.",
+        used.input,
+        used.output,
+        start.elapsed().as_secs()
+    );
+    for limit in used.limits {
+        println!(
+            "{:.0}% of the plan used ({:?}).",
+            limit.used * 100.0,
+            limit.period
+        );
+    }
     chat.close().await;
+    write(&project, true, output)
+}
+
+/// Writes the documents of a project as files, without any AI.
+pub fn export(folder: &Path, latex: Latex, sources: bool, output: &Path) -> Outcome {
+    let project = Project::open(folder, Some(Arc::new(latex)))?;
+    write(&project, sources, output)
+}
+
+fn write(project: &Project, sources: bool, output: &Path) -> Outcome {
     fs::create_dir_all(output)?;
     for name in project.documents.list() {
         let file = output.join(&name);
-        fs::write(
-            &file,
-            project.documents.export(&name, None, &project.files)?,
-        )?;
+        let (documents, files) = (&project.documents, &project.files);
+        let data = if sources {
+            documents.export(&name, None, files)?
+        } else {
+            documents.export_without_sources(&name, None, files)?
+        };
+        fs::write(&file, data)?;
         println!("Đã tạo {}", file.display());
     }
     Ok(())

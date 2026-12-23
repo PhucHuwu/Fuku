@@ -1,0 +1,13 @@
+KẾ HOẠCH KIỂM THỬ ĐỢT 1 – PHẦN MỀM ĐẶT PHÒNG HỌP
+Dữ liệu giả, chỉ dùng để thử Fuku.
+
+Thời gian: 07/12/2026 đến 11/12/2026. Người thực hiện: Yến, Dũng.
+Môi trường: máy chủ thử nghiệm, bản 0.9.2, Chrome và Edge trên Windows 11.
+
+Tiêu chí kết thúc:
+1. 100% test ưu tiên Cao đã chạy.
+2. Ít nhất 95% test ưu tiên Cao đạt.
+3. Không còn lỗi mức Nghiêm trọng ở trạng thái mở.
+4. Ít nhất 90% tổng số test đã chạy.
+
+Không kiểm thử trong đợt này: hiệu năng, nhắc lịch qua email (chưa làm xong).
