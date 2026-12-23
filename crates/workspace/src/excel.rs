@@ -1,6 +1,6 @@
 //! Writes a document as an Excel file: every heading with something below it becomes a sheet.
 
-use fuku_diagram::UseCases;
+use fuku_diagram::Diagram;
 use rust_xlsxwriter::{
     Color, Format, FormatAlign, FormatBorder, Image, Workbook, Worksheet, XlsxError,
 };
@@ -117,8 +117,8 @@ fn build(
                     }
                     row += 1;
                 }
-                Block::Diagram(text) if UseCases::parse(text).is_ok() => {
-                    row += insert(sheet, row, text)? + 1;
+                Block::Diagram((kind, text)) if Diagram::parse(kind, text).is_ok() => {
+                    row += insert(sheet, row, kind, text)? + 1;
                 }
                 Block::Picture { path, text } if files.picture(path).is_ok() => {
                     let (_, data) = files.picture(path).map_err(XlsxError::ParameterError)?;
@@ -180,9 +180,14 @@ fn columns(rows: &[Vec<String>]) -> Vec<f64> {
 }
 
 /// Puts a drawing on the sheet. Returns how many rows it covers.
-fn insert(sheet: &mut Worksheet, row: u32, text: &str) -> std::result::Result<u32, XlsxError> {
+fn insert(
+    sheet: &mut Worksheet,
+    row: u32,
+    kind: &str,
+    text: &str,
+) -> std::result::Result<u32, XlsxError> {
     let failed = XlsxError::ParameterError;
-    let diagram = UseCases::parse(text).map_err(failed)?;
+    let diagram = Diagram::parse(kind, text).map_err(failed)?;
     let picture = diagram.draw();
     let image = Image::new_from_buffer(&picture.png(2.0).map_err(failed)?)?
         .set_scale_to_size(picture.width, picture.height, true)
@@ -224,7 +229,7 @@ fn write_cell(
 fn lines(block: &Block) -> Vec<String> {
     match block {
         Block::Paragraph(spans) => plain(spans).lines().map(Into::into).collect(),
-        Block::Code(text) | Block::Diagram(text) => text.lines().map(Into::into).collect(),
+        Block::Code(text) | Block::Diagram((_, text)) => text.lines().map(Into::into).collect(),
         Block::Picture { text, .. } => vec![text.clone()],
         Block::Quote(blocks) => blocks.iter().flat_map(lines).collect(),
         Block::List { start, items } => {

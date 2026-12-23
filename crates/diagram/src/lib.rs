@@ -2,6 +2,7 @@
 //! so a picture always agrees with its text and looks the same in the app and in Word.
 
 mod canvas;
+mod flowchart;
 mod text;
 mod use_case;
 
@@ -10,10 +11,64 @@ use resvg::{
     usvg::{Options, Resolvers, Tree},
 };
 
+pub use flowchart::{Flowchart, Step};
 pub use use_case::{Actor, Case, Relation, UseCases};
 
 /// Messages for the user or the agent, in Vietnamese.
 pub type Result<T, E = String> = std::result::Result<T, E>;
+
+/// Everything that can be drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Diagram {
+    UseCases(UseCases),
+    Flowchart(Flowchart),
+}
+
+/// The names under which diagrams are written in a document.
+pub const KINDS: [&str; 2] = ["usecase", "flowchart"];
+
+impl Diagram {
+    /// What people call a diagram of this kind.
+    pub fn title(kind: &str) -> &'static str {
+        match kind {
+            "flowchart" => "Lưu đồ",
+            _ => "Sơ đồ use case",
+        }
+    }
+
+    /// `kind` is one of `KINDS`.
+    pub fn parse(kind: &str, text: &str) -> Result<Self> {
+        let found = match kind {
+            "usecase" => UseCases::parse(text).map(Self::UseCases),
+            "flowchart" => Flowchart::parse(text).map(Self::Flowchart),
+            _ => return Err(format!("Fuku không vẽ được loại sơ đồ \"{kind}\".")),
+        };
+        found.map_err(|problem| format!("{} chưa vẽ được. {problem}", Self::title(kind)))
+    }
+
+    /// What can be drawn but is most likely a mistake.
+    pub fn problems(&self) -> Vec<String> {
+        match self {
+            Self::UseCases(diagram) => diagram.problems(),
+            Self::Flowchart(diagram) => diagram.problems(),
+        }
+    }
+
+    /// The diagram in words, for people who cannot see it.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::UseCases(diagram) => diagram.describe(),
+            Self::Flowchart(diagram) => diagram.describe(),
+        }
+    }
+
+    pub fn draw(&self) -> Picture {
+        match self {
+            Self::UseCases(diagram) => diagram.draw(),
+            Self::Flowchart(diagram) => diagram.draw(),
+        }
+    }
+}
 
 /// A finished drawing. Its text is made of outlines, so it needs no fonts where it is shown.
 #[derive(Clone, Debug, PartialEq)]

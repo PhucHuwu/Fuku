@@ -11,12 +11,15 @@ use std::{
     time::SystemTime,
 };
 
-use fuku_diagram::UseCases;
+use fuku_diagram::Diagram;
 use fuku_latex::{Latex, Outside, Pdf, Problem, STYLE, Source, escape, main_file, prepare};
 use regex::Regex;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-use crate::{Citation, Files, Result, checks::Line, documents::CITATION, files::whereabouts};
+use crate::{
+    Citation, Files, Result, checks::Line, documents::CITATION, files::whereabouts,
+    markdown::Drawing,
+};
 
 /// What the agent has to know before it writes such a document.
 pub const GUIDE: &str = include_str!("latex-guide.md");
@@ -67,10 +70,8 @@ impl Outside for Links<'_> {
         Ok((kind.into(), data))
     }
 
-    fn diagram(&mut self, text: &str) -> Result<(Vec<u8>, f32)> {
-        let picture = UseCases::parse(text)
-            .map_err(|problem| format!("Sơ đồ use case chưa vẽ được. {problem}"))?
-            .draw();
+    fn diagram(&mut self, kind: &str, text: &str) -> Result<(Vec<u8>, f32)> {
+        let picture = Diagram::parse(kind, text)?.draw();
         // A drawing has 96 units to the inch, and paper has 72 points.
         Ok((picture.png(SHARPNESS)?, picture.width * 0.75))
     }
@@ -217,7 +218,6 @@ const HIDDEN: [&str; 7] = [
     "forest",
     "ganttchart",
 ];
-const DIAGRAM: &str = "usecase";
 const TABLES: [&str; 6] = [
     "datatable",
     "tabular",
@@ -241,17 +241,23 @@ fn take(text: &mut String, name: &str) -> Vec<String> {
     found
 }
 
-/// The use case diagrams of a document.
-pub fn diagrams(text: &str) -> Vec<String> {
-    take(&mut text.to_string(), DIAGRAM)
+/// The diagrams of a document that Fuku draws.
+pub fn diagrams(text: &str) -> Vec<Drawing> {
+    let mut text = text.to_string();
+    let kinds = fuku_diagram::KINDS.into_iter();
+    kinds
+        .flat_map(|kind| {
+            let found = take(&mut text, kind).into_iter();
+            found.map(move |text| (kind, text))
+        })
+        .collect()
 }
 
 /// The headings, table rows and paragraphs, without what only matters to LaTeX.
 pub fn lines(text: &str) -> Vec<Line> {
     static COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)(^|[^\\])%.*$").unwrap());
     let mut text = text.to_string();
-    take(&mut text, DIAGRAM);
-    for name in HIDDEN {
+    for name in fuku_diagram::KINDS.into_iter().chain(HIDDEN) {
         take(&mut text, name);
     }
     let text = CITATION.replace_all(&text, "[nguồn]");
@@ -535,8 +541,7 @@ mod tests {
     #[test]
     fn pictures_and_diagrams_come_from_fuku() {
         let (_folder, files) = project();
-        let text =
-            "\\includegraphics{x.png}\\begin{usecase}\nA -> UC01\nUC01: Mượn sách\n\\end{usecase}";
+        let text = "\\includegraphics{x.png}\\begin{usecase}\nA -> UC01\nUC01: Mượn sách\n\\end{usecase}\n\\begin{flowchart}\n1 -> 2\n1: A\n2: B\n\\end{flowchart}";
         let prepared = read(text, &files).unwrap();
         let data = archive(&prepared).unwrap();
         let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
@@ -550,14 +555,24 @@ mod tests {
                 "document.tex",
                 "fuku.sty",
                 "picture-1.png",
-                "diagram-2.png"
+                "diagram-2.png",
+                "diagram-3.png"
             ]
         );
+        assert_eq!(
+            diagrams(text),
+            [
+                ("usecase", "A -> UC01\nUC01: Mượn sách".into()),
+                ("flowchart", "1 -> 2\n1: A\n2: B".into())
+            ]
+        );
+        assert!(lines(text).iter().all(|line| !line.text.contains("->")));
         for text in [
             "\\includegraphics{no.png}",
             "\\includegraphics{a_b 100\\%.txt}",
             "\\includegraphics{../x.png}",
             "\\begin{usecase}\nA -> UC01\n\\end{usecase}",
+            "\\begin{flowchart}\n1 -> 2\n\\end{flowchart}",
         ] {
             assert!(read(text, &files).is_err(), "{text}");
         }

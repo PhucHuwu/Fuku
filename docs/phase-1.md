@@ -20,6 +20,7 @@ Cập nhật: 23/12/2026
 | Thùng rác | Tài liệu và cuộc trò chuyện đã xóa giữ 30 ngày, có nút hoàn tác ngay lúc xóa. Xuất mọi tài liệu thành một file .zip |
 | Chế độ chuyên nghiệp | Nút bật trong khung soạn tin. AI viết bằng LaTeX, Fuku dựng PDF có bìa, mục lục, công thức, sơ đồ và biểu đồ. Xem trước từng trang, bấm nguồn, phóng to, bôi đen để yêu cầu sửa; xuất PDF hoặc mã LaTeX; đổi qua lại với Word. Không cần cài LaTeX, không cần mạng để dựng |
 | Sơ đồ use case | Vẽ từ tài liệu và mã nguồn, thành file riêng hoặc trong SRS. Phóng to, lưu ảnh, bấm để yêu cầu sửa. Dùng Times New Roman của máy; máy không có thì dùng Tinos, phông mở có chữ rộng bằng nhau |
+| Lưu đồ quy trình | Có làn cho từng vai trò, bước, quyết định và nhánh quay lại. Dùng được trong Word, Excel, PDF và xem trước. AI chỉ khai báo bước và mũi tên; Fuku tự xếp chỗ, đi dây để các đường không đè lên nhau. Mã bước trong hình và trong bảng được đối chiếu tự động |
 | Kỹ năng | 16 kỹ năng có sẵn cho BA và Tester; thêm từ thư mục, file .zip hoặc từ tài liệu mẫu; gửi kỹ năng của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
 | Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ use case lệch với tài liệu, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
 | Cài đặt | Nền sáng hoặc tối, cỡ chữ, báo khi AI làm xong, model của Claude, mức suy nghĩ, thông tin về bạn, mức sử dụng AI, phím tắt |
@@ -59,8 +60,10 @@ Các kỹ năng còn lại, chấm theo lỗi cài sẵn và số đếm bằng 
 | Phân tích thay đổi | "Giáo viên chỉ được mượn 5 cuốn trong 30 ngày": đúng 5 test phải sửa trong 111 test, 2 quy tắc và 1 dòng mã nguồn. Tự nêu câu hỏi về sách giáo viên đang giữ theo hạn mức cũ |
 | Kế hoạch kiểm thử | Hỏi về người, ngày giao và phạm vi thay vì tự đặt ra. Chia hai đợt 62 và 49 test, mọi số đều khớp với bộ test |
 | User story | 14 story, 61 tiêu chí chấp nhận, phủ cả 10 chức năng của SRS |
-| Mô tả quy trình | Hỏi trước khi viết. Phần hiện tại mà nguồn không nói thì ghi "Chưa có thông tin" hoặc "Giả định". Bản Word chưa có lưu đồ, chỉ chế độ chuyên nghiệp mới vẽ được |
+| Mô tả quy trình | Hỏi trước khi viết. Phần hiện tại mà nguồn không nói thì ghi "Chưa có thông tin" hoặc "Giả định". Lúc thử, bản Word chưa có lưu đồ; nay đã có |
 | Học mẫu | Học từ 2 biên bản nghiệm thu, không giữ lại tên hay số liệu cũ. Dùng lại ở dự án khác thì đúng thứ tự mục, đúng cột và câu chữ |
+
+Thử lại riêng phần lưu đồ: quy trình mượn trả sách ra 2 lưu đồ có làn trong 34 giây, quy trình đặt phòng họp ra 1 lưu đồ 17 bước vừa một trang trong 70 giây. Hình khớp với bảng bước, tự chỉ ra chỗ hai nguồn nói khác nhau (14 và 10 ngày).
 
 Những lần thử này làm lộ ra lỗi của Fuku khi xuất file, đã sửa:
 

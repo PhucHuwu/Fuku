@@ -56,3 +56,7 @@ all = "warn"
 # Documents are parsed and matched by dependencies, so tests are much faster with those optimised.
 [profile.dev.package."*"]
 opt-level = 2
+
+# Finds the best of many layouts.
+[profile.dev.package.fuku-diagram]
+opt-level = 2
