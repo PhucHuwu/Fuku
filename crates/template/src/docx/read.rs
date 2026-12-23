@@ -295,8 +295,7 @@ impl Reader<'_> {
             list,
             bold,
             fixed,
-            formula: None,
-            anchor: None,
+            ..Paragraph::default()
         }
     }
 }

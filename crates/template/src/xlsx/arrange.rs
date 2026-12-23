@@ -312,6 +312,7 @@ impl Mover<'_> {
     }
 
     fn merges(&mut self) {
+        let mut placed = Vec::new();
         for merge in self.find(&["mergeCell"]) {
             let Some(area) = self.dom().attr(merge, "ref").and_then(Area::parse) else {
                 continue;
@@ -321,8 +322,30 @@ impl Mover<'_> {
                     self.dom().detach(copy);
                 } else {
                     self.dom().set_attr(copy, "ref", area.to_string());
+                    placed.push((copy, area));
                 }
             }
+        }
+        // Excel does not open files in which merged areas overlap. That happens when an area reaches into a repeat and
+        // grows with it, so the higher one goes.
+        let height = |area: &Area| area.all_rows().1 - area.all_rows().0;
+        placed.sort_by_key(|(_, area)| area.all_rows());
+        let mut near: Vec<(Node, Area)> = Vec::new();
+        for (node, area) in placed {
+            near.retain(|(_, other)| other.all_rows().1 >= area.all_rows().0);
+            let lower = |other: &Area| other.overlaps(&area) && height(other) <= height(&area);
+            if near.iter().any(|(_, other)| lower(other)) {
+                self.dom().detach(node);
+                continue;
+            }
+            near.retain(|&(other, ref old)| {
+                let stays = !old.overlaps(&area);
+                if !stays {
+                    self.dom().detach(other);
+                }
+                stays
+            });
+            near.push((node, area));
         }
         self.tidy_lists(&["mergeCells"]);
     }
@@ -333,7 +356,10 @@ impl Mover<'_> {
             let Some(area) = dom.attr(link, "ref").and_then(Area::parse) else {
                 continue;
             };
-            let target = dom.attr(link, "location").map(String::from);
+            // With an address, this is a place on that page.
+            let inside = dom.link_name(link).is_none();
+            let target = dom.attr(link, "location").filter(|_| inside);
+            let target = target.map(String::from);
             let (from, _) = area.all_rows();
             for (copy, area, block) in self.spread(link, area) {
                 self.dom().set_attr(copy, "ref", area.to_string());
@@ -559,6 +585,23 @@ impl Mover<'_> {
                 if let Some((node, end)) = corner(dom, "to") {
                     let end = u64::from(end) + u64::from(new);
                     dom.set_text(node, &end.saturating_sub(old.into()).to_string());
+                }
+            }
+            for link in self.package.relationships(&part) {
+                let Some(target) = link.target.strip_prefix('#') else {
+                    continue;
+                };
+                let target = self.rewrite(target, self.place(&[], None));
+                let dom = self.dom();
+                if !target.contains("#REF!") {
+                    dom.set_attr(link.element, "Target", format!("#{target}"));
+                    continue;
+                }
+                for click in dom.find(drawing, &["hlinkClick", "hlinkHover"]) {
+                    let id = dom.link_name(click).and_then(|name| dom.attr(click, &name));
+                    if id == Some(&link.id) {
+                        dom.detach(click);
+                    }
                 }
             }
             for kind in ["chart", "chartEx"] {

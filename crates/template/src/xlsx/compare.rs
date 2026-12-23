@@ -1,6 +1,11 @@
 //! Compares formulas and merged cells of a sample with those of its refilled template.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
+
+use regex::Regex;
 
 use super::{
     formula::{MAX_ROW, Token, edit, tokens},
@@ -9,7 +14,7 @@ use super::{
 };
 use crate::{
     labels::Issue,
-    model::{Cell, Item, Outline, Paragraph, Row, shorten},
+    model::{Cell, Item, Outline, Paragraph, Row, loose, shorten},
 };
 
 /// More messages of one kind would not help.
@@ -83,6 +88,34 @@ pub fn compare(
         issues.push(Issue::warning(Some(merges[0]), message));
     }
     issues
+}
+
+/// Cells that show the same date or number in another way, because the refilled ones have the format of the example.
+/// None if the rows differ in something else.
+pub fn reformatted<'o>(a: &'o Item, b: &'o Item) -> Option<Vec<(&'o Paragraph, &'o Paragraph)>> {
+    let (Item::Row(a), Item::Row(b)) = (a, b) else {
+        return None;
+    };
+    let mut out = Vec::new();
+    let length = a.cells.len().max(b.cells.len());
+    for index in 0..length {
+        let [a, b] = [a, b].map(|row| row.cells.get(index)?.items.first()?.paragraph());
+        let same = |a: &Paragraph, b: &Paragraph| loose(&a.plain()) == loose(&b.plain());
+        match (a, b) {
+            (Some(a), Some(b)) if same(a, b) => {}
+            (Some(a), Some(b)) => {
+                let format = b.format.as_ref()?;
+                let shown = format.read(&a.text).map(|number| format.show(number));
+                if shown.as_ref() != Some(&b.text) {
+                    return None;
+                }
+                out.push((a, b));
+            }
+            (Some(cell), None) | (None, Some(cell)) if cell.is_blank() => {}
+            _ => return None,
+        }
+    }
+    Some(out)
 }
 
 /// Where rows and sheets would be if only the dropped ones were missing.
@@ -177,6 +210,9 @@ fn simple(formula: &str, sheet: usize, ends: &[(&str, u32)]) -> String {
         }
         Some(reference)
     });
+    // Tables on copied sheets have other names.
+    static TABLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\w.\\]+\[").unwrap());
+    let same = TABLE.replace_all(&same, "[");
     same.chars()
         .filter(|char| *char != '$' && !char.is_whitespace())
         .collect()

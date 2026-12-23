@@ -5,11 +5,12 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{
-    build, check, data, edit_part, fixture, hidden_text, labels, messages, part, part_names,
+    add_part, build, check, data, drop_unused_fields, edit_part, fixture, hidden_text, labels,
+    messages, part, part_names,
 };
 use fuku_template::{
-    BlockLabel, Data, Item, Labels, Level, Paragraph, RemoveLabel, RepeatLabel, Template,
-    check_labels, read_outline, render,
+    BlockLabel, Data, FieldLabel, Item, Labels, Level, Paragraph, RemoveLabel, RepeatLabel,
+    Template, check_labels, read_outline, render,
 };
 use regex::Regex;
 use serde_json::{Value, json};
@@ -175,6 +176,24 @@ mod round_trip {
         );
         assert_eq!(functions[1]["yeu_cau"], "UC-03".into());
         assert_eq!(functions[1]["stt"], "2".into());
+    }
+
+    #[test]
+    fn rows_of_other_instances_can_be_left_out() {
+        let removed = "Xem tồn theo ngày";
+        let has = |file: &[u8]| cells(file).values().any(|text| text == removed);
+        assert!(has(&fixture(FLAT)));
+        let mut labels = labels(FLAT);
+        labels.remove.push(RemoveLabel {
+            from: "s1!18".into(),
+            to: "s1!18".into(),
+            why: String::new(),
+        });
+        let result = check(FLAT, &labels);
+        let errors = messages(&result);
+        let success = result.success.unwrap_or_else(|| panic!("{errors}"));
+        assert_eq!(result.counts["test_case"], 7);
+        assert!(!has(&success.refilled));
     }
 
     #[test]
@@ -565,6 +584,289 @@ mod filling {
     }
 }
 
+/// Things that Excel and people do, but the generated samples do not have.
+mod unusual_files {
+    use super::*;
+
+    const RELATIONSHIP: &str =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    fn link(id: &str, kind: &str, target: &str, more: &str) -> String {
+        format!(
+            r#"<Relationship Id="{id}" Type="{RELATIONSHIP}/{kind}" Target="{target}"{more}/></Relationships>"#
+        )
+    }
+
+    /// Adds something in front of a closing tag.
+    fn add(file: &[u8], name: &str, before: &str, content: &str) -> Vec<u8> {
+        edit_part(file, name, |xml| {
+            xml.replacen(before, &format!("{content}{before}"), 1)
+        })
+    }
+
+    fn links(target: &str) -> String {
+        format!(
+            r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{target}"#
+        )
+    }
+
+    fn extract(sample: &[u8], labels: &Labels) -> (Template, Vec<String>) {
+        let result = check_labels(sample, labels).unwrap();
+        let errors = messages(&result);
+        let issues = result.issues.into_iter().map(|issue| issue.message);
+        let warnings = issues.collect();
+        let success = result.success.unwrap_or_else(|| panic!("{errors}"));
+        (success.template, warnings)
+    }
+
+    fn functions(names: &[&str]) -> Data {
+        let functions: Vec<Value> = names
+            .iter()
+            .map(|name| json!({ "ten_chuc_nang": name, "test_case": [{ "ten_test_case": "A" }, { "ten_test_case": "B" }] }))
+            .collect();
+        data(json!({ "chuc_nang": functions }))
+    }
+
+    #[test]
+    fn dates_written_differently_follow_the_example() {
+        let sample = edit_part(&fixture(MODULES), "xl/worksheets/sheet3.xml", |xml| {
+            let date = Regex::new(r#"<c r="H10"[^>]*><v>\d+</v></c>"#).unwrap();
+            let typed = r#"<c r="H10" t="inlineStr"><is><t>9/3/2026</t></is></c>"#;
+            date.replace(&xml, typed).into_owned()
+        });
+        let (_, warnings) = extract(&sample, &labels(MODULES));
+        assert_eq!(
+            warnings,
+            [
+                "Có 1 ô viết ngày hoặc số khác với bản mẫu của phần lặp nên sẽ hiện theo bản mẫu: s3!H10 \"9/3/2026\" thành \"09/03/2026\". Không cần sửa nhãn."
+            ]
+        );
+    }
+
+    #[test]
+    fn merged_cells_never_overlap() {
+        // The repeat starts one line too early, inside the merged cell D1:I2.
+        let mut labels = labels(FLAT);
+        let everything = json!({ "name": "khoi", "label": "Khối", "region_from": "s1!2", "region_to": "s1!5", "example_from": "s1!2", "example_to": "s1!5" });
+        labels
+            .repeats
+            .push(serde_json::from_value(everything).unwrap());
+        let (template, warnings) = extract(&fixture(FLAT), &labels);
+        let expected = "Ô gộp D1:I2 ở trang tính \"Test case\" nằm vắt qua mép của phần lặp \"khoi\" (s1!2–s1!5). Hãy kiểm tra lại dòng đầu và dòng cuối của phần lặp.";
+        assert!(
+            warnings.iter().any(|warning| warning == expected),
+            "{warnings:?}"
+        );
+        let file = render(&template, &data(json!({ "khoi": [{}, {}] }))).unwrap();
+        let sheet = part(&file, "xl/worksheets/sheet1.xml");
+        assert!(
+            sheet.contains("\"A4:D4\"") && sheet.contains("\"A8:D8\""),
+            "{sheet}"
+        );
+        assert!(!sheet.contains("\"D1:"), "{sheet}");
+    }
+
+    #[test]
+    fn links_lead_to_the_new_sheets() {
+        let drawing = "xl/drawings/drawing1.xml";
+        let rels = "xl/drawings/_rels/drawing1.xml.rels";
+        let sample = edit_part(&fixture(MODULES), drawing, |xml| {
+            let click = format!(
+                r#"name="Chart 1"><a:hlinkClick xmlns:r="{RELATIONSHIP}" r:id="rId9"/></xdr:cNvPr>"#
+            );
+            xml.replace(r#"name="Chart 1"/>"#, &click)
+        });
+        let sample = edit_part(&sample, rels, |xml| {
+            let target = link("rId9", "hyperlink", "#'Đặt lịch khám'!B1", "");
+            xml.replace("</Relationships>", &target)
+        });
+        // A formula that opens a sheet.
+        let sample = edit_part(&sample, "xl/worksheets/sheet2.xml", |xml| {
+            let sheets = [(4, "Đăng nhập"), (5, "Đặt lịch khám"), (6, "Nhắc lịch")];
+            sheets.iter().fold(xml, |xml, (row, name)| {
+                let cell = Regex::new(&format!(r#"(<c r="E{row}".*?</c>)"#)).unwrap();
+                let open = format!(
+                    r##"$1<c r="F{row}" t="str"><f>HYPERLINK("#'{name}'!A1","Mở")</f><v>Mở</v></c>"##
+                );
+                cell.replace(&xml, open).into_owned()
+            })
+        });
+        let (template, warnings) = extract(&sample, &labels(MODULES));
+        assert_eq!(warnings, Vec::<String>::new());
+        let file = render(&template, &functions(&["Mượn", "Trả"])).unwrap();
+        assert_eq!(
+            some(&file, 2, "F."),
+            [
+                "F4 =HYPERLINK(\"#'Mượn'!A1\",\"Mở\")",
+                "F5 =HYPERLINK(\"#'Trả'!A1\",\"Mở\")"
+            ]
+        );
+        let names = part_names(&file).into_iter();
+        let mut rels = names.filter(|name| name.starts_with("xl/drawings/_rels"));
+        let rels = part(&file, &rels.next().unwrap());
+        assert!(rels.contains("Target=\"#'Mượn'!B1\""), "{rels}");
+    }
+
+    #[test]
+    fn addresses_behind_links_are_pointed_out() {
+        let sample = add(
+            &fixture(MODULES),
+            "xl/worksheets/sheet1.xml",
+            "<pageMargins",
+            r#"<hyperlinks><hyperlink ref="B5" r:id="rId7"/></hyperlinks>"#,
+        );
+        let address = link(
+            "rId7",
+            "hyperlink",
+            "https://jira.example.com/AT",
+            r#" TargetMode="External""#,
+        );
+        let sample = add_part(
+            &sample,
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            &links(&address),
+        );
+        let (_, warnings) = extract(&sample, &labels(MODULES));
+        assert_eq!(
+            warnings,
+            [
+                "Liên kết tới \"https://jira.example.com/AT\" vẫn nằm trong template và sẽ có trong mọi tài liệu mới."
+            ]
+        );
+    }
+
+    #[test]
+    fn excel_templates_and_files_with_macros_become_plain_workbooks() {
+        const PLAIN: &str =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+        let types = "[Content_Types].xml";
+        let template = edit_part(&fixture(MODULES), types, |xml| {
+            xml.replace(PLAIN, &PLAIN.replace("sheet.main", "template.main"))
+        });
+        let with_macros = edit_part(&fixture(MODULES), types, |xml| {
+            let main = "application/vnd.ms-excel.sheet.macroEnabled.main+xml";
+            let binary = r#"<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/><Default "#;
+            xml.replace(PLAIN, main).replacen("<Default ", binary, 1)
+        });
+        let with_macros = edit_part(&with_macros, "xl/_rels/workbook.xml.rels", |xml| {
+            let kind = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
+            let link =
+                format!(r#"<Relationship Id="rId99" Type="{kind}" Target="vbaProject.bin"/>"#);
+            xml.replace("</Relationships>", &format!("{link}</Relationships>"))
+        });
+        let with_macros = add_part(&with_macros, "xl/vbaProject.bin", "Sub Old()");
+        for (sample, notes) in [(template, 0), (with_macros, 1)] {
+            let warnings = read_outline(&sample).unwrap().warnings;
+            assert_eq!(warnings.len(), notes, "{warnings:?}");
+            assert!(warnings.iter().all(|warning| warning.contains("macro")));
+            let (template, _) = extract(&sample, &labels(MODULES));
+            assert!(part(&template.file, types).contains(PLAIN));
+            assert!(!part_names(&template.file).contains(&"xl/vbaProject.bin".to_string()));
+        }
+    }
+
+    #[test]
+    fn cells_without_their_places_are_read_in_order() {
+        let sample = edit_part(&fixture(FLAT), "xl/worksheets/sheet2.xml", |xml| {
+            let place = Regex::new(r#" r="[A-Z]*\d+""#).unwrap();
+            place.replace_all(&xml, "").into_owned()
+        });
+        assert_eq!(cells(&sample), cells(&fixture(FLAT)));
+        let (template, _) = extract(&sample, &labels(FLAT));
+        assert_eq!(some(&template.file, 2, "A[12]").len(), 2);
+    }
+
+    #[test]
+    fn files_with_a_hidden_first_sheet_open_at_the_next_one() {
+        let sample = edit_part(&fixture(MODULES), "xl/workbook.xml", |xml| {
+            xml.replace(
+                r#"<sheet name="Trang bìa""#,
+                r#"<sheet name="Trang bìa" state="hidden""#,
+            )
+        });
+        let (template, _) = extract(&sample, &labels(MODULES));
+        let workbook = part(&template.file, "xl/workbook.xml");
+        assert!(workbook.contains(r#"activeTab="1""#), "{workbook}");
+        assert!(workbook.contains(r#"state="hidden""#), "{workbook}");
+        assert!(sheet_xml(&template.file, 2).contains(r#"tabSelected="1""#));
+    }
+
+    #[test]
+    fn a_field_can_replace_a_formula() {
+        let mut labels = labels(MODULES);
+        labels.blocks.push(BlockLabel {
+            id: "s3!E6".into(),
+            text: "{{tong}}".into(),
+        });
+        labels.fields.push(FieldLabel {
+            name: "tong".into(),
+            label: "Tổng".into(),
+            guide: String::new(),
+            everywhere: None,
+        });
+        let (template, _) = extract(&fixture(MODULES), &labels);
+        assert_eq!(some(&template.file, 3, "E6"), ["E6 «tong:so»"]);
+    }
+
+    #[test]
+    fn tables_on_copied_sheets_get_names_of_their_own() {
+        let filter = Regex::new(r"<autoFilter[^>]*/>|<autoFilter.*?</autoFilter>").unwrap();
+        let mut sample = fixture(MODULES);
+        for (sheet, last) in [(3, 12), (4, 10), (5, 11)] {
+            let headings = some(&sample, sheet, "[A-J]8");
+            let columns = headings.iter().zip(1..).map(|(heading, id)| {
+                let name = heading.split_once(' ').unwrap().1;
+                format!(r#"<tableColumn id="{id}" name="{name}"/>"#)
+            });
+            let columns: String = columns.collect();
+            let table = format!(
+                r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="{sheet}" name="Bang_{sheet}" displayName="Bang_{sheet}" ref="A8:J{last}"><autoFilter ref="A8:J{last}"/><tableColumns count="10">{columns}</tableColumns></table>"#
+            );
+            let part = format!("xl/worksheets/sheet{sheet}.xml");
+            sample = edit_part(&sample, &part, |xml| {
+                let count = format!("COUNTA(Bang_{sheet}[Kết quả])");
+                let parts =
+                    r#"<tableParts count="1"><tablePart r:id="rId8"/></tableParts></worksheet>"#;
+                filter
+                    .replace(&xml, "")
+                    .replace("COUNTA(B9:B200)", &count)
+                    .replace("</worksheet>", parts)
+            });
+            let target = link("rId8", "table", &format!("../tables/table{sheet}.xml"), "");
+            let rels = format!("xl/worksheets/_rels/sheet{sheet}.xml.rels");
+            sample = add_part(&sample, &rels, &links(&target));
+            sample = add_part(&sample, &format!("xl/tables/table{sheet}.xml"), &table);
+            sample = add(
+                &sample,
+                "[Content_Types].xml",
+                "</Types>",
+                &format!(
+                    r#"<Override PartName="/xl/tables/table{sheet}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>"#
+                ),
+            );
+        }
+        let (template, warnings) = extract(&sample, &labels(MODULES));
+        assert_eq!(warnings, Vec::<String>::new());
+        let file = render(&template, &functions(&["Mượn", "Trả", "Tìm"])).unwrap();
+        let counts: Vec<_> = (3..6).flat_map(|sheet| some(&file, sheet, "E6")).collect();
+        assert_eq!(
+            counts,
+            [
+                "E6 =COUNTA(Bang_3[Kết quả])",
+                "E6 =COUNTA(Bang_3_2[Kết quả])",
+                "E6 =COUNTA(Bang_3_3[Kết quả])"
+            ]
+        );
+        let names = part_names(&file).into_iter();
+        let tables: Vec<String> = names
+            .filter(|name| name.starts_with("xl/tables/"))
+            .map(|name| part(&file, &name))
+            .collect();
+        assert_eq!(tables.len(), 3);
+        assert!(tables.iter().all(|table| table.contains(r#"ref="A8:J10""#)));
+    }
+}
+
 mod wrong_labels {
     use super::*;
 
@@ -628,6 +930,11 @@ mod wrong_labels {
             |labels| labels.remove.push(remove("s1!9", "s1!19")),
             &["s1!9"],
         ),
+        (
+            "removing rows inside and below a repeat",
+            |labels| labels.remove.push(remove("s1!19", "s1!20")),
+            &["Phần bỏ đi s1!19–s1!20 vượt qua ranh giới của một vùng lặp"],
+        ),
     ];
 
     const MODULE_CASES: &[Case] = &[
@@ -661,18 +968,25 @@ mod wrong_labels {
                 labels
                     .blocks
                     .retain(|block| !block.id.starts_with("s3") && !block.id.starts_with("s6"));
-                let used: Vec<String> = labels
-                    .blocks
-                    .iter()
-                    .map(|block| block.text.clone())
-                    .collect();
-                labels.fields.retain(|field| {
-                    let tag = format!("{{{{{}}}}}", field.name);
-                    field.everywhere.is_some() || used.iter().any(|text| text.contains(&tag))
-                });
+                drop_unused_fields(labels);
                 labels.remove.push(remove("s3", "s5"));
             },
             &["Công thức ở s6!B5", "đã bị bỏ đi"],
+        ),
+        (
+            "removing the example",
+            |labels| labels.remove.push(remove("s3", "s3")),
+            &["Phần lặp \"chuc_nang\": bản mẫu không có nội dung, hoặc đã bị bỏ hết"],
+        ),
+        (
+            "repeated sheets inside repeated sheets",
+            |labels| {
+                let outer = repeat("nhom", ["s3", "s5", "s3", "s5"]);
+                labels.repeats.insert(0, outer);
+            },
+            &[
+                "Phần lặp \"nhom\": các trang tính lặp lại không được chứa một phần lặp trang tính khác",
+            ],
         ),
     ];
 

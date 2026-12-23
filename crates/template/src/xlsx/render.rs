@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use super::{
     arrange::{PlacedRow, arrange},
     build::{NUMBER, tab_name},
-    clean::merged,
+    clean::{clear_covered, merged},
     formula::{Area, edit_texts},
     layout::{Layout, Path, Plan, SheetPlan},
     outside,
@@ -88,8 +88,13 @@ struct Copy<'d> {
     path: Path,
 }
 
-/// Path, first and last row of a copy of a repeat.
-type Instance<'p> = (&'p [(usize, usize)], u32, u32);
+/// The rows of one copy of a repeat.
+struct Instance<'p> {
+    path: &'p [(usize, usize)],
+    first: Node,
+    from: u32,
+    to: u32,
+}
 
 /// The rows of a repeat on one sheet.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -293,7 +298,12 @@ impl Filler<'_> {
                     filled.push((column, cell));
                 }
             }
-            fit_row(workbook, &sheet, *node, *row, &filled, &merges);
+            let here = merges.iter().filter(|area| {
+                let (from, to) = area.all_rows();
+                (from..=to).contains(row)
+            });
+            let here: Vec<Area> = here.copied().collect();
+            fit_row(workbook, &sheet, *node, *row, &filled, &here);
         }
         self.outside(workbook, &sheet, scopes)?;
         self.merge_equal(workbook, &sheet, rows);
@@ -379,6 +389,7 @@ impl Filler<'_> {
     /// Merges cells of neighbouring instances when the lower one is empty or has the same value, provided that the
     /// merged columns to the left of it are merged as well.
     fn merge_equal(&self, workbook: &mut Workbook, sheet: &Sheet, rows: &[PlacedRow]) {
+        let mut areas: Vec<Area> = Vec::new();
         for (repeat, spec) in self.manifest.repeats.iter().enumerate() {
             if spec.merged.is_empty() {
                 continue;
@@ -389,17 +400,24 @@ impl Filler<'_> {
                 let Some(depth) = depth else { continue };
                 let path = &placed.path[..=depth];
                 match instances.last_mut() {
-                    Some((other, _, to)) if *other == path => *to = placed.row,
-                    _ => instances.push((path, placed.row, placed.row)),
+                    Some(last) if last.path == path => last.to = placed.row,
+                    _ => instances.push(Instance {
+                        path,
+                        first: placed.node,
+                        from: placed.row,
+                        to: placed.row,
+                    }),
                 }
             }
             let follows = |index: usize| {
-                let [(before, _, end), (path, start, _)] = [instances[index - 1], instances[index]];
-                before[..before.len() - 1] == path[..path.len() - 1] && end + 1 == start
+                let [before, own] = [&instances[index - 1], &instances[index]];
+                before.path[..before.path.len() - 1] == own.path[..own.path.len() - 1]
+                    && before.to + 1 == own.from
             };
             let mut joined: Vec<bool> = (0..instances.len())
                 .map(|index| index > 0 && follows(index))
                 .collect();
+            let mut found: Vec<Area> = Vec::new();
             for columns in spec.merged.iter().filter_map(|text| Area::parse(text)) {
                 let Some((left, _)) = columns.columns else {
                     continue;
@@ -407,9 +425,11 @@ impl Filler<'_> {
                 let mut first = 0;
                 let mut value = String::new();
                 for index in 0..=instances.len() {
-                    let own = instances.get(index).map(|&(_, row, _)| {
-                        let cell = workbook.cell_at(sheet.root, left, row);
-                        clean(&workbook.show(cell))
+                    let own = instances.get(index).map(|instance| {
+                        let cells = cells(&workbook.package.dom, instance.first);
+                        let mut cells = cells.into_iter().filter(|&(column, _)| column == left);
+                        let text = cells.next().map(|(_, cell)| workbook.show(cell));
+                        clean(&text.unwrap_or_default())
                     });
                     if let Some(own) = &own
                         && joined[index]
@@ -419,13 +439,7 @@ impl Filler<'_> {
                         continue;
                     }
                     if index > first + 1 {
-                        let (_, from, _) = instances[first];
-                        let (_, _, to) = instances[index - 1];
-                        let area = Area {
-                            rows: Some((from, to)),
-                            ..columns
-                        };
-                        merge(&mut workbook.package.dom, sheet.root, area);
+                        found.push(columns.at_rows(instances[first].from, instances[index - 1].to));
                     }
                     if let Some(own) = own {
                         joined[index] = false;
@@ -433,7 +447,11 @@ impl Filler<'_> {
                     }
                 }
             }
+            // Excel does not open files in which merged areas overlap.
+            areas.retain(|area| !found.iter().any(|new| new.overlaps(area)));
+            areas.extend(found);
         }
+        merge(&mut workbook.package.dom, sheet.root, &areas);
     }
 }
 
@@ -495,16 +513,12 @@ fn fit_row(
     }
 }
 
-/// Merges cells. Only the first one keeps its content.
-fn merge(dom: &mut Dom, sheet: Node, area: Area) {
-    let (Some((left, right)), Some((top, bottom))) = (area.columns, area.rows) else {
+/// Merges cells. Only the first one of every area keeps its content.
+fn merge(dom: &mut Dom, sheet: Node, areas: &[Area]) {
+    if areas.is_empty() {
         return;
-    };
-    for Placed { column, row, cell } in all_cells(dom, sheet) {
-        if area.contains(column, row) && (column, row) != (left, top) {
-            clear(dom, cell);
-        }
     }
+    clear_covered(dom, sheet, areas);
     let list = dom.child(sheet, "mergeCells").unwrap_or_else(|| {
         let before = [
             "customSheetViews",
@@ -522,16 +536,16 @@ fn merge(dom: &mut Dom, sheet: Node, area: Area) {
         dom.insert_after(list, before.expect("merged cells are among other cells"));
         list
     });
-    for (merge, other) in dom.children(list).into_iter().zip(merged(dom, sheet)) {
-        let other_rows = other.all_rows();
-        let columns = other.columns.is_some_and(|(a, b)| a <= right && left <= b);
-        if columns && other_rows.0 <= bottom && top <= other_rows.1 {
-            dom.detach(merge);
-        }
+    let old = dom.children(list).into_iter().zip(merged(dom, sheet));
+    let covered = |old: &Area| areas.iter().any(|area| area.overlaps(old));
+    for (merge, _) in old.filter(|(_, old)| covered(old)).collect::<Vec<_>>() {
+        dom.detach(merge);
     }
-    let element = dom.create(list, "mergeCell");
-    dom.set_attr(element, "ref", area.to_string());
-    dom.append(list, element);
+    for area in areas {
+        let element = dom.create(list, "mergeCell");
+        dom.set_attr(element, "ref", area.to_string());
+        dom.append(list, element);
+    }
     let count = dom.children(list).len().to_string();
     dom.set_attr(list, "count", count);
 }

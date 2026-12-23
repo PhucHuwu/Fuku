@@ -237,6 +237,8 @@ impl<'p, 'a> Matcher<'p, 'a> {
                         });
                         for (index, pattern) in body.iter().enumerate() {
                             events.extend(add(match (pattern, sheets.get(index)) {
+                                // A sheet that is removed from the example.
+                                (Pattern::Content(_), _) => Ok(Vec::new()),
                                 (Pattern::Table(_, rows), Some(Item::Table(table))) => {
                                     self.sheet(rows, &table.rows).map_err(|mut failure| {
                                         failure.repeat = failure.repeat.or(Some(*repeat));
@@ -556,9 +558,7 @@ impl<'p, 'a> Matcher<'p, 'a> {
             }
             Pattern::Table(table, _) => format!("một bảng như {}", table.id),
             Pattern::Row(row, _) => format!("một dòng như {}", row.id),
-            Pattern::Content(_) | Pattern::Repeat(..) => {
-                unreachable!("these patterns are never matched against a single item")
-            }
+            Pattern::Content(_) | Pattern::Repeat(..) => "nội dung khác".into(),
         }
     }
 

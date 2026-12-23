@@ -1,7 +1,7 @@
 //! An open .docx or .xlsx file: a zip archive of XML parts connected by relationships.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     io::{Cursor, Read, Write},
     sync::LazyLock,
 };
@@ -28,9 +28,10 @@ pub struct Relationship {
     pub id: String,
     /// Last part of the relationship type, e.g. "image" or "header".
     pub kind: String,
-    /// Path inside the file, or an outside address when `external`.
+    /// Path of the part. For links: an address, or "#" and a place in the document.
     pub target: String,
-    pub external: bool,
+    /// Whether this is a link, which leads to no part of the file.
+    pub is_link: bool,
     pub element: Node,
 }
 
@@ -179,17 +180,17 @@ impl Package {
         };
         let read = |element: Node| {
             let attr = |name| self.dom.attr(element, name).unwrap_or_default();
-            let external = attr("TargetMode") == "External";
             let target = attr("Target");
+            let is_link = attr("TargetMode") == "External" || target.starts_with('#');
             Relationship {
                 id: attr("Id").into(),
                 kind: attr("Type").rsplit('/').next().unwrap_or_default().into(),
-                target: if external {
+                target: if is_link {
                     target.into()
                 } else {
                     resolve(part, target)
                 },
-                external,
+                is_link,
                 element,
             }
         };
@@ -198,6 +199,15 @@ impl Package {
             .into_iter()
             .map(read)
             .collect()
+    }
+
+    /// Addresses outside of the file that its links lead to.
+    pub fn addresses(&self) -> BTreeSet<String> {
+        let links = self.names().into_iter().flat_map(|part| {
+            let links = self.relationships(&part).into_iter();
+            links.filter(|rel| rel.is_link && !rel.target.starts_with('#'))
+        });
+        links.map(|link| link.target).collect()
     }
 
     /// The part a relationship of this kind leads to, if the file has it.
@@ -211,7 +221,7 @@ impl Package {
     /// Deletes a relationship and the part it leads to.
     pub fn forget(&mut self, rel: &Relationship) {
         self.dom.detach(rel.element);
-        if !rel.external {
+        if !rel.is_link {
             self.delete(&rel.target);
         }
     }
@@ -382,9 +392,9 @@ impl Package {
                 let unused = used.as_ref().is_some_and(|used| {
                     !IMPLICIT.contains(&rel.kind.as_str()) && !used.contains(&rel.id)
                 });
-                if unused || !(rel.external || self.has(&rel.target)) {
+                if unused || !(rel.is_link || self.has(&rel.target)) {
                     self.dom.detach(rel.element);
-                } else if !rel.external && reached.insert(rel.target.clone()) {
+                } else if !rel.is_link && reached.insert(rel.target.clone()) {
                     queue.push(rel.target);
                 }
             }

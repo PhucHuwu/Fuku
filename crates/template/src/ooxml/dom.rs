@@ -34,6 +34,8 @@ pub struct Dom {
     slots: Vec<Slot>,
 }
 
+/// Far deeper than any real document. Stops files that were made to exhaust the stack.
+const DEEPEST: usize = 500;
 const DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
 impl Dom {
@@ -67,6 +69,9 @@ impl Dom {
                     }
                     if matches!(event, Event::Start(_)) {
                         open.push(node);
+                        if open.len() > DEEPEST {
+                            return Err(broken("nội dung lồng nhau quá sâu".into()));
+                        }
                     }
                 }
                 Event::End(_) => {
@@ -166,7 +171,7 @@ impl Dom {
     }
 
     pub fn is(&self, node: Node, name: &str) -> bool {
-        self.name(node) == name
+        is_local(self.full_name(node), name)
     }
 
     pub fn is_element(&self, node: Node) -> bool {
@@ -184,7 +189,7 @@ impl Dom {
     pub fn attr(&self, node: Node, name: &str) -> Option<&str> {
         self.attributes(node)
             .iter()
-            .find(|(key, _)| local(key) == name)
+            .find(|(key, _)| is_local(key, name))
             .map(|(_, value)| value.as_str())
     }
 
@@ -245,30 +250,39 @@ impl Dom {
         self.attr(self.path(node, names)?, "val")
     }
 
+    /// The next node inside `root` in document order.
+    fn after(&self, mut node: Node, root: Node, enter: bool) -> Option<Node> {
+        if enter && let Some(first) = self.slot(node).first {
+            return Some(first);
+        }
+        while node != root {
+            let slot = self.slot(node);
+            if slot.next.is_some() {
+                return slot.next;
+            }
+            node = slot.parent?;
+        }
+        None
+    }
+
+    fn inside(&self, root: Node, skip: impl Fn(&str) -> bool) -> impl Iterator<Item = Node> {
+        let next = move |&node: &Node| self.after(node, root, !skip(self.name(node)));
+        std::iter::successors(self.slot(root).first, next).filter(|&node| self.is_element(node))
+    }
+
     /// All descendant elements in document order. The content of elements for which `skip` is true is left out.
     pub fn descend(&self, node: Node, skip: impl Fn(&str) -> bool) -> Vec<Node> {
-        let mut out = Vec::new();
-        let mut stack: Vec<Node> = self.children(node);
-        stack.reverse();
-        while let Some(node) = stack.pop() {
-            out.push(node);
-            if !skip(self.name(node)) {
-                let start = stack.len();
-                stack.extend(self.children(node));
-                stack[start..].reverse();
-            }
-        }
-        out
+        self.inside(node, skip).collect()
     }
 
     pub fn find(&self, node: Node, names: &[&str]) -> Vec<Node> {
-        let mut found = self.descend(node, |_| false);
-        found.retain(|&n| names.contains(&self.name(n)));
-        found
+        let named = |&node: &Node| names.iter().any(|name| self.is(node, name));
+        self.inside(node, |_| false).filter(named).collect()
     }
 
     pub fn has(&self, node: Node, names: &[&str]) -> bool {
-        !self.find(node, names).is_empty()
+        let mut inside = self.inside(node, |_| false);
+        inside.any(|node| names.iter().any(|name| self.is(node, name)))
     }
 
     /// The closest enclosing element with this name, including the node itself.
@@ -459,6 +473,12 @@ fn local(name: &str) -> &str {
     name.split_once(':').map_or(name, |(_, local)| local)
 }
 
+/// Whether a name is `local` apart from its prefix.
+fn is_local(name: &str, local: &str) -> bool {
+    let prefix = name.strip_suffix(local);
+    prefix.is_some_and(|prefix| prefix.is_empty() || prefix.ends_with(':'))
+}
+
 fn escape(text: &str, attribute: bool, out: &mut String) {
     for char in text.chars() {
         match char {
@@ -499,9 +519,12 @@ mod tests {
 
     #[test]
     fn rejects_broken_xml() {
+        let nested = |depth: usize| "<a>".repeat(depth) + &"</a>".repeat(depth);
+        assert_eq!(round_trip(&nested(400)).matches("<a").count(), 400);
         for xml in ["<a><b></a>", "<a>", "", "<a/><b/>", "<a>&nope;</a>"] {
             assert!(Dom::default().parse(xml).is_err(), "{xml}");
         }
+        assert!(Dom::default().parse(&nested(100_000)).is_err());
     }
 
     #[test]
