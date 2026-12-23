@@ -110,6 +110,7 @@ impl Connection {
                 Self::Claude { model } => model.clone(),
                 _ => None,
             },
+            effort: None,
             provider,
         })
     }

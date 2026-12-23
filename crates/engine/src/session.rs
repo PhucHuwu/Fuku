@@ -13,7 +13,7 @@ use serde::Deserialize;
 use tokio::process::Command;
 
 use crate::{
-    Engine, EngineError, Provider, Result, Tool, claude::Claude, codex::Codex,
+    Effort, Engine, EngineError, Provider, Result, Tool, Usage, claude::Claude, codex::Codex,
     environment::base_environment, opencode::OpenCode, tools::ToolServer,
 };
 
@@ -32,6 +32,8 @@ pub struct Options {
     pub state_dir: PathBuf,
     /// Model of the signed in account, such as `opus`. When missing, the engine chooses. Only for Claude Code.
     pub model: Option<String>,
+    /// When missing, the engine chooses.
+    pub effort: Option<Effort>,
     /// When missing, the account signed in to the engine is used.
     pub provider: Option<Provider>,
 }
@@ -151,6 +153,15 @@ impl Session {
                 .failed("không kết nối được với công cụ của Fuku"));
         }
         Ok(answer)
+    }
+
+    /// What the last answer took. Nothing after an answer that failed.
+    pub fn usage(&self) -> &Usage {
+        match &self.driver {
+            Driver::OpenCode(engine) => &engine.usage,
+            Driver::Claude(engine) => &engine.usage,
+            Driver::Codex(engine) => &engine.usage,
+        }
     }
 
     pub async fn close(self) {

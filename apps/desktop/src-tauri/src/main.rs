@@ -5,6 +5,7 @@
 mod commands;
 mod connection;
 mod desk;
+mod preferences;
 
 use tauri::Manager;
 
@@ -87,6 +88,26 @@ fn main() {
             commands::install_skills,
             commands::delete_skill,
             commands::open_file,
+            commands::fork_conversation,
+            commands::export_conversation,
+            commands::keep_answer,
+            commands::picture,
+            commands::paste_picture,
+            commands::comments,
+            commands::save_comments,
+            commands::outdated,
+            commands::outdated_sources,
+            commands::confirm_sources,
+            commands::follow_sources,
+            commands::trash,
+            commands::bring_back,
+            commands::delete_for_good,
+            commands::empty_trash,
+            commands::export_all,
+            commands::export_skill,
+            commands::preferences,
+            commands::save_preferences,
+            commands::usage,
         ])
         .run(context)
         .expect("the window could not be opened");

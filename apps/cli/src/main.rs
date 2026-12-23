@@ -253,6 +253,7 @@ fn options(engine: Engine, provider: Option<Provider>, engines: &Path) -> Outcom
     let folder = data_folder()?;
     Ok(Options {
         model: None,
+        effort: None,
         engine,
         program: std::path::absolute(program)?,
         work_dir: folder.join("work"),
