@@ -1,0 +1,32 @@
+BIÊN BẢN HỌP – DỰ ÁN PHẦN MỀM THƯ VIỆN TRƯỜNG THPT HOÀNG LAN
+Ngày 12/11/2026. Dữ liệu giả, chỉ dùng để thử Fuku.
+
+Thành phần: cô Phượng (thủ thư), thầy Tín (hiệu phó), bạn Khôi (BA), bạn Ngân (lập trình).
+
+1. Hiện trạng
+Cô Phượng đang ghi sổ mượn trả bằng tay. Cuối kỳ mất khoảng 3 ngày để dò xem ai chưa trả sách.
+Trường có khoảng 1.200 học sinh và 6.500 cuốn sách. Mỗi ngày có 60–80 lượt mượn, đông nhất vào giờ ra chơi.
+
+2. Mượn và trả
+Học sinh đưa thẻ, thủ thư quét mã trên thẻ rồi quét mã trên sách.
+Mỗi học sinh được mượn tối đa 3 cuốn, giữ trong 14 ngày.
+Giáo viên được mượn tối đa 10 cuốn, giữ trong 60 ngày.
+Đang có sách quá hạn thì không được mượn thêm.
+Khi trả, thủ thư quét mã sách. Nếu sách hỏng hoặc mất thì ghi nhận để tính tiền đền.
+Tiền đền do thầy Tín quyết định cách tính, sẽ báo lại sau.
+
+3. Gia hạn
+Học sinh muốn tự gia hạn trên điện thoại. Cô Phượng đồng ý cho gia hạn 1 lần, thêm 7 ngày, nếu chưa có ai đặt trước cuốn đó.
+
+4. Đặt trước
+Sách đang có người mượn thì cho đặt trước. Khi sách về, giữ tại quầy 2 ngày cho người đặt đầu tiên.
+
+5. Nhắc hạn
+Nhắc trước hạn 2 ngày và vào ngày quá hạn. Thầy Tín muốn nhắc qua Zalo, cô Phượng nói email cũng được.
+
+6. Báo cáo
+Cuối tháng cần danh sách sách quá hạn theo lớp và 20 cuốn được mượn nhiều nhất. Xuất ra Excel.
+
+7. Khác
+Danh mục sách hiện nằm trong file Excel, cần đưa vào phần mềm khi bắt đầu.
+Máy ở quầy thủ thư dùng Windows 10, có mạng nhưng hay chậm.
