@@ -1,5 +1,5 @@
 // A small WebDriver client. The driver program belongs to the web view: WebKitWebDriver on Linux, msedgedriver on Windows.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -7,13 +7,14 @@ const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const PORT = 4977;
 const DEBUG_PORT = 4978;
 const WAIT = 12_000;
+const PROCESSES = "Get-CimInstance Win32_Process | Where-Object Name -match 'fuku|webview2' | ForEach-Object { $_.CommandLine }";
 
 export async function openApp(app, driver, env) {
   const windows = process.platform === "win32";
   const programs = [spawn(driver, [`--port=${PORT}`], { env, stdio: ["ignore", "inherit", "inherit"] })];
   const stop = () => programs.forEach((program) => program.kill());
   // The driver for WebView2 does not find apps that choose their own profile folder, so it is told where to look.
-  if (windows) programs.push(spawn(app, [], { env: { ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG_PORT}` }, stdio: "inherit" }));
+  if (windows) programs.push(spawn(app, [], { env: { ...env, FUKU_DEBUG_PORT: String(DEBUG_PORT) }, stdio: "inherit" }));
   const call = async (method, path, body) => {
     const response = await fetch(`http://127.0.0.1:${PORT}${path}`, { method, body: body && JSON.stringify(body), headers: { "content-type": "application/json" } });
     const { value } = await response.json();
@@ -28,6 +29,7 @@ export async function openApp(app, driver, env) {
     } catch (error) {
       // The driver or, on Windows, the app may not be ready.
       if (Date.now() > end || !(windows || String(error).includes("fetch failed"))) {
+        if (windows) console.log(execFileSync("powershell", ["-Command", PROCESSES], { encoding: "utf8" }));
         stop();
         throw error;
       }
