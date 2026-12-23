@@ -10,6 +10,17 @@ pub struct Usage {
     pub output: u64,
     /// How much of the account's plan is used up. Only Claude Code tells.
     pub limits: Vec<Limit>,
+    /// How full the model's memory is after the answer.
+    pub context: Option<Context>,
+}
+
+/// How much the model has in mind: the conversation, the instructions and the files it has read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Context {
+    /// In tokens.
+    pub used: u64,
+    /// The most the model can have in mind. Nothing when nobody has told.
+    pub size: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -44,21 +55,36 @@ pub(crate) fn limits(info: &Value) -> Vec<Limit> {
 }
 
 /// How long the model may think. More takes longer and uses up more.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effort {
     Low,
     Medium,
     High,
+    XHigh,
+    Max,
 }
 
 impl Effort {
+    pub const ALL: [Self; 5] = [Self::Low, Self::Medium, Self::High, Self::XHigh, Self::Max];
+
+    pub(crate) fn find(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|effort| effort.name() == name)
+    }
+
+    /// What comes closest without taking more, when a model does not offer every level.
+    pub(crate) fn within(self, offered: impl IntoIterator<Item = Self>) -> Option<Self> {
+        offered.into_iter().filter(|one| *one <= self).max()
+    }
+
     /// All engines use the same words.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
+            Self::XHigh => "xhigh",
+            Self::Max => "max",
         }
     }
 }
@@ -68,6 +94,16 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_level_that_is_not_offered_becomes_the_next_lower_one() {
+        let offered = [Effort::Low, Effort::High];
+        assert_eq!(Effort::Max.within(offered), Some(Effort::High));
+        assert_eq!(Effort::Medium.within(offered), Some(Effort::Low));
+        assert_eq!(Effort::Low.within([]), None);
+        assert_eq!(Effort::find("xhigh"), Some(Effort::XHigh));
+        assert_eq!(serde_json::to_value(Effort::XHigh).unwrap(), "xhigh");
+    }
 
     #[test]
     fn limits_of_a_plan_are_read() {

@@ -1,14 +1,24 @@
-//! Which AI the user has chosen. The key is kept by the operating system, never in a file.
+//! Which AIs the user has connected. The keys are kept by the operating system, never in a file.
 
 use std::{fs, io::ErrorKind, path::Path};
 
-use fuku_engine::{Engine, Options, Protocol, Provider, find_engine};
+use fuku_engine::{
+    ChatGpt, ClaudeState, Effort, Engine, Model, ModelLimits, Options, Protocol, Provider,
+    claude_state, find_engine, list_models,
+};
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "connection.json";
 const SERVICE: &str = "Fuku";
 /// Names that Claude Code knows for the newest model of each size.
-const MODELS: [&str; 3] = ["opus", "sonnet", "haiku"];
+const MODELS: [(&str, &str); 4] = [
+    ("opus", "Opus"),
+    ("sonnet", "Sonnet"),
+    ("haiku", "Haiku"),
+    ("fable", "Fable"),
+];
+/// Servers on this machine often need no key, but the engine insists on one.
+const NO_KEY: &str = "none";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -20,12 +30,20 @@ pub enum Connection {
         model: Option<String>,
     },
     /// A ChatGPT plan, signed in to through OpenCode.
-    ChatGpt,
-    /// A server with an API key.
+    ChatGpt {
+        /// Nothing leaves the choice to OpenCode.
+        #[serde(default)]
+        model: Option<String>,
+        #[serde(default)]
+        limits: ModelLimits,
+    },
+    /// A server, usually with an API key.
     Server {
         api: Api,
         url: String,
         model: String,
+        #[serde(default)]
+        limits: ModelLimits,
     },
 }
 
@@ -37,39 +55,151 @@ pub enum Api {
     Anthropic,
 }
 
-impl Connection {
-    pub fn load(folder: &Path) -> Result<Option<Self>, String> {
-        match fs::read(folder.join(FILE)) {
-            Ok(data) => Ok(serde_json::from_slice(&data).ok()),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(format!("Không đọc được cài đặt: {error}")),
+impl From<Api> for Protocol {
+    fn from(api: Api) -> Self {
+        match api {
+            Api::OpenaiChat => Self::OpenAiChat,
+            Api::OpenaiResponses => Self::OpenAiResponses,
+            Api::Anthropic => Self::Anthropic,
         }
     }
+}
 
-    pub fn save(&self, folder: &Path) -> Result<(), String> {
-        let data = serde_json::to_vec_pretty(self).map_err(|error| error.to_string())?;
-        fs::create_dir_all(folder)
-            .and_then(|()| fs::write(folder.join(FILE), data))
-            .map_err(|error| format!("Không lưu được cài đặt: {error}"))
+/// A well-known service, so that a key is all the user has to bring.
+#[derive(Debug, Serialize)]
+pub struct Service {
+    pub name: &'static str,
+    pub api: Api,
+    pub url: &'static str,
+    /// What its keys look like, as a regular expression. Empty when they look like any other.
+    pub key: &'static str,
+    /// Where the user makes a key.
+    pub page: &'static str,
+}
+
+/// The first one whose keys look like it is taken.
+pub const SERVICES: [Service; 8] = [
+    Service {
+        name: "Anthropic",
+        api: Api::Anthropic,
+        url: "https://api.anthropic.com/v1",
+        key: "^sk-ant-",
+        page: "https://platform.claude.com/settings/keys",
+    },
+    Service {
+        name: "OpenRouter",
+        api: Api::OpenaiChat,
+        url: "https://openrouter.ai/api/v1",
+        key: "^sk-or-",
+        page: "https://openrouter.ai/settings/keys",
+    },
+    Service {
+        name: "DeepSeek",
+        api: Api::OpenaiChat,
+        url: "https://api.deepseek.com/v1",
+        key: "^sk-[0-9a-f]{32}$",
+        page: "https://platform.deepseek.com/api_keys",
+    },
+    Service {
+        name: "OpenAI",
+        api: Api::OpenaiResponses,
+        url: "https://api.openai.com/v1",
+        key: "^sk-",
+        page: "https://platform.openai.com/api-keys",
+    },
+    Service {
+        name: "Google Gemini",
+        api: Api::OpenaiChat,
+        url: "https://generativelanguage.googleapis.com/v1beta/openai",
+        key: "^AIza",
+        page: "https://aistudio.google.com/apikey",
+    },
+    Service {
+        name: "Groq",
+        api: Api::OpenaiChat,
+        url: "https://api.groq.com/openai/v1",
+        key: "^gsk_",
+        page: "https://console.groq.com/keys",
+    },
+    Service {
+        name: "xAI",
+        api: Api::OpenaiChat,
+        url: "https://api.x.ai/v1",
+        key: "^xai-",
+        page: "https://console.x.ai",
+    },
+    Service {
+        name: "Mistral",
+        api: Api::OpenaiChat,
+        url: "https://api.mistral.ai/v1",
+        key: "",
+        page: "https://console.mistral.ai/api-keys",
+    },
+];
+
+/// The connections of the user. The first one is in use.
+pub fn load(folder: &Path) -> Result<Vec<Connection>, String> {
+    let data = match fs::read(folder.join(FILE)) {
+        Ok(data) => data,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("Không đọc được cài đặt: {error}")),
+    };
+    // There used to be only one.
+    let one = || serde_json::from_slice(&data).map(|one| vec![one]);
+    Ok(serde_json::from_slice(&data)
+        .or_else(|_| one())
+        .unwrap_or_default())
+}
+
+fn save(folder: &Path, connections: &[Connection]) -> Result<(), String> {
+    let data = serde_json::to_vec_pretty(connections).map_err(|error| error.to_string())?;
+    fs::create_dir_all(folder)
+        .and_then(|()| fs::write(folder.join(FILE), data))
+        .map_err(|error| format!("Không lưu được cài đặt: {error}"))
+}
+
+/// Takes a connection into use. It replaces an earlier one to the same account.
+pub fn take(folder: &Path, connection: Connection) -> Result<(), String> {
+    let mut connections = load(folder)?;
+    connections.retain(|one| !one.is_same_account(&connection));
+    connections.insert(0, connection);
+    save(folder, &connections)
+}
+
+/// Forgets a connection and its key.
+pub fn forget(folder: &Path, connection: &Connection) -> Result<(), String> {
+    let mut connections = load(folder)?;
+    connections.retain(|one| !one.is_same_account(connection));
+    if let Connection::Server { url, .. } = connection {
+        delete_key(url)?;
+    }
+    save(folder, &connections)
+}
+
+impl Connection {
+    fn is_same_account(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Server { url, .. }, Self::Server { url: other, .. }) => url == other,
+            (Self::Claude { .. }, Self::Claude { .. })
+            | (Self::ChatGpt { .. }, Self::ChatGpt { .. }) => true,
+            _ => false,
+        }
     }
 
     pub fn check(&self) -> Result<(), String> {
-        let (url, model) = match self {
-            Self::Server { url, model, .. } => (url, model),
-            Self::Claude { model: Some(model) } if !MODELS.contains(&&**model) => {
+        match self {
+            Self::Server { url, model, .. } => {
+                check_address(url)?;
+                if model.trim().is_empty() {
+                    return Err("Hãy chọn model.".into());
+                }
+            }
+            Self::Claude { model: Some(model) }
+                if !MODELS.iter().any(|(known, _)| known == model) =>
+            {
                 return Err("Không có model này.".into());
             }
-            _ => return Ok(()),
-        };
-        // Documents and the key must not travel in the clear, except on this machine.
-        let address = tauri::Url::parse(url)
-            .map_err(|_| "Địa chỉ máy chủ chưa đúng. Ví dụ: https://ai.congty.vn/v1")?;
-        let local = matches!(address.host_str(), Some("localhost" | "127.0.0.1"));
-        if address.scheme() != "https" && !(address.scheme() == "http" && local) {
-            return Err("Địa chỉ máy chủ phải bắt đầu bằng https://.".into());
-        }
-        if model.trim().is_empty() {
-            return Err("Hãy nhập tên model.".into());
+            _ => {}
         }
         Ok(())
     }
@@ -77,47 +207,106 @@ impl Connection {
     fn engine(&self) -> Engine {
         match self {
             Self::Claude { .. } => Engine::Claude,
-            Self::ChatGpt | Self::Server { .. } => Engine::OpenCode,
+            Self::ChatGpt { .. } | Self::Server { .. } => Engine::OpenCode,
         }
     }
 
-    /// How to start the engine for this connection.
-    pub fn options(&self, data: &Path, engines: &Path) -> Result<Options, String> {
+    /// How to start the engine for this connection. `new_key` is one that is not saved yet.
+    pub fn options(
+        &self,
+        data: &Path,
+        engines: &Path,
+        new_key: Option<&str>,
+    ) -> Result<Options, String> {
         let engine = self.engine();
-        let program = find_engine(engine, engines).ok_or_else(|| match engine {
-            Engine::Claude => "Chưa tìm thấy Claude Code trên máy này. Hãy cài Claude Code và đăng nhập trong đó, rồi thử lại.".to_string(),
-            _ => "Thiếu thành phần đi kèm của Fuku. Hãy cài lại Fuku.".to_string(),
+        let program = find_engine(engine, engines).ok_or(match engine {
+            Engine::Claude => "Chưa tìm thấy Claude Code trên máy này. Hãy vào Kết nối AI để cài.",
+            _ => "Thiếu thành phần đi kèm của Fuku. Hãy cài lại Fuku.",
         })?;
-        let provider = match self {
-            Self::Server { api, url, model } => Some(Provider {
-                protocol: match api {
-                    Api::OpenaiChat => Protocol::OpenAiChat,
-                    Api::OpenaiResponses => Protocol::OpenAiResponses,
-                    Api::Anthropic => Protocol::Anthropic,
-                },
-                base_url: url.clone(),
-                api_key: key(url)?.ok_or("Chưa có khóa API cho máy chủ này.")?,
-                model: model.clone(),
-            }),
-            _ => None,
+        let (model, provider) = match self {
+            Self::Claude { model } | Self::ChatGpt { model, .. } => (model.clone(), None),
+            Self::Server {
+                api,
+                url,
+                model,
+                limits,
+            } => {
+                let provider = Provider {
+                    protocol: (*api).into(),
+                    base_url: url.clone(),
+                    api_key: key_for(url, new_key)?,
+                    model: model.clone(),
+                    limits: limits.clone(),
+                };
+                (None, Some(provider))
+            }
         };
         Ok(Options {
             engine,
             program,
             work_dir: data.join("work"),
             state_dir: data.join("engines"),
-            model: match self {
-                Self::Claude { model } => model.clone(),
-                _ => None,
-            },
+            model,
             effort: None,
             provider,
         })
     }
+
+    /// What the user can choose from. Empty when the server has no list.
+    pub async fn models(
+        &self,
+        data: &Path,
+        engines: &Path,
+        new_key: Option<&str>,
+    ) -> Result<Vec<Model>, String> {
+        match self {
+            Self::Claude { .. } => Ok(MODELS.map(claude_model).into()),
+            Self::ChatGpt { .. } => {
+                let options = self.options(data, engines, None)?;
+                ChatGpt::models(&options)
+                    .await
+                    .map_err(|error| error.to_string())
+            }
+            Self::Server { api, url, .. } => {
+                check_address(url)?;
+                let key = key_for(url, new_key)?;
+                let models = list_models((*api).into(), url, &key).await;
+                models.map_err(|error| error.to_string())
+            }
+        }
+    }
 }
 
-pub fn has_claude(engines: &Path) -> bool {
-    find_engine(Engine::Claude, engines).is_some()
+fn claude_model((id, name): (&str, &str)) -> Model {
+    Model {
+        id: id.into(),
+        name: name.into(),
+        context: None,
+        output: None,
+        efforts: Some(Effort::ALL.into()),
+        suggested: false,
+    }
+}
+
+fn is_local(address: &tauri::Url) -> bool {
+    matches!(address.host_str(), Some("localhost" | "127.0.0.1"))
+}
+
+/// Documents and the key must not travel in the clear, except on this machine.
+fn check_address(url: &str) -> Result<(), String> {
+    let address = tauri::Url::parse(url)
+        .map_err(|_| "Địa chỉ máy chủ chưa đúng. Ví dụ: https://ai.congty.vn/v1")?;
+    if address.scheme() != "https" && !(address.scheme() == "http" && is_local(&address)) {
+        return Err("Địa chỉ máy chủ phải bắt đầu bằng https://.".into());
+    }
+    Ok(())
+}
+
+pub async fn claude(data: &Path, engines: &Path) -> ClaudeState {
+    match (Connection::Claude { model: None }).options(data, engines, None) {
+        Ok(options) => claude_state(&options).await,
+        Err(_) => ClaudeState::Missing,
+    }
 }
 
 /// Keys belong to a server, so that a key is never sent to another one by mistake.
@@ -125,7 +314,20 @@ fn entry(url: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(SERVICE, url).map_err(unavailable)
 }
 
-pub fn key(url: &str) -> Result<Option<String>, String> {
+fn key_for(url: &str, new: Option<&str>) -> Result<String, String> {
+    if let Some(key) = new.map(str::trim).filter(|key| !key.is_empty()) {
+        return Ok(key.into());
+    }
+    let local = tauri::Url::parse(url).is_ok_and(|address| is_local(&address));
+    match key(url) {
+        Ok(Some(key)) => Ok(key),
+        _ if local => Ok(NO_KEY.into()),
+        Ok(None) => Err("Chưa có khóa API cho máy chủ này.".into()),
+        Err(error) => Err(error),
+    }
+}
+
+fn key(url: &str) -> Result<Option<String>, String> {
     match entry(url)?.get_password() {
         Ok(key) => Ok(Some(key)),
         Err(keyring::Error::NoEntry) => Ok(None),
@@ -137,6 +339,13 @@ pub fn save_key(url: &str, key: &str) -> Result<(), String> {
     entry(url)?.set_password(key).map_err(unavailable)
 }
 
+fn delete_key(url: &str) -> Result<(), String> {
+    match entry(url)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(unavailable(error)),
+    }
+}
+
 fn unavailable(error: keyring::Error) -> String {
     format!("Không dùng được kho khóa của hệ điều hành: {error}")
 }
@@ -145,31 +354,63 @@ fn unavailable(error: keyring::Error) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn settings_are_kept_without_the_key() {
-        let folder = tempfile::tempdir().unwrap();
-        assert_eq!(Connection::load(folder.path()), Ok(None));
-        let server = Connection::Server {
+    fn server(url: &str) -> Connection {
+        Connection::Server {
             api: Api::OpenaiChat,
-            url: "https://ai.example.com/v1".into(),
+            url: url.into(),
             model: "m".into(),
-        };
-        server.save(folder.path()).unwrap();
-        assert_eq!(Connection::load(folder.path()), Ok(Some(server)));
-        // From before there was a choice of models.
-        fs::write(folder.path().join(FILE), r#"{"kind":"claude"}"#).unwrap();
-        let claude = Connection::Claude { model: None };
-        assert_eq!(Connection::load(folder.path()), Ok(Some(claude)));
+            limits: ModelLimits::default(),
+        }
+    }
+
+    #[test]
+    fn the_newest_connection_is_in_use() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        assert_eq!(load(folder), Ok(vec![]));
+        let first = server("https://ai.example.com/v1");
+        take(folder, first.clone()).unwrap();
+        let model = Some("opus".into());
+        let claude = Connection::Claude { model };
+        take(folder, Connection::Claude { model: None }).unwrap();
+        take(folder, claude.clone()).unwrap();
+        assert_eq!(load(folder), Ok(vec![claude.clone(), first.clone()]));
+        take(folder, first.clone()).unwrap();
+        assert_eq!(load(folder), Ok(vec![first, claude.clone()]));
+        assert!(
+            !fs::read_to_string(folder.join(FILE))
+                .unwrap()
+                .contains("key")
+        );
+    }
+
+    #[test]
+    fn a_connection_from_before_there_were_several_is_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        for (old, expected) in [
+            (r#"{"kind":"claude"}"#, Connection::Claude { model: None }),
+            (
+                r#"{"kind":"chatgpt"}"#,
+                Connection::ChatGpt {
+                    model: None,
+                    limits: ModelLimits::default(),
+                },
+            ),
+            (
+                r#"{"kind":"server","api":"openai-chat","url":"https://a.vn/v1","model":"m"}"#,
+                server("https://a.vn/v1"),
+            ),
+        ] {
+            fs::write(folder.path().join(FILE), old).unwrap();
+            assert_eq!(load(folder.path()), Ok(vec![expected]));
+        }
         let model = Some("--help".into());
         assert!(Connection::Claude { model }.check().is_err());
     }
 
     #[test]
     fn keys_are_not_sent_in_the_clear() {
-        let check = |url: &str| {
-            let (api, url, model) = (Api::OpenaiChat, url.into(), "m".into());
-            Connection::Server { api, url, model }.check()
-        };
+        let check = |url: &str| server(url).check();
         for url in [
             "http://ai.example.com/v1",
             "http://localhost.example.com/v1",
@@ -181,5 +422,6 @@ mod tests {
         }
         assert!(check("https://ai.example.com/v1").is_ok());
         assert!(check("http://localhost:11434/v1").is_ok());
+        assert!(SERVICES.iter().all(|service| check(service.url).is_ok()));
     }
 }

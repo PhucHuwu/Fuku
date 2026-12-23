@@ -1,8 +1,8 @@
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { api, type Role, type Skill } from "../api";
 import { fileName } from "../logic";
-import { forgetRequest, loadRequests } from "../settings";
+import { askWhere, forgetRequest, loadRequests } from "../settings";
 import { Delete, Icon, Problem, Rich, SkillIcon } from "../ui";
 
 export const ROLES: { role: Role; name: string }[] = [
@@ -41,7 +41,7 @@ export function Skills({ skills, canUse, onUse, onStart, onChange }: Props) {
     });
   const share = (skill: Skill) =>
     attempt(async () => {
-      const file = await save({ defaultPath: `${skill.title}.zip`, filters: [{ name: "Bộ kỹ năng", extensions: ["zip"] }] });
+      const file = await askWhere(`${skill.title}.zip`, "Bộ kỹ năng");
       if (!file) return;
       await api.exportSkill(skill.id, file);
       setDone(`Đã lưu ${fileName(file)}. Người nhận thêm vào bằng nút "Thêm từ file .zip".`);

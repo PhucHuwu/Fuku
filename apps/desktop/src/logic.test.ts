@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import type { ConversationView, Entry, Event, Step } from "./api";
+import type { Connection, ConversationView, Entry, Event, Step } from "./api";
 import {
+  accountName,
   addEvent,
   ago,
   answerText,
@@ -10,23 +11,32 @@ import {
   commentsText,
   compare,
   documentMarks,
+  effortsOf,
+  effortWithin,
   fold,
   follow,
+  fullness,
+  isSameAccount,
   mention,
+  modelName,
   outdatedText,
   resets,
   isSigned,
+  serviceOf,
   sheets,
   splitCitations,
   splitName,
   summary,
   taken,
+  tokens,
+  UNKNOWN,
   warning,
+  withModel,
   withPictures,
   written,
 } from "./logic";
 
-const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [] }, number: 5, running: true };
+const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [], context: null }, number: 5, running: true };
 
 test("only new events of the open conversation are added", () => {
   const send = (view: ConversationView, number: number, event: Event | null, conversation = "a") => follow(view, { folder: "", conversation, number, event });
@@ -178,4 +188,50 @@ test("signatures are told from other tables", () => {
   expect(isSigned(table(row("th", "BÊN A", "BÊN B"), row("td", "(Ký, ghi rõ họ tên)", "(ký tên)")))).toBe(true);
   expect(isSigned(table(row("th", "Mã", "Tên"), row("td", "(Ký)", "Đặt lịch")))).toBe(false);
   expect(isSigned(table(row("th", "(Ký)", "(Ký)")))).toBe(false);
+});
+
+test("the user sees how full the model's memory is", () => {
+  const send = (view: ConversationView, number: number, event: Event | null) => follow(view, { folder: "", conversation: "a", number, event });
+  let now = send(view, 6, { kind: "context", context: { used: 90, size: 100 } });
+  expect(fullness(now.conversation.context!)).toBe(0.9);
+  now = send(now, 7, { kind: "compacting" });
+  expect(now).toMatchObject({ running: true, compacting: true });
+  now = send(now, 8, { kind: "entry", entry: { kind: "summary", text: "Đã chốt" } });
+  expect(now).toMatchObject({ compacting: false, conversation: { context: null, entries: [{ kind: "summary" }] } });
+  expect(fullness({ used: 5, size: null })).toBe(null);
+  expect([850, 1284, 200_000, 999_600, 1_050_000].map(tokens)).toEqual(["850", "1,3 nghìn", "200 nghìn", "1 triệu", "1,1 triệu"]);
+});
+
+const server = (url: string, model: string): Connection => ({ kind: "server", api: "openai-chat", url, model, limits: UNKNOWN });
+const services = [
+  { name: "OpenRouter", api: "openai-chat" as const, url: "https://openrouter.ai/api/v1", key: "^sk-or-" },
+  { name: "OpenAI", api: "openai-responses" as const, url: "https://api.openai.com/v1", key: "^sk-" },
+  { name: "Mistral", api: "openai-chat" as const, url: "https://api.mistral.ai/v1", key: "" },
+];
+
+test("a key tells whose it is", () => {
+  expect(serviceOf(" sk-or-v1-abc ", services)?.name).toBe("OpenRouter");
+  expect(serviceOf("sk-proj-abc", services)?.name).toBe("OpenAI");
+  expect(serviceOf("abc", services)).toBeUndefined();
+});
+
+test("connections have short names", () => {
+  expect(accountName(server("https://openrouter.ai/api/v1", "x"), services)).toBe("OpenRouter");
+  expect(accountName(server("http://127.0.0.1:11434/v1", "x"), services)).toBe("Ollama");
+  expect(accountName(server("https://ai.congty.vn/v1", "x"), services)).toBe("ai.congty.vn");
+  expect(modelName(server("https://openrouter.ai/api/v1", "openai/gpt-5.5"))).toBe("gpt-5.5");
+  expect(modelName({ kind: "claude", model: "opus" })).toBe("Opus");
+  expect(isSameAccount(server("https://a.vn", "x"), server("https://a.vn", "y"))).toBe(true);
+  expect(isSameAccount(server("https://a.vn", "x"), { kind: "claude", model: null })).toBe(false);
+});
+
+test("only what a model can do is offered", () => {
+  const one = server("https://a.vn", "x");
+  expect(effortsOf(one)).toEqual(["low", "medium", "high"]);
+  const plain = withModel(one, { id: "m", name: "M", context: 8000, output: null, efforts: [], suggested: false });
+  expect(plain).toEqual({ ...one, model: "m", limits: { context: 8000, output: null, efforts: [] } });
+  expect(effortsOf(plain)).toEqual([]);
+  expect(effortWithin("max", effortsOf(one))).toBe("high");
+  expect(effortWithin(null, effortsOf(one))).toBe(null);
+  expect(effortWithin("low", ["medium"])).toBe(null);
 });

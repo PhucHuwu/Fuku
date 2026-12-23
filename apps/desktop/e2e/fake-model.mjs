@@ -163,6 +163,7 @@ const SCRIPTS = [
     "Đã sửa theo nhận xét.",
   ],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],
+  ["Đọc rất nhiều", "Đã đọc rất nhiều."],
   ["Kể chuyện ngắn", "Ngày xưa có một bản mẫu. ".repeat(40)],
   ["Việc kế tiếp", "Đã làm việc kế tiếp."],
   [
@@ -170,6 +171,12 @@ const SCRIPTS = [
     ["save_skill", { title: "SRS mẫu An Tâm", description: "Viết SRS theo mẫu của An Tâm", instructions: "# SRS mẫu An Tâm\n\n1. Đọc biên bản." }],
     "Đã lưu kỹ năng.",
   ],
+];
+
+const MODELS = [
+  { id: "fake-old", name: "Fake cũ", created: 1, context_length: 200_000, supported_parameters: ["tools"] },
+  { id: "fake", name: "Fake mới", created: 2, context_length: 200_000, supported_parameters: ["tools", "reasoning"] },
+  { id: "fake-embedding", created: 3 },
 ];
 
 function text(content) {
@@ -186,6 +193,7 @@ function next(messages) {
   if (code) return done ? "Xong." : ["check", { code: code[1] }];
   // The first message also holds the instructions.
   const said = request.split("Tin nhắn của người dùng:").at(-1);
+  if (said.includes("Hãy tóm tắt cuộc trò chuyện")) return "- **Đã chốt**: ca khám dài 20 phút";
   if (said.includes("Kể chuyện dài")) return "Ngày xưa có một dự án phần mềm. ".repeat(400);
   const script = SCRIPTS.find(([name]) => said.includes(name));
   if (!script) throw new Error(`unexpected request: ${said.slice(-300)}`);
@@ -198,11 +206,12 @@ export async function startFakeModel(delay) {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     if (request.headers.authorization !== `Bearer ${KEY}`) return response.writeHead(401).end("{}");
-    if (request.url.endsWith("/models")) return response.end('{"object":"list","data":[{"id":"fake","object":"model"}]}');
+    if (request.url.endsWith("/models")) return response.end(JSON.stringify({ object: "list", data: MODELS }));
     const body = JSON.parse(Buffer.concat(chunks).toString());
     requests.push(body);
     const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
     await wait(delay);
+    const heavy = JSON.stringify(body.messages.at(-1)).includes("Đọc rất nhiều");
     const tools = (body.tools ?? []).map((tool) => tool.function.name);
     // Without tools it is about something else, such as a title for the conversation.
     const now = tools.length > 0 ? next(body.messages) : "Xong.";
@@ -222,7 +231,7 @@ export async function startFakeModel(delay) {
     }
     send({
       ...chunk({ delta: {}, finish_reason: typeof now === "string" ? "stop" : "tool_calls" }),
-      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      usage: heavy ? { prompt_tokens: 162_000, completion_tokens: 5, total_tokens: 162_005 } : { prompt_tokens: 20_000, completion_tokens: 5, total_tokens: 20_005 },
     });
     response.end("data: [DONE]\n\n");
   });

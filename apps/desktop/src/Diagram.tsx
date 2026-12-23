@@ -1,7 +1,7 @@
-import { save } from "@tauri-apps/plugin-dialog";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Drawing } from "./api";
+import { askWhere } from "./settings";
 import { Icon, Problem } from "./ui";
 
 /** Puts part of a document in the message box, to ask for a change there. Null where that makes no sense. */
@@ -42,7 +42,7 @@ export function Diagram({ kind, text }: { kind: string; text: string }) {
   const saveIt = async () => {
     setFailed("");
     try {
-      const file = await save({ defaultPath: `${DIAGRAMS[kind]}.png`, filters: [{ name: "Ảnh PNG", extensions: ["png"] }] });
+      const file = await askWhere(`${DIAGRAMS[kind]}.png`, "Ảnh PNG");
       if (file) await api.saveDiagram(kind, text, file);
     } catch (error) {
       setFailed(String(error));

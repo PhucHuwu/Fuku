@@ -1,12 +1,24 @@
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { api, type ConversationView, type Effort, type Message as Sent, type Progress, type Connection, type Role, type Skill, type ToolEntry, type Usage } from "../api";
-import { blocks, clock, day, fileName, fold, follow, isPicture, mention, summary, warning, written, type Block } from "../logic";
-import { keepRequest, loadRequests } from "../settings";
-import { FileIcon, Icon, Menu, Picture, Problem, Rich, SkillIcon, type IconName } from "../ui";
+import {
+  api,
+  type Change,
+  type Connection,
+  type ConversationView,
+  type Effort,
+  type Entry,
+  type Message as Sent,
+  type Progress,
+  type Role,
+  type Service,
+  type Skill,
+  type ToolEntry,
+  type Usage,
+} from "../api";
+import { blocks, fileName, follow, isPicture, summary, warning, written, type Block } from "../logic";
+import { keepRequest, loadRequests, loadSettings } from "../settings";
+import { copy, copyRich, Dialog, FileIcon, Icon, Picture, Problem, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
 import { Plan, Questions } from "./Cards";
-import { MODELS } from "./Connection";
+import { Composer } from "./Composer";
 import type { Shown } from "./Preview";
 import { ROLES } from "./Skills";
 
@@ -18,14 +30,7 @@ export const EMPTY: Draft = { text: "", files: [], quote: null, skill: null };
 /** A message that is sent when the AI is done with the one before. */
 export type Waiting = { id: string; message: Sent };
 
-const EFFORTS: [Effort | null, string][] = [
-  [null, "Tự động"],
-  ["low", "Nhanh: việc đơn giản, ít tốn"],
-  ["medium", "Vừa"],
-  ["high", "Kỹ: việc khó, lâu và tốn hơn"],
-];
-
-type Props = {
+export type Props = {
   folder: string;
   /** Nothing for a new conversation. */
   id: string | null;
@@ -35,16 +40,16 @@ type Props = {
   document: string | null;
   documents: string[];
   answering: string | null;
-  engine: string;
-  /** Only a Claude account has models to choose from. */
-  model: Extract<Connection, { kind: "claude" }> | null;
+  /** The AIs of the user. The first one is in use. */
+  connections: Connection[];
+  services: Service[];
   /** Whether new documents are written in LaTeX and become PDF files. */
   professional: boolean;
   /** How long the AI may think. */
   effort: Effort | null;
   waiting: Waiting[];
   onProfessional: (on: boolean) => void;
-  onModel: (model: string | null) => void;
+  onConnection: (connection: Connection) => void;
   onEffort: (effort: Effort | null) => void;
   onEngine: () => void;
   onDraft: (change: (draft: Draft) => Draft) => void;
@@ -52,13 +57,16 @@ type Props = {
   onSend: (message: Sent, rewind: number | null) => Promise<void>;
   /** Takes a message out of the queue, to send it now, to change it or to drop it. */
   onWaiting: (waiting: Waiting, act: "send" | "edit" | "drop") => void;
-  onFork: (entry: number) => void;
+  /** Goes on after an entry in a new conversation, with something to begin with. */
+  onFork: (entry: number, draft?: Draft) => void;
+  /** Messages, and perhaps documents, are what they were before, or are back again. */
+  onReverted: () => void;
   onKeep: (text: string) => void;
   onShow: (shown: Shown) => void;
 };
 
 export function Chat(props: Props) {
-  const { folder, id, draft, skills, document, answering, professional, waiting, onDraft, onSend, onWaiting, onFork, onKeep, onShow } = props;
+  const { folder, id, draft, skills, document, answering, professional, waiting, onDraft, onSend, onWaiting, onFork, onReverted, onKeep, onShow } = props;
   const [view, setView] = useState<ConversationView | null>(null);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
@@ -127,6 +135,46 @@ export function Chat(props: Props) {
       setSending(false);
     }
   };
+  const draftOf = (entry: Asking): Draft => ({
+    text: entry.text,
+    files: entry.files,
+    quote: entry.quote,
+    skill: skills.find((skill) => skill.title === entry.skill)?.id ?? null,
+  });
+  const attempt = async (work: () => Promise<unknown>) => {
+    setProblem("");
+    try {
+      await work();
+    } catch (error) {
+      setProblem(String(error));
+    }
+  };
+  /** Asks first when documents would change. `refill` puts the message back into the field. */
+  const [asking, setAsking] = useState<{ index: number; refill: boolean; changes: Change[] } | null>(null);
+  const goBack = (index: number, refill: boolean, documents: boolean) =>
+    attempt(async () => {
+      setAsking(null);
+      const entry = view!.conversation.entries[index];
+      await api.revert(folder, id!, index, documents);
+      if (refill && entry?.kind === "user" && !draft.text.trim()) onDraft(() => draftOf(entry));
+      setTurn((turn) => turn + 1);
+      onReverted();
+    });
+  const revert = (index: number, refill: boolean) =>
+    attempt(async () => {
+      const changes = await api.changesSince(folder, id!, index);
+      if (changes.length > 0) setAsking({ index, refill, changes });
+      else await goBack(index, refill, false);
+    });
+  const reverted = view?.conversation.reverted;
+  const restore = () =>
+    attempt(async () => {
+      const first = reverted!.entries[0];
+      await api.unrevert(folder, id!);
+      if (first?.kind === "user" && first.text === draft.text) onDraft(() => EMPTY);
+      setTurn((turn) => turn + 1);
+      onReverted();
+    });
   const pick = (skill: Skill) => onDraft((draft) => ({ ...draft, skill: skill.id, text: skill.example }));
   const elsewhere = answering && answering !== id;
 
@@ -138,11 +186,12 @@ export function Chat(props: Props) {
             view && (
               <Messages
                 view={view}
-                skills={skills}
                 onShow={onShow}
-                onAgain={(message, entry) => void send(message, entry)}
+                onAgain={(entry, index, text = entry.text) => void send({ ...draftOf(entry), text }, index)}
                 onAnswer={(text) => void send({ ...EMPTY, text })}
-                onFork={onFork}
+                onRevert={(index, refill) => void revert(index, refill)}
+                onFork={(index, entry) => onFork(index, entry && draftOf(entry))}
+                onQuote={(quote) => onDraft((draft) => ({ ...draft, quote }))}
                 onKeep={onKeep}
               />
             )
@@ -152,6 +201,38 @@ export function Chat(props: Props) {
         </div>
       </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
+      {asking && (
+        <Dialog title="Đưa cả tài liệu trở lại?" onClose={() => setAsking(null)}>
+          <p>AI đã đổi những tài liệu này sau thời điểm bạn chọn. Nếu quay lại cả tài liệu, chúng sẽ như sau:</p>
+          <ul>
+            {asking.changes.map(({ name, version }) => (
+              <li key={name}>
+                <FileIcon path={name} /> <strong>{name}</strong> <span className="muted">{version ? `về bản ${version}` : "vào thùng rác"}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted">Bạn hoàn tác được cho tới khi gửi tin nhắn tiếp theo. Không bản nào bị mất.</p>
+          <div className="actions">
+            <button className="primary" onClick={() => void goBack(asking.index, asking.refill, true)}>
+              Quay lại cả tài liệu
+            </button>
+            <button onClick={() => void goBack(asking.index, asking.refill, false)}>Chỉ quay lại trò chuyện</button>
+            <button className="quiet" onClick={() => setAsking(null)}>
+              Hủy
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {reverted && !running && (
+        <div className="notice back" role="status">
+          <Icon name="undo" />
+          <div>
+            Đã quay lại, bỏ {reverted.entries.filter((entry) => entry.kind === "user").length} tin nhắn
+            {reverted.documents.length > 0 && ` và đổi ${reverted.documents.length} tài liệu`}. Phần đã bỏ sẽ vào thùng rác khi bạn gửi tin nhắn mới.
+          </div>
+          <button onClick={() => void restore()}>Hoàn tác</button>
+        </div>
+      )}
       {waiting.length > 0 && (
         <ul className="waiting" aria-label="Tin nhắn đang chờ">
           {waiting.map((one, index) => (
@@ -172,7 +253,16 @@ export function Chat(props: Props) {
           ))}
         </ul>
       )}
-      <Composer {...props} running={running} sending={sending} onProblem={setProblem} onSend={() => void send(draft)} />
+      <Composer
+        {...props}
+        running={running}
+        sending={sending}
+        context={view?.conversation.context ?? null}
+        limits={usage?.limits ?? []}
+        onCompact={() => void attempt(() => api.compact(folder, id!))}
+        onProblem={setProblem}
+        onSend={() => void send(draft)}
+      />
       <p className={near ? "hint near" : "hint"}>
         {elsewhere
           ? `AI đang trả lời ở cuộc trò chuyện khác.${id ? " Tin nhắn gửi bây giờ sẽ chờ tới lượt." : ""}`
@@ -216,39 +306,71 @@ function Starts({ skills, onPick }: { skills: Skill[]; onPick: (skill: Skill) =>
   );
 }
 
-type MessagesProps = Pick<Props, "skills" | "onShow" | "onFork" | "onKeep"> & {
+type Asking = Extract<Entry, { kind: "user" }>;
+
+type MessagesProps = Pick<Props, "onShow" | "onKeep"> & {
   view: ConversationView;
-  onAgain: (message: Draft, entry: number) => void;
+  /** Sends a message again, perhaps with another text. */
+  onAgain: (entry: Asking, index: number, text?: string) => void;
   onAnswer: (text: string) => void;
+  /** Goes back to the moment before a message. `refill` puts it back into the field. */
+  onRevert: (index: number, refill: boolean) => void;
+  /** With a message, the branch ends before it and begins with its text. */
+  onFork: (index: number, entry?: Asking) => void;
+  onQuote: (text: string) => void;
 };
 
-function Messages({ view, skills, onShow, onAgain, onAnswer, onFork, onKeep }: MessagesProps) {
+function Messages({ view, onShow, onAgain, onAnswer, onRevert, onFork, onQuote, onKeep }: MessagesProps) {
   const { entries } = view.conversation;
   const all = blocks(entries);
   const last = all.at(-1);
   const asked = entries.flatMap((entry, index) => (entry.kind === "user" ? [{ entry, index }] : []));
-  const again = ({ entry, index }: (typeof asked)[number], text = entry.text) =>
-    onAgain({ text, files: entry.files, quote: entry.quote, skill: skills.find((skill) => skill.title === entry.skill)?.id ?? null }, index);
+  const free = !view.running;
   const lastAsked = asked.at(-1)?.index ?? 0;
   return (
     <div className="thread">
       {all.map((block, index) => {
         if (block.kind === "question") return <Questions key={index} questions={block.questions} onAnswer={block.at > lastAsked ? onAnswer : undefined} />;
         if (block.kind === "plan") return <Plan key={index} steps={block.steps} busy={view.running && block.at > lastAsked} />;
-        if (block.kind !== "user") {
-          return <Message key={index} block={block} busy={view.running && block === last} onShow={onShow} onFork={() => onFork(block.at)} onKeep={onKeep} />;
+        if (block.kind === "agent") {
+          const before = asked.findLast((one) => one.index < block.at);
+          const after = asked.find((one) => one.index > block.at);
+          return (
+            <Answer
+              key={index}
+              text={block.text}
+              busy={view.running && block === last}
+              onShow={onShow}
+              onQuote={onQuote}
+              onKeep={onKeep}
+              onFork={() => onFork(block.at)}
+              onAgain={free && before ? () => onAgain(before.entry, before.index) : undefined}
+              onRevert={free && after ? () => onRevert(after.index, false) : undefined}
+            />
+          );
         }
-        const message = asked.find((one) => one.index === block.at)!;
-        return <Asked key={index} block={block} last={message === asked.at(-1)} onShow={onShow} onAgain={view.running ? undefined : (text) => again(message, text)} />;
+        if (block.kind !== "user") return <Message key={index} block={block} onShow={onShow} />;
+        return (
+          <Asked
+            key={index}
+            block={block}
+            last={block.at === lastAsked}
+            onShow={onShow}
+            onQuote={onQuote}
+            onAgain={free ? (text) => onAgain(block, block.at, text) : undefined}
+            onRevert={() => onRevert(block.at, true)}
+            onFork={() => onFork(block.at - 1, block)}
+          />
+        );
       })}
       {!view.running && (last?.kind === "error" || last?.kind === "stopped") && asked.length > 0 && (
-        <button className="again" onClick={() => again(asked.at(-1)!)}>
+        <button className="again" onClick={() => onAgain(asked.at(-1)!.entry, lastAsked)}>
           <Icon name="retry" /> Thử lại
         </button>
       )}
-      {view.running && last?.kind !== "agent" && (
+      {view.running && (view.compacting || last?.kind !== "agent") && (
         <div className="thinking" role="status">
-          Đang làm…
+          {view.compacting ? "Đang thu gọn hội thoại…" : "Đang làm…"}
         </div>
       )}
     </div>
@@ -259,13 +381,38 @@ type AskedProps = {
   block: Extract<Block, { kind: "user" }>;
   last: boolean;
   onShow: (shown: Shown) => void;
+  onQuote: (text: string) => void;
   /** Missing while the agent is answering. */
-  onAgain?: (text: string) => void;
+  onAgain?: (text?: string) => void;
+  onRevert: () => void;
+  onFork: () => void;
 };
 
+/** What can be done with the marked words of a message. */
+const forMarked = (words: string, onQuote: (text: string) => void): Item[] =>
+  words
+    ? [
+        { text: "Sao chép phần đã chọn", icon: "copy", act: () => void copy(words) },
+        { text: "Hỏi về phần đã chọn", icon: "quote", act: () => onQuote(words) },
+      ]
+    : [];
+
 /** A message of the user, which can be changed and sent again. */
-function Asked({ block, last, onShow, onAgain }: AskedProps) {
+function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: AskedProps) {
   const [text, setText] = useState<string | null>(null);
+  const [openMenu, menu] = useContextMenu("Việc với tin nhắn", (at) => [
+    ...forMarked(selected(at), onQuote),
+    { text: "Sao chép tin nhắn", icon: "copy", act: () => void copy(block.text) },
+    ...(onAgain
+      ? [
+          { text: "Sửa và gửi lại", icon: "edit" as const, act: () => setText(block.text) },
+          { text: "Gửi lại", icon: "retry" as const, act: () => onAgain() },
+          { text: "Quay lại trước tin nhắn này", icon: "undo" as const, act: onRevert },
+        ]
+      : []),
+    { text: "Rẽ nhánh từ đây", icon: "branch", act: onFork },
+    { text: "Lưu yêu cầu để dùng lại", icon: "remember", act: () => keepRequest(block.text) },
+  ]);
   if (text !== null && onAgain) {
     const send = () => {
       if (!text.trim()) return;
@@ -300,7 +447,8 @@ function Asked({ block, last, onShow, onAgain }: AskedProps) {
     );
   }
   return (
-    <div className="asked">
+    <div className="asked" onContextMenu={openMenu}>
+      {menu}
       <div className="bubble">
         {block.skill && (
           <span className="tag">
@@ -329,12 +477,17 @@ function Asked({ block, last, onShow, onAgain }: AskedProps) {
       </div>
       <div className="tools-row">
         {onAgain && (
-          <button className="icon" aria-label="Sửa và gửi lại" title="Sửa và gửi lại" onClick={() => setText(block.text)}>
-            <Icon name="edit" />
-          </button>
+          <>
+            <button className="icon" aria-label="Quay lại trước tin nhắn này" title="Quay lại trước tin nhắn này" onClick={onRevert}>
+              <Icon name="undo" />
+            </button>
+            <button className="icon" aria-label="Sửa và gửi lại" title="Sửa và gửi lại" onClick={() => setText(block.text)}>
+              <Icon name="edit" />
+            </button>
+          </>
         )}
         <KeepRequest text={block.text} />
-        <CopyText text={block.text} label="Chép tin nhắn" />
+        <Copy label="Chép tin nhắn" onCopy={() => copy(block.text)} />
       </div>
     </div>
   );
@@ -359,37 +512,71 @@ function KeepRequest({ text }: { text: string }) {
   );
 }
 
-type MessageProps = {
-  block: Exclude<Block, { kind: "user" | "question" | "plan" }>;
+type AnswerProps = {
+  text: string;
   busy: boolean;
   onShow: (shown: Shown) => void;
-  onFork: () => void;
+  onQuote: (text: string) => void;
   onKeep: (text: string) => void;
+  onFork: () => void;
+  /** Missing while the agent is answering. */
+  onAgain?: () => void;
+  /** Missing when nothing comes after it. */
+  onRevert?: () => void;
 };
 
-function Message({ block, busy, onShow, onFork, onKeep }: MessageProps) {
+function Answer({ text, busy, onShow, onQuote, onKeep, onFork, onAgain, onRevert }: AnswerProps) {
+  const rich = useRef<HTMLDivElement>(null);
+  const [openMenu, menu] = useContextMenu("Việc với câu trả lời", (at) => [
+    ...forMarked(selected(at), onQuote),
+    { text: "Sao chép câu trả lời", icon: "copy", act: () => void copyRich(rich.current!) },
+    { text: "Sao chép dạng Markdown", icon: "code", act: () => void copy(text) },
+    ...(busy ? [] : [{ text: "Lưu thành tài liệu Word", icon: "keep" as const, act: () => onKeep(text) }]),
+    ...(onAgain ? [{ text: "Trả lời lại", icon: "retry" as const, act: onAgain }] : []),
+    ...(onRevert ? [{ text: "Quay lại tới đây", icon: "undo" as const, act: onRevert }] : []),
+    ...(busy ? [] : [{ text: "Rẽ nhánh từ đây", icon: "branch" as const, act: onFork }]),
+  ]);
+  return (
+    <div className="answer" onContextMenu={openMenu}>
+      {menu}
+      <div className="rich" ref={rich}>
+        <Rich text={text} onCite={(cited) => onShow({ kind: "file", ...cited })} />
+      </div>
+      {!busy && (
+        <div className="tools-row">
+          <Copy label="Chép câu trả lời" onCopy={() => copyRich(rich.current!)} />
+          <button className="icon" aria-label="Lưu thành tài liệu" title="Lưu câu trả lời thành tài liệu Word" onClick={() => onKeep(text)}>
+            <Icon name="keep" />
+          </button>
+          <button className="icon" aria-label="Rẽ nhánh từ đây" title="Rẽ nhánh: đi tiếp từ đây trong một cuộc trò chuyện mới, cuộc này giữ nguyên" onClick={onFork}>
+            <Icon name="branch" />
+          </button>
+          {onAgain && (
+            <button className="icon" aria-label="Trả lời lại" title="Trả lời lại" onClick={onAgain}>
+              <Icon name="retry" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type MessageProps = { block: Exclude<Block, { kind: "user" | "question" | "plan" | "agent" }>; onShow: (shown: Shown) => void };
+
+function Message({ block, onShow }: MessageProps) {
   switch (block.kind) {
-    case "agent":
+    case "tools":
+      return <Tools tools={block.tools} onShow={onShow} />;
+    case "summary":
       return (
-        <div className="answer">
+        <details className="summary">
+          <summary>Đã thu gọn phần trên. AI đi tiếp từ bản tóm tắt này</summary>
           <div className="rich">
             <Rich text={block.text} onCite={(cited) => onShow({ kind: "file", ...cited })} />
           </div>
-          {!busy && (
-            <div className="tools-row">
-              <CopyText text={block.text} label="Chép câu trả lời" />
-              <button className="icon" aria-label="Lưu thành tài liệu" title="Lưu câu trả lời thành tài liệu Word" onClick={() => onKeep(block.text)}>
-                <Icon name="keep" />
-              </button>
-              <button className="icon" aria-label="Rẽ nhánh từ đây" title="Rẽ nhánh: đi tiếp từ đây trong một cuộc trò chuyện mới, cuộc này giữ nguyên" onClick={onFork}>
-                <Icon name="branch" />
-              </button>
-            </div>
-          )}
-        </div>
+        </details>
       );
-    case "tools":
-      return <Tools tools={block.tools} onShow={onShow} />;
     case "error":
       return <Problem>{block.text}</Problem>;
     case "stopped":
@@ -397,15 +584,15 @@ function Message({ block, busy, onShow, onFork, onKeep }: MessageProps) {
   }
 }
 
-function CopyText({ text, label }: { text: string; label: string }) {
+function Copy({ label, onCopy }: { label: string; onCopy: () => Promise<unknown> }) {
   const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(text);
+  const act = async () => {
+    await onCopy();
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
   return (
-    <button className="icon" aria-label={label} title={label} onClick={() => void copy().catch(() => undefined)}>
+    <button className="icon" aria-label={label} title={label} onClick={() => void act()}>
       <Icon name={copied ? "check" : "copy"} />
     </button>
   );
@@ -429,7 +616,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
 function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) => void }) {
   return (
     <div className="work">
-      <details>
+      <details open={loadSettings().steps}>
         <summary>
           <span>{summary(tools)}</span>
           <Icon name="forward" />
@@ -470,269 +657,5 @@ function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) =
         </button>
       ))}
     </div>
-  );
-}
-
-const MOST_OFFERED = 30;
-
-type Offer = { key: string; icon: React.ReactNode; title: string; note: string; act: () => void };
-
-type ComposerProps = Omit<Props, "onSend"> & {
-  running: boolean;
-  sending: boolean;
-  onProblem: (problem: string) => void;
-  onSend: () => void;
-};
-
-function Composer(props: ComposerProps) {
-  const {
-    folder,
-    draft,
-    skills,
-    documents,
-    engine,
-    model,
-    professional,
-    effort,
-    onProfessional,
-    onModel,
-    onEffort,
-    onEngine,
-    running,
-    sending,
-    onDraft,
-    onProblem,
-    onSend,
-  } = props;
-  const input = useRef<HTMLTextAreaElement>(null);
-  const [marked, setMarked] = useState(0);
-  const [hovering, setHovering] = useState(false);
-  const skill = skills.find((skill) => skill.id === draft.skill);
-  const change = (next: Partial<Draft>) => onDraft((draft) => ({ ...draft, ...next }));
-  const [caret, setCaret] = useState(0);
-  const [files, setFiles] = useState<string[] | null>(null);
-  const wanted = /^\/([^\n]*)$/.exec(draft.text)?.[1];
-  const named = mention(draft.text, caret);
-  const offered: Offer[] =
-    wanted !== undefined
-      ? [
-          ...loadRequests()
-            .filter((text) => fold(text).includes(fold(wanted)))
-            .map((text) => ({ key: `r ${text}`, icon: <Icon name="remember" />, title: text, note: "Yêu cầu đã lưu", act: () => change({ text }) })),
-          ...skills
-            .filter((skill) => fold(`${skill.title} ${skill.id}`).includes(fold(wanted)))
-            .map((skill) => ({ key: skill.id, icon: <SkillIcon id={skill.id} />, title: skill.title, note: skill.description, act: () => pick(skill) })),
-        ]
-      : named
-        ? [
-            ...documents.map((name) => ({ key: `d ${name}`, icon: <FileIcon path={name} />, title: name, note: "Tài liệu trong Fuku", act: () => put(`"${name}" `) })),
-            ...(files ?? []).map((path) => ({ key: path, icon: <FileIcon path={path} />, title: fileName(path), note: path, act: () => put("", path) })),
-          ]
-            .filter((one) => fold(one.note + one.title).includes(fold(named.words)))
-            .slice(0, MOST_OFFERED)
-        : [];
-  const mentioning = named !== null;
-  useEffect(() => {
-    if (mentioning)
-      api.files(folder).then(
-        (found) => setFiles(found.map((file) => file.path)),
-        () => undefined,
-      );
-  }, [folder, mentioning]);
-
-  useEffect(() => {
-    const box = input.current;
-    box?.focus();
-    box?.setSelectionRange(box.value.length, box.value.length);
-  }, [draft.skill, draft.quote]);
-  useEffect(() => setMarked(0), [wanted, named?.words]);
-
-  const add = (path: string) => onDraft((draft) => (draft.files.includes(path) ? draft : { ...draft, files: [...draft.files, path] }));
-  const attach = async (files: string[]) => {
-    for (const file of files) {
-      try {
-        add(await api.attach(folder, file));
-      } catch (error) {
-        onProblem(`${fileName(file)}: ${error}`);
-      }
-    }
-  };
-  const paste = async (pictures: File[]) => {
-    const now = Date.now() / 1000;
-    const name = `Ảnh ${day(now).replaceAll("/", "-")} ${clock(now).replace(":", ".")}`;
-    for (const picture of pictures) {
-      try {
-        add(await api.pastePicture(folder, name, await inBase64(picture)));
-      } catch (error) {
-        onProblem(String(error));
-      }
-    }
-  };
-  const latest = useRef(attach);
-  latest.current = attach;
-  useEffect(() => {
-    const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      setHovering(payload.type === "enter" || payload.type === "over");
-      if (payload.type === "drop") void latest.current(payload.paths);
-    });
-    return () => void stop.then((stop) => stop());
-  }, []);
-  const choose = async () => {
-    const files = await open({ multiple: true, title: "Đính kèm tài liệu" });
-    if (files) await attach(files);
-  };
-  const pick = (skill: Skill) => change({ skill: skill.id, text: skill.example });
-  /** Puts text in the place of what was typed after the @, or attaches a file. */
-  const put = (text: string, file?: string) => {
-    if (!named) return;
-    const before = draft.text.slice(0, named.start) + text;
-    change({ text: before + draft.text.slice(caret), files: file && !draft.files.includes(file) ? [...draft.files, file] : draft.files });
-    setCaret(before.length);
-    requestAnimationFrame(() => input.current?.setSelectionRange(before.length, before.length));
-  };
-
-  return (
-    <div className={hovering ? "composer hovering" : "composer"}>
-      {hovering && <div className="drop">Thả file để đính kèm</div>}
-      {offered.length > 0 && (
-        <ul className="offer" role="listbox" aria-label={named ? "File và tài liệu" : "Kỹ năng"}>
-          {offered.map((offer, index) => (
-            <li
-              key={offer.key}
-              role="option"
-              aria-selected={index === marked}
-              ref={index === marked ? (item) => void item?.scrollIntoView({ block: "nearest" }) : undefined}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                offer.act();
-              }}
-            >
-              {offer.icon}
-              <span>
-                <strong>{offer.title}</strong>
-                <span className="muted">{offer.note}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(skill || draft.quote || draft.files.length > 0) && (
-        <div className="attached">
-          {skill && <Chip text={`Kỹ năng: ${skill.title}`} onRemove={() => change({ skill: null })} />}
-          {draft.quote && <Chip text={`Đoạn đã chọn: “${draft.quote}”`} onRemove={() => change({ quote: null })} />}
-          {draft.files.map((file) => (
-            <Chip key={file} text={fileName(file)} onRemove={() => change({ files: draft.files.filter((other) => other !== file) })} />
-          ))}
-        </div>
-      )}
-      <textarea
-        ref={input}
-        rows={2}
-        aria-label="Tin nhắn"
-        placeholder={draft.quote ? "Bạn muốn sửa đoạn này thế nào?" : running ? "Nhắn thêm, AI làm khi xong việc này" : "Bạn muốn viết hoặc sửa tài liệu gì?"}
-        value={draft.text}
-        onChange={(event) => {
-          setCaret(event.target.selectionStart);
-          change({ text: event.target.value });
-        }}
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-        onPaste={(event) => {
-          // Word and Excel offer a picture of the text as well.
-          if (event.clipboardData.getData("text/plain").trim()) return;
-          const pictures = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
-          if (pictures.length === 0) return;
-          event.preventDefault();
-          void paste(pictures);
-        }}
-        onKeyDown={(event) => {
-          // While a Vietnamese keyboard composes a word, Enter belongs to it.
-          if (event.nativeEvent.isComposing) return;
-          const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-          if (offered.length > 0 && step) {
-            event.preventDefault();
-            setMarked((marked) => (marked + step + offered.length) % offered.length);
-          } else if (event.key === "Enter" && !event.shiftKey) {
-            event.preventDefault();
-            if (offered[marked]) offered[marked].act();
-            else onSend();
-          } else if (event.key === "Escape" && offered.length > 0) {
-            // The caret at another place ends the offer.
-            if (named) setCaret(0);
-            else change({ text: "" });
-          }
-        }}
-      />
-      <div className="tray">
-        <button className="icon" aria-label="Đính kèm tài liệu" title="Đính kèm tài liệu" onClick={() => void choose()}>
-          <Icon name="attach" />
-        </button>
-        <button className="quiet" aria-label="Kỹ năng" title="Chọn kỹ năng" onClick={() => change({ text: "/" })}>
-          <Icon name="skill" /> <span>Kỹ năng</span>
-        </button>
-        <button
-          className="quiet toggle"
-          aria-pressed={professional}
-          title={
-            professional
-              ? "Đang bật: tài liệu mới viết bằng LaTeX và xuất ra PDF. Bấm để quay lại Word."
-              : "Viết tài liệu bằng LaTeX, xuất ra PDF trình bày như sách: bìa, mục lục, công thức, hình vẽ"
-          }
-          onClick={() => onProfessional(!professional)}
-        >
-          <Icon name="professional" /> <span>Chuyên nghiệp</span>
-        </button>
-        <span className="gap" />
-        <Menu
-          label="Đổi AI"
-          className="quiet engine"
-          items={[
-            ...(model
-              ? MODELS.map(([one, name, note]) => ({ group: "Model", text: `${name}: ${note}`, chosen: one === (model.model ?? null), act: () => onModel(one) }))
-              : []),
-            ...EFFORTS.map(([one, text]) => ({ group: "Mức suy nghĩ", text, chosen: one === effort, act: () => onEffort(one) })),
-            { group: "Tài khoản", text: model ? "Dùng tài khoản khác" : "Đổi tài khoản hoặc model", icon: "settings" as const, act: onEngine },
-          ]}
-        >
-          <span>{engine}</span> <Icon name="down" />
-        </Menu>
-        {running && (
-          <button className="round" aria-label="Dừng" title="Dừng" onClick={() => void api.cancel()}>
-            <Icon name="stop" />
-          </button>
-        )}
-        {(!running || draft.text.trim()) && (
-          <button
-            className="round"
-            aria-label={running ? "Xếp hàng" : "Gửi"}
-            title={running ? "Gửi khi AI làm xong việc đang làm" : "Gửi"}
-            disabled={!draft.text.trim() || sending}
-            onClick={onSend}
-          >
-            <Icon name="send" />
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function inBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    // What comes before the comma says what it is.
-    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(new Error("Không đọc được ảnh vừa dán."));
-    reader.readAsDataURL(file);
-  });
-}
-
-function Chip({ text, onRemove }: { text: string; onRemove: () => void }) {
-  return (
-    <span className="chip" title={text}>
-      <span>{text}</span>
-      <button className="icon" aria-label={`Bỏ ${text}`} onClick={onRemove}>
-        <Icon name="close" />
-      </button>
-    </span>
   );
 }

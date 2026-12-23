@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, OpenOptions},
-    io::Write as _,
+    io::{ErrorKind, Write as _},
     path::Path,
     time::UNIX_EPOCH,
 };
@@ -16,12 +16,24 @@ const USAGE: &str = "usage.jsonl";
 const SHOWN: u64 = 31 * 24 * 60 * 60;
 const LONGEST: usize = 5000;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     /// Nothing leaves the choice to the engine.
     pub effort: Option<Effort>,
     pub about: About,
+    /// Whether a long conversation is summed up before the model runs out of room.
+    pub compact: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            effort: None,
+            about: About::default(),
+            compact: true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -98,6 +110,15 @@ pub fn note(folder: &Path, usage: &Usage) {
     let _ = file.and_then(|mut file| writeln!(file, "{line}"));
 }
 
+pub fn forget_taken(folder: &Path) -> Result<(), String> {
+    match fs::remove_file(folder.join(USAGE)) {
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            Err(format!("Không xóa được: {error}"))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The answers of the last weeks, oldest first.
 pub fn taken(folder: &Path) -> Vec<Taken> {
     let text = fs::read_to_string(folder.join(USAGE)).unwrap_or_default();
@@ -123,6 +144,7 @@ mod tests {
                 wishes: " Viết ngắn ".into(),
                 ..About::default()
             },
+            compact: false,
         };
         preferences.save(folder.path()).unwrap();
         assert_eq!(Preferences::load(folder.path()), preferences);
@@ -144,5 +166,8 @@ mod tests {
         note(folder.path(), &usage);
         let taken = taken(folder.path());
         assert_eq!((taken.len(), taken[0].input, taken[0].output), (1, 20, 5));
+        forget_taken(folder.path()).unwrap();
+        forget_taken(folder.path()).unwrap();
+        assert_eq!(super::taken(folder.path()), []);
     }
 }
