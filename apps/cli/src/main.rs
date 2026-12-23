@@ -237,6 +237,7 @@ fn options(engine: Engine, provider: Option<Provider>, engines: &Path) -> Outcom
     let program = find_engine(engine, engines).ok_or(EngineError::NotInstalled(engine))?;
     let folder = data_folder()?;
     Ok(Options {
+        model: None,
         engine,
         program: std::path::absolute(program)?,
         work_dir: folder.join("work"),

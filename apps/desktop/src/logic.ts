@@ -1,3 +1,4 @@
+import { diffArrays } from "diff";
 import type { ConversationView, Entry, Event, Progress, ToolEntry } from "./api";
 
 export function addEvent(entries: Entry[], event: Event): Entry[] {
@@ -122,4 +123,75 @@ export function ago(seconds: number, now = Date.now()): string {
   if (days <= 0) return "Hôm nay";
   if (days === 1) return "Hôm qua";
   return days < 7 ? "7 ngày qua" : "Trước đó";
+}
+
+/** Without case and accents, so that "dat lich" finds "Đặt lịch". */
+export function fold(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+}
+
+/** The words after an @ that the user is typing. */
+export function mention(text: string, caret: number): { start: number; words: string } | null {
+  const found = /(?:^|\s)@([^@\n]{0,40})$/.exec(text.slice(0, caret));
+  return found && { start: caret - found[1]!.length - 1, words: found[1]! };
+}
+
+export type Part = { text: string; mark: "added" | "removed" | null };
+/** No parts for lines that are left out because nothing changed there. */
+export type Change = { mark: "added" | "removed" | "changed" | null; parts: Part[] };
+
+/** A line of Markdown as people read it. */
+function readable(line: string): string {
+  return line
+    .replace(/^#+\s+/, "")
+    .replace(/^\s*\|\s*|\s*\|\s*$/g, "")
+    .replace(/<br\s*\/?>/gi, " / ")
+    .replace(/\*\*/g, "")
+    .replace(/\[\[([^\]]+)\]\]/g, "($1)")
+    .trim();
+}
+
+const NEAR = 2;
+
+/** What is different between two versions of a document. Empty when nothing is. */
+export function compare(before: string, after: string): Change[] {
+  const lines = (text: string) =>
+    text
+      .split("\n")
+      .filter((line) => !/^([\s|:-]*|\[TOC\])$/i.test(line))
+      .map(readable);
+  const words = (line: string) => line.split(/(\s+)/);
+  const all: Change[] = [];
+  const whole = (mark: Change["mark"], text: string) => all.push({ mark, parts: [{ text, mark: null }] });
+  const steps = diffArrays(lines(before), lines(after));
+  for (let at = 0; at < steps.length; at += 1) {
+    const step = steps[at]!;
+    const next = steps[at + 1];
+    if (!step.added && !step.removed) step.value.forEach((line) => whole(null, line));
+    else if (step.removed && next?.added) {
+      at += 1;
+      // Lines at the same place are one changed line when they have much in common.
+      const added: string[] = [];
+      for (let row = 0; row < Math.max(step.value.length, next.value.length); row += 1) {
+        const [old, now] = [step.value[row], next.value[row]];
+        if (old !== undefined && now !== undefined) {
+          const parts = diffArrays(words(old), words(now)).map(
+            (part): Part => ({ text: part.value.join(""), mark: part.added ? "added" : part.removed ? "removed" : null }),
+          );
+          const kept = parts.filter((part) => !part.mark).reduce((sum, part) => sum + part.text.length, 0);
+          if (kept * 3 > Math.min(old.length, now.length)) {
+            added.splice(0).forEach((line) => whole("added", line));
+            all.push({ mark: "changed", parts });
+            continue;
+          }
+        }
+        if (old !== undefined) whole("removed", old);
+        if (now !== undefined) added.push(now);
+      }
+      added.forEach((line) => whole("added", line));
+    } else step.value.forEach((line) => whole(step.added ? "added" : "removed", line));
+  }
+  if (!all.some((change) => change.mark)) return [];
+  const near = all.map((_, index) => all.slice(Math.max(0, index - NEAR), index + NEAR + 1).some((change) => change.mark));
+  return all.flatMap((change, index): Change[] => (near[index] ? [change] : near[index - 1] || index === 0 ? [{ mark: null, parts: [] }] : []));
 }

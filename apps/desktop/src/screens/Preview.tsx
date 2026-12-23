@@ -2,11 +2,23 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Document, type Reading } from "../api";
 import { fileName, sheets } from "../logic";
-import { FileIcon, Icon, Problem, Rich } from "../ui";
+import { FileIcon, Icon, Menu, NameInput, Problem, Rich, type Item } from "../ui";
+
+import { Check, Compare, Editor, moveUnsaved, placeOf, unsaved } from "./Review";
 
 export type Shown = { kind: "document"; name: string; version: number | null } | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
 
-type Props = { folder: string; shown: Shown; change: number; onShow: (shown: Shown | null) => void; onQuote: (text: string) => void };
+type Props = {
+  folder: string;
+  shown: Shown;
+  documents: string[];
+  change: number;
+  onChange: () => Promise<unknown>;
+  onShow: (shown: Shown | null) => void;
+  onQuote: (text: string) => void;
+  /** Puts a request to the AI in the message box. */
+  onAsk: (text: string) => void;
+};
 
 export function Preview(props: Props) {
   const { shown } = props;
@@ -25,13 +37,17 @@ function Close({ onShow }: { onShow: Props["onShow"] }) {
   );
 }
 
-function DocumentView({ folder, shown, change, onShow, onQuote }: Props & { shown: Extract<Shown, { kind: "document" }> }) {
+function DocumentView({ folder, shown, documents, change, onChange, onShow, onQuote, onAsk }: Props & { shown: Extract<Shown, { kind: "document" }> }) {
   const { name, version } = shown;
   const [document, setDocument] = useState<Document | null>(null);
   const [problem, setProblem] = useState("");
   const [exported, setExported] = useState("");
   const [again, setAgain] = useState(0);
   const excel = name.endsWith(".xlsx");
+  const place = placeOf(folder, name);
+  const [mode, setMode] = useState<"read" | "edit" | "compare" | "check">(unsaved.has(place) ? "edit" : "read");
+  const [naming, setNaming] = useState(false);
+  const paper = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -64,13 +80,51 @@ function DocumentView({ folder, shown, change, onShow, onQuote }: Props & { show
     });
   const show = (version: number) => onShow({ kind: "document", name, version: version === document?.latest ? null : version });
   const old = document && document.version < document.latest;
+  const newest = { kind: "document" as const, name, version: null };
+  const edit = () => {
+    if (!document) return;
+    if (!unsaved.has(place)) unsaved.set(place, { version: document.version, before: document.text, text: document.text });
+    setMode("edit");
+  };
+  const rename = (stem: string | null) => {
+    setNaming(false);
+    if (!stem) return;
+    void attempt(async () => {
+      const next = stem + name.slice(-5);
+      await api.renameDocument(folder, name, next);
+      moveUnsaved(folder, name, next);
+      onShow({ kind: "document", name: next, version: null });
+      await onChange();
+    });
+  };
+  const items: Item[] = [
+    { text: "Kiểm tra tài liệu", icon: "inspect", act: () => setMode("check") },
+    { text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
+    {
+      text: "Nhân bản",
+      icon: "duplicate",
+      act: () =>
+        void attempt(async () => {
+          onShow({ kind: "document", name: await api.duplicateDocument(folder, name), version: null });
+          await onChange();
+        }),
+    },
+  ];
+  if (document && document.latest > 1) items.unshift({ text: "So sánh các bản", icon: "compare", act: () => setMode("compare") });
+  if (document && !old) items.unshift({ text: "Tự sửa", icon: "write", act: edit });
+  const headings = (): Item[] =>
+    [...(paper.current?.querySelectorAll("h1, h2, h3, h4") ?? [])].map((heading) => ({
+      text: heading.textContent ?? "",
+      level: Number(heading.tagName[1]) - 1,
+      act: () => void heading.scrollIntoView({ block: "start" }),
+    }));
 
   return (
     <>
       <header>
         <FileIcon path={name} />
-        <strong title={name}>{name}</strong>
-        {document && document.latest > 1 && (
+        {naming ? <NameInput value={name.slice(0, -5)} onDone={rename} /> : <strong title={name}>{name}</strong>}
+        {document && document.latest > 1 && mode === "read" && (
           <span className="versions">
             <button className="icon" aria-label="Bản trước" disabled={document.version === 1} onClick={() => show(document.version - 1)}>
               <Icon name="back" />
@@ -81,6 +135,14 @@ function DocumentView({ folder, shown, change, onShow, onQuote }: Props & { show
             </button>
           </span>
         )}
+        {!excel && mode === "read" && document && (
+          <Menu label="Mục lục" className="icon contents" items={headings}>
+            <Icon name="contents" />
+          </Menu>
+        )}
+        <Menu label="Thêm việc với tài liệu" items={items}>
+          <Icon name="more" />
+        </Menu>
         <button className="primary" disabled={!document} onClick={() => void exportIt()}>
           {excel ? "Xuất Excel" : "Xuất Word"}
         </button>
@@ -96,7 +158,7 @@ function DocumentView({ folder, shown, change, onShow, onQuote }: Props & { show
           </button>
         </div>
       )}
-      {old && (
+      {old && mode === "read" && (
         <div className="notice">
           <div>Đây là bản cũ. AI luôn sửa trên bản mới nhất.</div>
           <button
@@ -112,12 +174,36 @@ function DocumentView({ folder, shown, change, onShow, onQuote }: Props & { show
           </button>
         </div>
       )}
-      {document && (
+      {document && mode === "edit" && (
+        <Editor
+          place={place}
+          excel={excel}
+          onSave={(text, version) =>
+            void attempt(async () => {
+              await api.saveDocument(folder, name, version, text);
+              unsaved.delete(place);
+              setMode("read");
+              setAgain((count) => count + 1);
+              onShow(newest);
+            })
+          }
+          onCancel={() => {
+            unsaved.delete(place);
+            setProblem("");
+            setMode("read");
+          }}
+        />
+      )}
+      {document && mode === "compare" && <Compare folder={folder} document={document} onClose={() => setMode("read")} />}
+      {document && mode === "check" && (
+        <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
+      )}
+      {document && mode === "read" && (
         <Quotable onQuote={onQuote}>
           {excel ? (
             <Workbook text={document.text} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
           ) : (
-            <div className="paper rich">
+            <div className="paper rich" ref={paper}>
               <Rich
                 text={document.text.replace(/^\[TOC\]$/gim, "*(Mục lục được tạo khi xuất Word)*")}
                 onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
@@ -189,7 +275,7 @@ function Quotable({ children, onQuote }: { children: React.ReactNode; onQuote: (
 /** Rows drawn at once. Source files can have thousands of lines. */
 const MOST_ROWS = 1500;
 
-function FileView({ folder, shown, onShow }: Props & { shown: Extract<Shown, { kind: "file" }> }) {
+function FileView({ folder, shown, onShow }: Pick<Props, "folder" | "onShow"> & { shown: Extract<Shown, { kind: "file" }> }) {
   const { path, first, last = first, from } = shown;
   const [reading, setReading] = useState<Reading | null>(null);
   const [problem, setProblem] = useState("");

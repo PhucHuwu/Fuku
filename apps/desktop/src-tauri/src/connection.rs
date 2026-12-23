@@ -7,12 +7,18 @@ use serde::{Deserialize, Serialize};
 
 const FILE: &str = "connection.json";
 const SERVICE: &str = "Fuku";
+/// Names that Claude Code knows for the newest model of each size.
+const MODELS: [&str; 3] = ["opus", "sonnet", "haiku"];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Connection {
     /// The account the user signed in to inside Claude Code.
-    Claude,
+    Claude {
+        /// Such as `opus`. Nothing leaves the choice to Claude Code.
+        #[serde(default)]
+        model: Option<String>,
+    },
     /// A ChatGPT plan, signed in to through OpenCode.
     ChatGpt,
     /// A server with an API key.
@@ -48,8 +54,12 @@ impl Connection {
     }
 
     pub fn check(&self) -> Result<(), String> {
-        let Self::Server { url, model, .. } = self else {
-            return Ok(());
+        let (url, model) = match self {
+            Self::Server { url, model, .. } => (url, model),
+            Self::Claude { model: Some(model) } if !MODELS.contains(&&**model) => {
+                return Err("Không có model này.".into());
+            }
+            _ => return Ok(()),
         };
         // Documents and the key must not travel in the clear, except on this machine.
         let address = tauri::Url::parse(url)
@@ -66,7 +76,7 @@ impl Connection {
 
     fn engine(&self) -> Engine {
         match self {
-            Self::Claude => Engine::Claude,
+            Self::Claude { .. } => Engine::Claude,
             Self::ChatGpt | Self::Server { .. } => Engine::OpenCode,
         }
     }
@@ -96,6 +106,10 @@ impl Connection {
             program,
             work_dir: data.join("work"),
             state_dir: data.join("engines"),
+            model: match self {
+                Self::Claude { model } => model.clone(),
+                _ => None,
+            },
             provider,
         })
     }
@@ -141,6 +155,12 @@ mod tests {
         };
         server.save(folder.path()).unwrap();
         assert_eq!(Connection::load(folder.path()), Ok(Some(server)));
+        // From before there was a choice of models.
+        fs::write(folder.path().join(FILE), r#"{"kind":"claude"}"#).unwrap();
+        let claude = Connection::Claude { model: None };
+        assert_eq!(Connection::load(folder.path()), Ok(Some(claude)));
+        let model = Some("--help".into());
+        assert!(Connection::Claude { model }.check().is_err());
     }
 
     #[test]

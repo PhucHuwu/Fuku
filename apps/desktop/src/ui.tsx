@@ -1,8 +1,10 @@
 import { Component, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   ArrowUp,
+  AtSign,
   BookOpen,
   Bug,
   ChartNoAxesColumn,
@@ -12,6 +14,8 @@ import {
   ChevronRight,
   ClipboardList,
   Copy,
+  CopyPlus,
+  Ellipsis,
   File,
   FileCode,
   FileSearch,
@@ -24,16 +28,23 @@ import {
   ListChecks,
   type LucideIcon,
   MessageCircleQuestionMark,
+  MessageSquare,
   NotebookPen,
+  Pencil,
+  Pin,
+  PinOff,
   PanelLeft,
   PanelRight,
   PenLine,
   Plus,
+  RotateCcw,
   Search,
   SearchCheck,
+  Settings,
   Sparkles,
   Square,
   SquarePen,
+  TableOfContents,
   Trash2,
   TriangleAlert,
   Users,
@@ -111,7 +122,19 @@ const ICONS = {
   chat: SquarePen,
   check: Check,
   close: X,
+  compare: GitCompare,
+  contents: TableOfContents,
   copy: Copy,
+  duplicate: CopyPlus,
+  edit: Pencil,
+  inspect: ListChecks,
+  mention: AtSign,
+  more: Ellipsis,
+  notes: NotebookPen,
+  pin: Pin,
+  retry: RotateCcw,
+  settings: Settings,
+  unpin: PinOff,
   document: Files,
   down: ChevronDown,
   folder: Folder,
@@ -124,6 +147,7 @@ const ICONS = {
   send: ArrowUp,
   skill: Sparkles,
   stop: Square,
+  talk: MessageSquare,
   trash: Trash2,
   warning: TriangleAlert,
   write: PenLine,
@@ -222,3 +246,102 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
     </Markdown>
   );
 });
+
+export type Item = { text: string; icon?: IconName; act: () => void; /** Asks once more. */ danger?: boolean; chosen?: boolean; level?: number };
+
+type MenuProps = { label: string; className?: string; items: Item[] | (() => Item[]); children: ReactNode };
+
+/** A button that opens a list of things to do. */
+export function Menu({ label, className = "icon", items, children }: MenuProps) {
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<{ items: Item[]; place: React.CSSProperties } | null>(null);
+  const [asked, setAsked] = useState<string | null>(null);
+  const show = () => {
+    const { top, bottom, left, right } = button.current!.getBoundingClientRect();
+    const down = bottom < innerHeight * 0.6;
+    const place = {
+      ...(down ? { top: bottom + 5, maxHeight: innerHeight - bottom - 20 } : { bottom: innerHeight - top + 5, maxHeight: top - 20 }),
+      ...(left < innerWidth / 2 ? { left } : { right: innerWidth - right }),
+    };
+    setAsked(null);
+    setOpen({ items: typeof items === "function" ? items() : items, place });
+  };
+  const close = () => {
+    setOpen(null);
+    button.current?.focus();
+  };
+  useEffect(() => {
+    if (open) list.current?.querySelector("button")?.focus();
+  }, [open]);
+  const press = (event: React.KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (event.key === "Escape" || event.key === "Tab") close();
+    else if (step) {
+      const all = [...list.current!.querySelectorAll("button")];
+      all.at((all.indexOf(document.activeElement as HTMLButtonElement) + step) % all.length)?.focus();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  return (
+    <>
+      <button ref={button} className={className} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={Boolean(open)} onClick={show}>
+        {children}
+      </button>
+      {open &&
+        createPortal(
+          <div className="veil" onMouseDown={(event) => event.target === event.currentTarget && close()} onKeyDown={press}>
+            <div className="menu" role="menu" aria-label={label} style={open.place} ref={list}>
+              {open.items.map(({ text, icon, act, danger, chosen, level }, index) => (
+                <button
+                  key={index}
+                  role="menuitem"
+                  className={danger ? "risky" : undefined}
+                  style={level ? { paddingLeft: 10 + level * 14 } : undefined}
+                  onClick={() => {
+                    if (danger && asked !== text) return setAsked(text);
+                    close();
+                    act();
+                  }}
+                >
+                  {icon && <Icon name={icon} />}
+                  <span>{asked === text ? "Xóa hẳn?" : text}</span>
+                  {chosen && <Icon name="check" />}
+                </button>
+              ))}
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/** Asks for a new name. Nothing when the user changed their mind. */
+export function NameInput({ value, onDone }: { value: string; onDone: (name: string | null) => void }) {
+  const [text, setText] = useState(value);
+  const done = useRef(false);
+  const finish = (name: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    const next = name?.trim();
+    onDone(next && next !== value ? next : null);
+  };
+  return (
+    <input
+      className="name"
+      aria-label="Tên mới"
+      autoFocus
+      value={text}
+      onFocus={(event) => event.target.select()}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={() => finish(text)}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Enter") finish(text);
+        if (event.key === "Escape") finish(null);
+      }}
+    />
+  );
+}

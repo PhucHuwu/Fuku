@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, type Found } from "../api";
-import { Delete, FileIcon, Problem } from "../ui";
+import { FileIcon, Icon, Menu, NameInput, Problem } from "../ui";
 import type { Shown } from "./Preview";
+import { moveUnsaved } from "./Review";
 
 const MOST_SHOWN = 300;
 
@@ -11,16 +12,20 @@ export function Library({ folder, documents, shown, onShow, onChange }: Props) {
   const [files, setFiles] = useState<Found[] | null>(null);
   const [filter, setFilter] = useState("");
   const [problem, setProblem] = useState("");
+  const [naming, setNaming] = useState<string | null>(null);
   useEffect(() => {
     api.files(folder).then(setFiles, (error) => setProblem(String(error)));
   }, [folder]);
   const wanted = filter.trim().toLowerCase().normalize();
   const found = files?.filter((file) => file.path.toLowerCase().normalize().includes(wanted)) ?? [];
 
-  async function remove(name: string) {
+  /** `work` returns the name that the document has afterwards. */
+  async function change(name: string, work: () => Promise<string | null>) {
     try {
-      await api.deleteDocument(folder, name);
-      if (shown?.kind === "document" && shown.name === name) onShow(null);
+      setProblem("");
+      const next = await work();
+      if (next !== name) moveUnsaved(folder, name, next);
+      if (shown?.kind === "document" && shown.name === name) onShow(next === null ? null : { kind: "document", name: next, version: null });
       await onChange();
     } catch (error) {
       setProblem(String(error));
@@ -37,10 +42,29 @@ export function Library({ folder, documents, shown, onShow, onChange }: Props) {
         <ul className="list">
           {documents.map((name) => (
             <li key={name}>
-              <button className="open" onClick={() => onShow({ kind: "document", name, version: null })}>
-                <FileIcon path={name} /> <strong>{name}</strong>
-              </button>
-              <Delete label={`Xóa ${name}`} onDelete={() => void remove(name)} />
+              {naming === name ? (
+                <NameInput
+                  value={name.slice(0, -5)}
+                  onDone={(next) => {
+                    setNaming(null);
+                    if (next) void change(name, () => api.renameDocument(folder, name, next + name.slice(-5)).then(() => next + name.slice(-5)));
+                  }}
+                />
+              ) : (
+                <button className="open" onClick={() => onShow({ kind: "document", name, version: null })}>
+                  <FileIcon path={name} /> <strong>{name}</strong>
+                </button>
+              )}
+              <Menu
+                label={`Tùy chọn cho ${name}`}
+                items={[
+                  { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
+                  { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
+                  { text: "Xóa", icon: "trash", danger: true, act: () => void change(name, () => api.deleteDocument(folder, name).then(() => null)) },
+                ]}
+              >
+                <Icon name="more" />
+              </Menu>
             </li>
           ))}
         </ul>

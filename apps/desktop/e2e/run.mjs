@@ -81,7 +81,9 @@ try {
 
   step("change a selected part");
   await page.find('//aside//li[contains(., "chọn ca và xác nhận")]');
-  await page.script('const item = [...document.querySelectorAll("aside li")].find((one) => one.textContent.includes("chọn ca và xác nhận")); getSelection().selectAllChildren(item);');
+  await page.script(
+    'const item = [...document.querySelectorAll("aside li")].find((one) => one.textContent.includes("chọn ca và xác nhận")); getSelection().selectAllChildren(item);',
+  );
   await page.click("Yêu cầu sửa đoạn này");
   await page.see("Đoạn đã chọn");
   await page.type(message, "Thêm email xác nhận");
@@ -95,6 +97,33 @@ try {
   await page.see("Đây là bản cũ");
   await picture("old-version");
 
+  step("change a document without the AI");
+  const document = '//button[@aria-label="Thêm việc với tài liệu"]';
+  const item = (text) => page.clickOn(`//*[@role="menuitem"][contains(., "${text}")]`);
+  await page.clickOn('//button[@aria-label="Bản sau"]');
+  await page.gone("Đây là bản cũ");
+  await page.clickOn(document);
+  await item("Tự sửa");
+  await page.type('//textarea[@aria-label="Nội dung tài liệu"]', "\uE007\uE007Ban giám đốc đã duyệt.");
+  await picture("editor");
+  await page.click("Lưu bản mới");
+  await page.see("Bản 3/3");
+  await page.clickOn(document);
+  await item("So sánh các bản");
+  await page.find('//*[contains(@class, "changes")]//*[@class="added"][contains(., "Ban giám đốc đã duyệt.")]');
+  await picture("compare");
+  await page.click("Xong");
+  await page.clickOn('//button[@aria-label="Mục lục"]');
+  await picture("outline");
+  await item("UC02");
+
+  step("set rules for the project");
+  await page.clickOn('//nav//button[contains(., "Quy ước dự án")]');
+  await page.type('//textarea[@aria-label="Quy ước dự án"]', "Gọi bệnh nhân là khách hàng");
+  await page.click("Lưu quy ước");
+  await page.see("AI áp dụng từ tin nhắn tiếp theo");
+  await picture("instructions");
+
   step("write test cases, in a new conversation");
   await page.click("Cuộc trò chuyện mới");
   await page.type(message, "Viết test case cho SRS.docx");
@@ -103,10 +132,20 @@ try {
   await page.clickOn('//*[@role="tab"][contains(., "Hủy lịch")]');
   await page.see("TC_HL_001");
   await picture("test-cases");
+  assert(JSON.stringify(model.requests.at(-1)).includes("Gọi bệnh nhân là khách hàng"), "the agent knows the rules of the project");
+  await page.clickOn(document);
+  await item("Kiểm tra tài liệu");
+  await page.see("Yêu cầu chưa có test (0): không có");
+  await picture("check");
+  await page.click("Xong");
 
   step("stop an answer, and go on");
   await page.type(message, "Kể chuyện dài");
   await page.clickOn(send);
+  await page.see("Ngày xưa có một dự án");
+  await page.clickOn('//button[@aria-label="Dừng"]');
+  await page.see("Bạn đã dừng câu trả lời này.");
+  await page.click("Thử lại");
   await page.see("Ngày xưa có một dự án");
   await page.clickOn('//button[@aria-label="Dừng"]');
   await page.see("Bạn đã dừng câu trả lời này.");
@@ -117,7 +156,40 @@ try {
   assert(again.includes("Cuộc trò chuyện từ trước tới giờ") && again.includes("Viết test case cho SRS.docx"), "a new agent knows what was said before");
   await picture("stopped");
 
+  step("take back an old message");
+  await page.type(message, "@bien ban");
+  await page.clickOn('//*[@role="option"][contains(., "Biên bản họp.txt")]');
+  await page.find('//button[@aria-label="Bỏ Biên bản họp.txt"]');
+  await page.clickOn('(//button[@aria-label="Sửa và gửi lại"])[1]');
+  await page.type('//textarea[@aria-label="Sửa tin nhắn"]', " lần nữa");
+  await picture("change-message");
+  await page.click("Gửi lại");
+  await page.see("Viết test case cho SRS.docx lần nữa");
+  await page.see("Mọi yêu cầu đều có test.");
+  await page.gone("Ngày xưa có một dự án");
+  await page.find(send);
+
+  step("find, name and pin conversations");
+  await page.clickOn('//nav//button[contains(., "Tìm kiếm")]');
+  await page.type('//input[@aria-label="Tìm mọi thứ"]', "duoc doi lich");
+  await page.find('//*[@role="option"][contains(., "Bệnh nhân có được đổi lịch")]');
+  await picture("search");
+  await page.clickOn('//*[@role="option"][contains(., "Bệnh nhân có được đổi lịch")]');
+  await page.see("Đã thêm bước gửi email");
+  const newest = '(//nav//button[starts-with(@aria-label, "Tùy chọn cho")])[1]';
+  await page.clickOn(newest);
+  await item("Đổi tên");
+  await page.type('//input[@aria-label="Tên mới"]', "Kiểm thử đợt 2\uE007");
+  await page.clickOn('//nav//div[@class="past"][contains(., "Kiểm thử đợt 2")]//button[@aria-haspopup]');
+  await item("Ghim lên đầu");
+  await page.see("Đã ghim");
+  await picture("pinned");
+
   step("other pages");
+  await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
+  await page.click("Tối");
+  await picture("settings");
+  await page.click("Theo máy tính");
   await page.clickOn('//nav//button[contains(., "Kỹ năng")]');
   await page.see("SRS mẫu An Tâm");
   await picture("skills");

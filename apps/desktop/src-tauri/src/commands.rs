@@ -8,14 +8,14 @@ use std::{
 };
 
 use fuku_engine::ChatGpt;
-use fuku_workspace::{Conversation, Document, Found, Heading, Message, Reading, Skill};
+use fuku_workspace::{Conversation, Document, Found, Heading, Hit, Message, Reading, Skill};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     connection::{Connection, has_claude, key, save_key},
-    desk::{Desk, Outcome, last_event},
+    desk::{Desk, Outcome, last_event, title},
 };
 
 type Answer<T = ()> = Result<T, String>;
@@ -189,6 +189,44 @@ pub fn delete_conversation(desk: OnDesk, folder: PathBuf, id: String) -> Answer 
     desk.project(folder)?.conversations.delete(&id)
 }
 
+#[tauri::command]
+pub fn rename_conversation(desk: OnDesk, folder: PathBuf, id: String, name: String) -> Answer {
+    if name.trim().is_empty() {
+        return Err("Hãy nhập tên.".into());
+    }
+    let project = desk.project(folder)?;
+    desk.change_conversation(&project, &id, |one| one.title = title(&name))
+}
+
+#[tauri::command]
+pub fn pin_conversation(desk: OnDesk, folder: PathBuf, id: String, pinned: bool) -> Answer {
+    let project = desk.project(folder)?;
+    desk.change_conversation(&project, &id, |one| one.pinned = pinned)
+}
+
+#[tauri::command]
+pub async fn search_conversations(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    text: String,
+) -> Answer<Vec<Hit>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.conversations.search(&text))).await
+}
+
+#[tauri::command]
+pub fn instructions(desk: OnDesk, folder: PathBuf) -> Answer<String> {
+    Ok(desk.project(folder)?.instructions())
+}
+
+#[tauri::command]
+pub fn save_instructions(desk: OnDesk, folder: PathBuf, text: String) -> Answer {
+    desk.project(folder)?.save_instructions(&text)?;
+    // The next message starts an agent that knows them.
+    desk.forget();
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct Sent {
     text: String,
@@ -205,6 +243,7 @@ pub async fn send(
     desk: OnDesk<'_>,
     folder: String,
     conversation: Option<String>,
+    rewind: Option<usize>,
     message: Sent,
 ) -> Answer<String> {
     let Sent {
@@ -224,7 +263,7 @@ pub async fn send(
         quote,
         skill,
     };
-    desk.send(app, folder, conversation, message)
+    desk.send(app, folder, conversation, rewind, message)
 }
 
 #[tauri::command]
@@ -267,12 +306,64 @@ pub fn document(
 #[tauri::command]
 pub fn restore_document(desk: OnDesk, folder: PathBuf, name: String, version: u32) -> Answer {
     let project = desk.project(folder)?;
+    desk.take_documents()?;
     project.documents.restore(&name, version, &project.files)
 }
 
 #[tauri::command]
 pub fn delete_document(desk: OnDesk, folder: PathBuf, name: String) -> Answer {
-    desk.project(folder)?.documents.delete(&name)
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    project.documents.delete(&name)
+}
+
+/// Saves what the user has written. `version` is the one they started from.
+#[tauri::command]
+pub fn save_document(
+    desk: OnDesk,
+    folder: PathBuf,
+    name: String,
+    version: u32,
+    text: String,
+) -> Answer {
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    project
+        .documents
+        .rewrite(&name, version, &text, &project.files)
+}
+
+#[tauri::command]
+pub fn rename_document(desk: OnDesk, folder: PathBuf, name: String, new: String) -> Answer {
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    project.documents.rename(&name, &new)
+}
+
+/// Returns the name of the copy.
+#[tauri::command]
+pub fn duplicate_document(desk: OnDesk, folder: PathBuf, name: String) -> Answer<String> {
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    project.documents.duplicate(&name, &project.files)
+}
+
+/// The same checks that the agent uses, without the agent.
+#[tauri::command]
+pub async fn check_document(desk: OnDesk<'_>, folder: PathBuf, name: String) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || project.check(&name)).await
+}
+
+#[tauri::command]
+pub async fn trace_coverage(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    requirements: String,
+    tests: String,
+) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || project.trace(&requirements, &tests)).await
 }
 
 #[tauri::command]

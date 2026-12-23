@@ -59,6 +59,9 @@ impl Claude {
             .arg(json!({ "mcpServers": { SERVER: server } }).to_string());
         command.env(TOOL_TOKEN, &tools.token);
 
+        if let Some(model) = &options.model {
+            command.args(["--model", model]);
+        }
         if let Some(provider) = &options.provider {
             command
                 .env("CLAUDE_CONFIG_DIR", options.state_dir.join(".claude"))

@@ -12,6 +12,14 @@ const PRESETS: { name: string; api: Api; url: string; model: string }[] = [
   { name: "Máy chủ khác", api: "openai-chat", url: "", model: "" },
 ];
 
+/** Names that Claude Code knows for the newest model of each size. */
+export const MODELS: [string | null, string, string][] = [
+  [null, "Tự chọn", "Claude tự chọn theo gói của bạn"],
+  ["opus", "Opus", "Kỹ nhất, tốn hạn mức nhất"],
+  ["sonnet", "Sonnet", "Cân bằng"],
+  ["haiku", "Haiku", "Nhanh nhất, cho việc nhỏ"],
+];
+
 const CHOICES: { kind: Kind; title: string; text: string }[] = [
   { kind: "claude", title: "Tài khoản Claude", text: "Dùng gói Claude bạn đã đăng nhập trong Claude Code." },
   { kind: "chatgpt", title: "Tài khoản ChatGPT", text: "Đăng nhập trên trang của OpenAI. Fuku không thấy mật khẩu." },
@@ -19,7 +27,7 @@ const CHOICES: { kind: Kind; title: string; text: string }[] = [
 ];
 
 export function connectionName(connection: Connection): string {
-  if (connection.kind === "claude") return "Claude";
+  if (connection.kind === "claude") return ["Claude", MODELS.find(([model]) => model && model === connection.model)?.[1]].filter(Boolean).join(" ");
   if (connection.kind === "chatgpt") return "ChatGPT";
   const preset = PRESETS.find((one) => one.url && one.url === connection.url);
   return preset?.name ?? URL.parse(connection.url)?.host ?? connection.url;
@@ -47,7 +55,7 @@ export function ConnectionScreen({ view, onChange, onDone }: { view: ConnectionV
         setState({ busy: "Hãy đăng nhập trên trang vừa mở trong trình duyệt." });
         if (!(await api.signIn())) return setState({});
       } else if (kind === "claude") {
-        await api.saveConnection({ kind }, null);
+        await api.saveConnection({ kind, model: saved?.kind === "claude" ? saved.model : null }, null);
       } else {
         await api.saveConnection({ ...form, url: form.url.trim(), model: form.model.trim() }, key.trim() || null);
         setKey("");

@@ -14,7 +14,7 @@ mod word;
 use std::{io, path::Path, sync::Arc};
 
 pub use agent::{Chat, Message};
-pub use conversation::{Conversation, Conversations, Entry, Event, Heading};
+pub use conversation::{Conversation, Conversations, Entry, Event, Heading, Hit};
 pub use documents::{Citation, Document, Documents};
 pub use files::{Files, Found};
 pub use reading::{Passage, Reading, ReadingError};
@@ -22,6 +22,9 @@ pub use skills::{Skill, Skills};
 
 /// Folder inside the project where Fuku keeps its own files.
 const OWN: &str = ".fuku";
+const INSTRUCTIONS: &str = "instructions.md";
+/// The agent reads them with every conversation.
+const LONGEST_INSTRUCTIONS: usize = 10_000;
 
 /// Messages for the user or the agent, in Vietnamese.
 pub type Result<T, E = String> = std::result::Result<T, E>;
@@ -47,5 +50,20 @@ impl Project {
             conversations: Conversations::new(own.join("conversations")),
             files,
         }))
+    }
+
+    /// What the user wants the agent to keep to in this project.
+    pub fn instructions(&self) -> String {
+        std::fs::read_to_string(self.files.root().join(OWN).join(INSTRUCTIONS)).unwrap_or_default()
+    }
+
+    pub fn save_instructions(&self, text: &str) -> Result<()> {
+        if text.chars().count() > LONGEST_INSTRUCTIONS {
+            return Err(format!(
+                "Quy ước dài quá {LONGEST_INSTRUCTIONS} chữ. Hãy để phần dài trong một file của dự án."
+            ));
+        }
+        std::fs::write(self.files.root().join(OWN).join(INSTRUCTIONS), text)
+            .map_err(|error| format!("Không lưu được quy ước: {error}"))
     }
 }

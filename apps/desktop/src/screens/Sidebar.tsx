@@ -1,8 +1,9 @@
-import type { Overview } from "../api";
+import { useState } from "react";
+import type { Heading, Overview } from "../api";
 import { ago } from "../logic";
-import { Delete, Icon, Spinner, type IconName } from "../ui";
+import { Icon, Menu, NameInput, Spinner, type IconName, type Item } from "../ui";
 
-export type Page = "chat" | "library" | "skills" | "projects" | "connection";
+export type Page = "chat" | "library" | "instructions" | "skills" | "projects" | "connection" | "settings";
 
 type Props = {
   project: string | null;
@@ -12,13 +13,17 @@ type Props = {
   /** Nothing before the user has chosen an AI. */
   connection: string | null;
   onPage: (page: Page) => void;
+  onSearch: () => void;
   onNew: () => void;
   onChat: (id: string) => void;
+  onRename: (id: string, name: string) => void;
+  onPin: (id: string, pinned: boolean) => void;
   onDelete: (id: string) => void;
   onHide: () => void;
 };
 
-export function Sidebar({ project, page, chat, overview, connection, onPage, onNew, onChat, onDelete, onHide }: Props) {
+export function Sidebar(props: Props) {
+  const { project, page, overview, connection, onPage, onSearch, onNew, onHide } = props;
   const link = (to: Page, icon: IconName, text: string, note?: string) => (
     <button className="link" aria-current={page === to ? "page" : undefined} onClick={() => onPage(to)}>
       <Icon name={icon} />
@@ -26,7 +31,7 @@ export function Sidebar({ project, page, chat, overview, connection, onPage, onN
       {note && <small>{note}</small>}
     </button>
   );
-  const days = Map.groupBy(overview.conversations, (one) => ago(one.changed));
+  const groups = Map.groupBy(overview.conversations, (one) => (one.pinned ? "Đã ghim" : ago(one.changed)));
   return (
     <nav className="sidebar" aria-label="Điều hướng">
       <div className="top">
@@ -45,31 +50,80 @@ export function Sidebar({ project, page, chat, overview, connection, onPage, onN
           <span>Cuộc trò chuyện mới</span>
         </button>
       )}
+      <button className="link" onClick={onSearch}>
+        <Icon name="search" />
+        <span>Tìm kiếm</span>
+        <small>Ctrl K</small>
+      </button>
       {project && link("library", "document", "Tài liệu", String(overview.documents.length || ""))}
+      {project && link("instructions", "notes", "Quy ước dự án")}
       {link("skills", "skill", "Kỹ năng")}
       <div className="history">
-        {[...days].map(([day, conversations]) => (
-          <section key={day}>
-            <h2>{day}</h2>
-            {conversations.map(({ id, title }) => (
-              <div key={id} className="past">
-                <button className="link" aria-current={page === "chat" && id === chat ? "page" : undefined} title={title} onClick={() => onChat(id)}>
-                  <span>{title}</span>
-                  {id === overview.answering && <Spinner />}
-                </button>
-                {id !== overview.answering && <Delete label={`Xóa cuộc trò chuyện ${title}`} onDelete={() => onDelete(id)} />}
-              </div>
+        {[...groups].map(([group, conversations]) => (
+          <section key={group}>
+            <h2>{group}</h2>
+            {conversations.map((one) => (
+              <Past key={one.id} {...props} one={one} />
             ))}
           </section>
         ))}
       </div>
-      <button className="link account" aria-current={page === "connection" ? "page" : undefined} onClick={() => onPage("connection")}>
-        <span className={connection ? "dot on" : "dot"} />
-        <span>
-          {connection ?? "Chưa kết nối"}
-          <small>Kết nối AI</small>
-        </span>
-      </button>
+      <div className="foot">
+        <button className="link account" aria-current={page === "connection" ? "page" : undefined} onClick={() => onPage("connection")}>
+          <span className={connection ? "dot on" : "dot"} />
+          <span>
+            {connection ?? "Chưa kết nối"}
+            <small>Kết nối AI</small>
+          </span>
+        </button>
+        <button
+          className="icon"
+          aria-label="Cài đặt"
+          title="Cài đặt (Ctrl + ,)"
+          aria-current={page === "settings" ? "page" : undefined}
+          onClick={() => onPage("settings")}
+        >
+          <Icon name="settings" />
+        </button>
+      </div>
     </nav>
+  );
+}
+
+function Past({ one: { id, title, pinned }, page, chat, overview, onChat, onRename, onPin, onDelete }: Props & { one: Heading }) {
+  const [naming, setNaming] = useState(false);
+  const busy = id === overview.answering;
+  if (naming) {
+    return (
+      <NameInput
+        value={title}
+        onDone={(name) => {
+          setNaming(false);
+          if (name) onRename(id, name);
+        }}
+      />
+    );
+  }
+  const items: Item[] = [
+    { text: pinned ? "Bỏ ghim" : "Ghim lên đầu", icon: pinned ? "unpin" : "pin", act: () => onPin(id, !pinned) },
+    { text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
+  ];
+  if (!busy) items.push({ text: "Xóa", icon: "trash", danger: true, act: () => onDelete(id) });
+  return (
+    <div className="past">
+      <button
+        className="link"
+        aria-current={page === "chat" && id === chat ? "page" : undefined}
+        title={title}
+        onClick={() => onChat(id)}
+        onDoubleClick={() => setNaming(true)}
+      >
+        <span>{title}</span>
+        {busy && <Spinner />}
+      </button>
+      <Menu label={`Tùy chọn cho ${title}`} items={items}>
+        <Icon name="more" />
+      </Menu>
+    </div>
   );
 }

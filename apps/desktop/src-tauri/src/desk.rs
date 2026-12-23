@@ -26,6 +26,8 @@ pub struct Desk {
     task: Mutex<Option<Task>>,
     /// The conversation whose agent is still there, so that the next message goes on where it was.
     live: Mutex<Option<Live>>,
+    /// Goes up when agents must not be kept, so that one that is still answering is not kept either.
+    forgotten: AtomicU64,
 }
 
 struct Task {
@@ -48,6 +50,7 @@ impl Desk {
             projects: Mutex::default(),
             task: Mutex::default(),
             live: Mutex::default(),
+            forgotten: AtomicU64::default(),
         }
     }
 
@@ -114,32 +117,88 @@ impl Desk {
 
     /// Ends the agent that is waiting for the next message, because the account or the conversation is gone.
     pub fn forget(&self) {
+        self.forgotten.fetch_add(1, Ordering::SeqCst);
         lock(&self.live).take();
     }
 
-    /// Adds the message to a conversation and lets the agent answer in the background.
+    /// Changes the title or the like, also while the agent is answering.
+    pub fn change_conversation(
+        &self,
+        project: &Project,
+        id: &str,
+        change: impl FnOnce(&mut Conversation),
+    ) -> Result<(), String> {
+        let live = lock(&self.live);
+        let record = match self.answering().filter(|record| record.id == id) {
+            Some(record) => Some(record),
+            None => live
+                .as_ref()
+                .filter(|live| live.record.id == id)
+                .map(|live| Arc::clone(&live.record)),
+        };
+        match record {
+            Some(record) => {
+                let mut conversation = lock(&record.conversation);
+                change(&mut conversation);
+                project.conversations.store(&mut conversation)
+            }
+            None => {
+                let mut conversation = project.conversations.load(id)?;
+                change(&mut conversation);
+                project.conversations.store(&mut conversation)
+            }
+        }
+    }
+
+    /// Before the user changes a document. The agent must not write at the same time, nor go on from the old text.
+    pub fn take_documents(&self) -> Result<(), String> {
+        if self.answering().is_some() {
+            return Err("AI đang làm việc. Hãy chờ hoặc dừng trước khi tự sửa tài liệu.".into());
+        }
+        self.forget();
+        Ok(())
+    }
+
+    /// Adds the message to a conversation and lets the agent answer in the background. `rewind` is the entry of an
+    /// earlier message that this one replaces.
     pub fn send(
         self: &Arc<Self>,
         app: AppHandle,
         folder: String,
         conversation: Option<String>,
+        rewind: Option<usize>,
         message: Message,
     ) -> Result<String, String> {
         if self.busy() {
             return Err(BUSY.into());
         }
+        let forgotten = self.forgotten.load(Ordering::SeqCst);
         let options = self.options()?;
         let project = self.project(PathBuf::from(&folder))?;
         let skill = message.skill.as_deref();
         let skill = skill.map(|id| self.skills.load(id)).transpose()?;
         let skill = skill.map(|skill| skill.title);
         let live = lock(&self.live).take();
-        let live = live.filter(|live| conversation.as_ref() == Some(&live.record.id));
+        // An agent cannot forget what was said, so a new one takes over.
+        let live =
+            live.filter(|live| rewind.is_none() && conversation.as_ref() == Some(&live.record.id));
         let (record, chat) = match live {
             Some(Live { record, chat }) => (record, Some(chat)),
             None => {
                 let conversation = match conversation {
-                    Some(id) => project.conversations.load(&id)?,
+                    Some(id) => {
+                        let mut conversation = project.conversations.load(&id)?;
+                        // A name that the user chose stays.
+                        let first = conversation.entries.first();
+                        let unnamed = matches!(first, Some(Entry::User { text, .. }) if title(text) == conversation.title);
+                        if let Some(index) = rewind {
+                            conversation.rewind(index)?;
+                        }
+                        if conversation.entries.is_empty() && unnamed {
+                            conversation.title = title(&message.text);
+                        }
+                        conversation
+                    }
                     None => Conversation {
                         title: title(&message.text),
                         ..Conversation::default()
@@ -185,7 +244,11 @@ impl Desk {
             match desk.run(Some(Arc::clone(&kept)), work).await {
                 Ok(Outcome::Done(chat)) => {
                     let record = Arc::clone(&kept);
-                    *lock(&desk.live) = Some(Live { record, chat });
+                    let mut live = lock(&desk.live);
+                    // The account, the model or the rules may have changed since the message was sent.
+                    if desk.forgotten.load(Ordering::SeqCst) == forgotten {
+                        *live = Some(Live { record, chat });
+                    }
                 }
                 Ok(Outcome::Cancelled) => kept.add(Event::Entry {
                     entry: Entry::Stopped,
@@ -218,7 +281,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn title(text: &str) -> String {
+pub fn title(text: &str) -> String {
     let line = text.lines().map(str::trim).find(|line| !line.is_empty());
     let line = line.unwrap_or("Cuộc trò chuyện mới");
     let short: String = line.chars().take(60).collect();
