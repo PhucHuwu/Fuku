@@ -1,9 +1,13 @@
 import { diffArrays } from "diff";
-import type { ConversationView, Entry, Event, Progress, ToolEntry } from "./api";
+import type { Comment, ConversationView, Entry, Event, Outdated, Progress, Question, ToolEntry, Usage } from "./api";
 
 export function addEvent(entries: Entry[], event: Event): Entry[] {
   if (event.kind === "document") return entries;
-  if (event.kind === "entry") return [...entries, event.entry];
+  if (event.kind === "entry") {
+    // The steps of an answer are brought up to date where they are.
+    const plan = event.entry.kind === "plan" ? entries.findLastIndex((entry) => entry.kind === "plan" || entry.kind === "user") : -1;
+    return entries[plan]?.kind === "plan" ? entries.with(plan, event.entry) : [...entries, event.entry];
+  }
   const last = entries.at(-1);
   if (last?.kind === "agent") return [...entries.slice(0, -1), { ...last, text: last.text + event.text }];
   return [...entries, { kind: "agent", text: event.text }];
@@ -18,18 +22,42 @@ export function follow(view: ConversationView, progress: Progress): Conversation
   return { conversation: { ...view.conversation, entries }, number, running: true };
 }
 
-export type Block = Exclude<Entry, ToolEntry> | { kind: "tools"; tools: ToolEntry[] };
+/** `at` is the place of its last entry. */
+export type Block = (Exclude<Entry, ToolEntry> | { kind: "tools"; tools: ToolEntry[] }) & { at: number };
 
 /** Puts what the agent did in a row together. */
 export function blocks(entries: Entry[]): Block[] {
   const found: Block[] = [];
-  for (const entry of entries) {
+  for (const [at, entry] of entries.entries()) {
     const last = found.at(-1);
-    if (entry.kind !== "tool") found.push(entry);
-    else if (last?.kind === "tools") last.tools.push(entry);
-    else found.push({ kind: "tools", tools: [entry] });
+    if (entry.kind !== "tool") found.push({ ...entry, at });
+    else if (last?.kind === "tools") {
+      last.tools.push(entry);
+      last.at = at;
+    } else found.push({ kind: "tools", tools: [entry], at });
   }
   return found;
+}
+
+/** What the user has chosen, as a message. Questions without an answer are left to the agent. */
+export function answerText(questions: Question[], answers: string[][]): string {
+  const said = answers.map((answer) => answer.map((one) => one.trim()).filter(Boolean));
+  if (questions.length === 1) return said[0]!.join(", ");
+  return questions.map(({ question }, index) => `${question}\n→ ${said[index]!.join(", ") || "Bạn tự chọn"}`).join("\n");
+}
+
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Asks the agent to work through the comments on a document. */
+export function commentsText(name: string, comments: Comment[]): string {
+  const list = comments.map(({ quote, text }, index) => `${index + 1}. Đoạn “${oneLine(quote)}”: ${text.trim()}`);
+  return `Sửa ${name} theo các nhận xét sau:\n${list.join("\n")}`;
+}
+
+/** Asks the agent to look at the sources of a document again. */
+export function outdatedText(name: string, outdated: Outdated[]): string {
+  const files = [...new Set(outdated.map((one) => fileName(one.path)))];
+  return `Nguồn của ${name} đã đổi từ khi viết: ${files.join(", ")}. Hãy đọc lại các nguồn đó và cập nhật những chỗ không còn đúng trong tài liệu, rồi cho tôi biết đã đổi gì.`;
 }
 
 /** Says in one line what the agent did, such as "Đọc 3 file, viết SRS.docx". */
@@ -45,7 +73,7 @@ export function summary(tools: ToolEntry[]): string {
     !has("read", "reread") && has("search", "list") && "xem qua dự án",
     some("viết", named("write")),
     some("sửa", named("edit")),
-    has("check", "trace") && "kiểm tra lại",
+    has("check", "trace", "confirm") && "kiểm tra lại",
     has("learn") && `lưu kỹ năng ${named("learn").join(", ")}`,
   ].filter((part) => part !== false);
   const text = parts.join(", ") || "làm xong";
@@ -76,6 +104,11 @@ export function splitCitations(text: string): (string | Citation)[] {
   if (end < text.length) parts.push(text.slice(end));
   return parts;
 }
+
+export const isPicture = (path: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(path);
+
+/** File names may have spaces and brackets, which Markdown only allows between < and >. */
+export const withPictures = (text: string) => text.replace(/!\[([^\]\n]*)\]\(([^<>\n]+?\.(?:png|jpe?g|gif|webp|bmp))\)/gi, "![$1](<$2>)");
 
 const CITE = "#cite:";
 
@@ -136,6 +169,44 @@ export function ago(seconds: number, now = Date.now()): string {
   if (days <= 0) return "Hôm nay";
   if (days === 1) return "Hôm qua";
   return days < 7 ? "7 ngày qua" : "Trước đó";
+}
+
+const pad = (number: number) => String(number).padStart(2, "0");
+
+export const clock = (seconds: number) => {
+  const time = new Date(seconds * 1000);
+  return `${pad(time.getHours())}:${pad(time.getMinutes())}`;
+};
+
+export const day = (seconds: number) => {
+  const time = new Date(seconds * 1000);
+  return `${pad(time.getDate())}/${pad(time.getMonth() + 1)}/${time.getFullYear()}`;
+};
+
+export const LIMITS = { session: "hạn mức 5 giờ", week: "hạn mức tuần" };
+
+/** When a limit of the plan is over, such as "lúc 20:30" or "lúc 08:00 ngày 26/12/2026". */
+export function resets(seconds: number, now = Date.now()): string {
+  const today = day(now / 1000) === day(seconds);
+  return `lúc ${clock(seconds)}${today ? "" : ` ngày ${day(seconds)}`}`;
+}
+
+const NEARLY = 0.8;
+
+/** Tells in time that the plan is nearly used up. */
+export function warning(limits: Usage["limits"], now = Date.now()): string | null {
+  const near = limits.filter((limit) => limit.used >= NEARLY && limit.resets * 1000 > now).sort((a, b) => b.used - a.used)[0];
+  return near ? `Đã dùng ${Math.round(near.used * 100)}% ${LIMITS[near.period]}, đặt lại ${resets(near.resets, now)}.` : null;
+}
+
+/** What the answers of the last days have taken. Today is one day. */
+export function taken(answers: Usage["answers"], days: number, now = Date.now()) {
+  const since = new Date(now);
+  since.setHours(0, 0, 0, 0);
+  since.setDate(since.getDate() - days + 1);
+  const recent = answers.filter((answer) => answer.time * 1000 >= since.getTime());
+  const sum = (count: (answer: Usage["answers"][number]) => number) => recent.reduce((sum, answer) => sum + count(answer), 0);
+  return { answers: recent.length, input: sum((answer) => answer.input), output: sum((answer) => answer.output) };
 }
 
 /** Without case and accents, so that "dat lich" finds "Đặt lịch". */

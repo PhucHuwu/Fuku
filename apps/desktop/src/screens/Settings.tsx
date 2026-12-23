@@ -1,5 +1,7 @@
 import { useState } from "react";
+import type { Preferences } from "../api";
 import { applySettings, loadSettings, type Settings } from "../settings";
+import { About, Usage } from "./Personal";
 
 const THEMES: [Settings["theme"], string][] = [
   ["system", "Theo máy tính"],
@@ -17,12 +19,16 @@ const KEYS: [string, string][] = [
   ["Ctrl + N", "Cuộc trò chuyện mới"],
   ["Ctrl + B", "Ẩn hoặc hiện thanh bên"],
   ["Ctrl + ,", "Cài đặt"],
-  ["/", "Chọn kỹ năng, khi ô nhập đang trống"],
+  ["/", "Chọn kỹ năng hoặc yêu cầu đã lưu, khi ô nhập đang trống"],
   ["@", "Nhắc tới một file hoặc tài liệu"],
   ["Shift + Enter", "Xuống dòng"],
+  ["Ctrl + V", "Dán ảnh chụp màn hình vào tin nhắn"],
+  ["Enter", "Gửi. Khi AI đang làm thì tin nhắn chờ tới lượt"],
 ];
 
-export function SettingsScreen() {
+type Props = { preferences: Preferences | null; onSave: (preferences: Preferences) => Promise<boolean> };
+
+export function SettingsScreen({ preferences, onSave }: Props) {
   const [settings, setSettings] = useState(loadSettings);
   const change = (next: Partial<Settings>) => {
     const all = { ...settings, ...next };
@@ -57,6 +63,8 @@ export function SettingsScreen() {
           </label>
         </li>
       </ul>
+      {preferences && <About preferences={preferences} onSave={onSave} />}
+      <Usage />
       <section className="group">
         <h2>Phím tắt</h2>
         <ul className="list options">

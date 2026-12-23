@@ -18,6 +18,7 @@ type Props = {
   onChat: (id: string) => void;
   onRename: (id: string, name: string) => void;
   onPin: (id: string, pinned: boolean) => void;
+  onExport: (id: string, title: string) => void;
   onDelete: (id: string) => void;
   onHide: () => void;
 };
@@ -90,7 +91,7 @@ export function Sidebar(props: Props) {
   );
 }
 
-function Past({ one: { id, title, pinned }, page, chat, overview, onChat, onRename, onPin, onDelete }: Props & { one: Heading }) {
+function Past({ one: { id, title, pinned }, page, chat, overview, onChat, onRename, onPin, onExport, onDelete }: Props & { one: Heading }) {
   const [naming, setNaming] = useState(false);
   const busy = id === overview.answering;
   if (naming) {
@@ -107,8 +108,10 @@ function Past({ one: { id, title, pinned }, page, chat, overview, onChat, onRena
   const items: Item[] = [
     { text: pinned ? "Bỏ ghim" : "Ghim lên đầu", icon: pinned ? "unpin" : "pin", act: () => onPin(id, !pinned) },
     { text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
+    { text: "Xuất ra Word", icon: "export", act: () => onExport(id, title) },
   ];
-  if (!busy) items.push({ text: "Xóa", icon: "trash", danger: true, act: () => onDelete(id) });
+  // It can be brought back, so nobody has to be asked.
+  if (!busy) items.push({ text: "Xóa", icon: "trash", act: () => onDelete(id) });
   return (
     <div className="past">
       <button

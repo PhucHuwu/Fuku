@@ -76,6 +76,8 @@ UC01: Đặt lịch khám
 \caption{Sơ đồ use case}
 \end{figure}`;
 
+const step = (text, state) => ({ text, state });
+
 /** What the AI does for each request of the test: calls of tools, then an answer. */
 const SCRIPTS = [
   [
@@ -109,6 +111,36 @@ const SCRIPTS = [
     "Đã viết **Quy trình.pdf**.",
   ],
   [
+    "Viết hướng dẫn",
+    ["show_plan", { steps: [step("Hỏi người đọc", "doing"), step("Xem ảnh", "todo"), step("Viết", "todo")] }],
+    [
+      "ask_user",
+      {
+        questions: [
+          { question: "Hướng dẫn này viết cho ai?", options: ["Bệnh nhân", "Lễ tân"], multiple: false },
+          { question: "Cần những phần nào?", options: ["Đặt lịch", "Hủy lịch"], multiple: true },
+        ],
+      },
+    ],
+    "Bạn chọn giúp tôi ở trên nhé.",
+  ],
+  [
+    "Hướng dẫn này viết cho ai?",
+    ["show_plan", { steps: [step("Hỏi người đọc", "done"), step("Xem ảnh", "doing"), step("Viết", "todo")] }],
+    ["read_file", { path: "Màn hình (1).png" }],
+    ["write_document", { name: "Hướng dẫn.docx", content: "# Hướng dẫn đặt lịch\n\n1. Chọn ca khám.\n\n![Chọn ca](Màn hình (1).png)\n\n*Hình 1. Chọn ca khám*" }],
+    ["show_plan", { steps: [step("Hỏi người đọc", "done"), step("Xem ảnh", "done"), step("Viết", "done")] }],
+    "## Tóm tắt hướng dẫn\n\nBa bước để đặt lịch.",
+  ],
+  [
+    "Sửa Hướng dẫn.docx theo các nhận xét",
+    ["edit_document", { name: "Hướng dẫn.docx", old: "1. Chọn ca khám.", new: "1. Chọn ca khám còn trống." }],
+    "Đã sửa theo nhận xét.",
+  ],
+  ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],
+  ["Kể chuyện ngắn", "Ngày xưa có một bản mẫu. ".repeat(40)],
+  ["Việc kế tiếp", "Đã làm việc kế tiếp."],
+  [
     "Lưu mẫu",
     ["save_skill", { title: "SRS mẫu An Tâm", description: "Viết SRS theo mẫu của An Tâm", instructions: "# SRS mẫu An Tâm\n\n1. Đọc biên bản." }],
     "Đã lưu kỹ năng.",
@@ -121,7 +153,8 @@ function text(content) {
 
 /** What the AI does next: a tool call or its answer. */
 function next(messages) {
-  const last = messages.findLastIndex((message) => message.role === "user");
+  // The pictures that a tool shows can come in a message of their own.
+  const last = messages.findLastIndex((message, index) => message.role === "user" && messages[index - 1]?.role !== "tool");
   const request = text(messages[last].content);
   const done = messages.slice(last).filter((message) => message.role === "tool").length;
   const code = /check với code là "(\d+)"/.exec(request);
@@ -147,23 +180,23 @@ export async function startFakeModel(delay) {
     await wait(delay);
     const tools = (body.tools ?? []).map((tool) => tool.function.name);
     // Without tools it is about something else, such as a title for the conversation.
-    const step = tools.length > 0 ? next(body.messages) : "Xong.";
+    const now = tools.length > 0 ? next(body.messages) : "Xong.";
     const chunk = (choice) => ({ id: "c", object: "chat.completion.chunk", created: 1, model: "fake", choices: [{ index: 0, finish_reason: null, ...choice }] });
     const send = (event) => response.write(`data: ${JSON.stringify(event)}\n\n`);
     response.writeHead(200, { "content-type": "text/event-stream" });
-    if (typeof step === "string") {
-      for (const part of step.match(/[^]{1,12}/g)) {
+    if (typeof now === "string") {
+      for (const part of now.match(/[^]{1,12}/g)) {
         if (response.destroyed) return;
         send(chunk({ delta: { role: "assistant", content: part } }));
         await wait(10);
       }
     } else {
-      const name = tools.find((tool) => tool.endsWith(step[0]));
-      const call = { index: 0, id: `call_${body.messages.length}`, type: "function", function: { name, arguments: JSON.stringify(step[1]) } };
+      const name = tools.find((tool) => tool.endsWith(now[0]));
+      const call = { index: 0, id: `call_${body.messages.length}`, type: "function", function: { name, arguments: JSON.stringify(now[1]) } };
       send(chunk({ delta: { role: "assistant", tool_calls: [call] } }));
     }
     send({
-      ...chunk({ delta: {}, finish_reason: typeof step === "string" ? "stop" : "tool_calls" }),
+      ...chunk({ delta: {}, finish_reason: typeof now === "string" ? "stop" : "tool_calls" }),
       usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
     });
     response.end("data: [DONE]\n\n");

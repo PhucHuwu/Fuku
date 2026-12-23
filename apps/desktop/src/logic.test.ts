@@ -1,6 +1,29 @@
 import { expect, test } from "vitest";
-import type { ConversationView, Event } from "./api";
-import { ago, blocks, citationOf, citedPlace, documentMarks, follow, sheets, compare, fold, mention, splitCitations, splitName, summary, written } from "./logic";
+import type { ConversationView, Entry, Event, Step } from "./api";
+import {
+  addEvent,
+  ago,
+  answerText,
+  blocks,
+  citationOf,
+  citedPlace,
+  commentsText,
+  compare,
+  documentMarks,
+  fold,
+  follow,
+  mention,
+  outdatedText,
+  resets,
+  sheets,
+  splitCitations,
+  splitName,
+  summary,
+  taken,
+  warning,
+  withPictures,
+  written,
+} from "./logic";
 
 const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [] }, number: 5, running: true };
 
@@ -91,4 +114,52 @@ test("changes in LaTeX are shown without most of its commands", () => {
 Một \textbf{${word}} & 5\% \\\hline`;
   const changes = compare(text("hai"), text("ba"), true);
   expect(changes.map((change) => change.parts.map((part) => part.text).join(""))).toEqual(["UC01", "Một haiba | 5%"]);
+});
+
+test("the steps of an answer are brought up to date in their place", () => {
+  const plan = (state: Step["state"]): Entry => ({ kind: "plan", steps: [{ text: "Đọc", state }] });
+  const said: Entry = { kind: "agent", text: "Đang đọc" };
+  const user: Entry = { kind: "user", text: "Viết SRS", files: [], skill: null, quote: null };
+  const add = (entries: Entry[], entry: Entry) => addEvent(entries, { kind: "entry", entry });
+  const first = add([user, plan("todo"), said], plan("done"));
+  expect(first).toEqual([user, plan("done"), said]);
+  // The next answer has its own steps.
+  expect(add([...first, user], plan("todo"))).toEqual([...first, user, plan("todo")]);
+  expect(blocks(first).map((block) => block.at)).toEqual([0, 1, 2]);
+});
+
+test("choices become a message", () => {
+  const ask = (question: string) => ({ question, options: ["A", "B"], multiple: true });
+  expect(answerText([ask("Ai đọc?")], [["A", "B", " "]])).toBe("A, B");
+  expect(answerText([ask("Ai đọc?"), ask("Khi nào?")], [["A", ""], [""]])).toBe("Ai đọc?\n→ A\nKhi nào?\n→ Bạn tự chọn");
+});
+
+test("comments and changed sources become requests", () => {
+  expect(commentsText("SRS.docx", [{ quote: "Hủy  trước\n24 giờ", text: "Phải là 12 giờ " }])).toBe(
+    "Sửa SRS.docx theo các nhận xét sau:\n1. Đoạn “Hủy trước 24 giờ”: Phải là 12 giờ",
+  );
+  const source = (path: string) => ({ path, first: 1, last: 1, text: "a", now: { kind: "missing" as const } });
+  expect(outdatedText("SRS.docx", [source("src/a.ts"), source("src/a.ts"), source("b.txt")])).toContain("từ khi viết: a.ts, b.txt.");
+});
+
+test("pictures may have spaces and brackets in their names", () => {
+  expect(withPictures("![Màn hình](Ảnh 1 (2).png) và ![x](<đã đúng.png>)")).toBe("![Màn hình](<Ảnh 1 (2).png>) và ![x](<đã đúng.png>)");
+});
+
+test("the use of the AI is added up by day", () => {
+  const now = new Date(2026, 11, 23, 9).getTime();
+  const at = (day: number, hour: number) => ({ time: new Date(2026, 11, day, hour).getTime() / 1000, input: 100, output: 10 });
+  const answers = [at(23, 0), at(22, 23), at(17, 1), at(16, 23)];
+  expect(taken(answers, 1, now)).toEqual({ answers: 1, input: 100, output: 10 });
+  expect(taken(answers, 7, now)).toEqual({ answers: 3, input: 300, output: 30 });
+});
+
+test("the user is told when the plan is nearly used up", () => {
+  const now = new Date(2026, 11, 23, 9).getTime();
+  const limit = (period: "session" | "week", used: number, hours: number) => ({ period, used, resets: now / 1000 + hours * 3600 });
+  expect(warning([limit("session", 0.5, 2)], now)).toBeNull();
+  expect(warning([limit("session", 0.83, 2), limit("week", 0.9, 24)], now)).toBe("Đã dùng 90% hạn mức tuần, đặt lại lúc 09:00 ngày 24/12/2026.");
+  // Nobody knows how much is left after that.
+  expect(warning([limit("session", 0.9, -1)], now)).toBeNull();
+  expect(resets(now / 1000 + 3600, now)).toBe("lúc 10:00");
 });

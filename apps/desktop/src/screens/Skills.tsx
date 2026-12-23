@@ -1,7 +1,9 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { api, type Role, type Skill } from "../api";
-import { Delete, Problem, Rich, SkillIcon } from "../ui";
+import { fileName } from "../logic";
+import { forgetRequest, loadRequests } from "../settings";
+import { Delete, Icon, Problem, Rich, SkillIcon } from "../ui";
 
 export const ROLES: { role: Role; name: string }[] = [
   { role: "ba", name: "Phân tích nghiệp vụ" },
@@ -9,15 +11,22 @@ export const ROLES: { role: Role; name: string }[] = [
   { role: "common", name: "Dùng chung" },
 ];
 
-type Props = { skills: Skill[]; canUse: boolean; onUse: (skill: Skill) => void; onChange: () => Promise<unknown> };
+type Props = {
+  skills: Skill[];
+  canUse: boolean;
+  onUse: (skill: Skill) => void;
+  /** Starts a conversation with this text. */ onStart: (text: string) => void;
+  onChange: () => Promise<unknown>;
+};
 
-export function Skills({ skills, canUse, onUse, onChange }: Props) {
+export function Skills({ skills, canUse, onUse, onStart, onChange }: Props) {
   const [problem, setProblem] = useState("");
-  const [added, setAdded] = useState<string[]>([]);
+  const [done, setDone] = useState("");
+  const [requests, setRequests] = useState(loadRequests);
 
   const attempt = async (work: () => Promise<unknown>) => {
     setProblem("");
-    setAdded([]);
+    setDone("");
     try {
       await work();
       await onChange();
@@ -28,9 +37,16 @@ export function Skills({ skills, canUse, onUse, onChange }: Props) {
   const install = (directory: boolean) =>
     attempt(async () => {
       const from = await open(directory ? { directory } : { filters: [{ name: "Bộ kỹ năng", extensions: ["zip"] }] });
-      if (from) setAdded(await api.installSkills(from));
+      if (from) setDone(`Đã thêm: ${(await api.installSkills(from)).join(", ")}`);
     });
-  const actions = { canUse, onUse, onDelete: (id: string) => void attempt(() => api.deleteSkill(id)) };
+  const share = (skill: Skill) =>
+    attempt(async () => {
+      const file = await save({ defaultPath: `${skill.title}.zip`, filters: [{ name: "Bộ kỹ năng", extensions: ["zip"] }] });
+      if (!file) return;
+      await api.exportSkill(skill.id, file);
+      setDone(`Đã lưu ${fileName(file)}. Người nhận thêm vào bằng nút "Thêm từ file .zip".`);
+    });
+  const actions = { canUse, onUse, onShare: (skill: Skill) => void share(skill), onDelete: (id: string) => void attempt(() => api.deleteSkill(id)) };
   const sample = skills.find((skill) => skill.id === "learn-sample");
 
   return (
@@ -49,7 +65,31 @@ export function Skills({ skills, canUse, onUse, onChange }: Props) {
         <button onClick={() => void install(false)}>Thêm từ file .zip</button>
       </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
-      {added.length > 0 && <div className="notice good">Đã thêm: {added.join(", ")}</div>}
+      {done && <div className="notice good">{done}</div>}
+      {requests.length > 0 && (
+        <section className="group" aria-label="Yêu cầu đã lưu">
+          <h2>Yêu cầu đã lưu</h2>
+          <ul className="list">
+            {requests.map((text) => (
+              <li key={text}>
+                <span className="gone">
+                  <Icon name="remember" /> <span>{text}</span>
+                </span>
+                <Delete
+                  label={`Xóa yêu cầu ${text}`}
+                  onDelete={() => {
+                    forgetRequest(text);
+                    setRequests(loadRequests());
+                  }}
+                />
+                <button disabled={!canUse} onClick={() => onStart(text)}>
+                  Dùng
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <Group {...actions} name="Của bạn" skills={skills.filter((skill) => skill.own)} />
       {ROLES.map(({ role, name }) => (
         <Group {...actions} key={role} name={name} skills={skills.filter((skill) => !skill.own && skill.role === role)} />
@@ -58,9 +98,9 @@ export function Skills({ skills, canUse, onUse, onChange }: Props) {
   );
 }
 
-type GroupProps = { name: string; skills: Skill[]; canUse: boolean; onUse: (skill: Skill) => void; onDelete: (id: string) => void };
+type GroupProps = { name: string; skills: Skill[]; canUse: boolean; onUse: (skill: Skill) => void; onShare: (skill: Skill) => void; onDelete: (id: string) => void };
 
-function Group({ name, skills, canUse, onUse, onDelete }: GroupProps) {
+function Group({ name, skills, canUse, onUse, onShare, onDelete }: GroupProps) {
   if (skills.length === 0) return null;
   return (
     <section className="group">
@@ -80,6 +120,11 @@ function Group({ name, skills, canUse, onUse, onDelete }: GroupProps) {
                 <Rich text={skill.instructions} onCite={() => undefined} />
               </div>
             </details>
+            {skill.own && (
+              <button className="icon" aria-label={`Chia sẻ kỹ năng ${skill.title}`} title="Lưu thành file .zip để gửi cho người khác" onClick={() => onShare(skill)}>
+                <Icon name="share" />
+              </button>
+            )}
             {skill.own && <Delete label={`Xóa kỹ năng ${skill.title}`} onDelete={() => onDelete(skill.id)} />}
             <button disabled={!canUse} title={canUse ? undefined : "Hãy mở một dự án trước"} onClick={() => onUse(skill)}>
               Dùng
