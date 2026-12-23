@@ -184,6 +184,25 @@ try {
   await page.click("Yêu cầu sửa đoạn này");
   await page.see("Đoạn đã chọn: “Quy trình đặt lịch khám”");
   await page.clickOn('//div[@class="attached"]//button');
+
+  step("make a mistake in a professional document");
+  await page.clickOn(document);
+  await item("Tự sửa");
+  await page.find(editor);
+  await page.script("const field = document.activeElement; field.setSelectionRange(field.value.length, field.value.length);");
+  await page.type(editor, "\uE007Xem \\input{khac}.");
+  await page.click("Lưu bản mới");
+  await page.see("chưa dựng được PDF");
+  await page.see("\\input");
+  await picture("pdf-mistake");
+  await page.click("Nhờ AI sửa");
+  assert((await page.script('return document.querySelector("main textarea").value')).includes("Quy trình.pdf"), "the request to the agent names the document");
+  await page.type(message, "\uE009a\uE000\uE003");
+  await page.clickOn('//button[@aria-label="Bản trước"]');
+  await page.find(words("Quy trình đặt lịch khám"));
+  await page.click("Dùng lại bản này");
+  await page.gone("Đây là bản cũ");
+  await page.find(words("Quy trình đặt lịch khám"));
   await page.clickOn('//button[@aria-pressed="true"]');
 
   step("stop an answer, and go on");
