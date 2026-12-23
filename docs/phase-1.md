@@ -18,9 +18,22 @@ Cập nhật: 23/12/2026
 
 Trong ứng dụng thật, với **model giả lập**: kết nối, viết SRS bằng kỹ năng, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu kỹ năng, xuất Word và Excel. CI được đặt để lặp lại việc này với bản đã cài trên Windows.
 
+## Thử với Claude thật
+
+Dữ liệu tự tạo trong `evals/library`: biên bản họp, email và mã nguồn, có cài sẵn ba chỗ nói khác nhau. Mới thử một lượt cho mỗi kỹ năng.
+
+| Yêu cầu | Kết quả |
+|---|---|
+| "Viết SRS cho dự án này" | Tự chọn đúng kỹ năng, nhận ra cả ba chỗ mâu thuẫn và hỏi trước khi viết. Sau đó viết SRS có 10 chức năng, 20 quy tắc và 15 điểm cần xác nhận, mất khoảng 2 phút |
+| "Viết test case cho SRS.docx" | 111 test case trong 11 sheet, yêu cầu nào trong SRS cũng có test. Mất khoảng 2 phút rưỡi |
+
+Đọc lại không thấy số liệu nào bị bịa: phần lớn chỗ AI tự đề xuất đều ghi "(Giả định, cần xác nhận)". Còn một số luồng lỗi AI tự thêm mà không ghi, ví dụ thẻ không hợp lệ. Lần thử này làm lộ ra vài lỗi trình bày khi xuất Word và Excel, đã sửa.
+
+Thử lại: `fuku chat evals/library "Viết SRS cho dự án này"`.
+
 ## Chưa thử
 
-- **Chất lượng kỹ năng với AI thật.** Model giả lập chỉ chứng minh phần mềm chạy đúng, không nói gì về chất lượng tài liệu.
+- **Chất lượng của 13 kỹ năng còn lại**, và chất lượng với engine khác Claude Code.
 - Đăng nhập ChatGPT và Claude thật trong ứng dụng trên Windows.
 - Tài liệu thật của công ty và dự án có rất nhiều file.
 - Mở file kết quả bằng Microsoft Word và Excel. Mới xem bằng LibreOffice.

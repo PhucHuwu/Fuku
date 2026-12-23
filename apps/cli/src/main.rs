@@ -1,5 +1,6 @@
-//! Tries Fuku's engines and template extraction from a terminal, before there is an app.
+//! Tries Fuku's engines, skills and template extraction from a terminal, without the app.
 
+mod chat;
 mod output;
 
 use std::{
@@ -24,7 +25,7 @@ type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 #[derive(Parser)]
 #[command(
     name = "fuku",
-    about = "Bản thử nghiệm của Fuku: tạo template từ tài liệu mẫu"
+    about = "Bản thử nghiệm của Fuku: trò chuyện để viết tài liệu, tạo template từ tài liệu mẫu"
 )]
 struct Arguments {
     /// Nơi chứa các engine đi kèm
@@ -44,6 +45,19 @@ enum Action {
     Test {
         #[command(flatten)]
         model: Model,
+    },
+    /// Trò chuyện về một thư mục dự án, như trong ứng dụng
+    Chat {
+        /// Nội dung file AI đọc trong thư mục này được gửi tới dịch vụ AI bạn chọn
+        folder: PathBuf,
+        /// Các tin nhắn, gửi lần lượt
+        #[arg(required = true)]
+        messages: Vec<String>,
+        #[command(flatten)]
+        model: Model,
+        /// Nơi lưu các file Word và Excel
+        #[arg(long, default_value = "output")]
+        output: PathBuf,
     },
     /// Nhờ AI gán nhãn một file mẫu rồi dựng template
     Template {
@@ -156,6 +170,16 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
             let options = options(model.engine.into(), model.provider()?, engines)?;
             runtime()?.block_on(check_connection(options))?;
             println!("Kết nối tốt.");
+        }
+        Action::Chat {
+            folder,
+            messages,
+            model,
+            output,
+        } => {
+            let options = options(model.engine.into(), model.provider()?, engines)?;
+            let skills = data_folder()?.join("skills");
+            runtime()?.block_on(chat::run(options, &folder, skills, messages, &output))?;
         }
         Action::Template {
             file,
