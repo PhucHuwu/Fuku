@@ -79,12 +79,21 @@ impl Mind {
             _ if input["name"].is_string() => (Part::Documents, named("name")),
             _ => (Part::Tools, String::new()),
         };
+        self.exchange(part, &name, input, result);
+    }
+
+    /// The agent has used another service.
+    pub(crate) fn service(&self, title: &str, input: &Value, result: &Result<Answer, String>) {
+        self.exchange(Part::Tools, title, input, result);
+    }
+
+    fn exchange(&self, part: Part, name: &str, input: &Value, result: &Result<Answer, String>) {
         let (text, pictures) = match result {
             Ok(answer) => (&answer.text, answer.pictures.len()),
             Err(text) => (text, 0),
         };
         let tokens = estimate(&input.to_string()) + estimate(text) + PICTURE * pictures as f64;
-        self.count(part, &name, tokens);
+        self.count(part, name, tokens);
     }
 
     /// Divides what the server has counted.

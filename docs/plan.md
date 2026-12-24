@@ -45,7 +45,7 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 
 | Trái: thanh bên | Giữa: trò chuyện | Phải: xem trước |
 |---|---|---|
-| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Dự án, Kết nối AI, Cài đặt | Nhắn tin, dán ảnh, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng, model và mức suy nghĩ, trả lời câu hỏi của AI bằng nút, xem các bước AI đang làm, nhắn tiếp trong lúc chờ, dừng, thử lại, sửa tin nhắn cũ, rẽ nhánh, quay lại cùng với tài liệu. Theo dõi ngữ cảnh đã dùng, tự thu gọn khi gần đầy | Tài liệu Word, Excel hoặc PDF đang viết, mục lục, tự sửa, nhận xét nhiều chỗ, so sánh các bản, kiểm tra không cần AI, cảnh báo nguồn đã đổi, file nguồn được trích dẫn, nút xuất |
+| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Kho tiện ích, Dự án, Kết nối AI, Cài đặt | Nhắn tin, dán ảnh, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng, model và mức suy nghĩ, trả lời câu hỏi của AI bằng nút, xem các bước AI đang làm, nhắn tiếp trong lúc chờ, dừng, thử lại, sửa tin nhắn cũ, rẽ nhánh, quay lại cùng với tài liệu. Theo dõi ngữ cảnh đã dùng, tự thu gọn khi gần đầy | Tài liệu Word, Excel hoặc PDF đang viết, mục lục, tự sửa, nhận xét nhiều chỗ, so sánh các bản, kiểm tra không cần AI, cảnh báo nguồn đã đổi, file nguồn được trích dẫn, nút xuất |
 
 **Một buổi làm việc**
 
@@ -124,6 +124,7 @@ Giao diện (Tauri 2 + React + TypeScript)
 Lõi ứng dụng (Rust)
    ├─ Dự án          file của dự án, tài liệu và phiên bản, cuộc trò chuyện
    ├─ Kỹ năng        có sẵn và của người dùng
+   ├─ Kho tiện ích   kỹ năng, kết nối và bộ tiện ích, theo từng dự án
    ├─ Công cụ (MCP)  đọc, tìm, viết, sửa, kiểm tra, đối chiếu
    ├─ Xuất file      Word, Excel, PDF
    ├─ Template       tách, gán nhãn, dựng, tự kiểm, điền
@@ -143,13 +144,15 @@ crates/latex          kiểm tra mã LaTeX và dựng PDF
 crates/diagram        vẽ sơ đồ từ vài dòng chữ
 crates/template       tách, dựng, tự kiểm và điền file mẫu
 crates/labelling      cho agent gán nhãn file mẫu
+crates/extensions     kho tiện ích: danh mục, bật tắt theo dự án, kết nối MCP
 skills/               kỹ năng có sẵn
+marketplace/          danh mục của kho và kỹ năng cài thêm
 evals/                dữ liệu giả để chấm chất lượng
 ```
 
 **Bốn quy tắc thiết kế**
 
-- **Agent chỉ làm được những gì công cụ của Fuku cho phép.** Không có terminal, không sửa file gốc, không đọc ra ngoài thư mục dự án, không đọc file mật khẩu như `.env`. Nhờ vậy mọi engine hoạt động như nhau.
+- **Agent chỉ làm được những gì công cụ của Fuku cho phép.** Không có terminal, không sửa file gốc, không đọc ra ngoài thư mục dự án (trừ thư viện dùng chung và dịch vụ mà người dùng đã bật), không đọc file mật khẩu như `.env`. Nhờ vậy mọi engine hoạt động như nhau.
 - **Trích dẫn kiểm tra được.** Ý lấy từ dự án phải ghi file và số dòng, app kiểm tra số đó có thật. Ý không có nguồn được ghi "Giả định, cần xác nhận".
 - **Không mất việc.** Cuộc trò chuyện và mọi phiên bản tài liệu được lưu ngay trong thư mục `.fuku` của dự án. Đổi engine giữa chừng vẫn tiếp tục được.
 - **Việc cần đếm thì để code đếm.** AI viết, còn đối chiếu và kiểm tra mã là việc của công cụ.

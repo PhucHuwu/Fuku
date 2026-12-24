@@ -1,4 +1,3 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import { api, type Role, type Skill } from "../api";
 import { fileName } from "../logic";
@@ -16,10 +15,11 @@ type Props = {
   canUse: boolean;
   onUse: (skill: Skill) => void;
   /** Starts a conversation with this text. */ onStart: (text: string) => void;
+  onMarket: () => void;
   onChange: () => Promise<unknown>;
 };
 
-export function Skills({ skills, canUse, onUse, onStart, onChange }: Props) {
+export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: Props) {
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
   const [requests, setRequests] = useState(loadRequests);
@@ -34,17 +34,12 @@ export function Skills({ skills, canUse, onUse, onStart, onChange }: Props) {
       setProblem(String(error));
     }
   };
-  const install = (directory: boolean) =>
-    attempt(async () => {
-      const from = await open(directory ? { directory } : { filters: [{ name: "Bộ kỹ năng", extensions: ["zip"] }] });
-      if (from) setDone(`Đã thêm: ${(await api.installSkills(from)).join(", ")}`);
-    });
   const share = (skill: Skill) =>
     attempt(async () => {
       const file = await askWhere(`${skill.title}.zip`, "Bộ kỹ năng");
       if (!file) return;
       await api.exportSkill(skill.id, file);
-      setDone(`Đã lưu ${fileName(file)}. Người nhận thêm vào bằng nút "Thêm từ file .zip".`);
+      setDone(`Đã lưu ${fileName(file)}. Người nhận thêm vào ở Kho tiện ích, mục Từ file .zip.`);
     });
   const actions = { canUse, onUse, onShare: (skill: Skill) => void share(skill), onDelete: (id: string) => void attempt(() => api.deleteSkill(id)) };
   const sample = skills.find((skill) => skill.id === "learn-sample");
@@ -53,7 +48,9 @@ export function Skills({ skills, canUse, onUse, onStart, onChange }: Props) {
     <div className="page">
       <header>
         <h1>Kỹ năng</h1>
-        <p className="lead">Mỗi kỹ năng dạy AI cách làm một loại tài liệu. AI tự chọn kỹ năng hợp với yêu cầu, hoặc bạn gõ / trong khung chat để chọn.</p>
+        <p className="lead">
+          Các kỹ năng đang bật cho dự án này. Mỗi kỹ năng dạy AI cách làm một loại tài liệu. AI tự chọn kỹ năng hợp với yêu cầu, hoặc bạn gõ / trong khung chat để chọn.
+        </p>
       </header>
       <div className="actions">
         {sample && (
@@ -61,8 +58,9 @@ export function Skills({ skills, canUse, onUse, onStart, onChange }: Props) {
             Tạo từ tài liệu mẫu
           </button>
         )}
-        <button onClick={() => void install(true)}>Thêm từ thư mục</button>
-        <button onClick={() => void install(false)}>Thêm từ file .zip</button>
+        <button onClick={onMarket}>
+          <Icon name="market" /> Thêm từ Kho tiện ích
+        </button>
       </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {done && <div className="notice good">{done}</div>}
@@ -90,7 +88,7 @@ export function Skills({ skills, canUse, onUse, onStart, onChange }: Props) {
           </ul>
         </section>
       )}
-      <Group {...actions} name="Của bạn" skills={skills.filter((skill) => skill.own)} />
+      <Group {...actions} name="Đã thêm" skills={skills.filter((skill) => skill.own)} />
       {ROLES.map(({ role, name }) => (
         <Group {...actions} key={role} name={name} skills={skills.filter((skill) => !skill.own && skill.role === role)} />
       ))}

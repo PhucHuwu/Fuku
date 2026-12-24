@@ -652,6 +652,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
   confirm: ["Xác nhận nguồn của", "check"],
   skill: ["Dùng kỹ năng", "skill"],
   learn: ["Lưu kỹ năng", "skill"],
+  service: ["Tra cứu", "connect"],
 };
 
 /** What the agent did, in one line that opens, and the documents that came out of it. */

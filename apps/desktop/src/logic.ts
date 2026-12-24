@@ -1,4 +1,5 @@
 import { diffArrays } from "diff";
+import type { Extension } from "./api";
 import type {
   Comment,
   Connection,
@@ -169,6 +170,7 @@ export function summary(tools: ToolEntry[]): string {
     !has("read", "reread") && has("search", "list") && "xem qua dự án",
     some("viết", named("write")),
     some("sửa", named("edit")),
+    has("service") && `tra cứu ${[...new Set(done.filter((tool) => tool.action === "service").map((tool) => tool.target.split(": ")[0]))].join(", ")}`,
     has("boundary", "combine") && "tính dữ liệu test",
     has("check", "trace", "confirm") && "kiểm tra lại",
     has("learn") && `lưu kỹ năng ${named("learn").join(", ")}`,
@@ -515,4 +517,18 @@ export function compare(before: string, after: string, latex = false): Change[] 
   if (!all.some((change) => change.mark)) return [];
   const near = all.map((_, index) => all.slice(Math.max(0, index - NEAR), index + NEAR + 1).some((change) => change.mark));
   return all.flatMap((change, index): Change[] => (near[index] ? [change] : near[index - 1] || index === 0 ? [{ mark: null, parts: [] }] : []));
+}
+
+/** What a plugin consists of. */
+export const membersOf = (one: Extension, all: Extension[]): Extension[] => one.members.flatMap((key) => all.find((other) => other.key === key) ?? []);
+
+/** The things of the shop that fit all words the user typed. What comes with Fuku is not for sale. */
+export function findExtensions(all: Extension[], { mine, kind, wanted }: { mine: boolean; kind: Extension["kind"] | null; wanted: string }): Extension[] {
+  const words = fold(wanted).split(/\s+/).filter(Boolean);
+  return all.filter((one) => {
+    const listed = mine ? one.installed : one.origin === "fuku" || one.origin === "community";
+    if (!listed || (kind && one.kind !== kind)) return false;
+    const text = fold([one.title, one.description, one.category, one.author, one.key].join(" "));
+    return words.every((word) => text.includes(word));
+  });
 }

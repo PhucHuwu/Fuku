@@ -99,6 +99,23 @@ impl Tool {
 }
 
 impl Tool {
+    /// A tool that is declared somewhere else, such as by another service.
+    pub fn declared(
+        name: String,
+        description: String,
+        schema: serde_json::Map<String, Value>,
+        run: impl Fn(Value) -> Result<Answer, String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            definition: rmcp::model::Tool::new(name, description, Arc::new(schema)),
+            run: Box::new(run),
+        }
+    }
+
+    pub fn run(&self, input: Value) -> Result<Answer, String> {
+        (self.run)(input)
+    }
+
     pub fn name(&self) -> &str {
         &self.definition.name
     }

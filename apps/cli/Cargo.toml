@@ -13,11 +13,13 @@ path = "src/main.rs"
 [dependencies]
 clap.workspace = true
 fuku-engine.workspace = true
+fuku-extensions.workspace = true
 fuku-labelling.workspace = true
 fuku-template.workspace = true
 fuku-workspace.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]

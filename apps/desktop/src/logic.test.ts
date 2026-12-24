@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Connection, ConversationView, Entry, Event, Step } from "./api";
+import type { Connection, ConversationView, Entry, Event, Extension, Step } from "./api";
 import {
   accountName,
   addEvent,
@@ -13,6 +13,7 @@ import {
   documentMarks,
   effortsOf,
   effortWithin,
+  findExtensions,
   fold,
   follow,
   fullness,
@@ -301,4 +302,35 @@ test("only what a model can do is offered", () => {
   expect(effortWithin("max", effortsOf(one))).toBe("high");
   expect(effortWithin(null, effortsOf(one))).toBe(null);
   expect(effortWithin("low", ["medium"])).toBe(null);
+});
+
+test("the shop is searched without accents, and only shows what is new to Fuku", () => {
+  const one = (key: string, title: string, origin: Extension["origin"], installed: boolean): Extension => ({
+    key,
+    kind: key.split("/")[0] as Extension["kind"],
+    origin,
+    title,
+    description: "",
+    category: "",
+    author: "Fuku",
+    licence: "",
+    page: null,
+    installed,
+    everywhere: true,
+    on: true,
+    members: [],
+    service: null,
+  });
+  const all = [one("skill/srs", "Viết SRS", "built-in", true), one("skill/brd", "Viết BRD", "fuku", false), one("service/kho", "Đơn vị đo", "own", true)];
+  const found = (wanted: string, mine = false, kind: Extension["kind"] | null = null) => findExtensions(all, { mine, kind, wanted }).map(({ key }) => key);
+  expect(found("")).toEqual(["skill/brd"]);
+  expect(found("brd viet")).toEqual(["skill/brd"]);
+  expect(found("", true)).toEqual(["skill/srs", "service/kho"]);
+  expect(found("don vi", true, "service")).toEqual(["service/kho"]);
+  expect(found("don vi", true, "skill")).toEqual([]);
+});
+
+test("the use of a service is told by its name", () => {
+  const used = (target: string) => ({ kind: "tool" as const, action: "service", target, ok: true });
+  expect(summary([used("Jira: Tìm việc"), used("Jira: đọc a/b"), used("Notion: Tìm")])).toBe("Tra cứu Jira, Notion");
 });

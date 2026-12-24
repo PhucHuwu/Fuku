@@ -3,7 +3,7 @@ import type { Heading, Overview } from "../api";
 import { ago } from "../logic";
 import { Icon, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
 
-export type Page = "chat" | "library" | "instructions" | "skills" | "projects" | "connection" | "settings";
+export type Page = "chat" | "library" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
 
 type Props = {
   project: string | null;
@@ -59,6 +59,7 @@ export function Sidebar(props: Props) {
       {project && link("library", "document", "Tài liệu", String(overview.documents.length || ""))}
       {project && link("instructions", "notes", "Quy ước dự án")}
       {link("skills", "skill", "Kỹ năng")}
+      {link("market", "market", "Kho tiện ích")}
       <div className="history">
         {[...groups].map(([group, conversations]) => (
           <section key={group}>

@@ -599,3 +599,31 @@ progress::-webkit-progress-value { background: var(--blue); }
 [data-part="rules"] { background: light-dark(#ec4647, #eb6263); }
 .took { color: var(--soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .tools-row .took { align-self: center; margin-left: 8px; white-space: nowrap; }
+
+/* The shop */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.filters > input { flex: 1; min-width: 200px; width: auto; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+.ware { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 7px 7px 9px; background: var(--raised); border: 1px solid var(--line); border-radius: 11px; }
+.ware .open, .members .open { min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 7px 9px; border: 0; border-radius: 9px; background: none; text-align: left; white-space: normal; font-weight: 400; }
+.ware strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ware .muted { font-size: 13px; line-height: 1.45; }
+.ware > p { flex: 1; padding: 0 9px; }
+.ware footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; padding: 0 5px 0 9px; }
+.ware footer .switch { flex: none; padding-right: 4px; }
+.ware footer button { min-height: 28px; padding: 2px 12px; }
+.tag.warn { color: inherit; background: var(--amber-pale); }
+.question:has(> .list) { width: min(560px, 100%); }
+.question .list { gap: 0; }
+.question .list li + li { border-top: 1px solid var(--line); }
+.question .list li strong { white-space: normal; }
+.question .list li .muted { flex: initial; }
+.question .notice { font-size: 13.5px; }
+.question .end { margin-left: auto; }
+.question .loading { display: flex; align-items: center; gap: 10px; }
+.question form input { flex: 1; min-width: 0; }
+.members { max-height: 300px; overflow: auto; }
+.abilities { max-height: 280px; overflow: auto; }
+.bring { display: grid; gap: 14px; }
+.bring label { display: grid; gap: 5px; font-weight: 500; }
+.bring .roles { justify-self: start; }
