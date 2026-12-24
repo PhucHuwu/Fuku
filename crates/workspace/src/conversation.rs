@@ -1,8 +1,13 @@
 //! Conversations, kept so that they can be read and continued later, with any engine.
 
 use std::{
-    cmp::Reverse, collections::BTreeMap, fmt::Write as _, fs, path::PathBuf, sync::LazyLock,
-    time::UNIX_EPOCH,
+    cmp::Reverse,
+    collections::BTreeMap,
+    fmt::Write as _,
+    fs,
+    path::PathBuf,
+    sync::{LazyLock, Mutex, MutexGuard, PoisonError},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use regex::Regex;
@@ -181,6 +186,18 @@ pub struct Heading {
     pub changed: u64,
     pub pinned: bool,
     pub archived: bool,
+}
+
+impl From<Conversation> for Heading {
+    fn from(conversation: Conversation) -> Self {
+        Self {
+            id: conversation.id,
+            title: conversation.title,
+            changed: conversation.changed,
+            pinned: conversation.pinned,
+            archived: conversation.archived,
+        }
+    }
 }
 
 /// A conversation in which some words were found.
@@ -374,24 +391,41 @@ pub(crate) fn now() -> u64 {
     UNIX_EPOCH.elapsed().map_or(0, |time| time.as_secs())
 }
 
+/// When a file was changed, and its size.
+type Stamp = (SystemTime, u64);
+
 pub struct Conversations {
     folder: PathBuf,
+    /// What stands in files that have not changed since. There can be hundreds, and the list is wanted all the time.
+    known: Mutex<BTreeMap<String, (Stamp, Heading)>>,
 }
 
 impl Conversations {
     pub fn new(folder: PathBuf) -> Self {
-        Self { folder }
+        Self {
+            folder,
+            known: Mutex::default(),
+        }
     }
 
-    fn all(&self) -> impl Iterator<Item = Conversation> {
+    fn known(&self) -> MutexGuard<'_, BTreeMap<String, (Stamp, Heading)>> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The id and the stamp of each.
+    fn files(&self) -> impl Iterator<Item = (String, Stamp)> {
         let entries = fs::read_dir(&self.folder).into_iter().flatten().flatten();
-        let ids = entries.filter_map(|entry| Some(entry.path().file_stem()?.to_str()?.to_string()));
-        ids.filter_map(|id| self.load(&id).ok())
+        entries.filter_map(|entry| {
+            let id = entry.path().file_stem()?.to_str()?.to_string();
+            let data = entry.metadata().ok()?;
+            Some((id, (data.modified().ok()?, data.len())))
+        })
     }
 
     /// Conversations with the words in their title or text, newest first.
     pub fn search(&self, wanted: &str) -> Vec<Hit> {
-        let mut all: Vec<_> = self.all().collect();
+        let all = self.files().filter_map(|(id, _)| self.load(&id).ok());
+        let mut all: Vec<_> = all.collect();
         all.sort_by_key(|conversation| Reverse(conversation.changed));
         search(wanted, |words| {
             let hit = |one: &Conversation| {
@@ -407,25 +441,18 @@ impl Conversations {
 
     /// Pinned ones first, then newest first.
     pub fn list(&self) -> Vec<Heading> {
-        let mut headings: Vec<_> = self
-            .all()
-            .map(
-                |Conversation {
-                     id,
-                     title,
-                     changed,
-                     pinned,
-                     archived,
-                     ..
-                 }| Heading {
-                    id,
-                    title,
-                    changed,
-                    pinned,
-                    archived,
-                },
-            )
-            .collect();
+        let mut known = self.known();
+        let read = |(id, stamp): (String, Stamp)| {
+            let heading = match known.remove(&id) {
+                Some((before, heading)) if before == stamp => heading,
+                _ => self.load(&id).ok()?.into(),
+            };
+            Some((id, (stamp, heading)))
+        };
+        let found = self.files().filter_map(read).collect();
+        *known = found;
+        let headings = known.values().map(|(_, heading)| heading.clone());
+        let mut headings: Vec<_> = headings.collect();
         headings.sort_by_key(|heading| Reverse((heading.pinned, heading.changed)));
         headings
     }
@@ -454,8 +481,10 @@ impl Conversations {
                 fs::write(temporary.path(), data)?;
                 temporary.persist(file).map_err(|error| error.error)
             })
-            .map(|_| ())
-            .map_err(|error| format!("Không lưu được cuộc trò chuyện: {error}"))
+            .map_err(|error| format!("Không lưu được cuộc trò chuyện: {error}"))?;
+        // Some systems only tell the time in seconds, in which more than one thing can happen.
+        self.known().remove(&conversation.id);
+        Ok(())
     }
 
     pub(crate) fn delete(&self, id: &str, trash: &Trash) -> Result<String> {
@@ -529,6 +558,44 @@ mod tests {
         assert_eq!(excerpt, Some("Bệnh nhân được ĐỔI lịch khám."));
         assert!(conversations.search("doi mat khau").is_empty());
         assert!(conversations.search(" ").is_empty());
+    }
+
+    #[test]
+    fn the_list_only_reads_what_has_changed() {
+        let folder = tempfile::tempdir().unwrap();
+        let conversations = Conversations::new(folder.path().into());
+        let titles = || {
+            let list = conversations.list().into_iter();
+            list.map(|one| one.title).collect::<Vec<_>>()
+        };
+        let mut srs = Conversation {
+            title: "SRS 1".into(),
+            ..Conversation::default()
+        };
+        conversations.save(&mut srs).unwrap();
+        assert_eq!(titles(), ["SRS 1"]);
+        let file = conversations.file(&srs.id).unwrap();
+        let time = fs::metadata(&file).unwrap().modified().unwrap();
+        let set_time = |time| {
+            let file = fs::File::options().write(true).open(&file).unwrap();
+            file.set_modified(time).unwrap();
+        };
+
+        // Fuku knows what it has changed, even when the file does not tell.
+        srs.title = "SRS 2".into();
+        conversations.store(&mut srs).unwrap();
+        set_time(time);
+        assert_eq!(titles(), ["SRS 2"]);
+
+        // Someone else has changed it.
+        let text = fs::read_to_string(&file).unwrap();
+        fs::write(&file, text.replace("SRS 2", "SRS 3")).unwrap();
+        set_time(time);
+        assert_eq!(titles(), ["SRS 2"]);
+        set_time(time + std::time::Duration::from_secs(2));
+        assert_eq!(titles(), ["SRS 3"]);
+        fs::remove_file(&file).unwrap();
+        assert!(titles().is_empty());
     }
 
     #[test]
