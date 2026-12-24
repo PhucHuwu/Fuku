@@ -61,45 +61,44 @@ impl ChatGpt {
 
     /// Waits until the user has finished on the page.
     pub async fn finish(self) -> Result<()> {
-        let path = format!("{INTEGRATION}/connect/oauth/{}", self.attempt);
-        loop {
-            let state = self.server.call(Method::GET, &path, None).await?;
-            match state["data"]["status"].as_str() {
-                Some("pending") => sleep(POLL).await,
-                Some("complete") => return Ok(()),
-                _ => return Err(refusal(state["data"]["message"].as_str())),
-            }
-        }
+        let end = self.server.signed_in(&self.attempt).await;
+        self.server.stop().await;
+        end
     }
 
     pub async fn is_signed_in(options: &Options) -> Result<bool> {
         let server = Server::start(options).await?;
-        Ok(!server.accounts().await?.is_empty())
+        let accounts = server.accounts().await;
+        server.stop().await;
+        Ok(!accounts?.is_empty())
     }
 
     /// The models that come with the plan. Empty when nobody has signed in.
     pub async fn models(options: &Options) -> Result<Vec<Model>> {
         let server = Server::start(options).await?;
-        if server.accounts().await?.is_empty() {
-            return Ok(Vec::new());
-        }
-        server.models(CHATGPT).await
+        let models = match server.accounts().await {
+            Ok(accounts) if accounts.is_empty() => Ok(Vec::new()),
+            Ok(_) => server.models(CHATGPT).await,
+            Err(error) => Err(error),
+        };
+        server.stop().await;
+        models
     }
 
     pub async fn sign_out(options: &Options) -> Result<()> {
         let server = Server::start(options).await?;
-        for id in server.accounts().await? {
-            let path = format!("credential/{id}");
-            server.call(Method::DELETE, &path, None).await?;
-        }
-        Ok(())
+        let end = server.forget_accounts().await;
+        server.stop().await;
+        end
     }
 }
 
 /// The models that OpenCode gives away without an account, best first.
 pub async fn free_models(options: &Options) -> Result<Vec<Model>> {
     let server = Server::start(options).await?;
-    server.models(OWN).await
+    let models = server.models(OWN).await;
+    server.stop().await;
+    models
 }
 
 /// Why the sign-in failed, from the little OpenCode tells.
@@ -148,7 +147,7 @@ fn is_free(entry: &Value) -> bool {
 
 /// OpenCode's own interface, on this machine only and behind a password.
 struct Server {
-    _process: Process,
+    process: Process,
     client: Client,
     url: String,
     password: String,
@@ -181,11 +180,37 @@ impl Server {
         // A company proxy must not get in between.
         let client = Client::builder().no_proxy().build();
         Ok(Self {
-            _process: process,
+            process,
             client: client.map_err(|error| options.failed(error))?,
             url,
             password,
         })
+    }
+
+    /// Whoever starts OpenCode next needs its files, which Windows keeps locked until this one is gone.
+    async fn stop(self) {
+        self.process.stop().await;
+    }
+
+    /// Waits for the end of a sign-in.
+    async fn signed_in(&self, attempt: &str) -> Result<()> {
+        let path = format!("{INTEGRATION}/connect/oauth/{attempt}");
+        loop {
+            let state = self.call(Method::GET, &path, None).await?;
+            match state["data"]["status"].as_str() {
+                Some("pending") => sleep(POLL).await,
+                Some("complete") => return Ok(()),
+                _ => return Err(refusal(state["data"]["message"].as_str())),
+            }
+        }
+    }
+
+    async fn forget_accounts(&self) -> Result<()> {
+        for id in self.accounts().await? {
+            let path = format!("credential/{id}");
+            self.call(Method::DELETE, &path, None).await?;
+        }
+        Ok(())
     }
 
     async fn models(&self, provider: &str) -> Result<Vec<Model>> {
