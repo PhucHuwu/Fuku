@@ -131,6 +131,7 @@ export function summary(tools: ToolEntry[]): string {
     !has("read", "reread") && has("search", "list") && "xem qua dự án",
     some("viết", named("write")),
     some("sửa", named("edit")),
+    has("boundary", "combine") && "tính dữ liệu test",
     has("check", "trace", "confirm") && "kiểm tra lại",
     has("learn") && `lưu kỹ năng ${named("learn").join(", ")}`,
   ].filter((part) => part !== false);
