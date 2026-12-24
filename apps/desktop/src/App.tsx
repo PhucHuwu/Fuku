@@ -2,10 +2,11 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Connection, type Message, type Overview, type Preferences, type Service, type Skill, type Offered } from "./api";
-import { accountName, fileName, isSameAccount, keysOf, modelName, withSkill, zoomed } from "./logic";
-import { HALF, isDraft, loadLayout, loadPlace, NEW, saveLayout, savePlace, withinStage } from "./place";
+import { accountName, fileName, isLetter, isSameAccount, keysOf, modelName, withSkill, zoomed } from "./logic";
+import type { Next } from "./next";
+import { HALF, isDraft, keepUnread, loadLayout, loadPlace, NEW, saveLayout, savePlace, withinStage } from "./place";
 import { blanksOf, type Prompt } from "./prompts";
-import { Chat, EMPTY, type Draft, type Waiting } from "./screens/Chat";
+import { Asks, Chat, EMPTY, type Draft, type Waiting } from "./screens/Chat";
 import { ConnectionScreen } from "./screens/Connection";
 import { Find, Finding, type Wanted, type Where } from "./screens/Find";
 import { Instructions } from "./screens/Instructions";
@@ -23,6 +24,8 @@ import { copy, Icon, Problem, ProjectFolder, useContextMenu } from "./ui";
 
 /** More than this is no longer something to look for. */
 const LONGEST_SEARCH = 100;
+/** How long something short stays there to be read, in milliseconds. */
+const MOMENT = 2000;
 const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
@@ -59,7 +62,10 @@ export function App() {
   const looked = useRef<Where>("document");
   const [professional, showProfessional] = useState(false);
   const [preferences, setPreferences] = useState<Preferences | null>(null);
-  const [deleted, setDeleted] = useState<{ id: string; name: string } | null>(null);
+  /** Conversations with an answer that the user has not seen. */
+  const [unread, setUnread] = useState<string[]>([]);
+  /** What was just done, and how to take it back. */
+  const [undo, setUndo] = useState<{ text: string; act: () => Promise<unknown> } | null>(null);
   /** Something to know for a moment. */
   const [brief, setBrief] = useState("");
   const [waiting, showWaiting] = useState<Waiting[]>([]);
@@ -106,8 +112,9 @@ export function App() {
         setChat(place.chat);
         setShown(place.document === null ? null : { kind: "document", name: place.document, version: null });
         setDrafts(place.drafts);
+        setUnread(place.unread);
         setWaiting([]);
-        setDeleted(null);
+        setUndo(null);
         if (go) setPage("chat");
       }),
     [attempt, setWaiting],
@@ -130,8 +137,8 @@ export function App() {
 
   const paper = shown?.kind === "document" ? shown.name : null;
   useEffect(() => {
-    if (folder) savePlace(folder, { chat, document: paper, drafts }, waiting);
-  }, [folder, chat, paper, drafts, waiting]);
+    if (folder) savePlace(folder, { chat, document: paper, drafts, unread }, waiting);
+  }, [folder, chat, paper, drafts, unread, waiting]);
   useEffect(() => saveLayout({ width, wide }), [width, wide]);
 
   /** What was typed before stays, unless there is something else to begin with. */
@@ -159,10 +166,15 @@ export function App() {
   // Each project has its own.
   useEffect(() => void loadSkills(), [loadSkills]);
 
+  /** The conversation on the screen. */
+  const seen = useRef<string | null>(null);
+  seen.current = wanted === "chat" ? chat : null;
+  useEffect(() => setUnread((unread) => (seen.current && unread.includes(seen.current) ? unread.filter((id) => id !== seen.current) : unread)), [wanted, chat]);
+
   useEffect(() => {
     if (!folder) return;
     const stop = api.onProgress(({ folder: where, conversation, number, event }) => {
-      if (where !== folder) return;
+      if (where !== folder) return event ? undefined : keepUnread(where, conversation);
       if (event?.kind === "document") {
         setChange((count) => count + 1);
         if ((conversation === chat || chat === null) && loadSettings().follow) setShown({ kind: "document", name: event.name, version: null });
@@ -175,6 +187,7 @@ export function App() {
       }
       if (event || number <= ended.current.number) return;
       ended.current.number = number;
+      if (conversation !== seen.current) setUnread((unread) => [...new Set([...unread, conversation])]);
       // After a problem the user decides what happens with the messages of this conversation.
       const ready = queue.current.filter((one) => one.id !== conversation || !ended.current.badly || interrupted.current);
       interrupted.current = false;
@@ -185,13 +198,25 @@ export function App() {
     return () => void stop.then((stop) => stop());
   }, [folder, chat, refresh, loadSkills, sendWaiting]);
 
+  /** Stops the agent when Esc is pressed twice. */
+  const escape = useRef<() => void>(() => undefined);
+  const escaped = useRef(0);
+
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       const { keys, zoom } = loadSettings();
       const pressed = keysOf(event);
       const act = (Object.keys(keys) as Act[]).find((act) => keys[act] === pressed);
       const size = act ? null : zoomed(zoom, event);
-      if (!act && size === null) return;
+      if (!act && size === null) {
+        // Fields and what lies above the page have their own use for keys.
+        const field = document.activeElement?.closest("input, textarea, select");
+        if (event.defaultPrevented || (field && !field.closest(".composer")) || document.querySelector(".veil, dialog[open]")) return;
+        if (event.key === "Escape") escape.current();
+        // Whatever the user begins to type is meant for the AI.
+        else if (!field && isLetter(event)) document.querySelector<HTMLElement>(".composer textarea")?.focus();
+        return;
+      }
       event.preventDefault();
       if (act) return acts.current[act]?.();
       changeSettings({ zoom: size! });
@@ -219,14 +244,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!deleted) return;
-    const wait = setTimeout(() => setDeleted(null), 10_000);
+    if (!undo) return;
+    const wait = setTimeout(() => setUndo(null), 10_000);
     return () => clearTimeout(wait);
-  }, [deleted]);
+  }, [undo]);
 
   useEffect(() => {
     if (!brief) return;
-    const wait = setTimeout(() => setBrief(""), 1500);
+    const wait = setTimeout(() => setBrief(""), MOMENT);
     return () => clearTimeout(wait);
   }, [brief]);
 
@@ -281,12 +306,12 @@ export function App() {
   };
   const use = (skill: Skill) => start((draft) => withSkill(draft, skill, skills));
   /** Puts a text into the field of a conversation. It goes below what the user has typed there. */
-  const write = (id: string | null, text: string) => {
+  const write = (id: string | null, text: string, skill?: string | null) => {
     const key = id ?? NEW;
     const draft = drafts[key] ?? EMPTY;
     const own = draft.text.trim() && !draft.text.startsWith("/") && draft.text !== put.current;
     put.current = own ? `${draft.text.trimEnd()}\n\n${text}` : text;
-    setDrafts({ ...drafts, [key]: { ...draft, text: put.current } });
+    setDrafts({ ...drafts, [key]: { ...draft, text: put.current, skill: skill === undefined ? draft.skill : skill } });
     enterChat(id);
   };
   /** Another page begins a new conversation. */
@@ -306,6 +331,46 @@ export function App() {
     if (page !== "settings") setBefore(page);
     setTab(tab);
     setPage("settings");
+  };
+  const named = (ids: string[]) => (ids.length > 1 ? `${ids.length} cuộc trò chuyện` : `“${overview.conversations.find((one) => one.id === ids[0])?.title ?? ""}”`);
+  const archive = (ids: string[], archived: boolean) =>
+    attempt(async () => {
+      const text = `${archived ? "Đã lưu trữ" : "Đã đưa trở lại"} ${named(ids)}`;
+      const change = async (archived: boolean) => {
+        for (const id of ids) await api.archiveConversation(folder!, id, archived);
+        await refresh();
+      };
+      await change(archived);
+      if (archived && chat && ids.includes(chat)) setChat(null);
+      setUndo({ text, act: () => change(!archived) });
+    });
+  const remove = (ids: string[]) =>
+    attempt(async () => {
+      const text = `Đã xóa ${named(ids)}`;
+      const gone: string[] = [];
+      try {
+        for (const id of ids) gone.push(await api.deleteConversation(folder!, id));
+      } finally {
+        setWaiting(queue.current.filter((one) => !ids.includes(one.id)));
+        if (chat && ids.includes(chat)) setChat(null);
+        await refresh();
+      }
+      setUndo({ text, act: () => bringBack(gone) });
+    });
+  /** Shows what was brought back when it is only one thing. */
+  const bringBack = async (ids: string[]) => {
+    const back = [];
+    for (const id of ids) back.push(await api.bringBack(folder!, id));
+    await refresh();
+    const [kind, name] = back[0]!;
+    if (kind === "document") show({ kind, name, version: null });
+    else if (ids.length === 1) enterChat(name);
+  };
+  escape.current = () => {
+    if (page !== "chat" || !chat || overview.answering !== chat) return;
+    if (Date.now() - escaped.current < MOMENT) return void api.cancel();
+    escaped.current = Date.now();
+    setBrief("Bấm Esc lần nữa để dừng AI");
   };
   const goTo = (next: Page) => {
     if (next === "settings") return openSettings();
@@ -381,6 +446,7 @@ export function App() {
               chat={chat}
               overview={overview}
               drafted={new Set(Object.keys(drafts).filter((id) => isDraft(drafts[id])))}
+              unread={new Set(unread)}
               connection={active ? [accountName(active, services), modelName(active)] : null}
               onPage={goTo}
               onSearch={() => setSearching("")}
@@ -396,15 +462,9 @@ export function App() {
                   await api.openFile(file);
                 })
               }
-              onDelete={(id) =>
-                void attempt(async () => {
-                  const name = overview.conversations.find((one) => one.id === id)?.title ?? "";
-                  setDeleted({ id: await api.deleteConversation(folder!, id), name });
-                  setWaiting(queue.current.filter((one) => one.id !== id));
-                  if (id === chat) setChat(null);
-                  await refresh();
-                })
-              }
+              onUnread={(id, on) => setUnread((unread) => [...unread.filter((one) => one !== id), ...(on ? [id] : [])])}
+              onArchive={(ids, archived) => void archive(ids, archived)}
+              onDelete={(ids) => void remove(ids)}
             />
           )}
           {page === "settings" && (
@@ -443,9 +503,12 @@ export function App() {
                     )}
                     <strong title={title}>{title}</strong>
                     {page === "chat" && chat && (
-                      <button className="icon" aria-label="Tìm trong cuộc trò chuyện" title="Tìm trong cuộc trò chuyện (Ctrl + F)" onClick={() => find("", "chat")}>
-                        <Icon name="search" />
-                      </button>
+                      <>
+                        <Asks folder={folder!} id={chat} />
+                        <button className="icon" aria-label="Tìm trong cuộc trò chuyện" title="Tìm trong cuộc trò chuyện (Ctrl + F)" onClick={() => find("", "chat")}>
+                          <Icon name="search" />
+                        </button>
+                      </>
                     )}
                     {page === "chat" && !preview && latest && (
                       <button className="quiet" onClick={() => setShown(latest)}>
@@ -486,8 +549,11 @@ export function App() {
                     shown={shown}
                     onShow={setShown}
                     onChange={refresh}
-                    onDelete={async (name) => setDeleted({ id: await api.deleteDocument(folder, name), name })}
-                    onForget={() => setDeleted(null)}
+                    onDelete={async (name) => {
+                      const id = await api.deleteDocument(folder, name);
+                      setUndo({ text: `Đã xóa “${name}”`, act: () => bringBack([id]) });
+                    }}
+                    onForget={() => setUndo(null)}
                     onChat={enterChat}
                   />
                 ) : (
@@ -519,6 +585,7 @@ export function App() {
                     onUsage={() => openSettings("usage")}
                     onDraft={setDraft}
                     onPrompt={usePrompt}
+                    onNext={({ text, skill }: Next) => write(chat, text, skill)}
                     onPrompts={() => {
                       setPart("prompts");
                       setPage("skills");
@@ -605,23 +672,18 @@ export function App() {
               {brief}
             </div>
           )}
-          {deleted && (
+          {undo && (
             <div className="toast" role="status">
-              <span>Đã xóa “{deleted.name}”</span>
+              <span>{undo.text}</span>
               <button
-                onClick={() =>
-                  void attempt(async () => {
-                    setDeleted(null);
-                    const [kind, name] = await api.bringBack(folder!, deleted.id);
-                    await refresh();
-                    if (kind === "document") show({ kind, name, version: null });
-                    else enterChat(name);
-                  })
-                }
+                onClick={() => {
+                  setUndo(null);
+                  void attempt(undo.act);
+                }}
               >
                 Hoàn tác
               </button>
-              <button className="icon" aria-label="Đóng thông báo" onClick={() => setDeleted(null)}>
+              <button className="icon" aria-label="Đóng thông báo" onClick={() => setUndo(null)}>
                 <Icon name="close" />
               </button>
             </div>

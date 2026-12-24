@@ -77,6 +77,11 @@ import {
   Workflow,
   X,
   FoldVertical,
+  Archive,
+  ArchiveRestore,
+  CopyCheck,
+  Mail,
+  MessagesSquare,
   Gauge,
   KeyRound,
   Laptop,
@@ -198,6 +203,11 @@ export function Delete({ label, text, sure = "Xóa hẳn?", onDelete }: { label:
 }
 
 const ICONS = {
+  archive: Archive,
+  unarchive: ArchiveRestore,
+  asked: MessagesSquare,
+  select: CopyCheck,
+  unread: Mail,
   attach: Plus,
   back: ChevronLeft,
   branch: GitBranch,

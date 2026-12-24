@@ -432,6 +432,10 @@ export function keysOf(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" 
   return [ctrl && "ctrl", event.altKey && "alt", event.shiftKey && "shift", event.key.toLowerCase()].filter(Boolean).join("+");
 }
 
+/** Whether a key writes something. */
+export const isLetter = ({ key, ctrlKey, metaKey, altKey }: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">) =>
+  key.length === 1 && key !== " " && !(ctrlKey || metaKey || altKey);
+
 export const keysText = (keys: string) =>
   keys
     .split("+")

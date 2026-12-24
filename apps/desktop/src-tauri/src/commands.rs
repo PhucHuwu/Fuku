@@ -283,6 +283,12 @@ pub fn pin_conversation(desk: OnDesk, folder: PathBuf, id: String, pinned: bool)
     desk.change_conversation(&project, &id, |one| one.pinned = pinned)
 }
 
+#[tauri::command]
+pub fn archive_conversation(desk: OnDesk, folder: PathBuf, id: String, archived: bool) -> Answer {
+    let project = desk.project(folder)?;
+    desk.change_conversation(&project, &id, |one| one.archived = archived)
+}
+
 /// Returns the id of a new conversation that goes on after the entry at `index`.
 #[tauri::command]
 pub fn fork_conversation(

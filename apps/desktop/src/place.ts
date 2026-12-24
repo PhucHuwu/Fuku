@@ -14,9 +14,11 @@ export type Place = {
   document: string | null;
   /** What was typed and not sent, by conversation. */
   drafts: Record<string, Draft>;
+  /** Conversations with an answer that the user has not seen. */
+  unread: string[];
 };
 
-const NOWHERE: Place = { chat: null, document: null, drafts: {} };
+const NOWHERE: Place = { chat: null, document: null, drafts: {}, unread: [] };
 const nameOf = (folder: string) => `project ${folder}`;
 
 /** A skill alone is quickly chosen again. */
@@ -24,14 +26,21 @@ export const isDraft = (draft: Draft | undefined) => Boolean(draft && (draft.tex
 
 /** The place in a project, as far as what belongs to it is still there. */
 export function loadPlace(folder: string, { conversations, documents }: Overview): Place {
-  const { chat, document, drafts } = { ...NOWHERE, ...load<Partial<Place>>(nameOf(folder), {}) };
+  const { chat, document, drafts, unread } = { ...NOWHERE, ...load<Partial<Place>>(nameOf(folder), {}) };
   const known = new Set(conversations.map(({ id }) => id));
   const settings = loadSettings();
   return {
     chat: settings.resume && chat && known.has(chat) ? chat : null,
     document: settings.resume && document && documents.includes(document) ? document : null,
     drafts: settings.drafts ? Object.fromEntries(Object.entries(drafts).filter(([id]) => id === NEW || known.has(id))) : {},
+    unread: unread.filter((id) => known.has(id)),
   };
+}
+
+/** Remembers an answer in a project that is not open. */
+export function keepUnread(folder: string, id: string) {
+  const place = { ...NOWHERE, ...load<Partial<Place>>(nameOf(folder), {}) };
+  save(nameOf(folder), { ...place, unread: [...new Set([...place.unread, id])] });
 }
 
 /** A message that is to be sent later becomes a draft again. After a new start, nothing is sent that the user does not see. */

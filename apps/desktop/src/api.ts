@@ -66,7 +66,7 @@ export type ConversationView = { conversation: Conversation; number: number; run
 /** What going back does to a document. Without a version it goes to the trash. */
 export type Change = { name: string; version: number | null };
 
-export type Heading = { id: string; title: string; changed: number; pinned: boolean };
+export type Heading = { id: string; title: string; changed: number; pinned: boolean; archived: boolean };
 
 export type Hit = { id: string; title: string; excerpt: string | null };
 /** A document or file with some words in it. */
@@ -232,6 +232,7 @@ export const api = {
   keepAnswer: (folder: string, title: string, text: string) => invoke<string>("keep_answer", { folder, title, text }),
   renameConversation: (folder: string, id: string, name: string) => invoke<void>("rename_conversation", { folder, id, name }),
   pinConversation: (folder: string, id: string, pinned: boolean) => invoke<void>("pin_conversation", { folder, id, pinned }),
+  archiveConversation: (folder: string, id: string, archived: boolean) => invoke<void>("archive_conversation", { folder, id, archived }),
   searchConversations: (folder: string, text: string) => invoke<Hit[]>("search_conversations", { folder, text }),
   searchDocuments: (folder: string, text: string) => invoke<Mention[]>("search_documents", { folder, text }),
   searchFiles: (folder: string, text: string) => invoke<Mention[]>("search_files", { folder, text }),

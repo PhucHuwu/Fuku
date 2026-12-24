@@ -93,7 +93,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
   useEffect(() => setMarked(0), [wanted]);
 
   const fits = (name: string) => fold(name).includes(wanted);
-  const chats: Hit[] = wanted ? hits : overview.conversations.map(({ id, title }) => ({ id, title, excerpt: null }));
+  const chats: Hit[] = wanted ? hits : overview.conversations.filter((one) => !one.archived).map(({ id, title }) => ({ id, title, excerpt: null }));
   const groups: Row[][] = [
     folder && fits("Cuộc trò chuyện mới") ? [{ group: "Đi tới", key: "new", icon: <Icon name="chat" />, text: "Cuộc trò chuyện mới", act: onNew }] : [],
     chats.map(({ id, title, excerpt }) => ({

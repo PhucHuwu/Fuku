@@ -977,10 +977,8 @@ mod tests {
         let path = files.paste_text(text).unwrap();
         let name = ".fuku/attached/Họp lần 2 chốt lịch ca khám của phòng";
         assert_eq!(path, format!("{name} (đoạn dán).txt"));
-        assert_eq!(
-            files.read(&path).unwrap().passages[1].text,
-            "Mỗi ca 20 phút"
-        );
+        let kept = std::fs::read_to_string(files.root.join(&path)).unwrap();
+        assert_eq!(kept, text);
         let again = files.paste_text(text).unwrap();
         assert_eq!(again, format!("{name} (đoạn dán) (2).txt"));
         let nameless = files.paste_text(&"a".repeat(50)).unwrap();
