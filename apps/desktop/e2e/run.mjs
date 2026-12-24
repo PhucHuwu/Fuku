@@ -963,6 +963,11 @@ try {
   await page.find('//button[@aria-label="Xuống cuối"][contains(., "Có phần mới")]');
   await picture("new-below");
   assert(await page.script('return document.querySelector(".messages").scrollTop < 40'), "new words do not pull the reader away");
+  // The one that closes something does not count.
+  await page.clickOn('//button[@aria-label="Tìm trong cuộc trò chuyện"]');
+  await page.type('//input[@aria-label="Tìm trong phần đang xem"]', "\uE00C");
+  await none(".find");
+  assert(!(await page.script('return document.querySelector(".brief")')), "Esc in the search has nothing to do with the AI");
   await page.type(message, "\uE00C");
   await page.see("Bấm Esc lần nữa để dừng AI");
   await page.type(message, "\uE00C");

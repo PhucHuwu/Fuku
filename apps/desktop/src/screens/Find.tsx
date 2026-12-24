@@ -148,9 +148,9 @@ function Bar({ wanted, places, where, text, onText, onWhere, onClose }: BarProps
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
         if (event.key === "Escape") onClose();
-        if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+        else if (event.key === "Enter" && event.target instanceof HTMLInputElement) step(event.shiftKey ? -1 : 1);
+        else return;
         event.preventDefault();
-        step(event.shiftKey ? -1 : 1);
       }}
     >
       <input

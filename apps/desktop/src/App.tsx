@@ -297,8 +297,8 @@ export function App() {
       const act = (Object.keys(keys) as Act[]).find((act) => keys[act] === pressed);
       const size = act ? null : zoomed(zoom, event);
       if (!act && size === null) {
-        // Fields and what lies above the page have their own use for keys.
-        const field = document.activeElement?.closest("input, textarea, select");
+        // Fields and what lies above the page have their own use for keys. A field may be gone by now, as Esc closes some.
+        const field = event.target instanceof Element ? event.target.closest("input, textarea, select") : null;
         if (event.defaultPrevented || (field && !field.closest(".composer")) || document.querySelector(".veil, dialog[open]")) return;
         if (event.key === "Escape") escape.current();
         // Whatever the user begins to type is meant for the AI.
