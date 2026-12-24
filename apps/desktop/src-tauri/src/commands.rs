@@ -56,7 +56,7 @@ pub async fn connect(
     connection.check()?;
     let options = connection.options(&desk.data, &desk.engines, key.as_deref())?;
     let check = async { fuku_engine::check_connection(options).await.map_err(text) };
-    if desk.run(None, check).await? == Outcome::Cancelled {
+    if desk.run(check).await? == Outcome::Cancelled {
         return Ok(false);
     }
     let key = key.as_deref().map(str::trim).filter(|key| !key.is_empty());
@@ -123,7 +123,7 @@ pub async fn claude_state(desk: OnDesk<'_>) -> Answer<ClaudeState> {
 #[tauri::command]
 pub async fn install_claude(desk: OnDesk<'_>) -> Answer<bool> {
     let install = async { fuku_engine::install_claude(None).await.map_err(text) };
-    Ok(desk.run(None, install).await? != Outcome::Cancelled)
+    Ok(desk.run(install).await? != Outcome::Cancelled)
 }
 
 /// Opens Claude Code in a window of its own, where the user signs in.
@@ -149,7 +149,7 @@ pub async fn sign_in(app: AppHandle, desk: OnDesk<'_>) -> Answer<bool> {
             .map_err(|error| format!("Không mở được trình duyệt: {error}"))?;
         sign_in.finish().await.map_err(text)
     };
-    Ok(desk.run(None, work).await? != Outcome::Cancelled)
+    Ok(desk.run(work).await? != Outcome::Cancelled)
 }
 
 const RELEASES: &str = "https://github.com/PhucHuwu/Fuku/releases";
@@ -993,7 +993,7 @@ pub async fn sign_in_service(app: AppHandle, desk: OnDesk<'_>, id: String) -> An
         own.forget();
         connected.map_err(text)
     };
-    let outcome = desk.run(None, work).await?;
+    let outcome = desk.run(work).await?;
     Ok(if lacking.load(Ordering::Relaxed) {
         SignedIn::NeedsClient
     } else if outcome == Outcome::Cancelled {

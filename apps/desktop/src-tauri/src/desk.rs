@@ -17,7 +17,10 @@ use fuku_workspace::{
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
-use tokio::task::AbortHandle;
+use tokio::{
+    sync::oneshot,
+    task::{AbortHandle, JoinHandle},
+};
 
 use crate::{
     awake::Awake,
@@ -116,27 +119,27 @@ impl Desk {
     /// Runs something that can be cancelled. Only one at a time.
     pub async fn run<T: Send + 'static>(
         &self,
-        conversation: Option<Arc<Record>>,
         work: impl Future<Output = Result<T, String>> + Send + 'static,
     ) -> Result<Outcome<T>, String> {
-        let running = {
-            let mut task = lock(&self.task);
-            if task.as_ref().is_some_and(Task::running) {
-                return Err(BUSY.into());
-            }
-            let running = tokio::spawn(work);
-            let handle = running.abort_handle();
-            *task = Some(Task {
-                conversation,
-                handle,
-            });
-            running
-        };
-        match running.await {
-            Ok(result) => result.map(Outcome::Done),
-            Err(error) if error.is_cancelled() => Ok(Outcome::Cancelled),
-            Err(_) => Err("Fuku gặp lỗi bên trong. Phần đã lưu vẫn còn.".into()),
+        end(self.start(None, work)?).await
+    }
+
+    fn start<T: Send + 'static>(
+        &self,
+        conversation: Option<Arc<Record>>,
+        work: impl Future<Output = Result<T, String>> + Send + 'static,
+    ) -> Result<JoinHandle<Result<T, String>>, String> {
+        let mut task = lock(&self.task);
+        if task.as_ref().is_some_and(Task::running) {
+            return Err(BUSY.into());
         }
+        let running = tokio::spawn(work);
+        let handle = running.abort_handle();
+        *task = Some(Task {
+            conversation,
+            handle,
+        });
+        Ok(running)
     }
 
     pub fn cancel(&self) {
@@ -265,19 +268,15 @@ impl Desk {
             }
         };
         let earlier = record.snapshot().0.entries;
-        record.closed.store(false, Ordering::Relaxed);
-        record.add(Event::Entry {
-            entry: Entry::User {
-                text: message.text.clone(),
-                files: message.files.clone(),
-                quote: message.quote.clone(),
-                skill,
-                versions: Some(project.documents.newest()),
-            },
-        });
-        project.documents.next_turn();
+        let asked = Entry::User {
+            text: message.text.clone(),
+            files: message.files.clone(),
+            quote: message.quote.clone(),
+            skill,
+            versions: Some(project.documents.newest()),
+        };
         let id = record.id.clone();
-        self.answer(options, record, chat, earlier, Some(message));
+        self.answer(options, record, chat, earlier, Some((asked, message)))?;
         Ok(id)
     }
 
@@ -308,9 +307,7 @@ impl Desk {
         if matches!(earlier.last(), None | Some(Entry::Summary { .. })) {
             return Err("Chưa có gì mới để thu gọn.".into());
         }
-        record.closed.store(false, Ordering::Relaxed);
-        self.answer(options, record, chat, earlier, None);
-        Ok(())
+        self.answer(options, record, chat, earlier, None)
     }
 
     /// What the services that the project uses let the agent do.
@@ -334,8 +331,9 @@ impl Desk {
         record: Arc<Record>,
         chat: Option<Chat>,
         earlier: Vec<Entry>,
-        message: Option<Message>,
-    ) {
+        message: Option<(Entry, Message)>,
+    ) -> Result<(), String> {
+        let (asked, message) = message.unzip();
         let forgotten = self.forgotten.load(Ordering::SeqCst);
         let desk = Arc::clone(self);
         let skills = self.extensions.skills(Some(&record.folder));
@@ -381,7 +379,9 @@ impl Desk {
         let noting = note.clone();
         let connecting = Arc::clone(self);
         *lock(&kept.usage) = Usage::default();
+        let (begin, begun) = oneshot::channel::<()>();
         let work = async move {
+            let _ = begun.await;
             let _awake = preferences.awake.then(Awake::start);
             let mut chat = match chat {
                 Some(chat) => chat,
@@ -440,8 +440,16 @@ impl Desk {
                 Err(error) => Err(error.to_string()),
             }
         };
+        let running = self.start(Some(Arc::clone(&kept)), work)?;
+        kept.closed.store(false, Ordering::Relaxed);
+        // Not earlier: the user interface asks at once in which conversation the agent is answering.
+        if let Some(entry) = asked {
+            kept.project.documents.next_turn();
+            kept.add(Event::Entry { entry });
+        }
+        let _ = begin.send(());
         tauri::async_runtime::spawn(async move {
-            let outcome = desk.run(Some(Arc::clone(&kept)), work).await;
+            let outcome = end(running).await;
             if !matches!(outcome, Ok(Outcome::Done(_))) {
                 let usage = lock(&kept.usage).clone();
                 note(&kept, &usage);
@@ -467,6 +475,16 @@ impl Desk {
             }
             kept.finish();
         });
+        Ok(())
+    }
+}
+
+/// Waits until a task ends.
+async fn end<T>(running: JoinHandle<Result<T, String>>) -> Result<Outcome<T>, String> {
+    match running.await {
+        Ok(result) => result.map(Outcome::Done),
+        Err(error) if error.is_cancelled() => Ok(Outcome::Cancelled),
+        Err(_) => Err("Fuku gặp lỗi bên trong. Phần đã lưu vẫn còn.".into()),
     }
 }
 
@@ -600,15 +618,20 @@ mod tests {
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 Ok(())
             };
-            other.run(None, forever).await
+            other.run(forever).await
         });
         while !desk.busy() {
             tokio::task::yield_now().await;
         }
-        assert!(desk.run(None, async { Ok(()) }).await.is_err());
+        assert!(desk.run(async { Ok(()) }).await.is_err());
         desk.cancel();
         assert_eq!(long.await.unwrap(), Ok(Outcome::Cancelled));
-        assert_eq!(desk.run(None, async { Ok(1) }).await, Ok(Outcome::Done(1)));
+        assert_eq!(desk.run(async { Ok(1) }).await, Ok(Outcome::Done(1)));
+        // Whoever hears of a task finds it.
+        let running = desk.start(None, async { Ok(2) }).unwrap();
+        assert!(desk.busy());
+        assert_eq!(end(running).await, Ok(Outcome::Done(2)));
+        assert!(!desk.busy());
     }
 
     #[test]
