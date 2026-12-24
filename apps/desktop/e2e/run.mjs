@@ -58,7 +58,7 @@ try {
   await page.type("Khóa API", "sk-ant-wrong-key");
   await page.find('//button[contains(., "Lấy khóa Anthropic")]');
   await picture("key-recognised");
-  await page.clickOn('//option[text()="Máy chủ khác"]');
+  await page.clickOn('//*[@role="radio"][contains(., "Máy chủ khác")]');
   await page.type("Địa chỉ máy chủ", model.url);
   await page.clickOn('//form//button[contains(., "Kết nối")]');
   await page.find('//*[@role="alert"][contains(., "không chấp nhận")]');
