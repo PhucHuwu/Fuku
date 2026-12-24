@@ -84,7 +84,7 @@ impl Files {
         &self.root
     }
 
-    pub(crate) fn set_private(&self, patterns: &[String]) {
+    pub fn set_private(&self, patterns: &[String]) {
         let patterns = patterns.iter().map(|pattern| {
             let pattern = fold(pattern.trim()).replace('\\', "/");
             pattern.trim_matches('/').to_string()

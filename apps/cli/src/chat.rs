@@ -9,21 +9,67 @@ use std::{
 };
 
 use fuku_engine::{News, Options};
-use fuku_workspace::{Chat, Entry, Event, Latex, Message, Portion, Project, Skills, State, User};
+use fuku_extensions::{Extensions, Vault};
+use fuku_workspace::{
+    Chat, Entry, Event, Latex, Message, Portion, Project, Services, Skills, State, User,
+};
 
 use crate::Outcome;
 
+/// Only what needs no key can be tried here.
+struct Empty;
+
+impl Vault for Empty {
+    fn load(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
+    fn save(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// Things from the marketplace, for this conversation only.
+async fn borrow(with: &[String], skills: Arc<Skills>) -> Outcome<(Services, Arc<Skills>)> {
+    let place = tempfile::tempdir()?;
+    let extensions = Extensions::new(place.path(), skills);
+    let vaults = |_: &str| Arc::new(Empty) as Arc<dyn Vault>;
+    for key in with {
+        extensions.add(key, None).await?;
+        if let Some(id) = key.strip_prefix("service/") {
+            extensions.connect(id, None, &vaults).await?;
+        }
+    }
+    let tell = |what: &str, ok: bool| {
+        println!(
+            "\n  service {what}{}",
+            if ok { "" } else { " (không được)" }
+        );
+    };
+    let services = extensions.services("", &[], &vaults, tell).await;
+    for missing in &services.missing {
+        println!("Không kết nối được {missing}");
+    }
+    Ok((services, extensions.skills(None)))
+}
+
+#[expect(clippy::too_many_arguments, reason = "one for each option")]
 pub async fn run(
     options: Options,
     folder: &Path,
     skills: PathBuf,
     latex: Latex,
     professional: bool,
+    with: &[String],
     messages: Vec<String>,
     output: &Path,
 ) -> Outcome {
     let project = Project::open(folder, Some(Arc::new(latex)))?;
-    let skills = Arc::new(Skills::new(skills));
+    let (services, skills) = borrow(with, Arc::new(Skills::new(skills))).await?;
     let start = Instant::now();
     let report = move |event| {
         let Event::Entry { entry } = event else {
@@ -59,6 +105,7 @@ pub async fn run(
         options,
         Arc::clone(&project),
         skills,
+        services,
         &[],
         &User::default(),
         report,

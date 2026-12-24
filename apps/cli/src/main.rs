@@ -59,6 +59,9 @@ enum Action {
         /// Viết tài liệu dạng văn bản bằng LaTeX và xuất ra PDF
         #[arg(long)]
         professional: bool,
+        /// Một thứ trong Kho tiện ích không cần đăng nhập, ví dụ service/deepwiki. Dùng được nhiều lần
+        #[arg(long)]
+        with: Vec<String>,
         /// Nơi lưu các file Word, Excel và PDF
         #[arg(long, default_value = "output")]
         output: PathBuf,
@@ -205,6 +208,7 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
             messages,
             model,
             professional,
+            with,
             output,
         } => {
             let options = model.options(engines)?;
@@ -217,6 +221,7 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
                 skills,
                 latex,
                 professional,
+                &with,
                 messages,
                 &output,
             ))?;

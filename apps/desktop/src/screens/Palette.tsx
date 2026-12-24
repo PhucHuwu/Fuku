@@ -23,6 +23,7 @@ const PAGES: [Page, IconName, string, boolean][] = [
   ["library", "document", "Tài liệu", true],
   ["instructions", "notes", "Quy ước dự án", true],
   ["skills", "skill", "Kỹ năng", false],
+  ["market", "market", "Kho tiện ích", false],
   ["projects", "folder", "Đổi dự án", false],
   ["connection", "settings", "Kết nối AI", false],
   ["settings", "settings", "Cài đặt", false],

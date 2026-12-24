@@ -5,6 +5,7 @@ Desktop app in which business analysts and testers talk to an AI to write their 
 Its core is a set of skills and tools made for these documents:
 
 - `skills/` holds one skill for each kind of document, in the common `SKILL.md` format. Users can add their own, from a folder, a zip file or a sample document.
+- `marketplace/` lists what can be added with one click, for one project or for all of them: more skills, services over MCP, and plugins that bundle both. Fuku itself is the MCP client: agents only see the abilities that the user allows, and nothing from the marketplace runs programs on the computer.
 - The tools read Word, Excel, PDF, pictures and source files, keep every version of a document, check citations and ids, notice when a cited source has changed, and compare requirements with test cases.
 - Documents become Word and Excel files, or, in professional mode, PDF files written in LaTeX. The compiler ([Tectonic](https://github.com/tectonic-typesetting/tectonic)) and its packages come with the app, and only commands on an allow-list reach it.
 
@@ -34,6 +35,12 @@ cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored
 
 ```bash
 cargo test -p fuku-latex -- --ignored
+```
+
+The addresses in the marketplace, which needs the internet:
+
+```bash
+cargo test -p fuku-extensions -- --ignored
 ```
 
 To run the app:

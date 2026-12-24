@@ -11,8 +11,10 @@ publish = false
 [workspace.dependencies]
 fuku-diagram = { path = "crates/diagram" }
 fuku-engine = { path = "crates/engine" }
+fuku-extensions = { path = "crates/extensions" }
 fuku-labelling = { path = "crates/labelling" }
 fuku-latex = { path = "crates/latex" }
+
 fuku-template = { path = "crates/template" }
 fuku-workspace = { path = "crates/workspace" }
 

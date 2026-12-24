@@ -1,11 +1,12 @@
 //! Which AIs the user has connected. The keys are kept by the operating system, never in a file.
 
-use std::{fs, io::ErrorKind, path::Path};
+use std::{fs, io::ErrorKind, path::Path, sync::Arc};
 
 use fuku_engine::{
     ChatGpt, ClaudeState, Effort, Engine, Model, ModelLimits, Options, Protocol, Provider,
     claude_state, find_engine, list_models,
 };
+use fuku_extensions::Vault;
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "connection.json";
@@ -358,6 +359,54 @@ fn delete_key(url: &str) -> Result<(), String> {
     match entry(url)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(unavailable(error)),
+    }
+}
+
+/// Where the key or the sign-in of a service is kept.
+pub fn vault(url: &str) -> Arc<dyn Vault> {
+    Arc::new(Kept(format!("service {url}")))
+}
+
+struct Kept(String);
+
+/// Windows keeps at most 1280 characters under one name, and what a service gives out can be longer.
+const PIECE: usize = 1000;
+
+impl Kept {
+    fn piece(&self, index: usize) -> String {
+        format!("{} {index}", self.0)
+    }
+}
+
+impl Vault for Kept {
+    fn load(&self) -> Result<Option<String>, String> {
+        let mut secret = String::new();
+        for index in 0.. {
+            match key(&self.piece(index))? {
+                Some(piece) => secret += &piece,
+                None => break,
+            }
+        }
+        Ok((!secret.is_empty()).then_some(secret))
+    }
+
+    fn save(&self, secret: &str) -> Result<(), String> {
+        self.clear()?;
+        let letters: Vec<char> = secret.chars().collect();
+        // The first piece comes last. Without it there is nothing, so half a secret is never read.
+        for (index, piece) in letters.chunks(PIECE).enumerate().rev() {
+            save_key(&self.piece(index), &piece.iter().collect::<String>())?;
+        }
+        Ok(())
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        let mut index = 0;
+        while key(&self.piece(index))?.is_some() {
+            delete_key(&self.piece(index))?;
+            index += 1;
+        }
+        Ok(())
     }
 }
 

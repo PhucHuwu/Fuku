@@ -1,0 +1,667 @@
+{
+  "sources": {
+    "knowledge-work": {
+      "repository": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "author": "Anthropic",
+      "licence": "Apache-2.0"
+    }
+  },
+  "skills": [
+    {
+      "id": "brd",
+      "title": "Viết BRD",
+      "description": "Viết tài liệu yêu cầu nghiệp vụ (BRD): vấn đề, mục tiêu, phạm vi, các bên liên quan, yêu cầu nghiệp vụ và lợi ích.",
+      "role": "ba",
+      "category": "Phân tích nghiệp vụ",
+      "example": "Viết BRD cho dự án"
+    },
+    {
+      "id": "api-spec",
+      "title": "Đặc tả API",
+      "description": "Viết đặc tả API cho người tích hợp: từng endpoint, tham số, mã lỗi, ví dụ, từ mã nguồn hoặc yêu cầu.",
+      "role": "ba",
+      "category": "Phân tích nghiệp vụ",
+      "example": "Viết đặc tả API cho"
+    },
+    {
+      "id": "acceptance-record",
+      "title": "Biên bản nghiệm thu",
+      "description": "Lập biên bản nghiệm thu, bàn giao từ yêu cầu và kết quả kiểm thử, có phần ký tên.",
+      "role": "common",
+      "category": "Quản lý dự án",
+      "example": "Lập biên bản nghiệm thu cho"
+    },
+    {
+      "id": "wbs",
+      "title": "Kế hoạch và WBS",
+      "description": "Chia dự án thành gói việc, ước lượng, phụ thuộc, mốc và người phụ trách.",
+      "role": "common",
+      "category": "Quản lý dự án",
+      "example": "Lập WBS cho dự án"
+    },
+    {
+      "id": "uat-script",
+      "title": "Kịch bản UAT",
+      "description": "Viết kịch bản kiểm thử chấp nhận để người dùng nghiệp vụ tự làm, không dùng từ kỹ thuật.",
+      "role": "tester",
+      "category": "Kiểm thử",
+      "example": "Viết kịch bản UAT cho"
+    },
+    {
+      "id": "release-notes",
+      "title": "Ghi chú phát hành",
+      "description": "Viết ghi chú phát hành cho người dùng và cho đội vận hành từ danh sách thay đổi.",
+      "role": "common",
+      "category": "Kiểm thử",
+      "example": "Viết ghi chú phát hành cho phiên bản"
+    },
+    {
+      "id": "write-spec",
+      "title": "Viết PRD",
+      "description": "Viết tài liệu yêu cầu sản phẩm (PRD) từ một ý tưởng hoặc vấn đề: mục tiêu, phạm vi, chỉ số thành công, tiêu chí chấp nhận.",
+      "role": "ba",
+      "category": "Sản phẩm",
+      "example": "Viết PRD cho tính năng",
+      "source": "knowledge-work",
+      "path": "product-management/skills/write-spec/SKILL.md",
+      "sha256": "ca6670913878b4ac4582727562bfced5271492a5a800d934f68c9e7bc1cd4dcc"
+    },
+    {
+      "id": "competitive-brief",
+      "title": "Phân tích đối thủ",
+      "description": "So sánh sản phẩm với các đối thủ: tính năng, định vị, điểm mạnh và khoảng trống.",
+      "role": "ba",
+      "category": "Sản phẩm",
+      "example": "Phân tích đối thủ của",
+      "source": "knowledge-work",
+      "path": "product-management/skills/competitive-brief/SKILL.md",
+      "sha256": "720916695f99a70e723be02d0123908c9c968ce56e1ffdeeb423014587017cd2"
+    },
+    {
+      "id": "product-brainstorming",
+      "title": "Khơi ý tưởng sản phẩm",
+      "description": "Cùng suy nghĩ về vấn đề, giả định và hướng giải quyết trước khi viết yêu cầu.",
+      "role": "ba",
+      "category": "Sản phẩm",
+      "example": "Cùng tôi nghĩ ý tưởng cho",
+      "source": "knowledge-work",
+      "path": "product-management/skills/product-brainstorming/SKILL.md",
+      "sha256": "53ee71b6863b277aba87002d8a5bb58bd2a4172d7cfeb2e282a0161958edc8e7"
+    },
+    {
+      "id": "roadmap-update",
+      "title": "Cập nhật lộ trình",
+      "description": "Lập hoặc sắp xếp lại lộ trình sản phẩm, có thứ tự ưu tiên và phụ thuộc.",
+      "role": "ba",
+      "category": "Sản phẩm",
+      "example": "Lập lộ trình cho",
+      "source": "knowledge-work",
+      "path": "product-management/skills/roadmap-update/SKILL.md",
+      "sha256": "bdb121e290b590d60b94bca84d1700a8803c78db9f68f2a28fd04ccfe8aceb9e"
+    },
+    {
+      "id": "sprint-planning",
+      "title": "Lập kế hoạch sprint",
+      "description": "Chọn việc cho sprint theo sức làm của nhóm, đặt mục tiêu, chỉ ra rủi ro.",
+      "role": "common",
+      "category": "Sản phẩm",
+      "example": "Lập kế hoạch sprint từ",
+      "source": "knowledge-work",
+      "path": "product-management/skills/sprint-planning/SKILL.md",
+      "sha256": "c078d3f838c783e9ab53ca1a4b4c04dcd7930a55a995731b8c020cd656cb1edd"
+    },
+    {
+      "id": "stakeholder-update",
+      "title": "Báo cáo cho các bên liên quan",
+      "description": "Viết bản cập nhật tình hình hợp với người đọc: lãnh đạo, khách hàng hoặc đội dự án.",
+      "role": "common",
+      "category": "Sản phẩm",
+      "example": "Viết bản cập nhật cho lãnh đạo về",
+      "source": "knowledge-work",
+      "path": "product-management/skills/stakeholder-update/SKILL.md",
+      "sha256": "bcdb8ee95dc34d025dcc3d98e7435c4dca45930581b3b7a8707f8770dd364e79"
+    },
+    {
+      "id": "synthesize-research",
+      "title": "Tổng hợp nghiên cứu người dùng",
+      "description": "Rút ra chủ đề, nhận định và đề xuất từ phỏng vấn, khảo sát, phản hồi.",
+      "role": "ba",
+      "category": "Sản phẩm",
+      "example": "Tổng hợp phản hồi người dùng trong",
+      "source": "knowledge-work",
+      "path": "product-management/skills/synthesize-research/SKILL.md",
+      "sha256": "ae98c11102545c911a1ea5d8527be0e08a3db8e53327f2865f0db19bbb2d7e9c"
+    },
+    {
+      "id": "metrics-review",
+      "title": "Đánh giá chỉ số sản phẩm",
+      "description": "Đọc số liệu sản phẩm, chỉ ra xu hướng, điểm bất thường và việc nên làm.",
+      "role": "ba",
+      "category": "Sản phẩm",
+      "example": "Đánh giá chỉ số trong",
+      "source": "knowledge-work",
+      "path": "product-management/skills/metrics-review/SKILL.md",
+      "sha256": "e92f364b668074c72b36fd0f69a6adef2ead66640b2c17dc824c043fb613d278"
+    },
+    {
+      "id": "process-doc",
+      "title": "Tài liệu hóa quy trình (SOP)",
+      "description": "Viết quy trình vận hành chuẩn có các bước, bảng trách nhiệm RACI và trường hợp ngoại lệ.",
+      "role": "ba",
+      "category": "Vận hành",
+      "example": "Viết SOP cho quy trình",
+      "source": "knowledge-work",
+      "path": "operations/skills/process-doc/SKILL.md",
+      "sha256": "fceeeddb363e813ba831f9f2de1adb4c7e45ad179366bbb9ea9e40377abe96a9"
+    },
+    {
+      "id": "process-optimization",
+      "title": "Cải tiến quy trình",
+      "description": "Tìm chỗ nghẽn, bước thừa trong quy trình hiện tại và đề xuất quy trình mới.",
+      "role": "ba",
+      "category": "Vận hành",
+      "example": "Tìm cách cải tiến quy trình",
+      "source": "knowledge-work",
+      "path": "operations/skills/process-optimization/SKILL.md",
+      "sha256": "14099838fdbfca24057e934fc22ed17f94629c5e9c9cec470f32e3063d0575f9"
+    },
+    {
+      "id": "risk-assessment",
+      "title": "Đánh giá rủi ro",
+      "description": "Lập sổ rủi ro: khả năng xảy ra, mức ảnh hưởng, cách giảm và người phụ trách.",
+      "role": "common",
+      "category": "Vận hành",
+      "example": "Đánh giá rủi ro của",
+      "source": "knowledge-work",
+      "path": "operations/skills/risk-assessment/SKILL.md",
+      "sha256": "82e29810a762c396a56f92bbd5c5afd252f7a07c6be69a246c28f7b82c4086d9"
+    },
+    {
+      "id": "status-report",
+      "title": "Báo cáo tình trạng dự án",
+      "description": "Báo cáo tiến độ, chỉ số, rủi ro và việc cần quyết định.",
+      "role": "common",
+      "category": "Vận hành",
+      "example": "Viết báo cáo tình trạng dự án từ",
+      "source": "knowledge-work",
+      "path": "operations/skills/status-report/SKILL.md",
+      "sha256": "8c3a21075294a5c5b7a1a7930613e53f0afbdbc12cf9e05d4bd08e6950c0a0d9"
+    },
+    {
+      "id": "change-request",
+      "title": "Yêu cầu thay đổi",
+      "description": "Viết yêu cầu thay đổi có phân tích ảnh hưởng, kế hoạch quay lui và người duyệt.",
+      "role": "ba",
+      "category": "Vận hành",
+      "example": "Viết yêu cầu thay đổi cho",
+      "source": "knowledge-work",
+      "path": "operations/skills/change-request/SKILL.md",
+      "sha256": "b1ee71cc1fecb22c7d27e2e00171f5d62fb54c405095b51098dacfea0447d8d7"
+    },
+    {
+      "id": "runbook",
+      "title": "Sổ tay vận hành",
+      "description": "Viết hướng dẫn từng bước cho việc vận hành lặp lại, có cách kiểm tra và xử lý sự cố.",
+      "role": "common",
+      "category": "Vận hành",
+      "example": "Viết sổ tay vận hành cho",
+      "source": "knowledge-work",
+      "path": "operations/skills/runbook/SKILL.md",
+      "sha256": "c5c3eaa4c22fff96ec7239ce67eb3e100661b20a2818749e2f7ee21787233185"
+    },
+    {
+      "id": "vendor-review",
+      "title": "Đánh giá nhà cung cấp",
+      "description": "So sánh nhà cung cấp theo chi phí, rủi ro, điều khoản và đưa ra khuyến nghị.",
+      "role": "ba",
+      "category": "Vận hành",
+      "example": "Đánh giá nhà cung cấp",
+      "source": "knowledge-work",
+      "path": "operations/skills/vendor-review/SKILL.md",
+      "sha256": "c2a959a7ed068e34a83984cf223754062e6819deb0ba1ca33eb747b4cc808d5e"
+    },
+    {
+      "id": "capacity-plan",
+      "title": "Kế hoạch nhân lực",
+      "description": "Tính sức làm của nhóm so với khối lượng việc và chỉ ra chỗ thiếu.",
+      "role": "common",
+      "category": "Vận hành",
+      "example": "Lập kế hoạch nhân lực cho",
+      "source": "knowledge-work",
+      "path": "operations/skills/capacity-plan/SKILL.md",
+      "sha256": "3b8f1379471eae19e5be26c750681ad0c6054f4c8cdbf79c94309fcf46957ea8"
+    },
+    {
+      "id": "compliance-tracking",
+      "title": "Theo dõi tuân thủ",
+      "description": "Liệt kê yêu cầu tuân thủ, bằng chứng cần có và tình trạng từng mục.",
+      "role": "common",
+      "category": "Vận hành",
+      "example": "Lập bảng theo dõi tuân thủ",
+      "source": "knowledge-work",
+      "path": "operations/skills/compliance-tracking/SKILL.md",
+      "sha256": "644d393abdfddc8c37f7a7804f601e7bbd476e95571e6dcb4d916e478ba8ebd5"
+    },
+    {
+      "id": "testing-strategy",
+      "title": "Chiến lược kiểm thử",
+      "description": "Chọn loại kiểm thử, độ phủ và thứ tự ưu tiên cho một hệ thống hoặc tính năng.",
+      "role": "tester",
+      "category": "Kỹ thuật",
+      "example": "Lập chiến lược kiểm thử cho",
+      "source": "knowledge-work",
+      "path": "engineering/skills/testing-strategy/SKILL.md",
+      "sha256": "5c5e95830754bbdd838213fa05fc8f07523f591fd558fd3c86031ffd479f7a9e"
+    },
+    {
+      "id": "deploy-checklist",
+      "title": "Danh sách kiểm tra trước triển khai",
+      "description": "Lập danh sách việc cần kiểm tra trước, trong và sau khi đưa bản mới lên.",
+      "role": "tester",
+      "category": "Kỹ thuật",
+      "example": "Lập danh sách kiểm tra triển khai cho",
+      "source": "knowledge-work",
+      "path": "engineering/skills/deploy-checklist/SKILL.md",
+      "sha256": "85ca53dc471970e3e12c36ec814ebf5f6cb9419016c55adb05ff34789bae3be9"
+    },
+    {
+      "id": "incident-response",
+      "title": "Báo cáo sự cố",
+      "description": "Ghi diễn biến, thông báo tình hình và viết báo cáo sau sự cố không đổ lỗi.",
+      "role": "tester",
+      "category": "Kỹ thuật",
+      "example": "Viết báo cáo sự cố",
+      "source": "knowledge-work",
+      "path": "engineering/skills/incident-response/SKILL.md",
+      "sha256": "9eaa7a974c90395ac7116e82710f74546f38e69f735d78f684ee13fd79646e9a"
+    },
+    {
+      "id": "architecture",
+      "title": "Ghi quyết định kiến trúc (ADR)",
+      "description": "Ghi lại một quyết định kỹ thuật: các phương án, đánh đổi và lý do chọn.",
+      "role": "common",
+      "category": "Kỹ thuật",
+      "example": "Viết ADR về",
+      "source": "knowledge-work",
+      "path": "engineering/skills/architecture/SKILL.md",
+      "sha256": "de7db3170a3ae1a894c70ef6cb555fe15618ed9b9674d20895eda3d2a0a5f9a2"
+    },
+    {
+      "id": "system-design",
+      "title": "Thiết kế hệ thống",
+      "description": "Mô tả thành phần, dữ liệu, giao diện và các đánh đổi của một hệ thống.",
+      "role": "common",
+      "category": "Kỹ thuật",
+      "example": "Thiết kế hệ thống cho",
+      "source": "knowledge-work",
+      "path": "engineering/skills/system-design/SKILL.md",
+      "sha256": "8f28eca99f2208872fc2483fcc93326b628f4f73116e91309a95e05da86a0ab5"
+    },
+    {
+      "id": "documentation",
+      "title": "Viết tài liệu kỹ thuật",
+      "description": "Viết README, hướng dẫn cho người mới và tài liệu tham khảo.",
+      "role": "common",
+      "category": "Kỹ thuật",
+      "example": "Viết tài liệu kỹ thuật cho",
+      "source": "knowledge-work",
+      "path": "engineering/skills/documentation/SKILL.md",
+      "sha256": "1d469418f786a05be83d2a05f04d68788aeed584d13863a650f5ad73c6c4cf50"
+    },
+    {
+      "id": "accessibility-review",
+      "title": "Kiểm tra khả năng tiếp cận",
+      "description": "Rà soát giao diện theo WCAG 2.1 AA: tương phản, bàn phím, trình đọc màn hình.",
+      "role": "tester",
+      "category": "Thiết kế",
+      "example": "Kiểm tra khả năng tiếp cận của",
+      "source": "knowledge-work",
+      "path": "design/skills/accessibility-review/SKILL.md",
+      "sha256": "ef42982af0d51238dda2ab16d08626712891bdd41864876c32d1e7b13fb3124f"
+    },
+    {
+      "id": "design-critique",
+      "title": "Góp ý thiết kế",
+      "description": "Nhận xét giao diện về tính dễ dùng, thứ bậc và nhất quán, từ ảnh màn hình.",
+      "role": "ba",
+      "category": "Thiết kế",
+      "example": "Góp ý thiết kế màn hình",
+      "source": "knowledge-work",
+      "path": "design/skills/design-critique/SKILL.md",
+      "sha256": "3a4f260eb9f60b431782bf6d90f22afb480c0c67860267a032df58a3e1bd19cd"
+    },
+    {
+      "id": "design-handoff",
+      "title": "Bàn giao thiết kế",
+      "description": "Viết đặc tả bàn giao: kích thước, trạng thái, tương tác và trường hợp biên.",
+      "role": "ba",
+      "category": "Thiết kế",
+      "example": "Viết tài liệu bàn giao thiết kế cho",
+      "source": "knowledge-work",
+      "path": "design/skills/design-handoff/SKILL.md",
+      "sha256": "38f1efc807928030654218443ad07f6a37ac82de6b4d627a03113a3568d787b7"
+    },
+    {
+      "id": "user-research",
+      "title": "Kế hoạch nghiên cứu người dùng",
+      "description": "Lập kế hoạch, câu hỏi phỏng vấn và khảo sát người dùng.",
+      "role": "ba",
+      "category": "Thiết kế",
+      "example": "Lập kế hoạch phỏng vấn người dùng về",
+      "source": "knowledge-work",
+      "path": "design/skills/user-research/SKILL.md",
+      "sha256": "fa18fc13d0f44aa869102962ef9466417ade726d659465195a40fbcf08cee156"
+    },
+    {
+      "id": "ux-copy",
+      "title": "Viết chữ trên giao diện",
+      "description": "Viết và sửa nhãn nút, thông báo lỗi, màn hình trống cho rõ và nhất quán.",
+      "role": "ba",
+      "category": "Thiết kế",
+      "example": "Viết chữ giao diện cho",
+      "source": "knowledge-work",
+      "path": "design/skills/ux-copy/SKILL.md",
+      "sha256": "d46a00a62ec637e9ca9d5f7823ea3e0a4ec26dffc53bb5035f59b48ebfcdcde7"
+    },
+    {
+      "id": "kb-article",
+      "title": "Bài viết trợ giúp",
+      "description": "Viết bài cho trang trợ giúp từ cách đã xử lý một vấn đề.",
+      "role": "common",
+      "category": "Khách hàng",
+      "example": "Viết bài trợ giúp về",
+      "source": "knowledge-work",
+      "path": "customer-support/skills/kb-article/SKILL.md",
+      "sha256": "cfc300f5ecc5128910a8ff04514d565a45ca9178bf1dc2a40cc40e2ce4db9292"
+    },
+    {
+      "id": "draft-response",
+      "title": "Trả lời khách hàng",
+      "description": "Soạn thư trả lời khách hàng hợp với tình huống và mối quan hệ.",
+      "role": "common",
+      "category": "Khách hàng",
+      "example": "Soạn thư trả lời khách hàng về",
+      "source": "knowledge-work",
+      "path": "customer-support/skills/draft-response/SKILL.md",
+      "sha256": "1a201228b75a98fc3b5d45090cb7443d50df204b2ee748bfc8970790a64f0026"
+    },
+    {
+      "id": "ticket-triage",
+      "title": "Phân loại yêu cầu hỗ trợ",
+      "description": "Xếp loại, đặt mức ưu tiên và chuyển đúng người cho từng yêu cầu hỗ trợ.",
+      "role": "tester",
+      "category": "Khách hàng",
+      "example": "Phân loại các yêu cầu trong",
+      "source": "knowledge-work",
+      "path": "customer-support/skills/ticket-triage/SKILL.md",
+      "sha256": "d0e5e95443e358ad2a74811b196071d10807ca95aa20351ab5760feeecee1294"
+    },
+    {
+      "id": "customer-escalation",
+      "title": "Chuyển cấp xử lý",
+      "description": "Đóng gói một vấn đề của khách để chuyển cho kỹ thuật hoặc lãnh đạo.",
+      "role": "tester",
+      "category": "Khách hàng",
+      "example": "Viết bản chuyển cấp cho vấn đề",
+      "source": "knowledge-work",
+      "path": "customer-support/skills/customer-escalation/SKILL.md",
+      "sha256": "90c33574a41371e8e116aaf40237141adcd6075ef8bcb9de993de2b543867b3e"
+    },
+    {
+      "id": "review-contract",
+      "title": "Rà soát hợp đồng",
+      "description": "So hợp đồng với quy định của công ty, chỉ ra điều khoản lệch. Không thay cho luật sư.",
+      "role": "common",
+      "category": "Pháp lý",
+      "example": "Rà soát hợp đồng",
+      "source": "knowledge-work",
+      "path": "legal/skills/review-contract/SKILL.md",
+      "sha256": "3a6413475f51adedbff130f4d5aabbeeacfb2abd323e0338bc91c21937fbfb76"
+    },
+    {
+      "id": "triage-nda",
+      "title": "Xem nhanh NDA",
+      "description": "Xếp nhanh thỏa thuận bảo mật: ký được, cần xem thêm hoặc cần luật sư.",
+      "role": "common",
+      "category": "Pháp lý",
+      "example": "Xem nhanh NDA",
+      "source": "knowledge-work",
+      "path": "legal/skills/triage-nda/SKILL.md",
+      "sha256": "767a8f6759268e003ee882af8dfb56579aca2121b9dc49a2c65c4e77de93f768"
+    }
+  ],
+  "services": [
+    {
+      "id": "atlassian",
+      "title": "Jira và Confluence",
+      "description": "Tìm và đọc issue Jira, trang Confluence để làm nguồn cho tài liệu.",
+      "url": "https://mcp.atlassian.com/v1/mcp",
+      "author": "Atlassian",
+      "category": "Quản lý công việc",
+      "homepage": "https://www.atlassian.com/platform/remote-mcp-server",
+      "sign_in": true
+    },
+    {
+      "id": "trello",
+      "title": "Trello",
+      "description": "Đọc bảng, danh sách và thẻ Trello.",
+      "url": "https://mcp.trello.com/v1",
+      "author": "Atlassian",
+      "category": "Quản lý công việc",
+      "homepage": "https://trello.com",
+      "sign_in": true
+    },
+    {
+      "id": "linear",
+      "title": "Linear",
+      "description": "Tìm và đọc issue, dự án, chu kỳ trên Linear.",
+      "url": "https://mcp.linear.app/mcp",
+      "author": "Linear",
+      "category": "Quản lý công việc",
+      "homepage": "https://linear.app/docs/mcp",
+      "sign_in": true
+    },
+    {
+      "id": "clickup",
+      "title": "ClickUp",
+      "description": "Đọc việc, danh sách và tài liệu trên ClickUp.",
+      "url": "https://mcp.clickup.com/mcp",
+      "author": "ClickUp",
+      "category": "Quản lý công việc",
+      "homepage": "https://clickup.com",
+      "sign_in": true
+    },
+    {
+      "id": "monday",
+      "title": "monday.com",
+      "description": "Đọc bảng công việc trên monday.com.",
+      "url": "https://mcp.monday.com/mcp",
+      "author": "monday.com",
+      "category": "Quản lý công việc",
+      "homepage": "https://monday.com",
+      "sign_in": true
+    },
+    {
+      "id": "notion",
+      "title": "Notion",
+      "description": "Tìm và đọc trang, cơ sở dữ liệu trên Notion.",
+      "url": "https://mcp.notion.com/mcp",
+      "author": "Notion",
+      "category": "Kho kiến thức",
+      "homepage": "https://developers.notion.com/docs/mcp",
+      "sign_in": true
+    },
+    {
+      "id": "canva",
+      "title": "Canva",
+      "description": "Tìm và đọc thiết kế, bài trình bày trên Canva.",
+      "url": "https://mcp.canva.com/mcp",
+      "author": "Canva",
+      "category": "Thiết kế",
+      "homepage": "https://www.canva.dev/docs/connect/canva-mcp-server-setup/",
+      "sign_in": true
+    },
+    {
+      "id": "microsoft-learn",
+      "title": "Microsoft Learn",
+      "description": "Tra tài liệu chính thức của Microsoft: Azure, .NET, Microsoft 365, Power Platform.",
+      "url": "https://learn.microsoft.com/api/mcp",
+      "author": "Microsoft",
+      "category": "Tra cứu",
+      "homepage": "https://learn.microsoft.com/training/support/mcp"
+    },
+    {
+      "id": "context7",
+      "title": "Context7",
+      "description": "Tra tài liệu mới nhất của các thư viện và framework lập trình.",
+      "url": "https://mcp.context7.com/mcp",
+      "author": "Upstash",
+      "category": "Tra cứu",
+      "homepage": "https://context7.com"
+    },
+    {
+      "id": "deepwiki",
+      "title": "DeepWiki",
+      "description": "Hỏi đáp về mã nguồn của các dự án công khai trên GitHub.",
+      "url": "https://mcp.deepwiki.com/mcp",
+      "author": "Cognition",
+      "category": "Tra cứu",
+      "homepage": "https://deepwiki.com",
+      "reads": [
+        "ask_wiki_question",
+        "read_wiki_contents",
+        "read_wiki_structure"
+      ]
+    }
+  ],
+  "plugins": [
+    {
+      "id": "ba-kit",
+      "title": "Bộ Phân tích nghiệp vụ",
+      "description": "BRD, PRD, đặc tả API, yêu cầu thay đổi, cải tiến quy trình và đánh giá rủi ro.",
+      "category": "Theo vai trò",
+      "members": [
+        "skill/brd",
+        "skill/write-spec",
+        "skill/api-spec",
+        "skill/change-request",
+        "skill/process-optimization",
+        "skill/risk-assessment"
+      ]
+    },
+    {
+      "id": "tester-kit",
+      "title": "Bộ Kiểm thử",
+      "description": "Kịch bản UAT, chiến lược kiểm thử, kiểm tra khả năng tiếp cận, triển khai, sự cố và ghi chú phát hành.",
+      "category": "Theo vai trò",
+      "members": [
+        "skill/uat-script",
+        "skill/testing-strategy",
+        "skill/accessibility-review",
+        "skill/deploy-checklist",
+        "skill/incident-response",
+        "skill/release-notes"
+      ]
+    },
+    {
+      "id": "pm-kit",
+      "title": "Bộ Quản lý dự án",
+      "description": "WBS, kế hoạch sprint, báo cáo tình trạng, cập nhật cho các bên, rủi ro và biên bản nghiệm thu.",
+      "category": "Theo vai trò",
+      "members": [
+        "skill/wbs",
+        "skill/sprint-planning",
+        "skill/status-report",
+        "skill/stakeholder-update",
+        "skill/risk-assessment",
+        "skill/acceptance-record"
+      ]
+    },
+    {
+      "id": "lookup-kit",
+      "title": "Bộ Tra cứu kỹ thuật",
+      "description": "Tra tài liệu Microsoft, thư viện lập trình và mã nguồn mở ngay khi viết. Không cần tài khoản.",
+      "category": "Theo việc",
+      "members": [
+        "service/microsoft-learn",
+        "service/context7",
+        "service/deepwiki"
+      ]
+    },
+    {
+      "id": "jira-kit",
+      "title": "Bộ Jira",
+      "description": "Kết nối Jira và Confluence, kèm kỹ năng viết PRD, lập sprint và báo cáo tình trạng.",
+      "category": "Theo việc",
+      "members": [
+        "service/atlassian",
+        "skill/write-spec",
+        "skill/sprint-planning",
+        "skill/status-report"
+      ]
+    },
+    {
+      "id": "product-management",
+      "title": "Product Management",
+      "description": "Trọn bộ kỹ năng quản lý sản phẩm của Anthropic.",
+      "category": "Của cộng đồng",
+      "members": [
+        "skill/write-spec",
+        "skill/competitive-brief",
+        "skill/product-brainstorming",
+        "skill/roadmap-update",
+        "skill/sprint-planning",
+        "skill/stakeholder-update",
+        "skill/synthesize-research",
+        "skill/metrics-review"
+      ],
+      "source": "knowledge-work"
+    },
+    {
+      "id": "operations",
+      "title": "Operations",
+      "description": "Trọn bộ kỹ năng vận hành của Anthropic.",
+      "category": "Của cộng đồng",
+      "members": [
+        "skill/process-doc",
+        "skill/process-optimization",
+        "skill/risk-assessment",
+        "skill/status-report",
+        "skill/change-request",
+        "skill/runbook",
+        "skill/vendor-review",
+        "skill/capacity-plan",
+        "skill/compliance-tracking"
+      ],
+      "source": "knowledge-work"
+    },
+    {
+      "id": "design",
+      "title": "Design",
+      "description": "Kỹ năng thiết kế và nghiên cứu người dùng của Anthropic.",
+      "category": "Của cộng đồng",
+      "members": [
+        "skill/accessibility-review",
+        "skill/design-critique",
+        "skill/design-handoff",
+        "skill/user-research",
+        "skill/ux-copy"
+      ],
+      "source": "knowledge-work"
+    },
+    {
+      "id": "customer-support",
+      "title": "Customer Support",
+      "description": "Kỹ năng chăm sóc khách hàng của Anthropic.",
+      "category": "Của cộng đồng",
+      "members": [
+        "skill/kb-article",
+        "skill/draft-response",
+        "skill/ticket-triage",
+        "skill/customer-escalation"
+      ],
+      "source": "knowledge-work"
+    }
+  ]
+}

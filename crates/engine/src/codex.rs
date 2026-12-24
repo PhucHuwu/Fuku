@@ -8,6 +8,8 @@ use crate::{
     tools::{SERVER, ToolServer},
 };
 
+/// Seconds. Longer than a service may take to answer.
+const TOOL_TIMEOUT: u32 = 150;
 const ENGINE: Engine = Engine::Codex;
 const PROVIDER: &str = "fuku-custom";
 /// Side tools that could act outside Fuku. The read-only sandbox is the second line of defence.
@@ -75,6 +77,8 @@ impl Codex {
                 json!("approve"),
             ),
             (format!("{server}.required"), json!(true)),
+            // Other services take longer than files.
+            (format!("{server}.tool_timeout_sec"), json!(TOOL_TIMEOUT)),
         ];
         settings
             .extend(DISABLED_FEATURES.map(|feature| (format!("features.{feature}"), json!(false))));

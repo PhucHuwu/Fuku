@@ -2,6 +2,7 @@
 //! Some come with Fuku. The user can add more, or let the agent write one from a sample document.
 
 use std::{
+    collections::HashSet,
     fs,
     io::{Cursor, Read as _, Write as _},
     path::{Component, Path, PathBuf},
@@ -50,6 +51,8 @@ const BUILT_IN: &[(&str, &str)] = &[
 
 pub struct Skills {
     folder: PathBuf,
+    /// Skills that are switched off in a project.
+    hidden: HashSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -65,11 +68,25 @@ pub struct Skill {
     pub instructions: String,
     /// Whether the user added it.
     pub own: bool,
+    /// The page that it was taken from.
+    pub source: Option<String>,
 }
+
+/// Files of skills or plugins, with their paths.
+pub type Loaded = Vec<(PathBuf, Vec<u8>)>;
 
 impl Skills {
     pub fn new(folder: PathBuf) -> Self {
-        Self { folder }
+        Self {
+            folder,
+            hidden: HashSet::new(),
+        }
+    }
+
+    /// The same skills without the ones that are switched off.
+    pub fn without(&self, hidden: HashSet<String>) -> Self {
+        let folder = self.folder.clone();
+        Self { folder, hidden }
     }
 
     /// The user's skills first. They replace the ones of Fuku with the same id.
@@ -87,6 +104,7 @@ impl Skills {
                 skills.extend(parse(id, text, false));
             }
         }
+        skills.retain(|skill| !self.hidden.contains(&skill.id));
         skills
     }
 
@@ -173,34 +191,35 @@ impl Skills {
             "---\nname: {id}\ntitle: {title}\ndescription: {description}\n---\n\n{}\n",
             instructions.trim()
         );
-        let folder = self.folder.join(&id);
-        fs::create_dir_all(&folder)
-            .and_then(|()| fs::write(folder.join(MAIN), text))
-            .map_err(|error| format!("Không lưu được kỹ năng: {error}"))?;
+        self.put(&id, &text)?;
         self.load(&id)
     }
 
-    /// Adds the skills in a folder or a zip file. Returns their titles.
-    pub fn install(&self, from: &Path) -> Result<Vec<String>> {
-        let files = if from.is_dir() {
-            read_folder(from)?
-        } else {
-            read_zip(from)?
-        };
-        let mut titles = Vec::new();
-        for (path, data) in &files {
+    /// Adds a skill that is one text.
+    pub fn put(&self, id: &str, text: &str) -> Result<()> {
+        let folder = self.folder.join(id_of(id));
+        fs::create_dir_all(&folder)
+            .and_then(|()| fs::write(folder.join(MAIN), text))
+            .map_err(|error| format!("Không lưu được kỹ năng: {error}"))
+    }
+
+    /// Adds the skills among some files. The one at the top is called `name_at_top`. Returns their ids.
+    pub fn install(&self, files: &Loaded, name_at_top: &str) -> Result<Vec<String>> {
+        let mut ids = Vec::new();
+        for (path, data) in files {
             if path.file_name().is_none_or(|name| name != MAIN) {
                 continue;
             }
             let root = path.parent().unwrap_or(Path::new(""));
-            let name = root.file_name().or(from.file_stem()).unwrap_or_default();
+            let name = root.file_name().map(|name| name.to_string_lossy());
+            let name = name.unwrap_or(name_at_top.into());
             let text = String::from_utf8_lossy(data);
-            let Some(skill) = parse(&id_of(&name.to_string_lossy()), &text, true) else {
+            let Some(skill) = parse(&id_of(&name), &text, true) else {
                 continue;
             };
             let folder = self.folder.join(&skill.id);
             let _ = fs::remove_dir_all(&folder);
-            for (path, data) in &files {
+            for (path, data) in files {
                 let Ok(inside) = path.strip_prefix(root) else {
                     continue;
                 };
@@ -209,12 +228,9 @@ impl Skills {
                     .and_then(|()| fs::write(&file, data))
                     .map_err(|error| format!("Không lưu được kỹ năng: {error}"))?;
             }
-            titles.push(skill.title);
+            ids.push(skill.id);
         }
-        if titles.is_empty() {
-            return Err("Không tìm thấy file SKILL.md nào có mục name và description.".into());
-        }
-        Ok(titles)
+        Ok(ids)
     }
 
     pub fn delete(&self, id: &str) -> Result<()> {
@@ -226,14 +242,29 @@ impl Skills {
     }
 }
 
-type Loaded = Vec<(PathBuf, Vec<u8>)>;
-
 const TOO_LARGE: &str = "Bộ kỹ năng quá lớn (tối đa 500 file, 20 MB).";
+
+/// Files that say what a plugin is, although their names begin like hidden ones.
+const TELLING: [&str; 2] = [".claude-plugin", ".mcp.json"];
+
+/// Reads a folder or a zip file that has skills or a plugin in it.
+pub fn read_bundle(from: &Path) -> Result<Loaded> {
+    if from.is_dir() {
+        read_folder(from)
+    } else {
+        let size = fs::metadata(from).map_err(|_| BROKEN)?.len();
+        if size > LARGEST {
+            return Err(TOO_LARGE.into());
+        }
+        unzip(fs::read(from).map_err(|_| BROKEN)?, Path::new(""))
+    }
+}
 
 fn read_folder(folder: &Path) -> Result<Loaded> {
     let (mut files, mut size) = (Vec::new(), 0);
     let visible = |entry: &walkdir::DirEntry| {
-        entry.depth() == 0 || !entry.file_name().to_string_lossy().starts_with('.')
+        let name = entry.file_name().to_string_lossy();
+        entry.depth() == 0 || !name.starts_with('.') || TELLING.contains(&&*name)
     };
     for entry in WalkDir::new(folder)
         .into_iter()
@@ -254,20 +285,14 @@ fn read_folder(folder: &Path) -> Result<Loaded> {
     Ok(files)
 }
 
-fn read_zip(file: &Path) -> Result<Loaded> {
-    let broken = "Không đọc được file. Hãy chọn thư mục hoặc file .zip chứa SKILL.md.";
-    let size = fs::metadata(file).map_err(|_| broken)?.len();
-    if size > LARGEST {
-        return Err(TOO_LARGE.into());
-    }
-    let data = fs::read(file).map_err(|_| broken)?;
-    let mut archive = ZipArchive::new(Cursor::new(data)).map_err(|_| broken)?;
-    if archive.len() > MOST_FILES {
-        return Err(TOO_LARGE.into());
-    }
+const BROKEN: &str = "Không đọc được file. Hãy chọn thư mục hoặc file .zip chứa SKILL.md.";
+
+/// The files of an archive that lie in `folder`, with paths that begin there.
+pub fn unzip(data: Vec<u8>, folder: &Path) -> Result<Loaded> {
+    let mut archive = ZipArchive::new(Cursor::new(data)).map_err(|_| BROKEN)?;
     let (mut files, mut left) = (Vec::new(), LARGEST);
     for index in 0..archive.len() {
-        let entry = archive.by_index(index).map_err(|_| broken)?;
+        let entry = archive.by_index(index).map_err(|_| BROKEN)?;
         // Paths that would leave the folder are not taken.
         let Some(path) = entry.enclosed_name().filter(|_| entry.is_file()) else {
             continue;
@@ -278,11 +303,17 @@ fn read_zip(file: &Path) -> Result<Loaded> {
         {
             continue;
         }
+        let Ok(path) = path.strip_prefix(folder).map(PathBuf::from) else {
+            continue;
+        };
+        if files.len() >= MOST_FILES {
+            return Err(TOO_LARGE.into());
+        }
         let mut data = Vec::new();
         entry
             .take(left + 1)
             .read_to_end(&mut data)
-            .map_err(|_| broken)?;
+            .map_err(|_| BROKEN)?;
         left = left.checked_sub(data.len() as u64).ok_or(TOO_LARGE)?;
         files.push((path, data));
     }
@@ -330,11 +361,12 @@ fn parse(id: &str, text: &str, own: bool) -> Option<Skill> {
         example: get("example").map(|text| text + " ").unwrap_or_default(),
         instructions: body.trim_start_matches('-').trim().into(),
         own,
+        source: get("source").filter(|page| page.starts_with("https://")),
     })
 }
 
 /// Letters without accents, digits and hyphens: safe as a folder name everywhere.
-fn id_of(title: &str) -> String {
+pub fn id_of(title: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
     let plain = title.to_lowercase().replace('đ', "d");
     let plain: String = plain
@@ -363,6 +395,11 @@ const RESERVED: [&str; 6] = ["con", "nul", "aux", "prn", "com1", "lpt1"];
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn install(skills: &Skills, from: &Path) -> Vec<String> {
+        let name = from.file_stem().unwrap().to_string_lossy();
+        skills.install(&read_bundle(from).unwrap(), &name).unwrap()
+    }
 
     #[test]
     fn built_in_skills_are_complete() {
@@ -402,10 +439,7 @@ mod tests {
             fs::create_dir_all(plugin.join(path).parent().unwrap()).unwrap();
             fs::write(plugin.join(path), text).unwrap();
         }
-        assert_eq!(
-            skills.install(&folder.path().join("plugin")).unwrap(),
-            ["srs"]
-        );
+        assert_eq!(install(&skills, &folder.path().join("plugin")), ["srs"]);
         let own = skills.load("srs").unwrap();
         assert!(own.own && own.description == "Của tôi");
         assert!(
@@ -424,10 +458,13 @@ mod tests {
         let file = folder.path().join("shared.zip");
         fs::write(&file, skills.export("srs").unwrap()).unwrap();
         let theirs = Skills::new(folder.path().join("theirs"));
-        assert_eq!(theirs.install(&file).unwrap(), ["srs"]);
+        assert_eq!(install(&theirs, &file), ["srs"]);
         assert_eq!(theirs.load("srs"), skills.load("srs"));
         assert_eq!(theirs.read("srs", "examples/a.md").unwrap(), "Ví dụ");
         assert!(skills.export("test-cases").unwrap().starts_with(b"PK"));
+        // One that is switched off is not there at all.
+        let fewer = skills.without(["srs".into()].into());
+        assert!(fewer.load("srs").is_err() && fewer.load("test-cases").is_ok());
         skills.delete("srs").unwrap();
         assert!(!skills.load("srs").unwrap().own);
         assert!(skills.delete("srs").is_err());
@@ -449,7 +486,7 @@ mod tests {
         }
         zip.finish().unwrap();
         let skills = Skills::new(folder.path().join("a/skills"));
-        assert_eq!(skills.install(&file).unwrap(), ["Mine"]);
+        assert_eq!(install(&skills, &file), ["my-skill"]);
         assert_eq!(skills.load("my-skill").unwrap().instructions, "x");
         assert!(
             !folder.path().join("evil.txt").exists() && !folder.path().join("a/evil.txt").exists()
