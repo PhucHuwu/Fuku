@@ -633,6 +633,9 @@ progress::-webkit-progress-value { background: var(--blue); }
   .fit .top p { display: none; }
   .fit .top > div:first-child { flex-basis: 120px; }
   .fit .filters { gap: 8px; }
+  .fit .filters .roles { flex-wrap: wrap; max-width: 100%; }
+  .fit .filters .roles > button { padding-inline: 8px; }
+  .fit .filters .roles small { display: none; }
   .fit .filters > input { flex-basis: 130px; min-width: 0; }
   .fit .filters select { padding-inline: 9px 4px; max-width: 130px; }
 }
@@ -717,3 +720,10 @@ progress::-webkit-progress-value { background: var(--blue); }
 .field .muted { font-weight: 400; }
 .brands [aria-checked="true"] { border-color: var(--blue); background: var(--blue-pale); }
 .title h2:has(> :is(.brand, .glyph)) { display: flex; align-items: center; gap: 9px; }
+.references { list-style: none; margin: 0; padding: 0; display: flex; gap: 10px; overflow-x: auto; flex: none; }
+.references li { display: flex; align-items: center; gap: 4px; flex: none; max-width: 300px; padding: 6px 6px 6px 4px; border: 1px solid var(--line); border-radius: 12px; }
+.references li.chosen { border-color: var(--blue); background: var(--blue-pale); }
+.references .open { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px 8px; border: 0; background: none; text-align: left; }
+.references .open > span { display: grid; min-width: 0; }
+.references .open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.references .open span span { font-size: 13px; }

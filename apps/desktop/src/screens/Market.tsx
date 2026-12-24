@@ -119,7 +119,7 @@ export function Market({ folder, offered, onOffered, onChange }: Props) {
             { text: "Từ thư mục", icon: "folder", act: () => setBringing("folder") },
             { text: "Từ file .zip", icon: "document", act: () => setBringing("zip") },
             { text: "Kết nối bằng địa chỉ", note: "Máy chủ MCP của công ty hoặc dịch vụ khác", icon: "connect", act: () => setBringing("service") },
-            { text: "Thư viện dùng chung", note: "Một thư mục mà AI được đọc ở nhiều dự án", icon: "library", act: () => setBringing("library") },
+            { text: "Thư mục tham khảo", note: "Một thư mục ngoài dự án mà AI được đọc", icon: "library", act: () => setBringing("library") },
           ]}
         >
           <Icon name="attach" /> Thêm từ nguồn khác
@@ -617,7 +617,7 @@ const TITLES: Record<Way, string> = {
   folder: "Thêm từ thư mục",
   zip: "Thêm từ file .zip",
   service: "Kết nối bằng địa chỉ",
-  library: "Thư viện dùng chung",
+  library: "Thư mục tham khảo",
 };
 
 const ABOUT: Record<Way, ReactNode> = {
@@ -625,7 +625,7 @@ const ABOUT: Record<Way, ReactNode> = {
   folder: "Chọn thư mục có file SKILL.md, hoặc một plugin theo dạng của Claude Code.",
   zip: "Chọn file .zip có SKILL.md bên trong, ví dụ file đồng nghiệp chia sẻ từ Fuku.",
   service: "Dành cho máy chủ MCP có địa chỉ riêng, ví dụ của công ty bạn.",
-  library: "AI được đọc và tìm trong thư mục này ở những dự án bạn chọn, ví dụ quy định và mẫu tài liệu chung. AI không sửa được gì.",
+  library: "AI được đọc, tìm và trích nguồn trong thư mục này ở những dự án bạn chọn, ví dụ quy định và mẫu tài liệu chung. AI không sửa được gì.",
 };
 
 type BringProps = { way: Way; folder: string | null; given: Offered | null; onClose: () => void; onDone: (result: Added | string) => Promise<void> };

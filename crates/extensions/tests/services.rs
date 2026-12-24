@@ -236,10 +236,7 @@ impl Desk {
 
     async fn tools(&self, project: &str) -> (Vec<Tool>, Vec<String>) {
         let vaults = self.safe.vaults();
-        let services = self
-            .extensions
-            .services(project, &[], &vaults, |_, _| {})
-            .await;
+        let services = self.extensions.services(project, &vaults, |_, _| {}).await;
         let tools = services.tools.into_iter().flat_map(|(_, tools)| tools);
         (tools.collect(), services.missing)
     }
@@ -466,31 +463,41 @@ async fn google_can_be_asked_to_sign_in() {
     }
 }
 
-#[tokio::test]
-async fn a_shared_folder_can_be_read_but_not_left() {
+#[test]
+fn projects_choose_their_folders_for_reference() {
     let desk = desk();
-    let shared = tempfile::tempdir().unwrap();
-    std::fs::write(shared.path().join("quy-dinh.txt"), "Lương trả ngày 5").unwrap();
-    std::fs::write(shared.path().join("luong.txt"), "bí mật").unwrap();
+    let (shared, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let inside = project.path().join("docs");
+    std::fs::create_dir(&inside).unwrap();
+    let first = project.path().to_str().unwrap();
     let extensions = &desk.extensions;
-    extensions.add_library(shared.path(), Some("/a")).unwrap();
-    let vaults = desk.safe.vaults();
-    let private = ["luong.txt".to_string()];
-    let services = extensions
-        .services("/a", &private, &vaults, |_, _| {})
-        .await;
-    let tools = &services.tools[0].1;
-    let ask = |index: usize, input: Value| tools[index].run(input).map(|answer| answer.text);
-    let list = ask(0, json!({})).unwrap();
-    assert!(list.contains("quy-dinh.txt") && !list.contains("luong.txt"));
-    let found = ask(1, json!({ "text": "lương trả" })).unwrap();
-    assert!(found.contains("quy-dinh.txt:1"));
+    let places = |project: &str| {
+        let folders = extensions.references(project).into_iter();
+        folders.map(|(_, _, place)| place).collect::<Vec<_>>()
+    };
+    assert!(extensions.add_library(&inside, Some(first)).is_err());
     assert!(
-        ask(2, json!({ "path": "quy-dinh.txt" }))
-            .unwrap()
-            .contains("ngày 5")
+        extensions
+            .add_library(&shared.path().join("x"), None)
+            .is_err()
     );
-    for outside in ["../x", "luong.txt", "/etc/passwd"] {
-        assert!(ask(2, json!({ "path": outside })).is_err(), "{outside}");
-    }
+    let key = extensions.add_library(shared.path(), Some(first)).unwrap();
+    assert_eq!(
+        (places(first), places("/b")),
+        (vec![shared.path().into()], vec![])
+    );
+    // A second project does not take it from the first one.
+    assert_eq!(
+        extensions.add_library(shared.path(), Some("/b")).unwrap(),
+        key
+    );
+    assert_eq!((places(first).len(), places("/b").len()), (1, 1));
+    extensions.drop_reference(&key, first).unwrap();
+    assert_eq!((places(first).len(), places("/b").len()), (0, 1));
+    extensions.drop_reference(&key, "/b").unwrap();
+    assert!(extensions.list(None).iter().all(|item| item.key != key));
+    // One for all projects stays when a single project does not want it.
+    let key = extensions.add_library(shared.path(), None).unwrap();
+    extensions.drop_reference(&key, "/b").unwrap();
+    assert_eq!((places(first).len(), places("/b").len()), (1, 0));
 }

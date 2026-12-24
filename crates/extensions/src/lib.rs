@@ -5,7 +5,6 @@
 mod bundle;
 mod catalogue;
 mod download;
-mod library;
 mod service;
 mod sign_in;
 
@@ -16,7 +15,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use fuku_workspace::{Result, Services, Skills, id_of, read_bundle, unzip};
+use fuku_workspace::{Files, Result, Services, Skills, id_of, read_bundle, unzip};
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
 
@@ -53,7 +52,7 @@ struct Connected {
     id: String,
     title: String,
     description: String,
-    /// The address, or the folder of a library.
+    /// The address, or the folder for reference.
     place: String,
     way: Way,
     /// Whether it has worked.
@@ -666,16 +665,56 @@ impl Extensions {
 
     /// Lets the agent read a folder outside of the project.
     pub fn add_library(&self, folder: &Path, project: Option<&str>) -> Result<String> {
+        let place = Files::open(folder)?;
+        if let Some(project) = project
+            && let Ok(project) = Files::open(Path::new(project))
+            && place.root().starts_with(project.root())
+        {
+            return Err("Thư mục này nằm trong dự án nên AI đọc được sẵn rồi.".into());
+        }
         let name = folder.file_name().unwrap_or(folder.as_os_str());
-        let title = format!("Thư viện {}", name.to_string_lossy());
-        library::tools("", "", folder, &[], |_, _| {})?;
         self.change(|state| {
-            let id = state.add_service(&title, &folder.to_string_lossy(), Way::Library);
+            let place = folder.to_string_lossy();
+            let known = state.services.iter().any(|one| one.place == place);
+            let id = state.add_service(&name.to_string_lossy(), &place, Way::Library);
             state.service(&id)?.description =
-                "Thư mục dùng chung. AI chỉ đọc, không sửa được.".into();
+                "Thư mục tham khảo. AI chỉ đọc, không sửa được.".into();
             let key = key("service", &id);
-            state.place(&key, project);
+            if known {
+                // Other projects keep it.
+                state.switch(&key, project, true);
+            } else {
+                state.place(&key, project);
+            }
             Ok(key)
+        })
+    }
+
+    /// The folders outside of a project that its agent may read: key, name and place.
+    pub fn references(&self, project: &str) -> Vec<(String, String, PathBuf)> {
+        let state = self.state();
+        let folders = state.services.iter().filter_map(|one| {
+            let key = key("service", &one.id);
+            let used = one.way == Way::Library && state.is_on(&key, Some(project));
+            used.then(|| (key, one.title.clone(), PathBuf::from(&one.place)))
+        });
+        folders.collect()
+    }
+
+    /// Takes a folder for reference from a project, and forgets it when no other project uses it.
+    pub fn drop_reference(&self, wanted: &str, project: &str) -> Result<()> {
+        self.change(|state| {
+            state.switch(wanted, Some(project), false);
+            let mut choices = state.projects.values();
+            let used = !state.off.contains(wanted)
+                || choices.any(|project| project.get(wanted) == Some(&true));
+            if !used {
+                state
+                    .services
+                    .retain(|one| one.way != Way::Library || key("service", &one.id) != wanted);
+                state.forget(wanted);
+            }
+            Ok(())
         })
     }
 
@@ -856,13 +895,14 @@ impl Extensions {
     pub async fn services(
         &self,
         project: &str,
-        private: &[String],
         vaults: &Vaults,
         tell: impl Fn(&str, bool) + Clone + Send + Sync + 'static,
     ) -> Services {
         let wanted: Vec<Connected> = {
             let state = self.state();
-            let on = |one: &&Connected| state.is_on(&key("service", &one.id), Some(project));
+            let on = |one: &&Connected| {
+                one.way != Way::Library && state.is_on(&key("service", &one.id), Some(project))
+            };
             state.services.iter().filter(on).cloned().collect()
         };
         let offers = Catalogue::get().services.iter();
@@ -878,14 +918,6 @@ impl Extensions {
                 let (tell, title) = (tell.clone(), one.title.clone());
                 move |what: &str, ok: bool| tell(&format!("{title}: {what}"), ok)
             };
-            if one.way == Way::Library {
-                let folder = Path::new(&one.place);
-                match library::tools(&one.id, &one.title, folder, private, tell) {
-                    Ok(tools) => services.tools.push((one.title, tools)),
-                    Err(_) => services.missing.push(one.title),
-                }
-                continue;
-            }
             if one.ready && one.allowed.is_empty() {
                 continue;
             }

@@ -87,12 +87,20 @@ impl Desk {
 
     pub fn project(&self, folder: PathBuf) -> Result<Arc<Project>, String> {
         let mut projects = lock(&self.projects);
+        // The user can have changed them on any page.
+        let references = self.extensions.references(&folder.to_string_lossy());
+        let references: Vec<_> = references
+            .into_iter()
+            .map(|(_, name, place)| (name, place))
+            .collect();
         if let Some(project) = projects.get(&folder) {
+            project.files.set_references(&references);
             return Ok(Arc::clone(project));
         }
         let project = Project::open(&folder, Some(Arc::clone(&self.latex)))?;
         let Preferences { word, private, .. } = Preferences::load(&self.data);
         project.configure(&word, &private);
+        project.files.set_references(&references);
         projects.insert(folder, Arc::clone(&project));
         Ok(project)
     }
@@ -306,7 +314,7 @@ impl Desk {
     }
 
     /// What the services that the project uses let the agent do.
-    async fn connect(&self, record: &Arc<Record>, preferences: &Preferences) -> Services {
+    async fn connect(&self, record: &Arc<Record>) -> Services {
         let record = Arc::clone(record);
         let folder = record.folder.clone();
         let tell = move |target: &str, ok| {
@@ -315,9 +323,7 @@ impl Desk {
                 entry: Entry::Tool { action, target, ok },
             });
         };
-        let services = self
-            .extensions
-            .services(&folder, &preferences.private, &vault, tell);
+        let services = self.extensions.services(&folder, &vault, tell);
         services.await
     }
 
@@ -384,7 +390,7 @@ impl Desk {
                     let report = move |event| reporting.add(event);
                     let project = Arc::clone(&writing.project);
                     let user = preferences.user();
-                    let services = connecting.connect(&writing, &preferences).await;
+                    let services = connecting.connect(&writing).await;
                     let opened =
                         Chat::open(options, project, skills, services, &earlier, &user, report)
                             .await;

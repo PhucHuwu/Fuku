@@ -230,6 +230,12 @@ const SCRIPTS = [
     "Bạn bấm Kết nối ở trên nhé.",
   ],
   ["Tra việc của đội", ["service_viec_cua_doi_search_issues", { text: "đặt lịch" }], "Theo Việc của đội, AT-12 đang mở."],
+  [
+    "Tra quy định chung",
+    ["search", { text: "hồ sơ" }],
+    ["read_file", { path: "@Quy định chung/luu-tru.txt" }],
+    "Hồ sơ phải giữ 10 năm [[@Quy định chung/luu-tru.txt:3]].",
+  ],
   ["Ảnh ở vùng này", "Đã xem vùng bạn khoanh."],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],
   ["Đọc rất nhiều", "Đã đọc rất nhiều."],

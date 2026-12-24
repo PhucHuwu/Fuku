@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import { api, type Deleted, type Found, type Listed } from "../api";
+import { api, type Deleted, type Found, type Listed, type Reference } from "../api";
 import { FILE_KINDS, fileName, fold, kindOf, splitName, weight, when, type FileKind } from "../logic";
 import { askWhere } from "../settings";
 import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type IconName, type Item } from "../ui";
@@ -8,7 +8,7 @@ import { Shelf, Tabs } from "../shelf";
 import type { Shown } from "./Preview";
 import { moveUnsaved } from "./Review";
 
-type Part = "documents" | "files" | "trash";
+type Part = "documents" | "files" | "references" | "trash";
 /** All of them are as high, so that the page fits the window. */
 const ROW = { width: 330, height: 62 };
 
@@ -26,6 +26,9 @@ type Props = {
 
 export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onChat }: Props) {
   const [files, setFiles] = useState<Found[] | null>(null);
+  const [references, setReferences] = useState<Reference[]>([]);
+  /** The folder for reference whose files are shown. */
+  const [within, setWithin] = useState<string | null>(null);
   const [listed, setListed] = useState<Listed[] | null>(null);
   const [chosen, setPart] = useState<Part | null>(null);
   const [filter, setFilter] = useState("");
@@ -37,7 +40,12 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   const [trash, setTrash] = useState<Deleted[]>([]);
   const [exported, setExported] = useState<{ file: string; problems: string[] } | null>(null);
   const loadFiles = () => api.files(folder).then(setFiles, (error) => setProblem(String(error)));
-  useEffect(() => void loadFiles(), [folder]);
+  const loadReferences = () => api.references(folder).then(setReferences, (error) => setProblem(String(error)));
+  useEffect(() => {
+    void loadFiles();
+    void loadReferences();
+    setWithin(null);
+  }, [folder]);
   // These follow the documents.
   useEffect(() => {
     api.documents(folder).then(setListed, (error) => setProblem(String(error)));
@@ -56,10 +64,19 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   // Those whose sources have changed come first, as they need the user.
   const written = sorted(listed ?? [], (one) => one.name).sort((a, b) => (byName ? 0 : Number(b.name in outdated) - Number(a.name in outdated)));
   const found = sorted(files ?? [], (one) => one.path);
+  const referred = references.filter(({ key }) => within === null || !references.some((one) => one.key === within) || key === within).flatMap(({ files }) => files ?? []);
+  const outside = sorted(referred, (one) => one.path);
   const gone = trash.filter((one) => fits(one.name));
-  const names = part === "documents" ? (listed ?? []).map(({ name }) => name) : part === "files" ? (files ?? []).map(({ path }) => path) : trash.map(({ name }) => name);
+  const names =
+    part === "documents"
+      ? (listed ?? []).map(({ name }) => name)
+      : part === "files"
+        ? (files ?? []).map(({ path }) => path)
+        : part === "references"
+          ? referred.map(({ path }) => path)
+          : trash.map(({ name }) => name);
   const kinds = (Object.keys(FILE_KINDS) as FileKind[]).filter((kind) => names.some((name) => kindOf(name) === kind));
-  const current = [part, filter, kind, byName].join("|");
+  const current = [part, filter, kind, byName, within].join("|");
 
   /** `work` returns the name that the document has afterwards. */
   async function change(name: string, work: () => Promise<string | null>) {
@@ -92,6 +109,18 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
       for (const file of (await open({ multiple: true, title: "Thêm file vào dự án" })) ?? []) await api.attach(folder, file);
       await loadFiles();
     });
+  const refer = () =>
+    attempt(async () => {
+      const from = await open({ directory: true, title: "Chọn thư mục AI được đọc" });
+      if (!from) return;
+      await api.addLibrary(from, folder);
+      await loadReferences();
+    });
+  const changeReference = (work: () => Promise<unknown>) =>
+    attempt(async () => {
+      await work();
+      await loadReferences();
+    });
   const bringBack = (one: Deleted) =>
     attempt(async () => {
       const [kind, name] = await api.bringBack(folder, one.id);
@@ -117,7 +146,9 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
               ? "Tài liệu AI đã viết. Bấm để xem, sửa hoặc xuất ra Word, Excel, PDF."
               : part === "files"
                 ? "File có sẵn trong thư mục dự án mà AI dùng làm nguồn. Fuku không sửa chúng."
-                : "Tài liệu và cuộc trò chuyện đã xóa. Giữ 30 ngày."}
+                : part === "references"
+                  ? "Thư mục ngoài dự án mà bạn cho AI đọc, ví dụ quy định chung hoặc mã nguồn. AI chỉ đọc, không sửa được."
+                  : "Tài liệu và cuộc trò chuyện đã xóa. Giữ 30 ngày."}
           </p>
         </div>
         <div className="actions">
@@ -129,6 +160,11 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           {part === "files" && (
             <button title="Chép file vào thư mục dự án để AI đọc được" onClick={() => void bring()}>
               <Icon name="attach" /> Thêm file
+            </button>
+          )}
+          {part === "references" && (
+            <button onClick={() => void refer()}>
+              <Icon name="folder" /> Thêm thư mục
             </button>
           )}
           {part === "trash" && <Delete text="Dọn sạch" label="Dọn sạch thùng rác" onDelete={() => void forget(api.emptyTrash(folder))} />}
@@ -145,6 +181,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           tabs={[
             { id: "documents", name: "Đã viết", count: documents.length },
             { id: "files", name: "File của dự án", count: files?.length },
+            { id: "references", name: "Tham khảo", count: references.length },
             ...(trash.length > 0 ? [{ id: "trash" as const, name: "Thùng rác", count: trash.length }] : []),
           ]}
         />
@@ -226,20 +263,50 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           <Nothing icon="folder" text={files.length > 0 ? "Không có file nào như vậy." : "Thư mục dự án chưa có file nào. Bấm Thêm file để đưa tài liệu vào."} />
         ) : (
           <Shelf key={current} label="File của dự án" items={found} keyOf={(one) => one.path} {...ROW}>
-            {({ path, size, changed }) => (
-              <div className="row">
-                <button className="open" title={path} onClick={() => onShow({ kind: "file", path })}>
-                  <FileIcon path={path} />
-                  <span>
-                    <strong>{fileName(path)}</strong>
-                    <span className="muted">
-                      {[path.slice(0, -fileName(path).length - 1), weight(size), changed > 0 && `sửa ${when(changed)}`].filter(Boolean).join(" · ")}
-                    </span>
-                  </span>
-                </button>
-              </div>
-            )}
+            {(file) => <FileRow file={file} onShow={onShow} />}
           </Shelf>
+        )
+      ) : part === "references" ? (
+        references.length === 0 ? (
+          <Nothing icon="folder" text="Ngoài các thư mục bạn thêm ở đây, AI chỉ đọc được thư mục dự án. Bấm Thêm thư mục để cho AI đọc thêm một nơi." />
+        ) : (
+          <>
+            <ul className="references" aria-label="Thư mục tham khảo">
+              {references.map(({ key, place, everywhere, files }) => (
+                <li key={key} className={within === key ? "chosen" : undefined}>
+                  <button className="open" aria-pressed={within === key} title={place} onClick={() => setWithin(within === key ? null : key)}>
+                    <Icon name="folder" />
+                    <span>
+                      <strong>{fileName(place)}</strong>
+                      <span className={files ? "muted" : "late"}>{files ? `${files.length} file${everywhere ? " · mọi dự án" : ""}` : "Không mở được lúc này"}</span>
+                    </span>
+                  </button>
+                  <Menu
+                    label={`Tùy chọn cho ${fileName(place)}`}
+                    items={[
+                      everywhere
+                        ? {
+                            text: "Chỉ dùng ở dự án này",
+                            icon: "folder",
+                            act: () => void changeReference(() => api.switchExtension(key, null, false).then(() => api.switchExtension(key, folder, true))),
+                          }
+                        : { text: "Dùng ở mọi dự án", icon: "library", act: () => void changeReference(() => api.switchExtension(key, null, true)) },
+                      { text: "Bỏ khỏi dự án này", note: "Thư mục vẫn còn nguyên", icon: "close", act: () => void changeReference(() => api.dropReference(key, folder)) },
+                    ]}
+                  >
+                    <Icon name="more" />
+                  </Menu>
+                </li>
+              ))}
+            </ul>
+            {outside.length === 0 ? (
+              <Nothing icon="folder" text={referred.length > 0 ? "Không có file nào như vậy." : "Chưa thấy file nào đọc được ở đây."} />
+            ) : (
+              <Shelf key={current} label="File tham khảo" items={outside} keyOf={(one) => one.path} {...ROW}>
+                {(file) => <FileRow file={file} onShow={onShow} />}
+              </Shelf>
+            )}
+          </>
         )
       ) : (
         <section className="fill" aria-label="Thùng rác">
@@ -260,6 +327,20 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           </Shelf>
         </section>
       )}
+    </div>
+  );
+}
+
+function FileRow({ file: { path, size, changed }, onShow }: { file: Found; onShow: Props["onShow"] }) {
+  return (
+    <div className="row">
+      <button className="open" title={path} onClick={() => onShow({ kind: "file", path })}>
+        <FileIcon path={path} />
+        <span>
+          <strong>{fileName(path)}</strong>
+          <span className="muted">{[path.slice(0, -fileName(path).length - 1), weight(size), changed > 0 && `sửa ${when(changed)}`].filter(Boolean).join(" · ")}</span>
+        </span>
+      </button>
     </div>
   );
 }

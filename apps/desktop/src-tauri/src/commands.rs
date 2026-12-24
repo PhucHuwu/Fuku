@@ -811,7 +811,47 @@ pub fn add_service(
     desk.extensions.add_service(&title, &url, folder.as_deref())
 }
 
-/// Lets the agent read a folder that several projects share. Returns its key.
+/// A folder outside of the project that the agent may read.
+#[derive(Serialize)]
+pub struct Reference {
+    key: String,
+    place: PathBuf,
+    everywhere: bool,
+    /// Nothing when the folder cannot be opened now, such as on a drive that is not connected.
+    files: Option<Vec<Found>>,
+}
+
+#[tauri::command]
+pub async fn references(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Reference>> {
+    let project = desk.project(folder.clone())?;
+    let desk = Arc::clone(&desk);
+    blocking(move || {
+        let folder = folder.to_string_lossy();
+        let items = desk.extensions.list(Some(&folder));
+        let everywhere = |key: &str| items.iter().any(|item| item.key == key && item.everywhere);
+        let mut listed = project.files.list_references();
+        let folders = desk.extensions.references(&folder).into_iter();
+        let folders = folders.map(|(key, _, place)| {
+            let found = listed.iter_mut().find(|(known, _)| *known == place);
+            Reference {
+                everywhere: everywhere(&key),
+                files: found.and_then(|(_, files)| files.take()),
+                key,
+                place,
+            }
+        });
+        Ok(folders.collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn drop_reference(desk: OnDesk, key: String, folder: String) -> Answer {
+    desk.forget();
+    desk.extensions.drop_reference(&key, &folder)
+}
+
+/// Lets the agent read a folder outside of the project. Returns its key.
 #[tauri::command]
 pub fn add_library(desk: OnDesk, from: PathBuf, folder: Option<String>) -> Answer<String> {
     desk.forget();
