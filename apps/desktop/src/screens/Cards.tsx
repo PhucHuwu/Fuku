@@ -38,7 +38,7 @@ export function Questions({ questions, onAnswer }: { questions: Question[]; onAn
         <fieldset key={index}>
           <legend>{question}</legend>
           {multiple && <small className="muted">Chọn được nhiều ý</small>}
-          <div className="answers">
+          <div className="answers" role={multiple ? "group" : "radiogroup"} aria-label={question}>
             {options.map((option) => (
               <button
                 key={option}

@@ -49,7 +49,7 @@ Người dùng có mẫu SRS riêng thì theo mẫu đó, dùng danh sách này 
 11. **Môi trường và triển khai**: **deployment diagram** (`deployment`), cấu hình tối thiểu, trình duyệt và thiết bị hỗ trợ, chuyển dữ liệu cũ nếu có.
 12. **Tiêu chí nghiệm thu**: điều kiện để nhận bàn giao, cách kiểm chứng từng nhóm yêu cầu.
 13. **Traceability matrix**: Mục tiêu hoặc nguồn, Use case, Quy tắc, Màn hình, Thực thể. Mỗi use case một dòng.
-14. **Điểm cần xác nhận**: bảng STT, Nội dung, Ảnh hưởng tới, Người trả lời.
+14. **Điểm cần xác nhận**: bảng STT, Nội dung, Đề xuất, Ảnh hưởng tới, Người trả lời.
 
 Chương hoặc biểu đồ nào không hợp với dự án thì vẫn ghi một câu "Không áp dụng vì …", ví dụ "State diagram: không áp dụng vì không đối tượng nào có từ 3 trạng thái". Đừng dùng câu này để bớt việc. Không nguồn nào nói mà vẫn cần, như wireframe hoặc deployment diagram, thì đề xuất và ghi "(Giả định, cần xác nhận)", đừng bỏ trống trong im lặng.
 

@@ -97,7 +97,7 @@ impl Line {
         self.text.split(" | ").map(str::trim).collect()
     }
 
-    fn headers(&self) -> Vec<String> {
+    pub(crate) fn headers(&self) -> Vec<String> {
         let headers = self
             .head
             .split(" | ")
@@ -132,6 +132,13 @@ impl Line {
         let cells = self.cells();
         let name = cells.len() == 2 && marks(cells[0]).next().is_none();
         (name || ID.is_match(cells[0])).then_some(cells[0])
+    }
+
+    /// The answer that the agent would choose. A dash means that it knows none.
+    fn proposal(&self) -> Option<String> {
+        let cell = self.below(|name| name.contains("đề xuất") && !name.starts_with("người"))?;
+        let words = MARK.replace_all(cell, "").trim().to_string();
+        words.contains(char::is_alphanumeric).then_some(words)
     }
 
     /// Something that nobody has answered, in a table with questions.
@@ -214,8 +221,7 @@ impl Project {
             let place = [Some(&chapter[..]), line.row()];
             let place = place.into_iter().flatten().filter(|one| !one.is_empty());
             let place = place.collect::<Vec<_>>().join(" · ");
-            let proposal = line.below(|name| name.contains("đề xuất"));
-            let proposal = proposal.filter(|cell| !cell.is_empty());
+            let proposal = line.proposal();
             for text in found {
                 let same: String = text.to_lowercase().split_whitespace().collect();
                 if text.is_empty() || !known.insert(same) {
@@ -226,7 +232,7 @@ impl Project {
                     place: place.clone(),
                     text,
                     options,
-                    proposal: proposal.map(Into::into),
+                    proposal: proposal.clone(),
                     remark: !listed,
                 });
             }
@@ -336,6 +342,21 @@ mod tests {
         wanted.options = vec!["A. Có".into(), "B. Không".into()];
         wanted.proposal = Some("A, trước 24 giờ".into());
         assert_eq!(open("Câu hỏi làm rõ.xlsx", text), [wanted]);
+    }
+
+    #[test]
+    fn the_agent_proposes_answers() {
+        let text = "# SRS\n\n## Điểm cần xác nhận\n\n\
+            | STT | Nội dung | Đề xuất | Người đề xuất |\n|---|---|---|---|\n\
+            | 1 | Hủy trước bao lâu? | 24 giờ (Giả định, cần xác nhận) [[a.txt:1]] | Lan |\n\
+            | 2 | Danh sách bác sĩ lấy từ đâu? | – | Lan |\n\
+            | 3 | Ai duyệt? | | Lan |\n";
+        let points = open("SRS.docx", text);
+        let proposals = points.iter().map(|point| point.proposal.as_deref());
+        assert_eq!(proposals.collect::<Vec<_>>(), [Some("24 giờ"), None, None]);
+        let named = text.replace("| Đề xuất |", "| Ghi chú |");
+        let points = open("SRS.docx", &named);
+        assert!(points.iter().all(|point| point.proposal.is_none()));
     }
 
     #[test]

@@ -174,12 +174,16 @@ export function choicesOf({ text, options, proposal }: Point): { choices: string
     const letter = proposal?.match(/^([A-H])(?!\p{L})/u)?.[1];
     return { choices: options, proposed: options.find((option) => letter && option.startsWith(letter)) ?? null };
   }
-  if (proposal) return { choices: [proposal], proposed: proposal };
   const questions = text.match(/[^.?!]*\?/g) ?? [];
-  if (questions.length === 0) return { choices: [AGREED], proposed: null };
   // One answer cannot be for two questions.
-  const closed = questions.length === 1 && /\s(đúng |phải )?không\?$/.exec(questions[0]!.normalize());
-  return { choices: closed ? (closed[1] ? ["Đúng", "Không đúng"] : ["Có", "Không"]) : [], proposed: null };
+  const closed = questions.length === 1 ? /\s(đúng |phải )?không\?$/.exec(questions[0]!.normalize()) : null;
+  const [yes, no] = closed?.[1] ? ["Đúng", "Không đúng"] : ["Có", "Không"];
+  if (proposal) {
+    const other = /^(không|chưa)(?!\p{L})/iu.test(proposal.normalize()) ? yes : no;
+    return { choices: closed ? [proposal, other] : [proposal], proposed: proposal };
+  }
+  if (questions.length === 0) return { choices: [AGREED], proposed: null };
+  return { choices: closed ? [yes, no] : [], proposed: null };
 }
 
 const STAGES: Record<Stage, string> = { review: "Chờ duyệt", approved: "Đã duyệt" };
