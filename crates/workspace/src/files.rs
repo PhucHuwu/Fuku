@@ -321,8 +321,7 @@ impl Files {
 
     /// Keeps a picture that the user pasted. Returns its path in the project.
     pub fn paste(&self, name: &str, data: &[u8]) -> Result<String> {
-        let bad = |char: char| char.is_control() || "\\/:*?\"<>|".contains(char);
-        if name.is_empty() || name.starts_with('.') || name.contains(bad) {
+        if name.is_empty() || name.starts_with('.') || name.contains(not_in_names) {
             return Err("Tên ảnh không hợp lệ.".into());
         }
         if data.len() as u64 > LARGEST_PICTURE {
@@ -331,6 +330,39 @@ impl Files {
         let (end, data) = pictures::for_document(data.into())
             .filter(|(_, data)| pictures::size(data).is_some())
             .ok_or("Không đọc được ảnh vừa dán.")?;
+        self.keep(name, end, &data)
+    }
+
+    /// Keeps a long text that the user pasted, under the name of its first line. Returns its path in the project.
+    pub fn paste_text(&self, text: &str) -> Result<String> {
+        const LONGEST: usize = 40;
+        if text.len() as u64 > LARGEST_SEARCHED {
+            return Err("Đoạn dán dài hơn 2 MB. Hãy lưu thành file trong thư mục dự án.".into());
+        }
+        let line = text.lines().find(|line| !line.trim().is_empty());
+        // Sources are written in brackets.
+        let bad = |char| not_in_names(char) || "[]".contains(char);
+        let line = line.unwrap_or_default().replace(bad, " ");
+        let mut name = String::new();
+        for word in line.split_whitespace() {
+            if name.chars().count() + word.chars().count() > LONGEST {
+                break;
+            }
+            name = format!("{name} {word}");
+        }
+        let name = name.trim_matches([' ', '.']);
+        let name = match name {
+            "" => "Đoạn dán".into(),
+            _ => format!("{name} (đoạn dán)"),
+        };
+        if self.is_private(&name) {
+            return Err("Đoạn dán có tên nằm trong danh sách riêng tư ở Cài đặt.".into());
+        }
+        self.keep(&name, "txt", text.as_bytes())
+    }
+
+    /// Saves something for the agent to read, and never over something else.
+    fn keep(&self, name: &str, end: &str, data: &[u8]) -> Result<String> {
         let folder = self.root.join(OWN).join(ATTACHED);
         let names = (1..).map(|number| match number {
             1 => format!("{name}.{end}"),
@@ -342,7 +374,7 @@ impl Files {
             .expect("there is always another number");
         fs::create_dir_all(&folder)
             .and_then(|()| fs::write(folder.join(&name), data))
-            .map_err(|error| format!("Không lưu được ảnh: {error}"))?;
+            .map_err(|error| format!("Không lưu được phần vừa dán: {error}"))?;
         Ok(format!("{OWN}/{ATTACHED}/{name}"))
     }
 
@@ -566,6 +598,11 @@ fn overview(files: &[Found], folder: &str, most: usize) -> String {
         let _ = writeln!(text, "{name}/ ({count} file)");
     }
     text
+}
+
+/// Characters that a system does not allow in the name of a file.
+pub(crate) fn not_in_names(char: char) -> bool {
+    char.is_control() || "\\/:*?\"<>|".contains(char)
 }
 
 fn relative(root: &Path, path: &Path) -> String {
@@ -930,5 +967,26 @@ mod tests {
         }
         fs::write(files.root().join("hỏng.png"), "x").unwrap();
         assert!(files.show("hỏng.png", 0).is_err() && files.picture("Biên bản.txt").is_err());
+    }
+
+    #[test]
+    fn long_texts_are_kept_under_their_first_line() {
+        let (_folder, files) = project();
+        let text =
+            "\n  Họp [lần 2]: chốt lịch/ca khám của phòng khám đa khoa An Tâm\nMỗi ca 20 phút\n";
+        let path = files.paste_text(text).unwrap();
+        let name = ".fuku/attached/Họp lần 2 chốt lịch ca khám của phòng";
+        assert_eq!(path, format!("{name} (đoạn dán).txt"));
+        assert_eq!(
+            files.read(&path).unwrap().passages[1].text,
+            "Mỗi ca 20 phút"
+        );
+        let again = files.paste_text(text).unwrap();
+        assert_eq!(again, format!("{name} (đoạn dán) (2).txt"));
+        let nameless = files.paste_text(&"a".repeat(50)).unwrap();
+        assert_eq!(nameless, ".fuku/attached/Đoạn dán.txt");
+        assert!(files.paste_text(&"a ".repeat(2_000_000)).is_err());
+        files.set_private(&["họp*".into()]);
+        assert!(files.paste_text(text).is_err());
     }
 }

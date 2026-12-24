@@ -1,17 +1,22 @@
 // How the app looks and behaves on this computer.
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
-import { save } from "@tauri-apps/plugin-dialog";
+import { save as askFile } from "@tauri-apps/plugin-dialog";
+import { load, save } from "./kept";
 import type { Price } from "./logic";
 
 /** What a shortcut does. */
-export type Act = "search" | "new" | "sidebar" | "settings" | "preview";
+export type Act = "search" | "find" | "new" | "sidebar" | "settings" | "preview";
 
 export type Settings = {
   theme: "system" | "light" | "dark";
   zoom: number;
   /** Goes on with the last project when Fuku starts. */
   reopen: boolean;
+  /** Goes on with the last conversation and document of a project. */
+  resume: boolean;
+  /** Keeps what was typed and not sent or saved. */
+  drafts: boolean;
   /** Lets the icon in the taskbar blink when the agent is done. */
   notify: boolean;
   /** Plays a sound when the agent is done. */
@@ -43,6 +48,8 @@ export type Settings = {
   spent: boolean;
   /** Lets a new message stop the answer that is being written, instead of waiting. */
   interrupt: boolean;
+  /** Attaches a long text as a file when it is pasted. */
+  longAsFile: boolean;
   /** Tokens a day after which Fuku warns. 0 for never. */
   budget: number;
   /** In dollars for a million tokens, by model. The user knows what they pay. */
@@ -57,6 +64,8 @@ export const USUAL: Settings = {
   theme: "system",
   zoom: 1,
   reopen: true,
+  resume: true,
+  drafts: true,
   notify: true,
   sound: false,
   enter: true,
@@ -73,19 +82,12 @@ export const USUAL: Settings = {
   spelling: false,
   spent: true,
   interrupt: false,
+  longAsFile: true,
   budget: 0,
   prices: {},
   hidden: {},
-  keys: { search: "ctrl+k", new: "ctrl+n", sidebar: "ctrl+b", settings: "ctrl+,", preview: "ctrl+j" },
+  keys: { search: "ctrl+k", find: "ctrl+f", new: "ctrl+n", sidebar: "ctrl+b", settings: "ctrl+,", preview: "ctrl+j" },
 };
-
-function load<T>(name: string, usual: T): T {
-  try {
-    return (JSON.parse(localStorage.getItem(name) ?? "null") as T | null) ?? usual;
-  } catch {
-    return usual;
-  }
-}
 
 export function loadSettings(): Settings {
   const kept = load<Partial<Settings>>(NAME, {});
@@ -104,23 +106,19 @@ function choices(): Record<string, boolean> {
 export const isProfessional = (folder: string) => choices()[folder] ?? loadSettings().professional;
 
 export function setProfessional(folder: string, on: boolean) {
-  localStorage.setItem(PROFESSIONAL, JSON.stringify({ ...choices(), [folder]: on }));
+  save(PROFESSIONAL, { ...choices(), [folder]: on });
 }
 
-const REQUESTS = "requests";
+/** Tells that something else than the page with the settings has changed them. */
+export const CHANGED = "settings-changed";
 
-/** Messages that the user wants to send again, newest first. */
-export const loadRequests = () => load<string[]>(REQUESTS, []);
-
-export function saveRequests(requests: string[]) {
-  localStorage.setItem(REQUESTS, JSON.stringify(requests));
+export function changeSettings(next: Partial<Settings>) {
+  applySettings({ ...loadSettings(), ...next });
+  dispatchEvent(new Event(CHANGED));
 }
-
-export const keepRequest = (text: string) => saveRequests([text.trim(), ...loadRequests().filter((one) => one !== text.trim())]);
-export const forgetRequest = (text: string) => saveRequests(loadRequests().filter((one) => one !== text));
 
 export function applySettings(settings: Settings) {
-  localStorage.setItem(NAME, JSON.stringify(settings));
+  save(NAME, settings);
   const theme = settings.theme === "system" ? null : settings.theme;
   const page = document.documentElement;
   page.style.colorScheme = theme ?? "";
@@ -173,5 +171,5 @@ export function callUser() {
 export function askWhere(name: string, kind: string): Promise<string | null> {
   const { exports } = loadSettings();
   const line = exports.includes("\\") ? "\\" : "/";
-  return save({ defaultPath: exports ? exports.replace(/[\\/]$/, "") + line + name : name, filters: [{ name: kind, extensions: [name.split(".").at(-1)!] }] });
+  return askFile({ defaultPath: exports ? exports.replace(/[\\/]$/, "") + line + name : name, filters: [{ name: kind, extensions: [name.split(".").at(-1)!] }] });
 }

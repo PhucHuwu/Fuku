@@ -9,7 +9,7 @@ use fuku_diagram::{
 use regex::Regex;
 
 use crate::{
-    Files, Now, Outdated, Project, Reading, Result, Source, latex,
+    Document, Files, Now, Outdated, Project, Reading, Result, Source, latex,
     markdown::{Block, Drawing, Parsed, parse, plain},
 };
 
@@ -117,6 +117,14 @@ fn from_markdown(text: &str, files: &Files) -> Vec<Line> {
     found
 }
 
+pub(crate) fn lines_of(document: &Document, files: &Files) -> Vec<Line> {
+    if document.latex() {
+        latex::lines(&document.text)
+    } else {
+        from_markdown(&document.text, files)
+    }
+}
+
 fn from_reading(reading: &Reading) -> Vec<Line> {
     let line = |passage: &crate::Passage| Line {
         text: passage.text.clone(),
@@ -131,11 +139,7 @@ impl Project {
     /// A document written in Fuku, or a file of the project.
     fn lines(&self, name: &str) -> Result<Vec<Line>> {
         if let Ok(document) = self.documents.load(name, None) {
-            return Ok(if document.latex() {
-                latex::lines(&document.text)
-            } else {
-                from_markdown(&document.text, &self.files)
-            });
+            return Ok(lines_of(&document, &self.files));
         }
         self.files.read(name).map(|reading| from_reading(&reading))
     }

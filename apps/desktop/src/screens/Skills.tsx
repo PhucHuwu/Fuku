@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { api, type Role, type Skill } from "../api";
 import { fileName, fold } from "../logic";
-import { askWhere, forgetRequest, loadRequests } from "../settings";
+import { forgetPrompt, keepPrompt, loadPrompts, outlined, READY, type Prompt } from "../prompts";
+import { askWhere } from "../settings";
 import { Delete, Dialog, Icon, Problem, Rich, SkillIcon } from "../ui";
 import { Shelf, Tabs } from "../shelf";
+import { PromptForm } from "./Prompts";
 
 export const ROLES: { role: Role; name: string }[] = [
   { role: "ba", name: "BA" },
@@ -11,22 +13,28 @@ export const ROLES: { role: Role; name: string }[] = [
   { role: "common", name: "Dùng chung" },
 ];
 
-type Part = Role | "all" | "own" | "requests";
-const groupOf = (skill: Skill) => (skill.own ? "Đã thêm" : ROLES.find(({ role }) => role === skill.role)!.name);
+export type Part = Role | "all" | "own" | "prompts";
+const nameOf = (wanted: Role) => ROLES.find(({ role }) => role === wanted)!.name;
+/** A ready prompt is for a role. */
+type Offered = Prompt & { role?: Role };
 
 type Props = {
+  part: Part;
+  onPart: (part: Part) => void;
   skills: Skill[];
   canUse: boolean;
   onUse: (skill: Skill) => void;
-  /** Starts a conversation with this text. */ onStart: (text: string) => void;
+  onPrompt: (prompt: Prompt) => void;
   onMarket: () => void;
   onChange: () => Promise<unknown>;
 };
 
-export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: Props) {
+export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, onMarket, onChange }: Props) {
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
-  const [requests, setRequests] = useState(loadRequests);
+  const [prompts, setPrompts] = useState(loadPrompts);
+  /** The prompt in the form, or nothing in it for a new one. */
+  const [written, setWritten] = useState<Offered | "new" | null>(null);
 
   const attempt = async (work: () => Promise<unknown>) => {
     setProblem("");
@@ -45,7 +53,8 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
       await api.exportSkill(skill.id, file);
       setDone(`Đã lưu ${fileName(file)}. Người nhận thêm vào ở Marketplace, mục Từ file .zip.`);
     });
-  const [part, setPart] = useState<Part>("all");
+  // Another project may have no skills of its own.
+  const part = chosen === "own" && !skills.some((skill) => skill.own) ? "all" : chosen;
   const [wanted, setWanted] = useState("");
   const [shown, setShown] = useState<Skill | null>(null);
   const words = fold(wanted).split(/\s+/).filter(Boolean);
@@ -54,7 +63,7 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
     fits(`${skill.title} ${skill.description}`),
   );
   const within = (part: Part) => found.filter((skill) => part === "all" || (part === "own" ? skill.own : !skill.own && skill.role === part));
-  const kept = requests.filter(fits);
+  const offered: Offered[] = [...prompts, ...READY].filter(({ title, text }) => fits(`${title} ${text}`));
   const use = canUse ? undefined : "Hãy mở một dự án trước";
   const sample = skills.find((skill) => skill.id === "learn-sample");
 
@@ -62,17 +71,29 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
     <div className="page fit">
       <header className="top">
         <div>
-          <h1>Skill</h1>
-          <p className="muted">Mỗi skill dạy AI cách làm một loại tài liệu. AI tự chọn skill hợp với yêu cầu, hoặc bạn gõ / trong khung chat để chọn.</p>
+          <h1>{part === "prompts" ? "Prompt" : "Skill"}</h1>
+          <p className="muted">
+            {part === "prompts"
+              ? "Câu yêu cầu viết sẵn, có chỗ để điền mỗi lần dùng. Gõ / trong khung chat để chọn."
+              : "Mỗi skill dạy AI cách làm một loại tài liệu. AI tự chọn skill hợp với yêu cầu, hoặc bạn gõ / trong khung chat để chọn."}
+          </p>
         </div>
         <div className="actions">
-          <button onClick={onMarket}>
-            <Icon name="market" /> Thêm từ Marketplace
-          </button>
-          {sample && (
-            <button className="primary" disabled={!canUse} title={use} onClick={() => onUse(sample)}>
-              Tạo từ tài liệu mẫu
+          {part === "prompts" ? (
+            <button className="primary" onClick={() => setWritten("new")}>
+              Tạo prompt
             </button>
+          ) : (
+            <>
+              <button onClick={onMarket}>
+                <Icon name="market" /> Thêm từ Marketplace
+              </button>
+              {sample && (
+                <button className="primary" disabled={!canUse} title={use} onClick={() => onUse(sample)}>
+                  Tạo từ tài liệu mẫu
+                </button>
+              )}
+            </>
           )}
         </div>
       </header>
@@ -80,41 +101,52 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
         <Tabs
           label="Nhóm skill"
           chosen={part}
-          onChoose={setPart}
+          onChoose={onPart}
           tabs={[
             { id: "all", name: "Tất cả", count: found.length },
             ...(skills.some((skill) => skill.own) ? [{ id: "own" as const, name: "Đã thêm", count: within("own").length }] : []),
             ...ROLES.map(({ role, name }) => ({ id: role, name, count: within(role).length })),
-            ...(requests.length > 0 ? [{ id: "requests" as const, name: "Prompt đã lưu", count: kept.length }] : []),
+            { id: "prompts", name: "Prompt", count: offered.length },
           ]}
         />
-        <input type="search" aria-label="Tìm skill" placeholder="Tìm skill" value={wanted} onChange={(event) => setWanted(event.target.value)} />
+        <input
+          type="search"
+          aria-label="Tìm skill"
+          placeholder={part === "prompts" ? "Tìm prompt" : "Tìm skill"}
+          value={wanted}
+          onChange={(event) => setWanted(event.target.value)}
+        />
       </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {done && <div className="notice good">{done}</div>}
-      {part === "requests" ? (
-        <Shelf key={`requests ${wanted}`} label="Prompt đã lưu" items={kept} keyOf={(text) => text} width={290} height={112}>
-          {(text) => (
-            <article className="ware" aria-label={text}>
-              <header>
-                <span className="gone">
-                  <Icon name="remember" /> <span className="muted">Prompt đã lưu</span>
-                </span>
-                <Delete
-                  label={`Xóa yêu cầu ${text}`}
-                  onDelete={() => {
-                    forgetRequest(text);
-                    setRequests(loadRequests());
-                  }}
-                />
-                <button disabled={!canUse} title={use} onClick={() => onStart(text)}>
-                  Dùng
-                </button>
-              </header>
-              <p title={text}>{text}</p>
-            </article>
-          )}
-        </Shelf>
+      {part === "prompts" ? (
+        offered.length > 0 ? (
+          <Shelf key={`prompts ${wanted}`} label="Prompt" items={offered} keyOf={({ role, text }) => `${role} ${text}`} width={290} height={112}>
+            {(prompt) => (
+              <article className="ware" aria-label={prompt.title}>
+                <header>
+                  <button className="open" title="Xem và sửa" onClick={() => setWritten(prompt)}>
+                    <span className="tile">
+                      <Icon name="remember" />
+                    </span>
+                    <span>
+                      <strong>{prompt.title}</strong>
+                      <span className="muted">{prompt.role ? `Có sẵn · ${nameOf(prompt.role)}` : "Của bạn"}</span>
+                    </span>
+                  </button>
+                  <button disabled={!canUse} title={use} onClick={() => onPrompt(prompt)}>
+                    Dùng
+                  </button>
+                </header>
+                <p className="muted" title={outlined(prompt.text)}>
+                  {outlined(prompt.text)}
+                </p>
+              </article>
+            )}
+          </Shelf>
+        ) : (
+          <p className="muted">Không tìm thấy prompt nào. Thử từ khác, hoặc tạo prompt của bạn.</p>
+        )
       ) : within(part).length === 0 ? (
         <p className="muted">Không tìm thấy skill nào. Thử từ khác, hoặc xem trong Marketplace.</p>
       ) : (
@@ -126,7 +158,7 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
                   <SkillIcon id={skill.id} title={skill.title} />
                   <span>
                     <strong title={skill.title}>{skill.title}</strong>
-                    <span className="muted">{groupOf(skill)}</span>
+                    <span className="muted">{skill.own ? "Đã thêm" : nameOf(skill.role)}</span>
                   </span>
                 </button>
                 <button disabled={!canUse} title={use} onClick={() => onUse(skill)}>
@@ -139,6 +171,27 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
             </article>
           )}
         </Shelf>
+      )}
+      {written && (
+        <PromptForm
+          prompt={written === "new" ? undefined : written}
+          title={written === "new" ? "Tạo prompt" : written.role ? "Sửa thành prompt của bạn" : "Sửa prompt"}
+          onClose={() => setWritten(null)}
+          onSave={(prompt) => {
+            keepPrompt(prompt, written === "new" || written.role ? undefined : written);
+            setPrompts(loadPrompts());
+            setWritten(null);
+          }}
+          onDelete={
+            written === "new" || written.role
+              ? undefined
+              : () => {
+                  forgetPrompt(written);
+                  setPrompts(loadPrompts());
+                  setWritten(null);
+                }
+          }
+        />
       )}
       {shown && (
         <Dialog title={shown.title} onClose={() => setShown(null)}>

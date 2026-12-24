@@ -2,14 +2,18 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, sourceFiles, type Memory, type Part, type Skill, type Spent, type Usage } from "../api";
-import { accountName, clock, day, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens } from "../logic";
+import { accountName, clock, day, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens, withSkill } from "../logic";
 import { EFFORT_NAMES, modelItems } from "../models";
-import { loadRequests, loadSettings } from "../settings";
+import { loadTyped } from "../place";
+import { loadPrompts, outlined, READY, type Prompt } from "../prompts";
+import { loadSettings } from "../settings";
 import { Brand } from "../brands";
 import { FileIcon, Icon, Menu, Panel, SkillIcon, type Item } from "../ui";
 import type { Draft, Props } from "./Chat";
 
 const MOST_OFFERED = 30;
+/** A pasted text with more characters becomes a file. */
+const LONG = 2500;
 
 type Offer = { key: string; icon: React.ReactNode; title: string; note: string; act: () => void };
 
@@ -49,6 +53,7 @@ export function Composer(props: ComposerProps) {
     running,
     sending,
     onDraft,
+    onPrompt,
     onProblem,
     onSend,
   } = props;
@@ -78,12 +83,14 @@ export function Composer(props: ComposerProps) {
   const [files, setFiles] = useState<string[] | null>(null);
   const wanted = /^\/([^\n]*)$/.exec(draft.text)?.[1];
   const named = mention(draft.text, caret);
+  const offer = (prompt: Prompt): Offer[] =>
+    fold(`${prompt.title} ${prompt.text}`).includes(fold(wanted!))
+      ? [{ key: `p ${prompt.text}`, icon: <Icon name="remember" />, title: prompt.title, note: `Prompt: ${outlined(prompt.text)}`, act: () => onPrompt(prompt) }]
+      : [];
   const offered: Offer[] =
     wanted !== undefined
       ? [
-          ...loadRequests()
-            .filter((text) => fold(text).includes(fold(wanted)))
-            .map((text) => ({ key: `r ${text}`, icon: <Icon name="remember" />, title: text, note: "Prompt đã lưu", act: () => change({ text }) })),
+          ...loadPrompts().flatMap(offer),
           ...skills
             .filter((skill) => fold(`${skill.title} ${skill.id}`).includes(fold(wanted)))
             .map((skill) => ({
@@ -93,6 +100,7 @@ export function Composer(props: ComposerProps) {
               note: skill.description,
               act: () => pick(skill),
             })),
+          ...READY.flatMap(offer),
         ]
       : named
         ? [
@@ -111,11 +119,16 @@ export function Composer(props: ComposerProps) {
       );
   }, [folder, mentioning]);
 
+  /** What the user has typed. Another text was put there. */
+  const typed = useRef<string | null>(null);
   useEffect(() => {
-    const box = input.current;
-    box?.focus();
-    box?.setSelectionRange(box.value.length, box.value.length);
-  }, [draft.skill, draft.quote]);
+    if (draft.text === typed.current) return;
+    typed.current = draft.text;
+    const box = input.current!;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  }, [draft.text]);
+  useEffect(() => input.current?.focus(), [draft.skill, draft.quote]);
   useEffect(() => setMarked(0), [wanted, named?.words]);
 
   const add = (path: string) => onDraft((draft) => (draft.files.includes(path) ? draft : { ...draft, files: [...draft.files, path] }));
@@ -139,6 +152,22 @@ export function Composer(props: ComposerProps) {
       }
     }
   };
+  /** The text of the file that was just made from the clipboard. */
+  const [pasted, setPasted] = useState<{ path: string; text: string } | null>(null);
+  const pasteText = async (text: string) => {
+    try {
+      const path = await api.pasteText(folder, text);
+      add(path);
+      setPasted({ path, text });
+    } catch (error) {
+      onProblem(String(error));
+    }
+  };
+  const putPasted = () => {
+    const { path, text } = pasted!;
+    setPasted(null);
+    onDraft((draft) => ({ ...draft, text: draft.text ? `${draft.text}\n\n${text}` : text, files: draft.files.filter((file) => file !== path) }));
+  };
   const latest = useRef(attach);
   latest.current = attach;
   useEffect(() => {
@@ -152,7 +181,32 @@ export function Composer(props: ComposerProps) {
     const files = await open({ multiple: true, title: "Đính kèm tài liệu" });
     if (files) await attach(files);
   };
-  const pick = (skill: Skill) => change({ skill: skill.id, text: skill.example });
+  const pick = (skill: Skill) => onDraft((draft) => withSkill(draft, skill, skills));
+  /** What was written before in this project, and which of it is in the field. */
+  const recalled = useRef<{ texts: string[]; at: number } | null>(null);
+  /** Goes to an older or a newer one, when the field is empty or has one of them unchanged. Elsewhere in it the keys move the caret. */
+  const recall = (older: boolean): boolean => {
+    const last = recalled.current;
+    const going = last !== null && draft.text === last.texts[last.at];
+    if (!going && (draft.text || !older)) return false;
+    const { selectionStart, selectionEnd } = input.current!;
+    const beyond = older ? draft.text.slice(0, selectionStart) : draft.text.slice(selectionEnd);
+    if (selectionEnd < draft.text.length && beyond.includes("\n")) return false;
+    const texts = going ? last.texts : loadTyped(folder);
+    if (texts.length === 0) return false;
+    const at = going ? Math.min(last.at + (older ? 1 : -1), texts.length - 1) : 0;
+    recalled.current = { texts, at };
+    change({ text: texts[at] ?? "" });
+    return true;
+  };
+  const abilities = (): Item[] => {
+    const prompts = (group: string, all: Prompt[]) => all.map((prompt) => ({ group, text: prompt.title, icon: "remember" as const, act: () => onPrompt(prompt) }));
+    return [
+      ...skills.map((skill) => ({ group: "Skill", text: skill.title, icon: <SkillIcon id={skill.id} title={skill.title} />, act: () => pick(skill) })),
+      ...prompts("Prompt của bạn", loadPrompts()),
+      ...prompts("Prompt có sẵn", READY),
+    ];
+  };
   /** Puts text in the place of what was typed after the @, or attaches a file. */
   const put = (text: string, file?: string) => {
     if (!named) return;
@@ -166,7 +220,7 @@ export function Composer(props: ComposerProps) {
     <div className={hovering ? "composer hovering" : "composer"}>
       {hovering && <div className="drop">Thả file để đính kèm</div>}
       {offered.length > 0 && (
-        <ul className="offer" role="listbox" aria-label={named ? "File và tài liệu" : "Skill"}>
+        <ul className="offer" role="listbox" aria-label={named ? "File và tài liệu" : "Skill và prompt"}>
           {offered.map((offer, index) => (
             <li
               key={offer.key}
@@ -196,6 +250,14 @@ export function Composer(props: ComposerProps) {
           ))}
         </div>
       )}
+      {pasted && draft.files.includes(pasted.path) && (
+        <p className="pasted" role="status">
+          Đoạn dán dài {pasted.text.length.toLocaleString("vi")} ký tự nên đã thành file.
+          <button className="quiet" onClick={putPasted}>
+            Dán vào tin nhắn
+          </button>
+        </p>
+      )}
       <textarea
         ref={input}
         rows={2}
@@ -212,13 +274,19 @@ export function Composer(props: ComposerProps) {
         }
         value={draft.text}
         onChange={(event) => {
+          typed.current = event.target.value;
           setCaret(event.target.selectionStart);
           change({ text: event.target.value });
         }}
         onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
         onPaste={(event) => {
           // Word and Excel offer a picture of the text as well.
-          if (event.clipboardData.getData("text/plain").trim()) return;
+          const text = event.clipboardData.getData("text/plain");
+          if (text.trim()) {
+            if (text.length <= LONG || !loadSettings().longAsFile) return;
+            event.preventDefault();
+            return void pasteText(text);
+          }
           const pictures = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
           if (pictures.length === 0) return;
           event.preventDefault();
@@ -231,6 +299,8 @@ export function Composer(props: ComposerProps) {
           if (offered.length > 0 && step) {
             event.preventDefault();
             setMarked((marked) => (marked + step + offered.length) % offered.length);
+          } else if (step && !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) && recall(step < 0)) {
+            event.preventDefault();
           } else if (event.key === "Enter" && !event.shiftKey && offered[marked]) {
             event.preventDefault();
             offered[marked].act();
@@ -248,9 +318,9 @@ export function Composer(props: ComposerProps) {
         <button className="icon" aria-label="Đính kèm tài liệu" title="Đính kèm tài liệu" onClick={() => void choose()}>
           <Icon name="attach" />
         </button>
-        <button className="quiet" aria-label="Skill" title="Chọn skill" onClick={() => change({ text: "/" })}>
+        <Menu label="Chọn skill hoặc prompt" className="quiet" items={abilities}>
           <Icon name="skill" /> <span>Skill</span>
-        </button>
+        </Menu>
         <button
           className="quiet toggle"
           aria-pressed={professional}
@@ -412,7 +482,7 @@ function InMind({ context, limits, spent, busy, onCompact, onUsage }: MemoryProp
                 <strong>{tokens(spent.input + spent.output)}</strong> token: input {tokens(spent.input)}
                 {spent.cached > 0 && ` (${tokens(spent.cached)} từ cache, rẻ hơn)`}, output {tokens(spent.output)}.
               </p>
-              <p className="muted">Lớn hơn context vì mỗi lần dùng công cụ, AI đọc lại toàn bộ phần đang nhớ.</p>
+              <p className="muted">Lớn hơn context vì mỗi lần dùng tool, AI đọc lại toàn bộ phần đang nhớ.</p>
             </>
           )}
           {limits.length > 0 && <h2>Hạn mức của gói</h2>}

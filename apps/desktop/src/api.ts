@@ -69,6 +69,14 @@ export type Change = { name: string; version: number | null };
 export type Heading = { id: string; title: string; changed: number; pinned: boolean };
 
 export type Hit = { id: string; title: string; excerpt: string | null };
+/** A document or file with some words in it. */
+export type Mention = {
+  name: string;
+  /** The first passage of a file with them, from 1 on. */
+  first: number;
+  count: number;
+  excerpt: string;
+};
 
 export type Overview = { conversations: Heading[]; documents: string[]; answering: string | null };
 
@@ -225,6 +233,8 @@ export const api = {
   renameConversation: (folder: string, id: string, name: string) => invoke<void>("rename_conversation", { folder, id, name }),
   pinConversation: (folder: string, id: string, pinned: boolean) => invoke<void>("pin_conversation", { folder, id, pinned }),
   searchConversations: (folder: string, text: string) => invoke<Hit[]>("search_conversations", { folder, text }),
+  searchDocuments: (folder: string, text: string) => invoke<Mention[]>("search_documents", { folder, text }),
+  searchFiles: (folder: string, text: string) => invoke<Mention[]>("search_files", { folder, text }),
   instructions: (folder: string) => invoke<string>("instructions", { folder }),
   saveInstructions: (folder: string, text: string) => invoke<void>("save_instructions", { folder, text }),
   /** `rewind` is the entry of an earlier message that this one replaces. */
@@ -238,6 +248,7 @@ export const api = {
   /** What the window shows, as PNG in Base64. */
   capture: () => invoke<string>("capture"),
   pastePicture: (folder: string, name: string, data: string) => invoke<string>("paste_picture", { folder, name, data }),
+  pasteText: (folder: string, text: string) => invoke<string>("paste_text", { folder, text }),
   document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
   previewDocument: (folder: string, name: string, version: number | null) => invoke<Preview>("preview_document", { folder, name, version }),
   restoreDocument: (folder: string, name: string, version: number) => invoke<void>("restore_document", { folder, name, version }),

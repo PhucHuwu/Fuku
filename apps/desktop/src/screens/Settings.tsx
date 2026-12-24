@@ -1,9 +1,10 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, type Connection, type Look, type Preferences, type Service } from "../api";
-import { exportName, fileName, fold, keysOf, keysText } from "../logic";
+import { exportName, fileName, fold, keysOf, keysText, ZOOMS } from "../logic";
 import { EFFORT_NAMES } from "../models";
-import { applySettings, askWhere, loadRequests, loadSettings, readSettings, ring, saveRequests, USUAL, type Act, type Settings } from "../settings";
+import { loadPrompts, readPrompts, savePrompts, withPrompt } from "../prompts";
+import { applySettings, askWhere, CHANGED, loadSettings, readSettings, ring, USUAL, type Act, type Settings } from "../settings";
 import { Delete, Icon, Problem, type IconName } from "../ui";
 import { ConnectionScreen } from "./Connection";
 import { ModelsPage } from "./Models";
@@ -22,12 +23,7 @@ const ACCENTS: [Settings["accent"], string][] = [
   ["orange", "Cam"],
   ["pink", "Hồng"],
 ];
-const SIZES: [number, string][] = [
-  [0.9, "Nhỏ"],
-  [1, "Vừa"],
-  [1.15, "Lớn"],
-  [1.3, "Rất lớn"],
-];
+const SIZES = ["Nhỏ", "Vừa", "Lớn", "Rất lớn"].map((name, index): [number, string] => [ZOOMS[index]!, name]);
 const EFFORTS: [Preferences["effort"], string][] = [
   [null, "Tự động"],
   ["low", EFFORT_NAMES.low[0]],
@@ -43,16 +39,20 @@ const NAMES: [string, string][] = [
   ["{project} - {name} v{version}", "Dự án, tên và số bản"],
 ];
 const ACTS: [Act, string][] = [
-  ["search", "Tìm cuộc trò chuyện, tài liệu, file, skill"],
+  ["search", "Tìm trong cả dự án"],
+  ["find", "Tìm trong phần đang xem"],
   ["new", "Cuộc trò chuyện mới"],
   ["sidebar", "Ẩn hoặc hiện thanh bên"],
   ["preview", "Ẩn hoặc hiện tài liệu bên phải"],
   ["settings", "Cài đặt"],
 ];
 const KEYS: [string, string][] = [
-  ["/", "Chọn skill hoặc prompt đã lưu, khi ô nhập đang trống"],
+  ["/", "Chọn skill hoặc prompt, khi ô nhập đang trống"],
+  ["↑ và ↓", "Gọi lại tin nhắn đã gửi, khi ô nhập đang trống"],
   ["@", "Nhắc tới một file hoặc tài liệu"],
   ["Shift + Enter", "Xuống dòng"],
+  ["Ctrl + và Ctrl −", "Phóng to, thu nhỏ chữ. Ctrl + 0 để về cỡ vừa"],
+  ["F3 và Shift + F3", "Tới chỗ tìm thấy sau hoặc trước"],
   ["Ctrl + V", "Dán ảnh chụp màn hình vào tin nhắn"],
   ["Chuột phải", "Việc với tin nhắn, cuộc trò chuyện, tài liệu"],
 ];
@@ -103,6 +103,12 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
   const [wanted, setWanted] = useState("");
   useEffect(() => {
     api.aboutApp().then(setApp, () => undefined);
+  }, []);
+  // The keys for the size of the letters work here too.
+  useEffect(() => {
+    const again = () => setSettings(loadSettings());
+    addEventListener(CHANGED, again);
+    return () => removeEventListener(CHANGED, again);
   }, []);
 
   const replace = (all: Settings) => {
@@ -176,7 +182,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
     attempt(async () => {
       const file = await askWhere("Cài đặt Fuku.json", "Cài đặt Fuku");
       if (!file) return;
-      await api.exportSettings(file, { settings, requests: loadRequests(), preferences });
+      await api.exportSettings(file, { settings, requests: loadPrompts(), preferences });
       setDone(`Đã lưu ${fileName(file)}.`);
     });
   const importAll = () =>
@@ -187,7 +193,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       if (!kept?.settings) throw "File này không phải cài đặt của Fuku.";
       // A file of an earlier version does not have everything.
       if (kept.preferences && !(await onSave({ ...preferences, ...kept.preferences }))) return;
-      if (Array.isArray(kept.requests)) saveRequests([...new Set([...kept.requests.map(String), ...loadRequests()])]);
+      savePrompts(readPrompts(kept.requests).reduceRight((all, one) => withPrompt(all, one), loadPrompts()));
       replace(readSettings(kept.settings));
       setDone("Đã nhập cài đặt.");
     });
@@ -205,6 +211,12 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
   const rows: Record<Tab, Row[]> = {
     general: [
       toggle("Mở lại dự án gần nhất", "Khi bật Fuku, bạn vào thẳng dự án đang làm dở.", settings.reopen, (reopen) => change({ reopen })),
+      toggle("Mở lại đúng chỗ đang làm", "Cuộc trò chuyện và tài liệu xem lần cuối của dự án hiện lại. Tắt thì bắt đầu cuộc trò chuyện mới.", settings.resume, (resume) =>
+        change({ resume }),
+      ),
+      toggle("Giữ bản nháp", "Tin nhắn chưa gửi và chỗ sửa tài liệu chưa lưu vẫn còn khi mở lại Fuku. Chỉ nằm trên máy này.", settings.drafts, (drafts) =>
+        change({ drafts }),
+      ),
       toggle("Nhấp nháy khi AI làm xong", "Biểu tượng Fuku trên thanh tác vụ nhấp nháy nếu bạn đang ở cửa sổ khác.", settings.notify, (notify) => change({ notify })),
       toggle("Phát tiếng khi AI làm xong", "Hai nốt ngắn, kể cả khi bạn đang ở Fuku.", settings.sound, (sound) => {
         change({ sound });
@@ -261,6 +273,12 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       toggle("Tự mở tài liệu AI đang viết", "Tài liệu hiện ở bên phải ngay khi AI bắt đầu viết.", settings.follow, (follow) => change({ follow })),
       toggle("Hiện sẵn từng bước AI làm", "Thấy ngay AI đọc file nào, tìm gì, không cần bấm mở.", settings.steps, (steps) => change({ steps })),
       toggle("Hiện số token dưới câu trả lời", "Input, output của mỗi câu trả lời và mất bao lâu.", settings.spent, (spent) => change({ spent })),
+      toggle(
+        "Đoạn dán dài thành file",
+        "Dán hơn 2.500 ký tự thì Fuku đính kèm thành file, để tin nhắn gọn và AI dẫn nguồn được tới từng đoạn.",
+        settings.longAsFile,
+        (longAsFile) => change({ longAsFile }),
+      ),
       toggle("Kiểm tra chính tả khi gõ", "Gạch chân từ lạ. Chỉ có ích khi máy đã cài từ điển tiếng Việt.", settings.spelling, (spelling) => change({ spelling })),
     ],
     keys: [

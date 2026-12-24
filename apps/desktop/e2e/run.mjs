@@ -473,23 +473,220 @@ try {
   await page.find(send);
   await prefer(false);
 
-  step("keep a request, and go on in a branch");
-  await page.clickOn('(//button[@aria-label="Lưu yêu cầu để dùng lại"])[1]');
+  step("keep a message as a prompt, and go on in a branch");
+  await page.clickOn('(//button[@aria-label="Lưu thành prompt để dùng lại"])[1]');
   await page.clickOn('(//button[@aria-label="Rẽ nhánh từ đây"])[1]');
   await page.gone("Đã làm việc kế tiếp.");
   await page.see("(nhánh)");
   await page.find('//main//section[@aria-label="Các bước"][contains(., "0/3")]');
   await page.type(message, "/huong dan");
-  await page.find('//*[@role="option"][contains(., "Prompt đã lưu")]');
-  await picture("saved-request");
-  await page.clickOn('//*[@role="option"][contains(., "Prompt đã lưu")]');
+  await page.find('//*[@role="option"][contains(., "Prompt: Viết hướng dẫn sử dụng")]');
+  await picture("saved-prompt");
+  await page.clickOn('//*[@role="option"][contains(., "Prompt: Viết hướng dẫn sử dụng")]');
   assert.equal(await page.script('return document.querySelector("main textarea").value'), "Viết hướng dẫn sử dụng");
   await page.type(message, "\uE009a\uE000\uE003");
 
-  step("follow a changed source");
+  step("go on after a new start");
+  // The page forgets everything but what it has kept, like the app does.
+  const restart = async () => {
+    // What is typed into a document is kept a moment later.
+    await new Promise((done) => setTimeout(done, 500));
+    await page.script("location.reload()");
+    await page.find('//nav//button[contains(., "Đặt lịch khám")]');
+  };
+  const typed = () => page.script('return document.querySelector("main textarea").value');
+  const drafts = () => page.script('return document.querySelectorAll("nav .unsent").length');
+  // A file waits in the conversation that was changed above.
+  const left = await drafts();
+  const unsent = '//nav//div[@class="past"]//button[.//small[text()="Nháp"]]';
   const show = (name) => page.clickOn(`//main//li//button[contains(@class, "open")][contains(., "${name}")]`);
+  await page.type(message, "Còn phần thanh toán thì sao?");
+  await page.click("Cuộc trò chuyện mới");
+  await page.find(unsent);
+  await page.type(message, "Viết biên bản cho buổi họp chiều nay");
+  await page.clickOn(unsent);
+  await page.see("(nhánh)");
+  assert.equal(await typed(), "Còn phần thanh toán thì sao?");
+  await page.find('//nav//button[contains(., "Cuộc trò chuyện mới")]//small[text()="Nháp"]');
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await show("Hướng dẫn.docx");
+  await page.clickOn(document);
+  await item("Tự sửa");
+  await page.type(editor, "Ghi chú chưa lưu. ");
+  await page.clickOn(unsent);
+  await page.type('//*[@role="separator"]', "\uE012\uE012\uE012");
+  const share = () => page.script('return document.querySelector("aside.preview").clientWidth / document.querySelector(".stage").clientWidth');
+  const before = await share();
+  await picture("drafts");
+  await restart();
+  await page.find('//main//*[@class="bar"]//strong[contains(., "(nhánh)")]');
+  assert.equal(await typed(), "Còn phần thanh toán thì sao?");
+  await page.find(editor);
+  assert((await page.script('return document.querySelector("aside textarea").value')).includes("Ghi chú chưa lưu. "), "what was written in the document is still there");
+  assert(Math.abs((await share()) - before) < 0.01, "the window is divided as before");
+  await picture("drafts-again");
+  await page.click("Bỏ thay đổi");
+  await page.click("Bỏ hẳn?");
+  await page.find('//aside//*[contains(@class, "body")]');
+  await page.type(message, "\uE009a\uE000\uE003");
+  await page.click("Cuộc trò chuyện mới");
+  assert.equal(await typed(), "Viết biên bản cho buổi họp chiều nay");
+  await page.type(message, "\uE009a\uE000\uE003");
+  // The letters of the whole app.
+  await page.type(message, "\uE009=\uE000");
+  await page.see("Cỡ chữ 115%");
+  await page.type(message, "\uE0090\uE000");
+  await page.see("Cỡ chữ 100%");
+  await page.gone("Cỡ chữ 100%");
+  assert.equal(await drafts(), left);
+
+  step("fill in prompts");
+  await page.clickOn('//main//*[@role="tab"][normalize-space(.)="Prompt"]');
+  await page.find('//main//*[@class="prompts"]//button[contains(., "Viết kịch bản UAT")]');
+  await picture("prompts");
+  await page.clickOn('//main//*[@class="prompts"]//button[contains(., "Tóm tắt một tài liệu")]');
+  const form = '//*[@role="dialog"]';
+  await page.find(`${form}//select/optgroup[@label="File của dự án"]`);
+  // The document on the right is the likely one.
+  const likely = await page.script('return [document.querySelector("[role=dialog] select").value, document.querySelector("aside header strong").textContent]');
+  assert.equal(likely[0], likely[1]);
+  await page.clickOn(`${form}//*[@role="radio"][text()="khách hàng"]`);
+  await picture("fill-in");
+  await page.clickOn(`${form}//button[contains(., "Đưa vào khung chat")]`);
+  assert.equal(await typed(), `Tóm tắt ${likely[0]} cho khách hàng, dài 5 gạch đầu dòng, chỉ giữ điều họ cần để ra quyết định.`);
+  await page.type(message, "\uE009a\uE000\uE003");
+  // One of the user's own.
+  await page.click("Xem và tạo prompt");
+  await page.click("Tạo prompt");
+  await page.type(`${form}//input`, "Hỏi chỗ ghi quy định");
+  await page.type(`${form}//textarea`, "Quy định về ");
+  await page.clickOn(`${form}//button[text()="Ô để điền"]`);
+  const chosen = 'const { value, selectionStart, selectionEnd } = document.querySelector("[role=dialog] textarea"); return value.slice(selectionStart, selectionEnd);';
+  assert.equal(await page.script(chosen), "tên ô");
+  await page.type(`${form}//textarea`, "\uE009a\uE000\uE003");
+  await page.type(`${form}//textarea`, "Quy định về {{chủ đề}} nằm ở file nào?");
+  await page.see("Mỗi lần dùng, Fuku hỏi: chủ đề.");
+  await picture("new-prompt");
+  await page.clickOn(`${form}//button[text()="Lưu"]`);
+  const card = '//main//article[@aria-label="Hỏi chỗ ghi quy định"]';
+  await page.find(`${card}[contains(., "Của bạn")]`);
+  await fits();
+  await picture("prompt-page");
+  await page.clickOn(`${card}//button[text()="Dùng"]`);
+  await page.type(`${form}//textarea`, "thanh toán\uE007");
+  await page.find(message);
+  const question = "Quy định về thanh toán nằm ở file nào?";
+  assert.equal(await typed(), question);
+  await page.clickOn(send);
+  await page.see("Không có file nào nói về thanh toán.");
+  await page.find(send);
+  // The arrow keys call back what was sent.
+  await page.type(message, "\uE013");
+  assert.equal(await typed(), question);
+  await page.type(message, "\uE013");
+  assert.notEqual(await typed(), question);
+  await page.type(message, "\uE015");
+  assert.equal(await typed(), question);
+  await page.type(message, "\uE015");
+  assert.equal(await typed(), "");
+  // A long text becomes a file, unless the user wants it in the message.
+  const long = `Ghi chú họp lần 2\n${"Mỗi ca khám dài 20 phút. ".repeat(120)}`;
+  await page.script(`
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", ${JSON.stringify(long)});
+    document.querySelector('textarea[aria-label="Tin nhắn"]').dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  `);
+  await page.find('//div[@class="attached"]//*[contains(., "Ghi chú họp lần 2 (đoạn dán).txt")]');
+  assert.equal(readFileSync(join(project, ".fuku/attached/Ghi chú họp lần 2 (đoạn dán).txt"), "utf8"), long);
+  await picture("long-paste");
+  await page.click("Dán vào tin nhắn");
+  await page.gone("(đoạn dán).txt");
+  assert.equal(await typed(), long);
+  await page.type(message, "\uE009a\uE000\uE003");
+  // What was typed stays when a skill is chosen.
+  await page.type(message, "Cho màn hình đặt lịch");
+  await page.clickOn('//button[@aria-label="Chọn skill hoặc prompt"]');
+  await page.type('//*[@role="menu"]//input', "srs");
+  await picture("skill-menu");
+  await item("Viết SRS");
+  await page.see("Skill: Viết SRS");
+  assert.equal(await typed(), "Cho màn hình đặt lịch");
+  await page.clickOn('//div[@class="attached"]//button');
+  await page.type(message, "\uE009a\uE000\uE003");
+
+  step("find words");
+  const sought = '//input[@aria-label="Tìm trong phần đang xem"]';
+  // The key is let go after this, not before the next letter.
+  const seek = async (words) => {
+    await page.type(sought, "\uE009a\uE000");
+    await page.type(sought, words);
+  };
+  const found = async (count) => {
+    for (let tries = 0; tries < 50; tries++) {
+      await page.find(`//form[@role="search"]/small[starts-with(., "${count}")]`);
+      // The bar follows a moment after another document has come.
+      const place = await page.script(`
+        const at = [...(CSS.highlights.get("found") ?? [])][0];
+        const frame = at?.startContainer.parentElement?.closest(".body, .messages")?.getBoundingClientRect();
+        if (!frame || at.collapsed) return null;
+        const { top, bottom } = at.getBoundingClientRect();
+        return { words: at.toString(), all: CSS.highlights.get("find").size, inSight: top >= frame.top && bottom <= frame.bottom };`);
+      if (place) return place;
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    throw new Error(`nothing is marked for ${count}`);
+  };
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await show("SRS.docx");
+  await page.clickOn(document);
+  await item("Tìm trong tài liệu");
+  await page.type(sought, "benh nhan");
+  const first = await found("1/");
+  assert(first.words.toLowerCase() === "bệnh nhân" && first.all > 3 && first.inSight, JSON.stringify(first));
+  await picture("find");
+  await page.type(sought, "\uE007\uE007");
+  assert((await found("3/")).inSight, "the third place is in sight");
+  await page.type(sought, "\uE008\uE007\uE000");
+  await found("2/");
+  await seek("không có từ này");
+  await page.see("Không thấy");
+  await page.type(sought, "\uE00C");
+  await page.gone("Không thấy");
+  // In a sheet, and on a page, that is not in sight yet.
+  await show("Test case.xlsx");
+  await page.clickOn(document);
+  await item("Tìm trong tài liệu");
+  await page.type(sought, "TC_HL_001");
+  await page.find('//*[@role="tab"][@aria-selected="true"][contains(., "Hủy lịch")]');
+  assert((await found("1/")).inSight, "the other sheet is shown");
+  await picture("find-sheet");
+  await show("Quy trình.pdf");
+  await seek("use case diagram");
+  await page.find('//div[@class="pager"][contains(., "Trang 3/4")]');
+  assert((await found("")).inSight, "the page is shown");
+  await picture("find-page");
+  // Everywhere in the project. What is chosen is opened at the words.
+  const everywhere = '//input[@aria-label="Tìm mọi thứ"]';
+  await page.clickOn('//nav//button[contains(., "Tìm kiếm")]');
+  await page.type(everywhere, "20 phut");
+  await page.find('//*[@role="option"][contains(., "Biên bản họp.txt")][contains(., "Mỗi ca khám dài 20 phút")]');
+  await picture("find-everywhere");
+  await page.clickOn('//*[@role="option"][contains(., "SRS.docx")][contains(., "chỗ")]');
+  await page.find('//aside[contains(., "Đặc tả yêu cầu")]//header[contains(., "SRS.docx")]');
+  assert.equal((await found("1/")).words, "20 phút");
+  await page.clickOn('//nav//button[contains(., "Viết hướng dẫn sử dụng")][not(contains(., "nhánh"))]');
+  await page.clickOn('//button[@aria-label="Tìm trong cuộc trò chuyện"]');
+  await seek("ba bước");
+  assert.equal((await found("1/")).words, "Ba bước");
+  await picture("find-talk");
+  await page.clickOn('//button[@aria-label="Đóng phần tìm"]');
+  assert.equal(await page.script('return CSS.highlights.has("find")'), false);
+
+  step("follow a changed source");
   put("Biên bản họp.txt", "Thành phần: 5 người.\n\nPhòng khám An Tâm cần trang web đặt lịch.\n\nMỗi ca khám dài 20 phút.\n\nChỉ bác sĩ phụ trách xem được hồ sơ.\n");
   put("src/booking.ts", "// Rules for appointments\nexport const CANCEL_BEFORE_HOURS = 12;\n");
+  // The user comes back from another program.
+  await page.script('dispatchEvent(new Event("focus"))');
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.find('//li[contains(., "SRS.docx")][contains(., "Nguồn đã đổi")]');
   await show("SRS.docx");

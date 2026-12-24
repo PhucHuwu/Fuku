@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, sourceFiles, type Found, type Hit, type Overview, type Skill } from "../api";
+import { api, sourceFiles, type Found, type Hit, type Mention, type Overview, type Skill } from "../api";
 import { fold } from "../logic";
+import { loadPrompts, outlined, READY, type Prompt } from "../prompts";
 import { FileIcon, Icon, SkillIcon, type IconName } from "../ui";
 import type { Shown } from "./Preview";
 import type { Page } from "./Sidebar";
@@ -9,15 +10,28 @@ type Props = {
   folder: string | null;
   overview: Overview;
   skills: Skill[];
+  /** What to look for first. */
+  words: string;
   onClose: () => void;
   onNew: () => void;
   onPage: (page: Page) => void;
-  onChat: (id: string) => void;
-  onShow: (shown: Shown) => void;
+  /** The words are missing when they are only in the name. */
+  onChat: (id: string, words?: string) => void;
+  onShow: (shown: Shown, words?: string) => void;
   onUse: (skill: Skill) => void;
+  onPrompt: (prompt: Prompt) => void;
 };
 
-type Row = { group: string; key: string; icon: ReactNode; text: string; note?: string | null; act: () => void };
+type Row = {
+  group: string;
+  key: string;
+  icon: ReactNode;
+  text: string;
+  note?: string | null;
+  /** How many places have the words. */
+  count?: number;
+  act: () => void;
+};
 
 const PAGES: [Page, IconName, string, boolean][] = [
   ["library", "document", "Tài liệu", true],
@@ -31,20 +45,44 @@ const PAGES: [Page, IconName, string, boolean][] = [
 /** Rows of each group. */
 const MOST = 6;
 
-/** Finds anything by its name, and conversations also by what was said. */
-export function Palette({ folder, overview, skills, onClose, onNew, onPage, onChat, onShow, onUse }: Props) {
-  const [text, setText] = useState("");
+/** What was found with the words. A search begins when the user stops typing and the one before is done, as each may read many files. */
+function useFound<T>(words: string, folder: string | null, search: (folder: string, words: string) => Promise<T[]>): T[] {
+  const [found, setFound] = useState<T[]>([]);
+  const last = useRef(Promise.resolve());
+  useEffect(() => {
+    if (!folder || !words) return setFound([]);
+    let current = true;
+    const look = async () => {
+      if (!current) return;
+      const found = await search(folder, words).catch(() => []);
+      if (current) setFound(found);
+    };
+    const wait = setTimeout(() => (last.current = last.current.then(look)), 120);
+    return () => {
+      current = false;
+      clearTimeout(wait);
+    };
+  }, [folder, words, search]);
+  return found;
+}
+
+/** Finds anything by its name, and what is in conversations, documents and files. */
+export function Palette({ folder, overview, skills, words: first, onClose, onNew, onPage, onChat, onShow, onUse, onPrompt }: Props) {
+  const [text, setText] = useState(first);
   const [files, setFiles] = useState<Found[]>([]);
-  const [hits, setHits] = useState<Hit[]>([]);
   const [marked, setMarked] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const wanted = fold(text.trim());
+  const words = text.trim();
+  const wanted = fold(words);
+  const hits = useFound<Hit>(words, folder, api.searchConversations);
+  const documents = useFound<Mention>(words, folder, api.searchDocuments);
+  const inside = useFound<Mention>(words, folder, api.searchFiles);
 
   useEffect(() => {
     const before = document.activeElement;
     dialog.current!.showModal();
-    input.current!.focus();
+    input.current!.select();
     return () => {
       if (before instanceof HTMLElement) before.focus();
     };
@@ -52,34 +90,32 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
   useEffect(() => {
     if (folder) sourceFiles(folder).then(setFiles, () => undefined);
   }, [folder]);
-  useEffect(() => {
-    setMarked(0);
-    if (!folder || !wanted) return setHits([]);
-    let current = true;
-    const wait = setTimeout(() => {
-      api.searchConversations(folder, wanted).then(
-        (hits) => current && setHits(hits),
-        () => undefined,
-      );
-    }, 120);
-    return () => {
-      current = false;
-      clearTimeout(wait);
-    };
-  }, [folder, wanted]);
+  useEffect(() => setMarked(0), [wanted]);
 
   const fits = (name: string) => fold(name).includes(wanted);
   const chats: Hit[] = wanted ? hits : overview.conversations.map(({ id, title }) => ({ id, title, excerpt: null }));
   const groups: Row[][] = [
     folder && fits("Cuộc trò chuyện mới") ? [{ group: "Đi tới", key: "new", icon: <Icon name="chat" />, text: "Cuộc trò chuyện mới", act: onNew }] : [],
-    chats.map(({ id, title, excerpt }) => ({ group: "Cuộc trò chuyện", key: id, icon: <Icon name="talk" />, text: title, note: excerpt, act: () => onChat(id) })),
-    overview.documents.filter(fits).map((name) => ({
-      group: "Tài liệu",
-      key: name,
-      icon: <FileIcon path={name} />,
-      text: name,
-      act: () => onShow({ kind: "document", name, version: null }),
+    chats.map(({ id, title, excerpt }) => ({
+      group: "Cuộc trò chuyện",
+      key: id,
+      icon: <Icon name="talk" />,
+      text: title,
+      note: excerpt,
+      act: () => onChat(id, excerpt ? words : undefined),
     })),
+    [...new Set([...overview.documents.filter(fits), ...documents.map(({ name }) => name)])].map((name) => {
+      const mention = documents.find((one) => one.name === name);
+      return {
+        group: "Tài liệu",
+        key: name,
+        icon: <FileIcon path={name} />,
+        text: name,
+        note: mention?.excerpt,
+        count: mention?.count,
+        act: () => onShow({ kind: "document", name, version: null }, mention && words),
+      };
+    }),
     ...[false, true].map((outside) =>
       (wanted ? files : [])
         .filter(({ path }) => path.startsWith("@") === outside && fits(path))
@@ -91,6 +127,15 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
           act: () => onShow({ kind: "file", path }),
         })),
     ),
+    inside.map(({ name, first, count, excerpt }) => ({
+      group: "Trong nội dung file",
+      key: name,
+      icon: <FileIcon path={name} />,
+      text: name,
+      note: excerpt,
+      count,
+      act: () => onShow({ kind: "file", path: name, first }, words),
+    })),
     wanted && folder
       ? skills
           .filter((skill) => fits(`${skill.title} ${skill.id}`))
@@ -101,6 +146,18 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
             text: skill.title,
             note: skill.description,
             act: () => onUse(skill),
+          }))
+      : [],
+    wanted && folder
+      ? [...loadPrompts(), ...READY]
+          .filter(({ title }) => fits(title))
+          .map((prompt) => ({
+            group: "Prompt",
+            key: prompt.text,
+            icon: <Icon name="remember" />,
+            text: prompt.title,
+            note: outlined(prompt.text),
+            act: () => onPrompt(prompt),
           }))
       : [],
     PAGES.filter(([, , name, inside]) => (folder || !inside) && fits(name)).map(([page, icon, text]) => ({
@@ -126,7 +183,7 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
           <input
             aria-label="Tìm mọi thứ"
             ref={input}
-            placeholder="Tìm cuộc trò chuyện, tài liệu, file, skill"
+            placeholder="Tìm trong cuộc trò chuyện, tài liệu, file, skill, prompt"
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
@@ -158,6 +215,7 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
                   <strong>{row.text}</strong>
                   {row.note && <span className="muted">{row.note}</span>}
                 </span>
+                {row.count !== undefined && <small>{row.count} chỗ</small>}
               </div>
             </li>
           ))}

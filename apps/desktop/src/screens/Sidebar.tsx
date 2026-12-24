@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Heading, Overview } from "../api";
 import { ago } from "../logic";
 import { Brand } from "../brands";
+import { NEW } from "../place";
 import { Icon, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
 
 export type Page = "chat" | "library" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
@@ -11,6 +12,8 @@ type Props = {
   page: Page;
   chat: string | null;
   overview: Overview;
+  /** The conversations with something that was typed and not sent. */
+  drafted: Set<string>;
   /** The account and the model. Nothing before the user has chosen an AI. */
   connection: [string, string | null] | null;
   onPage: (page: Page) => void;
@@ -25,7 +28,7 @@ type Props = {
 };
 
 export function Sidebar(props: Props) {
-  const { project, page, overview, connection, onPage, onSearch, onNew, onHide } = props;
+  const { project, page, chat, overview, drafted, connection, onPage, onSearch, onNew, onHide } = props;
   const link = (to: Page, icon: IconName, text: string, note?: string) => (
     <button className="link" aria-current={page === to ? "page" : undefined} onClick={() => onPage(to)}>
       <Icon name={icon} />
@@ -50,6 +53,7 @@ export function Sidebar(props: Props) {
         <button className="link" title="Ctrl + N" onClick={onNew}>
           <Icon name="chat" />
           <span>Cuộc trò chuyện mới</span>
+          {drafted.has(NEW) && !(page === "chat" && chat === null) && <Unsent />}
         </button>
       )}
       <button className="link" onClick={onSearch}>
@@ -93,9 +97,13 @@ export function Sidebar(props: Props) {
   );
 }
 
-function Past({ one: { id, title, pinned }, page, chat, overview, onChat, onRename, onPin, onExport, onDelete }: Props & { one: Heading }) {
+/** Something was typed and not sent. */
+const Unsent = () => <small className="unsent">Nháp</small>;
+
+function Past({ one: { id, title, pinned }, page, chat, overview, drafted, onChat, onRename, onPin, onExport, onDelete }: Props & { one: Heading }) {
   const [naming, setNaming] = useState(false);
   const busy = id === overview.answering;
+  const current = page === "chat" && id === chat;
   const items: Item[] = [
     { text: pinned ? "Bỏ ghim" : "Ghim lên đầu", icon: pinned ? "unpin" : "pin", act: () => onPin(id, !pinned) },
     { text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
@@ -119,14 +127,9 @@ function Past({ one: { id, title, pinned }, page, chat, overview, onChat, onRena
   return (
     <div className="past" onContextMenu={openMenu}>
       {menu}
-      <button
-        className="link"
-        aria-current={page === "chat" && id === chat ? "page" : undefined}
-        title={title}
-        onClick={() => onChat(id)}
-        onDoubleClick={() => setNaming(true)}
-      >
+      <button className="link" aria-current={current ? "page" : undefined} title={title} onClick={() => onChat(id)} onDoubleClick={() => setNaming(true)}>
         <span>{title}</span>
+        {drafted.has(id) && !current && <Unsent />}
         {busy && <Spinner />}
       </button>
       <Menu label={label} items={items}>

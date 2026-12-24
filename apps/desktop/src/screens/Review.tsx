@@ -1,19 +1,39 @@
 // What the user does with a document by themselves: change, compare and check it.
 import { useEffect, useMemo, useState } from "react";
 import { api, type Document } from "../api";
+import { load, save } from "../kept";
 import { compare, splitName } from "../logic";
+import { loadSettings } from "../settings";
 import { Icon, Problem, Rich } from "../ui";
 
-/** What the user has changed and not saved yet. It survives closing the preview. */
-export const unsaved = new Map<string, { version: number; before: string; text: string }>();
+type Edit = { version: number; before: string; text: string };
+
+const EDITS = "edits";
+/** What the user has changed and not saved yet. It survives closing the preview, and Fuku too. */
+const edits = new Map(Object.entries(load<Record<string, Edit>>(EDITS, {})));
+let writing: ReturnType<typeof setTimeout> | undefined;
 
 export const placeOf = (folder: string, name: string) => `${folder}\n${name}`;
 
+export const editOf = (place: string) => edits.get(place);
+
+export function keepEdit(place: string, edit: Edit | null) {
+  if (edit) edits.set(place, edit);
+  else edits.delete(place);
+  // Documents are long, and the user types fast.
+  clearTimeout(writing);
+  writing = setTimeout(() => {
+    const changed = loadSettings().drafts ? [...edits].filter(([, { before, text }]) => text !== before) : [];
+    save(EDITS, Object.fromEntries(changed));
+  }, 300);
+}
+
 /** The document has another name now, or none when it is gone. */
-export function moveUnsaved(folder: string, name: string, next: string | null) {
-  const kept = unsaved.get(placeOf(folder, name));
-  unsaved.delete(placeOf(folder, name));
-  if (kept && next !== null) unsaved.set(placeOf(folder, next), kept);
+export function moveEdit(folder: string, name: string, next: string | null) {
+  const edit = editOf(placeOf(folder, name));
+  if (!edit) return;
+  keepEdit(placeOf(folder, name), null);
+  if (next !== null) keepEdit(placeOf(folder, next), edit);
 }
 
 /** What the user has to know about the text of a document. */
@@ -26,7 +46,7 @@ const HINTS: Record<string, string> = {
 type EditorProps = { place: string; onSave: (text: string, version: number) => void; onCancel: () => void };
 
 export function Editor({ place, onSave, onCancel }: EditorProps) {
-  const [{ version, before, text }, setText] = useState(unsaved.get(place)!);
+  const [{ version, before, text }, setText] = useState(editOf(place)!);
   const [asked, setAsked] = useState(false);
   return (
     <div className="editor">
@@ -46,7 +66,7 @@ export function Editor({ place, onSave, onCancel }: EditorProps) {
         value={text}
         onChange={(event) => {
           const next = { version, before, text: event.target.value };
-          unsaved.set(place, next);
+          keepEdit(place, next);
           setText(next);
         }}
       />
