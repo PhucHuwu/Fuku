@@ -57,9 +57,17 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   }, [folder]);
   // These follow the documents.
   useEffect(() => {
-    api.documents(folder).then(setListed, (error) => setProblem(String(error)));
+    let current = true;
+    api.documents(folder).then(
+      (found) => current && setListed(found),
+      (error) => current && setProblem(String(error)),
+    );
     void loadOutdated();
-    api.trash(folder).then(setTrash, () => undefined);
+    api.trash(folder).then(
+      (found) => current && setTrash(found),
+      () => undefined,
+    );
+    return () => void (current = false);
   }, [folder, documents]);
   // Someone who has written nothing yet sees what there is to start from. An emptied trash goes away.
   const part = chosen === "trash" && trash.length === 0 ? "documents" : (chosen ?? (documents.length > 0 ? "documents" : "files"));

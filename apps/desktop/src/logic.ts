@@ -191,6 +191,24 @@ const STAGES: Record<Stage, string> = { review: "Chờ duyệt", approved: "Đã
 /** What the standing of a document means for its newest version. */
 export const stageName = ({ stage, version }: Standing, latest: number) => (stage === "approved" && version !== latest ? "Đã sửa sau khi duyệt" : STAGES[stage]);
 
+/** Tells which answers about a project still count. They can come in another order than they were asked for, or when
+ * the user has gone to another project. */
+export function answersInOrder() {
+  let [open, asked, shown] = ["", 0, 0];
+  return {
+    /** The project that the user is in. */
+    open: () => open,
+    /** The number of the next question. */
+    ask: () => ++asked,
+    /** Whether an answer is to be shown. With `enter` the user goes to the project of the answer. */
+    take: (project: string, number: number, enter = false): boolean => {
+      if (project === open ? number < shown : !enter) return false;
+      [open, shown] = [project, number];
+      return true;
+    },
+  };
+}
+
 /** Tells the agent what the user has decided about the open points of a document. */
 export function decidedText(name: string, decided: { point: Point; answer: string }[]): string {
   // The chapter of open points is known, but not where the others stand.
