@@ -53,6 +53,12 @@ const until = async (script) => {
   }
   throw new Error(`nothing comes from: ${script}`);
 };
+/** Closes a menu with a click beside it. In the middle of the window the click can hit the menu itself. */
+const closeMenu = async () => {
+  await page.find('//*[@class="veil"]');
+  await page.drag({ x: 4, y: 4 }, { x: 4, y: 4 });
+  await until('return !document.querySelector(".veil")');
+};
 /** Opens a page of the settings. */
 const tab = async (name) => {
   await page.clickOn(`//*[@role="tab"][normalize-space(.)="${name}"]`);
@@ -429,7 +435,7 @@ try {
   await rightClick('//div[@class="answer"][contains(., "Đã sửa theo nhận xét.")]');
   await page.find('//*[@role="menuitem"][contains(., "Trả lời lại")]');
   await picture("answer-menu");
-  await page.clickOn('//*[@class="veil"]');
+  await closeMenu();
   await rightClick(lastBubble("Sửa Hướng dẫn.docx theo các nhận xét"));
   await picture("message-menu");
   await item("Quay lại trước tin nhắn này");
@@ -884,7 +890,7 @@ try {
   await page.find('//*[@role="menuitem"][contains(., "Fake mới")]');
   await page.gone("Fake cũ");
   await picture("engine");
-  await page.clickOn('//*[@class="veil"]');
+  await closeMenu();
   await page.clickOn('//button[@aria-label="Effort"]');
   await picture("effort");
   await item("Việc khó");
