@@ -1,15 +1,36 @@
-import { useEffect, useState } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { fileName } from "../logic";
 import { forgetPlace } from "../place";
 import { Icon } from "../ui";
 
-export function Projects({ current, onOpen, onChoose }: { current: string | null; onOpen: (folder: string) => void; onChoose: () => void }) {
-  const [recent, setRecent] = useState<string[]>([]);
+type Props = {
+  current: string | null;
+  onOpen: (folder: string) => void;
+  onChoose: () => void;
+  /** The user has nothing at hand to try Fuku with. */
+  onSample: () => void;
+};
+
+export function Projects({ current, onOpen, onChoose, onSample }: Props) {
+  const [recent, setRecent] = useState<string[] | null>(null);
+  /** Whether something is being dragged over the window. */
+  const [hovering, setHovering] = useState(false);
+  const latest = useRef(onOpen);
+  latest.current = onOpen;
+  useEffect(() => {
+    const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      setHovering(payload.type === "enter" || payload.type === "over");
+      if (payload.type === "drop" && payload.paths[0]) latest.current(payload.paths[0]);
+    });
+    return () => void stop.then((stop) => stop());
+  }, []);
   const load = async () => setRecent(await api.recentProjects().catch(() => []));
   useEffect(() => void load(), []);
   return (
     <div className="page">
+      {hovering && <div className="drop">Thả thư mục để mở dự án</div>}
       <header>
         <h1>Dự án</h1>
         <p className="lead">Mở thư mục có sẵn tài liệu liên quan và mã nguồn của dự án, rồi trò chuyện với AI để viết SRS, test case và các tài liệu khác.</p>
@@ -18,8 +39,15 @@ export function Projects({ current, onOpen, onChoose }: { current: string | null
         <button className="primary" onClick={onChoose}>
           <Icon name="open" /> Mở thư mục dự án
         </button>
+        <button onClick={onSample}>
+          <Icon name="skill" /> Thử với dự án mẫu
+        </button>
       </div>
-      {recent.length > 0 && (
+      <p className="muted">
+        Kéo thả thư mục vào cửa sổ cũng được.
+        {recent?.length === 0 && " Dự án mẫu là một phòng khám hư cấu, có biên bản họp, danh sách yêu cầu, ghi chép trao đổi và mã nguồn."}
+      </p>
+      {recent && recent.length > 0 && (
         <section className="group">
           <h2>Đã mở gần đây</h2>
           <ul className="list">

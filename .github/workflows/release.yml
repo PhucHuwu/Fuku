@@ -72,7 +72,8 @@ jobs:
           SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
         run: |
           (cd files && sha256sum ./*-setup.exe | sed 's| \./| |' > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          cat .github/release/notes.md > notes.md
+          # The app shows the first part to those who can update.
+          cat apps/desktop/src-tauri/news.md .github/release/notes.md > notes.md
           if [ "$SIGNED" = true ]; then cat .github/release/signed.md >> notes.md; else cat .github/release/unsigned.md >> notes.md; fi
           # A draft from an earlier try would stay next to the new one.
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" |

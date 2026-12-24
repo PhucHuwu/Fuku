@@ -15,16 +15,19 @@ use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, 
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
     Change, Comment, Conversation, Deleted, Diagram, Document, Facts, Found, Heading, Hit, Kind,
-    Listed, Mention, Message, Outdated, Point, Reading, Skill, Stage,
+    Listed, Mention, Message, Outdated, Point, Reading, Skill, Stage, write_sample,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State, WebviewWindow};
+use sysinfo::System;
+use tauri::{AppHandle, Manager, State, Url, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     connection::{self, Connection, SERVICES, Service, save_key, vault},
     desk::{Desk, Outcome, last_event, title},
+    notice::{self, Place},
     preferences::{self, Preferences, Taken},
+    release::{self, Release},
 };
 
 type Answer<T = ()> = Result<T, String>;
@@ -152,21 +155,50 @@ pub async fn sign_in(app: AppHandle, desk: OnDesk<'_>) -> Answer<bool> {
     Ok(desk.run(work).await? != Outcome::Cancelled)
 }
 
-const RELEASES: &str = "https://github.com/PhucHuwu/Fuku/releases";
-
-/// Opens the page where a service gives out keys, or Fuku's own page without one.
-#[tauri::command]
-pub fn open_page(app: AppHandle, service: Option<String>) -> Answer {
-    let page = match service {
-        Some(name) => {
-            let service = SERVICES.iter().find(|service| service.name == name);
-            service.ok_or("Không có provider này.")?.page
-        }
-        None => RELEASES,
-    };
+fn browse(app: &AppHandle, page: &str) -> Answer {
     app.opener()
         .open_url(page, None::<&str>)
         .map_err(|error| format!("Không mở được trình duyệt: {error}"))
+}
+
+/// Opens the page where a service gives out keys.
+#[tauri::command]
+pub fn open_page(app: AppHandle, service: String) -> Answer {
+    let service = SERVICES.iter().find(|known| known.name == service);
+    browse(&app, service.ok_or("Không có provider này.")?.page)
+}
+
+const HOME: &str = "https://github.com/PhucHuwu/Fuku";
+
+/// A page about Fuku itself.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OwnPage {
+    Home,
+    Releases,
+    Privacy,
+    /// Where users report a problem.
+    Issues,
+}
+
+/// The text is what a report begins with.
+fn address(page: OwnPage, text: Option<&str>) -> String {
+    let path = match page {
+        OwnPage::Home => "",
+        OwnPage::Releases => "/releases/latest",
+        OwnPage::Privacy => "/blob/main/PRIVACY.md",
+        OwnPage::Issues => "/issues/new",
+    };
+    let page = format!("{HOME}{path}");
+    match text {
+        Some(text) => Url::parse_with_params(&page, [("body", text)]).map_or(page, String::from),
+        None => page,
+    }
+}
+
+#[tauri::command]
+pub fn open_own_page(app: AppHandle, page: OwnPage, text: Option<String>) -> Answer {
+    browse(&app, &address(page, text.as_deref()))
 }
 
 #[tauri::command]
@@ -196,6 +228,24 @@ pub fn open_project(desk: OnDesk, folder: PathBuf) -> Answer {
     folders.insert(0, folder);
     folders.truncate(MOST_RECENT);
     save_recent(&desk.data, &folders)
+}
+
+const SAMPLE: &str = "Đặt lịch khám (mẫu)";
+
+/// Makes a small made-up project to try Fuku with, and returns its folder.
+#[tauri::command]
+pub async fn sample_project(app: AppHandle, desk: OnDesk<'_>) -> Answer<PathBuf> {
+    let home = match std::env::var_os("FUKU_DATA") {
+        // Tests leave nothing behind.
+        Some(_) => desk.data.clone(),
+        None => {
+            let folders = app.path();
+            let home = folders.document_dir().or_else(|_| folders.home_dir());
+            home.map_err(text)?
+        }
+    };
+    let folder = home.join(SAMPLE);
+    blocking(move || write_sample(&folder).map(|()| folder)).await
 }
 
 /// Removes a folder from the list. The folder itself stays as it is.
@@ -1070,16 +1120,36 @@ pub fn save_table(file: PathBuf, text: String) -> Answer {
 #[derive(Serialize)]
 pub struct AboutApp {
     version: String,
+    /// What is new in this version, in Markdown.
+    news: String,
+    /// The operating system and the kind of processor.
+    system: String,
+    web_view: String,
     /// Where Fuku keeps its own files, apart from those of the projects.
     data: PathBuf,
 }
 
 #[tauri::command]
 pub fn about_app(app: AppHandle, desk: OnDesk) -> AboutApp {
+    let system = System::long_os_version().unwrap_or_default();
     AboutApp {
         version: app.package_info().version.to_string(),
+        news: release::news(release::NEWS),
+        system: format!("{system} {}", System::cpu_arch()),
+        web_view: tauri::webview_version().unwrap_or_default(),
         data: desk.data.clone(),
     }
+}
+
+/// Asks GitHub whether there is a newer version.
+#[tauri::command]
+pub async fn newer_version(app: AppHandle) -> Answer<Option<Release>> {
+    release::newer(&app.package_info().version).await
+}
+
+#[tauri::command]
+pub fn notify(app: AppHandle, title: String, text: String, place: Place) -> Answer {
+    notice::show(&app, &title, &text, &place)
 }
 
 /// Shows Fuku's own files, or those of a project, in the file manager.
@@ -1140,4 +1210,17 @@ pub async fn import_settings(file: PathBuf) -> Answer<serde_json::Value> {
         settings.map_err(|_| "File này không phải cài đặt của Fuku.".into())
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_report_begins_with_a_text() {
+        let report = address(OwnPage::Issues, Some("Fuku 0.1.2\nWindows 11 & Edge"));
+        let expected = format!("{HOME}/issues/new?body=Fuku+0.1.2%0AWindows+11+%26+Edge");
+        assert_eq!(report, expected);
+        assert_eq!(address(OwnPage::Home, None), HOME);
+    }
 }

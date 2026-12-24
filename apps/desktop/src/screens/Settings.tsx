@@ -1,11 +1,12 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import { api, type Connection, type Look, type Preferences, type Service } from "../api";
-import { exportName, fileName, fold, keysOf, keysText, ZOOMS } from "../logic";
+import { api, type AboutApp, type Connection, type Look, type Preferences, type Release, type Service } from "../api";
+import { clock, exportName, fileName, fold, isNewer, keysOf, keysText, supportText, when, ZOOMS } from "../logic";
 import { EFFORT_NAMES } from "../models";
 import { loadPrompts, readPrompts, savePrompts, withPrompt } from "../prompts";
+import { askGitHub, lastAsked } from "../release";
 import { applySettings, askWhere, CHANGED, loadSettings, readSettings, ring, USUAL, type Act, type Settings } from "../settings";
-import { Delete, Icon, Problem, type IconName } from "../ui";
+import { copy, Delete, Icon, Problem, type IconName } from "../ui";
 import { ConnectionScreen } from "./Connection";
 import { ModelsPage } from "./Models";
 import { About } from "./Personal";
@@ -64,6 +65,7 @@ export const TABS = {
   look: ["Giao diện", "look"],
   chat: ["Trò chuyện", "talk"],
   keys: ["Phím tắt", "keyboard"],
+  app: ["Về Fuku", "info"],
   connection: ["Kết nối AI", "connect"],
   models: ["Model", "model"],
   work: ["Cách AI làm việc", "effort"],
@@ -76,7 +78,7 @@ export const TABS = {
 export type Tab = keyof typeof TABS;
 
 const GROUPS: [string, Tab[]][] = [
-  ["Ứng dụng", ["general", "look", "chat", "keys"]],
+  ["Ứng dụng", ["general", "look", "chat", "keys", "app"]],
   ["AI", ["connection", "models", "work", "about", "usage"]],
   ["Tài liệu và dữ liệu", ["documents", "private", "data"]],
 ];
@@ -90,6 +92,11 @@ type Props = {
   preferences: Preferences | null;
   connections: Connection[];
   services: Service[];
+  about: AboutApp | null;
+  /** GitHub has told whether there is a newer version. */
+  onNewer: (newer: Release | null) => void;
+  /** The user wants to know what a version has brought. */
+  onNews: (release: Release) => void;
   onTab: (tab: Tab) => void;
   onSave: (preferences: Preferences) => Promise<boolean>;
   onConnections: () => Promise<void>;
@@ -97,15 +104,12 @@ type Props = {
   children: React.ReactNode;
 };
 
-export function SettingsScreen({ tab, folder, preferences, connections, services, onTab, onSave, onConnections, onBack, children }: Props) {
+export function SettingsScreen({ tab, folder, preferences, connections, services, about, onNewer, onNews, onTab, onSave, onConnections, onBack, children }: Props) {
   const [settings, setSettings] = useState(loadSettings);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
-  const [app, setApp] = useState<{ version: string; data: string } | null>(null);
   const [wanted, setWanted] = useState("");
-  useEffect(() => {
-    api.aboutApp().then(setApp, () => undefined);
-  }, []);
+  const [asked, setAsked] = useState(lastAsked);
   // The keys for the size of the letters work here too.
   useEffect(() => {
     const again = () => setSettings(loadSettings());
@@ -206,6 +210,14 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       setDone("Đã đặt lại cài đặt.");
     });
 
+  const newer = about && asked.found && isNewer(asked.found.version, about.version) ? asked.found : null;
+  const look = () =>
+    attempt(async () => {
+      onNewer(await askGitHub());
+      setAsked(lastAsked());
+    });
+  const support = () => supportText(about!, connections[0], services, { width: innerWidth, height: innerHeight, zoom: settings.zoom });
+
   const word = preferences?.word;
   const style = (next: Partial<Look>) => word && prefer({ word: { ...word, ...next } });
   const example = exportName(settings.exportName, "SRS.docx", 3, folder ? fileName(folder) : "Dự án");
@@ -219,6 +231,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       toggle("Giữ bản nháp", "Tin nhắn chưa gửi và chỗ sửa tài liệu chưa lưu vẫn còn khi mở lại Fuku. Chỉ nằm trên máy này.", settings.drafts, (drafts) =>
         change({ drafts }),
       ),
+      toggle("Hiện thông báo khi AI làm xong", "Khi bạn đang ở cửa sổ khác. Bấm vào thông báo để mở cuộc trò chuyện.", settings.toast, (toast) => change({ toast })),
       toggle("Nhấp nháy khi AI làm xong", "Biểu tượng Fuku trên thanh tác vụ nhấp nháy nếu bạn đang ở cửa sổ khác.", settings.notify, (notify) => change({ notify })),
       toggle("Phát tiếng khi AI làm xong", "Hai nốt ngắn, kể cả khi bạn đang ở Fuku.", settings.sound, (sound) => {
         change({ sound });
@@ -393,9 +406,63 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       ),
     ],
     private: [],
+    app: about
+      ? [
+          row(
+            `Phiên bản ${about.version}`,
+            newer
+              ? `Đã có bản ${newer.version}.`
+              : asked.time
+                ? `Đang là bản mới nhất, kiểm tra lúc ${clock(asked.time / 1000)} ${when(asked.time / 1000)}.`
+                : "Chưa kiểm tra bản mới.",
+            <>
+              <button onClick={() => onNews(about)}>Có gì mới</button>
+              {newer ? (
+                <button className="primary" onClick={() => onNews(newer)}>
+                  Xem bản {newer.version}
+                </button>
+              ) : (
+                <button onClick={() => void look()}>Kiểm tra bản mới</button>
+              )}
+            </>,
+          ),
+          toggle("Báo khi có bản mới", "Mỗi ngày một lần, Fuku hỏi GitHub về bản mới nhất. Không gửi gì ngoài số phiên bản đang dùng.", settings.updates, (updates) =>
+            change({ updates }),
+          ),
+          row(
+            "Thông tin hỗ trợ",
+            "Phiên bản Fuku, Windows và loại AI đang dùng, để gửi cho người giúp bạn. Không có tên, đường dẫn, base URL hay API key.",
+            <button
+              onClick={() =>
+                void attempt(async () => {
+                  await copy(support());
+                  setDone("Đã chép thông tin hỗ trợ.");
+                })
+              }
+            >
+              <Icon name="copy" /> Chép
+            </button>,
+          ),
+          row(
+            "Báo lỗi hoặc góp ý",
+            "Mở GitHub với thông tin hỗ trợ điền sẵn. Cần tài khoản GitHub.",
+            <button onClick={() => void attempt(() => api.openOwnPage("issues", `\n\n---\n${support()}`))}>
+              <Icon name="share" /> Mở GitHub
+            </button>,
+          ),
+          row(
+            "Mã nguồn mở",
+            "Giấy phép Apache-2.0. Fuku không có máy chủ riêng và không thu thập thông tin về bạn.",
+            <>
+              <button onClick={() => void attempt(() => api.openOwnPage("privacy"))}>Quyền riêng tư</button>
+              <button onClick={() => void attempt(() => api.openOwnPage("home"))}>Mã nguồn</button>
+            </>,
+          ),
+        ]
+      : [],
     data: [
       ...(folder ? [row("Thư mục dự án", folder, <button onClick={() => void attempt(() => api.openFolder(folder))}>Mở</button>)] : []),
-      ...(app ? [row("Dữ liệu của Fuku", app.data, <button onClick={() => void attempt(() => api.openFolder(null))}>Mở</button>)] : []),
+      ...(about ? [row("Dữ liệu của Fuku", about.data, <button onClick={() => void attempt(() => api.openFolder(null))}>Mở</button>)] : []),
       row(
         "Chuyển cài đặt sang máy khác",
         "Gồm cài đặt, prompt đã lưu và phần Về bạn. Không có API key.",
@@ -408,13 +475,6 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
         "Cài đặt gốc",
         "Đưa mọi lựa chọn về như lúc mới cài. Tài khoản, tài liệu, cuộc trò chuyện, phần Về bạn và danh sách riêng tư giữ nguyên.",
         <Delete text="Đặt lại" label="Đặt lại cài đặt" sure="Đặt lại?" onDelete={() => void reset()} />,
-      ),
-      row(
-        `Phiên bản ${app?.version ?? ""}`,
-        "Mã nguồn mở. Bản mới có trên GitHub.",
-        <button onClick={() => void attempt(() => api.openPage(null))}>
-          <Icon name="share" /> Xem bản mới
-        </button>,
       ),
     ],
   };

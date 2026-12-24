@@ -20,10 +20,14 @@ fuku-capture.workspace = true
 fuku-engine.workspace = true
 fuku-extensions.workspace = true
 fuku-workspace.workspace = true
+reqwest.workspace = true
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sysinfo.workspace = true
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2.9"
+tauri-plugin-notification = "2.8"
 tauri-plugin-opener = "2.7"
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-window-state = "2.5"
@@ -39,7 +43,6 @@ keyring = { version = "3.6", features = ["linux-native"] }
 
 [dev-dependencies]
 axum.workspace = true
-reqwest.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]

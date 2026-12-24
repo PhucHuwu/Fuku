@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Heading, Overview } from "../api";
+import type { Heading, Overview, Release } from "../api";
 import { ago } from "../logic";
 import { Brand } from "../brands";
 import { NEW } from "../place";
@@ -18,6 +18,9 @@ type Props = {
   unread: Set<string>;
   /** The account and the model. Nothing before the user has chosen an AI. */
   connection: [string, string | null] | null;
+  /** A version of Fuku that the user can get. */
+  newer: Release | null;
+  onNewer: () => void;
   onPage: (page: Page) => void;
   onSearch: () => void;
   onNew: () => void;
@@ -32,7 +35,7 @@ type Props = {
 };
 
 export function Sidebar(props: Props) {
-  const { project, page, chat, overview, drafted, connection, onPage, onSearch, onNew, onArchive, onDelete, onHide } = props;
+  const { project, page, chat, overview, drafted, connection, newer, onNewer, onPage, onSearch, onNew, onArchive, onDelete, onHide } = props;
   /** The conversations with which the user wants to do something at once. */
   const [ticked, setTicked] = useState<string[] | null>(null);
   useEffect(() => setTicked(null), [project]);
@@ -140,6 +143,12 @@ export function Sidebar(props: Props) {
           </details>
         )}
       </div>
+      {newer && (
+        <button className="link newer" onClick={onNewer}>
+          <Icon name="download" />
+          <span>Có Fuku {newer.version}</span>
+        </button>
+      )}
       <div className="foot">
         <button className="link account" aria-current={page === "connection" ? "page" : undefined} onClick={() => onPage("connection")}>
           {connection ? <Brand name={connection[0]} /> : <span className="dot" />}

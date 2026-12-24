@@ -1,7 +1,10 @@
 // A small service that speaks MCP and wants a key, in place of something like Jira in the end-to-end test.
+// It also tells of a newer version of Fuku, in place of GitHub.
 import { createServer } from "node:http";
 
 export const TOKEN = "service-key";
+export const NEWER = "9.8.7";
+const RELEASE = { tag_name: `v${NEWER}`, body: "## Có gì mới\n\n- **Viết nhanh hơn.** SRS xong trong một phút.\n\n## Cài đặt trên Windows\n\n1. Tải file." };
 
 const schema = { type: "object", properties: { text: { type: "string" } }, required: ["text"] };
 const TOOLS = [
@@ -21,6 +24,7 @@ export async function startFakeService() {
   const server = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
+    if (request.url === "/releases/latest") return response.end(JSON.stringify(RELEASE));
     if (request.headers.authorization !== `Bearer ${TOKEN}`) return response.writeHead(401, { "www-authenticate": "Bearer" }).end();
     if (request.method !== "POST") return response.writeHead(405).end();
     const { id, method, params } = JSON.parse(Buffer.concat(chunks).toString());
@@ -31,5 +35,6 @@ export async function startFakeService() {
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, ...result }));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return { url: `http://127.0.0.1:${server.address().port}/mcp`, calls, stop: () => server.close() };
+  const address = `http://127.0.0.1:${server.address().port}`;
+  return { url: `${address}/mcp`, releases: `${address}/releases/latest`, calls, stop: () => server.close() };
 }

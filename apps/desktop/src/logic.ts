@@ -1,6 +1,7 @@
 import { diffArrays } from "diff";
 import type { Extension } from "./api";
 import type {
+  AboutApp,
   Comment,
   Connection,
   Context,
@@ -84,14 +85,21 @@ export function withModel(connection: Connection, model: Model | null): Connecti
 /** Programs that run models on the user's computer, by their port. */
 const LOCAL: Record<string, string> = { "11434": "Ollama", "1234": "LM Studio" };
 
-/** Whose AI it is. */
-export function accountName(connection: Connection, services: Service[]): string {
+/** Whose AI it is, unless it is a server that Fuku does not know. */
+function knownName(connection: Connection, services: Service[]): string | undefined {
   if (connection.kind === "claude") return "Claude";
   if (connection.kind === "chatgpt") return "ChatGPT";
   if (connection.kind === "free") return "OpenCode miễn phí";
   const url = URL.parse(connection.url);
   const own = url && ["localhost", "127.0.0.1"].includes(url.hostname) ? LOCAL[url.port] : undefined;
-  return services.find((service) => service.url === connection.url)?.name ?? own ?? url?.host ?? connection.url;
+  return services.find((service) => service.url === connection.url)?.name ?? own;
+}
+
+/** Whose AI it is. */
+export function accountName(connection: Connection, services: Service[]): string {
+  const name = knownName(connection, services);
+  if (name || connection.kind !== "server") return name ?? "";
+  return URL.parse(connection.url)?.host ?? connection.url;
 }
 
 /** The part of a model's name that tells it from others. */
@@ -528,6 +536,34 @@ export function zoomed(zoom: number, event: Pick<KeyboardEvent, "key" | "ctrlKey
 export type Piece = { text: string; mark: "added" | "removed" | null };
 /** No parts for lines that are left out because nothing changed there. */
 export type Change = { mark: "added" | "removed" | "changed" | null; parts: Piece[] };
+
+/** Whether a version such as 0.10.0 is newer than another. */
+export const isNewer = (one: string, other: string) => one.localeCompare(other, "en", { numeric: true }) > 0;
+
+/** What a notification says when the AI has stopped: its question, what went wrong, or what it has answered.
+ * Nothing when the user has stopped it. */
+export function lastWords(entries: Entry[]): string {
+  const last = entries.findLast(({ kind }) => !["tool", "plan", "summary", "usage"].includes(kind));
+  if (last?.kind === "question") return `AI hỏi: ${last.questions[0]?.question ?? ""}`;
+  if (last?.kind === "offer") return `AI đề xuất kết nối ${last.title}.`;
+  if (last?.kind === "error") return last.text;
+  if (last?.kind === "stopped") return "";
+  if (last?.kind !== "agent") return "AI đã làm xong.";
+  const lines = last.text.replace(/\s*\[\[[^\]]+\]\]/g, "").split("\n");
+  return lines
+    .map((line) => readable(line, false))
+    .filter(Boolean)
+    .join(" ");
+}
+
+type Look = { width: number; height: number; zoom: number };
+
+/** What helps to find a mistake in Fuku. It tells nothing about the user, their projects or their own servers. */
+export function supportText({ version, system, web_view }: AboutApp, connection: Connection | undefined, services: Service[], { width, height, zoom }: Look): string {
+  const name = connection && knownName(connection, services);
+  const account = name ? [name, connection?.model].filter(Boolean).join(", ") : connection ? "custom provider" : "chưa kết nối";
+  return [`Fuku ${version}`, `${system}, web view ${web_view}`, `Cửa sổ ${width} × ${height}, cỡ chữ ${Math.round(zoom * 100)}%`, `AI: ${account}`].join("\n");
+}
 
 /** A line of Markdown or LaTeX as people read it. */
 function readable(line: string, latex: boolean): string {

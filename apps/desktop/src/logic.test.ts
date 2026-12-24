@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Connection, ConversationView, Entry, Event, Extension, Point, Skill, Step } from "./api";
+import type { Connection, ConversationView, Entry, Event, Extension, Point, Service, Skill, Step } from "./api";
 import {
   accountName,
   addEvent,
@@ -57,6 +57,9 @@ import {
   decidedText,
   placeIn,
   stageName,
+  isNewer,
+  lastWords,
+  supportText,
 } from "./logic";
 
 const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [], context: null }, number: 5, running: true };
@@ -445,4 +448,32 @@ test("a document is approved in one version", () => {
   const approved = { stage: "approved" as const, version: 3, since: 0 };
   expect([stageName(approved, 3), stageName(approved, 4)]).toEqual(["Đã duyệt", "Đã sửa sau khi duyệt"]);
   expect(stageName({ ...approved, stage: "review" }, 4)).toBe("Chờ duyệt");
+});
+
+test("versions are compared by their numbers", () => {
+  expect(isNewer("0.10.0", "0.9.1")).toBe(true);
+  expect(isNewer("0.1.1", "0.1.1")).toBe(false);
+  expect(isNewer("0.1.9", "0.2.0")).toBe(false);
+});
+
+test("a notification tells what the AI has said last", () => {
+  const said = (...entries: Entry[]) => lastWords([{ kind: "user", text: "Viết SRS", files: [], quote: null, skill: null }, ...entries]);
+  const tool: Entry = { kind: "tool", action: "check_document", target: "SRS.docx", ok: true };
+  expect(said({ kind: "agent", text: "## Xong\n\nĐã viết **SRS.docx** [[a.txt:2]].\n" }, tool)).toBe("Xong Đã viết SRS.docx.");
+  expect(said({ kind: "question", questions: [{ question: "Ai dùng?", options: ["Bệnh nhân"], multiple: false }] })).toBe("AI hỏi: Ai dùng?");
+  expect(said({ kind: "agent", text: "Đang viết" }, { kind: "error", text: "Hết hạn mức." })).toBe("Hết hạn mức.");
+  // Who has stopped it knows that it has stopped.
+  expect(said({ kind: "agent", text: "Đang viết" }, { kind: "stopped" })).toBe("");
+  expect(said(tool)).toBe("AI đã làm xong.");
+});
+
+test("what helps to find a mistake tells nothing about the user", () => {
+  const app = { version: "0.1.2", news: "", system: "Windows 11 Pro x86_64", web_view: "143.0", data: "C:\\Users\\Lan" };
+  const services: Service[] = [{ name: "DeepSeek", api: "openai-chat", url: "https://api.deepseek.com", key: "" }];
+  const text = (connection?: Connection) => supportText(app, connection, services, { width: 1240, height: 800, zoom: 1.1 });
+  expect(text()).toBe("Fuku 0.1.2\nWindows 11 Pro x86_64, web view 143.0\nCửa sổ 1240 × 800, cỡ chữ 110%\nAI: chưa kết nối");
+  expect(text(server("https://api.deepseek.com", "model-a"))).toContain("AI: DeepSeek, model-a");
+  const own = text(server("https://ai.cong-ty.vn/v1", "mo-hinh-cua-lan"));
+  expect(own.split("\n").at(-1)).toBe("AI: custom provider");
+  expect(own).not.toContain("Lan");
 });

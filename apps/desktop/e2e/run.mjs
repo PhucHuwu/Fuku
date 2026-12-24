@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { openApp } from "./driver.mjs";
 import { KEY, startFakeModel } from "./fake-model.mjs";
-import { startFakeService, TOKEN } from "./fake-service.mjs";
+import { NEWER, startFakeService, TOKEN } from "./fake-service.mjs";
 
 const [app, driver, pictures] = process.argv.slice(2);
 const folder = mkdtempSync(join(tmpdir(), "Fuku thử nghiệm "));
@@ -15,7 +15,8 @@ const data = join(folder, "data");
 const model = await startFakeModel(pictures ? 400 : 100);
 const service = await startFakeService();
 const profile = join(folder, "web view");
-const env = { ...process.env, FUKU_DATA: data, TAURI_WEBVIEW_AUTOMATION: "true", XDG_DATA_HOME: profile, WEBVIEW2_USER_DATA_FOLDER: profile };
+const own = { FUKU_DATA: data, FUKU_RELEASES: service.releases, XDG_DATA_HOME: profile, WEBVIEW2_USER_DATA_FOLDER: profile };
+const env = { ...process.env, ...own, TAURI_WEBVIEW_AUTOMATION: "true" };
 const page = await openApp(resolve(app), driver, env);
 const size = process.env.WINDOW?.split("x").map(Number);
 if (size) await page.resize(...size);
@@ -97,6 +98,25 @@ try {
   const settings = readdirSync(data).filter((name) => name.endsWith(".json"));
   assert(!settings.some((name) => readFileSync(join(data, name), "utf8").includes(KEY)), "the key must not be in a file");
 
+  step("hear of a newer version");
+  await page.clickOn(`//nav//button[contains(., "Có Fuku ${NEWER}")]`);
+  const news = (title, what) => page.find(`//*[@role="dialog"][starts-with(@aria-label, "${title}")]//li[contains(., "${what}")]`);
+  await news(`Đã có Fuku ${NEWER}`, "Viết nhanh hơn");
+  await page.gone("Tải file.");
+  await picture("newer");
+  await page.click("Bỏ qua bản này");
+  await page.gone(`Có Fuku ${NEWER}`);
+
+  step("try the sample project");
+  await page.clickOn('//nav//button[@aria-label="Dự án"]');
+  await page.see("Thử với dự án mẫu");
+  await picture("projects-none");
+  await page.click("Thử với dự án mẫu");
+  await page.see("Bạn cần tài liệu gì cho Đặt lịch khám (mẫu)?");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.find('//button[@title="Biên bản họp khởi động.docx"]');
+  await picture("sample");
+
   step("open a project");
   const project = join(folder, "Đặt lịch khám");
   const put = (path, text) => {
@@ -109,9 +129,16 @@ try {
   put("Màn hình (1).png", readFileSync(new URL("../../../crates/latex/tests/picture.png", import.meta.url)));
   // The dialog of the system cannot be tested. The app opens the last project when it starts.
   await page.command("open_project", { folder: project });
-  await page.script("location.reload()");
+  await page.script("localStorage.setItem('version', '\"0.0.9\"'); location.reload()");
   await page.see("Bạn cần tài liệu gì cho Đặt lịch khám?");
   await picture("new-chat");
+  // It is newer than the last time.
+  await page.see("Fuku đã lên bản");
+  await picture("updated");
+  await page.clickOn('//*[@class="toast"]//button[text()="Có gì mới"]');
+  await news("Có gì mới trong Fuku", "Dự án mẫu");
+  await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
+  await page.gone("Dự án mẫu");
 
   step("write a document with a skill");
   const message = '//textarea[@aria-label="Tin nhắn"]';
@@ -977,11 +1004,25 @@ try {
   await page.see("Đã lưu trữ 2 cuộc trò chuyện");
   await page.clickOn(`${archive}/summary`);
   await picture("archived");
-  // Something new takes it out again.
+  // Something new takes it out again. Who works somewhere else is told by the system, and led back to it.
+  await page.script(`
+    const { fetch } = window;
+    window.fetch = (address, options) => {
+      if (String(address).endsWith("/notify")) window.notified = JSON.parse(options.body);
+      return fetch(address, options);
+    };
+    document.hasFocus = () => false;
+  `);
   await page.clickOn(`${past(payment)}//button[@title]`);
   await page.type(message, "Việc kế tiếp");
   await page.clickOn(send);
   await page.find(`//nav//section${past(payment).replace("//nav", "")}`);
+  const notified = await until("return window.notified;");
+  assert.deepEqual([notified.title, notified.text], [payment, "Đã làm việc kế tiếp."]);
+  await page.script("delete document.hasFocus;");
+  await page.clickOn('//nav//button[contains(., "Skill")]');
+  await page.command("plugin:event|emit", { event: "go", payload: notified.place });
+  await page.see("Đã làm việc kế tiếp.");
   await page.find(send);
   await more(branch);
   await item("Chọn nhiều");
@@ -1008,6 +1049,18 @@ try {
     await tab(name);
     await picture(`settings-${file}`);
   }
+  await tab("Về Fuku");
+  await page.see(`Đã có bản ${NEWER}.`);
+  await picture("settings-app");
+  await page.script("navigator.clipboard.writeText = async (text) => { window.support = text; };");
+  await page.click("Chép");
+  await page.see("Đã chép thông tin hỗ trợ.");
+  const support = await page.script("return window.support;");
+  assert(/^Fuku \d+\.\d+\.\d+\n.*web view \d[^]*AI: custom provider$/.test(support), support);
+  await page.click("Có gì mới");
+  await news("Có gì mới trong Fuku", "Dự án mẫu");
+  await picture("news");
+  await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
   await tab("Phím tắt");
   await page.clickOn('//button[@aria-label="Đổi phím: Cài đặt"]');
   await page.see("Nhấn phím mới…");

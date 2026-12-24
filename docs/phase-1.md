@@ -9,27 +9,34 @@ Cập nhật: 24/12/2026
 | Bộ cài Windows | Cài cho riêng người dùng, không cần quyền admin. OpenCode đi kèm sẵn |
 | Kết nối AI | Claude: Fuku tự cài Claude Code nếu máy chưa có, rồi mở cửa sổ của Claude Code để đăng nhập. ChatGPT: đăng nhập trên trang của OpenAI, cần gói Plus hoặc Pro. API key: dán vào, Fuku tự nhận ra provider và tự chọn model. Ollama, LM Studio trên máy: tự tìm thấy, bấm là dùng. Custom provider: chỉ cần base URL. Giữ được nhiều tài khoản, đổi ngay ở ô nhập |
 | Model, effort | Danh sách model tải từ chính provider, bỏ các model không trò chuyện được. Chỉ hiện những effort mà model có |
-| Context | Vòng tròn ở ô nhập cho biết model đang nhớ bao nhiêu token. Bấm vào thấy gồm những gì (file, tài liệu, skill, mô tả công cụ…), từng file tốn bao nhiêu, cả cuộc trò chuyện đã tốn bao nhiêu. Phần chia này do Fuku ước tính. Đầy 80% (đổi được) thì AI tự tóm tắt phần cũ, hoặc bấm để thu gọn ngay. Tin nhắn cũ vẫn xem được |
-| Mức sử dụng | Token đọc mới, đọc lại và viết ra dưới từng câu trả lời; biểu đồ theo ngày, tuần, tháng; chia theo model và dự án; 5 câu trả lời tốn nhất; chi phí theo giá người dùng nhập; cảnh báo khi vượt mức trong ngày; xuất CSV |
+| Context | Vòng tròn ở ô nhập cho biết model đang nhớ bao nhiêu token. Bấm vào thấy gồm những gì (file, tài liệu, skill, mô tả tool…), từng file tốn bao nhiêu, cả cuộc trò chuyện đã tốn bao nhiêu. Phần chia này do Fuku ước tính. Đầy 80% (đổi được) thì AI tự tóm tắt phần cũ, hoặc bấm để thu gọn ngay. Tin nhắn cũ vẫn xem được |
+| Mức sử dụng | Input, cache và output dưới từng câu trả lời; biểu đồ theo ngày, tuần, tháng; chia theo model và dự án; 5 câu trả lời tốn nhất; chi phí theo giá người dùng nhập; cảnh báo khi vượt mức trong ngày; xuất CSV |
 | Bật, tắt model | Mỗi AI đang dùng có danh sách model với nút bật tắt. Model đã tắt không hiện khi đổi AI |
 | Model miễn phí | Dùng model miễn phí của OpenCode mà không cần tài khoản. Fuku nhắc rằng provider có thể lưu nội dung gửi đi |
 | Chuột phải | Trên tin nhắn: sao chép, sửa và gửi lại, gửi lại, quay lại trước tin nhắn, rẽ nhánh, lưu để dùng lại. Trên câu trả lời: sao chép (giữ định dạng khi dán vào Word), trích dẫn, trả lời lại, rẽ nhánh, lưu thành tài liệu. Có menu riêng cho cuộc trò chuyện và tài liệu |
 | Quay lại | Đưa cuộc trò chuyện, và nếu muốn thì cả tài liệu, về lúc trước một tin nhắn. Hiện trước tài liệu nào sẽ đổi. Hoàn tác được tới khi gửi tin nhắn mới |
-| Dự án | Mở một thư mục. AI xem được Word, Excel, PDF, ảnh, file chữ và mã nguồn trong đó, không đọc file mật khẩu và không sửa file gốc |
+| Dự án mẫu | Chưa có tài liệu thì bấm "Thử với dự án mẫu": một phòng khám hư cấu có biên bản họp, danh sách yêu cầu, ghi chép trao đổi và mã nguồn, trong đó có vài chỗ nói khác nhau để xem AI có nhận ra không |
+| Dự án | Mở một thư mục, hoặc kéo thả vào cửa sổ. AI xem được Word, Excel, PDF, ảnh, file chữ và mã nguồn trong đó, không đọc file mật khẩu và không sửa file gốc |
 | Thư mục tham khảo | Cho AI đọc thêm thư mục ngoài dự án, ví dụ quy định chung hoặc mã nguồn, riêng cho một dự án hoặc cho mọi dự án. Tìm, nhắc bằng `@`, xem trước, trích nguồn và báo nguồn đã đổi như file của dự án. AI chỉ đọc; file ẩn, file mật khẩu và file riêng tư vẫn bị chặn |
 | Trò chuyện | Chữ hiện dần, thấy AI đang đọc và viết gì, dừng được, thử lại, sửa và gửi lại tin nhắn cũ, đính kèm, kéo thả hoặc nhắc file bằng `@`. Lịch sử được lưu, nhắn tiếp được, ghim, đổi tên và tìm theo nội dung được |
+| Không mất việc đang làm | Tin nhắn viết dở được giữ riêng cho từng cuộc trò chuyện, chỗ sửa tài liệu chưa lưu vẫn còn sau khi tắt app. Mở lại thì về đúng dự án, cuộc trò chuyện, tài liệu, cỡ và bố cục cửa sổ |
+| Tìm | `Ctrl+F` tìm trong cuộc trò chuyện hoặc tài liệu đang xem. `Ctrl+K` tìm cuộc trò chuyện, tài liệu, file, skill và cả chữ bên trong tài liệu, bấm là tới đúng chỗ |
+| Prompt | Thư viện prompt có tên và ô điền (`{{tên}}`, `{{mức: cao\|thấp}}`), gọi bằng `/`; có sẵn prompt cho BA và tester. Phím `↑` gọi lại prompt cũ. Dán đoạn dài thì thành file đính kèm |
+| Danh sách trò chuyện | Đánh dấu chưa đọc, lưu trữ, chọn nhiều để lưu trữ hoặc xóa, có hoàn tác. Cuộc trò chuyện dài có nút xuống cuối và danh sách tin nhắn của mình. Sau khi viết xong có gợi ý bước tiếp theo |
 | Hỏi lại và báo tiến độ | AI hỏi bằng câu có sẵn phương án để bấm chọn, có ô cho ý khác. Việc dài có danh sách bước, tích dần khi làm xong |
 | Hàng đợi, rẽ nhánh | Nhắn tiếp khi AI đang làm, tin nhắn chờ tới lượt. Rẽ nhánh từ một câu trả lời để thử hướng khác. Xuất cuộc trò chuyện ra Word, lưu một câu trả lời thành tài liệu |
 | Ảnh | Dán ảnh chụp màn hình hoặc dùng ảnh trong dự án. AI nhìn được ảnh và chèn vào tài liệu Word, Excel, PDF |
 | Quy ước dự án | Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án. Chia nhóm cách gọi tên, đánh mã, văn phong, bắt buộc có, không được làm; có gợi ý bấm để thêm, nhờ AI đề xuất, chép từ dự án khác, thêm từ phần bôi đen trong cuộc trò chuyện |
 | Các trang danh sách | Tài liệu, Skill và Marketplace tự xếp vừa cửa sổ và chia trang nên không phải cuộn. Có tìm kiếm, lọc theo nhóm, và sắp xếp ở trang Tài liệu |
 | Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file. Có thể xuất không kèm nguồn để gửi khách hoặc để ký |
+| Điểm cần xác nhận | Fuku gom các chỗ tài liệu ghi "cần xác nhận" thành danh sách có sẵn ô trả lời, thường kèm phương án để bấm. Trả lời xong thì gửi một lần, AI ghi vào tài liệu và bỏ chỗ đánh dấu |
+| Trạng thái tài liệu | Bản nháp, chờ duyệt hoặc đã duyệt, gắn với đúng bản lúc duyệt; sửa tiếp thì hiện "Đã sửa sau khi duyệt", bấm vào để so với bản đã duyệt. Trang Tài liệu hiện trạng thái của từng tài liệu |
 | Nhận xét | Ghi nhận xét ở nhiều chỗ trong tài liệu, rồi gửi AI sửa một lần |
 | Khoanh vùng | Kéo chuột khoanh một chỗ trong tài liệu, sơ đồ, PDF hoặc ảnh; Fuku chụp đúng vùng đó và gửi AI kèm yêu cầu |
 | Nguồn đã đổi | Khi file nguồn đổi sau lúc viết, Fuku chỉ ra đoạn cũ và đoạn mới. Người dùng nhờ AI cập nhật, bấm "Vẫn đúng", hoặc cập nhật vị trí nếu đoạn đó chỉ dời chỗ |
 | Thùng rác | Tài liệu và cuộc trò chuyện đã xóa giữ 30 ngày, có nút hoàn tác ngay lúc xóa. Xuất mọi tài liệu thành một file .zip |
 | Chế độ chuyên nghiệp | Nút bật trong khung soạn tin. AI viết bằng LaTeX, Fuku dựng PDF có bìa, mục lục, công thức, sơ đồ và biểu đồ. Xem trước từng trang, bấm nguồn, phóng to, bôi đen để yêu cầu sửa; xuất PDF hoặc mã LaTeX; đổi qua lại với Word. Không cần cài LaTeX, không cần mạng để dựng |
-| Use case diagram | Vẽ từ tài liệu và mã nguồn, thành file riêng hoặc trong SRS. Phóng to, lưu ảnh, bấm để yêu cầu sửa. Dùng Times New Roman của máy; máy không có thì dùng Tinos, phông mở có chữ rộng bằng nhau |
+| Use case diagram | Vẽ từ tài liệu và mã nguồn, thành file riêng hoặc trong SRS. Phóng to, lưu ảnh, bấm để yêu cầu sửa. Dùng Times New Roman của máy; máy không có thì dùng Tinos, font mở có chữ rộng bằng nhau |
 | Flowchart quy trình | Có làn cho từng vai trò, bước, quyết định và nhánh quay lại. Dùng được trong Word, Excel, PDF và xem trước. AI chỉ khai báo bước và mũi tên; Fuku tự xếp chỗ, đi dây để các đường không đè lên nhau. Mã bước trong hình và trong bảng được đối chiếu tự động |
 | State diagram | Vòng đời của đơn hàng, lịch hẹn, phiếu mượn…: AI khai báo trạng thái và việc làm đổi trạng thái, Fuku xếp chỗ và vẽ. Fuku báo khi có trạng thái không tới được, không có lối ra, một việc dẫn tới hai nơi mà không ghi điều kiện, hoặc sơ đồ lệch với bảng chuyển trạng thái |
 | Biểu đồ khác của SRS | Context, functional decomposition, DFD, sequence, ERD, class, screen flow, deployment và wireframe có đánh số. Cùng cách làm: AI khai báo, Fuku xếp chỗ và vẽ, dùng được trong Word, Excel, PDF và xem trước |
@@ -39,11 +46,14 @@ Cập nhật: 24/12/2026
 | Marketplace | 40 skill, 12 MCP và 10 plugin để cài bằng một nút, **riêng cho dự án đang mở hoặc cho mọi dự án**. Thêm được từ GitHub, thư mục, file .zip và plugin theo dạng của Claude Code; kết nối MCP server bằng URL, hoặc nhờ AI đề xuất rồi tự bấm đồng ý |
 | MCP | Jira, Confluence, Trello, Linear, ClickUp, monday.com, Notion, Canva (đăng nhập bằng trình duyệt); Microsoft Learn, Context7, DeepWiki (không cần tài khoản). AI chỉ được dùng việc "chỉ đọc", việc thay đổi dữ liệu phải do người dùng bật từng cái |
 | Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ lệch với tài liệu hoặc lệch nhau, SRS còn thiếu mục nào, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
-| Cài đặt | Trang riêng có 12 mục và ô tìm. Ứng dụng: màu nền, màu nhấn, cỡ chữ, giảm chuyển động, báo khi AI làm xong, giữ máy thức, đổi phím tắt. Trò chuyện: phím gửi, xếp hàng hoặc dừng để gửi ngay, kiểm tra chính tả. AI: effort, độ dài câu trả lời, khi chưa rõ thì hỏi hay giả định, tự kiểm tra sau khi viết, ngưỡng thu gọn. Tài liệu: phông, cỡ chữ, giãn dòng, lề, số trang của file Word, tên file xuất. Riêng tư: file AI không được xem. Xuất, nhập và đặt lại cài đặt |
+| Thông báo | Khi người dùng đang ở cửa sổ khác, Windows báo AI đã xong, đang hỏi gì hoặc gặp lỗi gì. Bấm vào thì tới đúng cuộc trò chuyện, kể cả của dự án khác |
+| Bản mới | Mỗi ngày một lần, Fuku hỏi GitHub về bản mới nhất (tắt được). Có thì hiện ở thanh bên, bấm vào đọc có gì mới rồi tới trang tải; bỏ qua được một bản. Chưa tự cập nhật |
+| Hỗ trợ | Chép thông tin về phiên bản, hệ điều hành và loại AI để gửi người giúp, hoặc mở GitHub với thông tin đó điền sẵn. Không có tên, đường dẫn, base URL hay API key |
+| Cài đặt | Trang riêng có 13 mục và ô tìm. Ứng dụng: màu nền, màu nhấn, cỡ chữ, giảm chuyển động, báo khi AI làm xong, giữ máy thức, đổi phím tắt. Trò chuyện: phím gửi, xếp hàng hoặc dừng để gửi ngay, kiểm tra chính tả. AI: effort, độ dài câu trả lời, khi chưa rõ thì hỏi hay giả định, tự kiểm tra sau khi viết, ngưỡng thu gọn. Tài liệu: font, cỡ chữ, giãn dòng, lề, số trang của file Word, tên file xuất. Riêng tư: file AI không được xem. Xuất, nhập và đặt lại cài đặt |
 
 ## Đã thử
 
-Trong ứng dụng thật, với **model giả lập**: kết nối bằng API key, đổi model, viết SRS có sơ đồ bằng skill, phóng to sơ đồ, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu skill, tự sửa và so sánh, quy ước dự án, gửi lại tin nhắn cũ, tìm và ghim cuộc trò chuyện, viết tài liệu ở chế độ chuyên nghiệp, trả lời câu hỏi bằng nút, dán ảnh, xếp hàng tin nhắn, rẽ nhánh, nhận xét, quay lại rồi hoàn tác, thu gọn hội thoại, cập nhật nguồn đã đổi, xóa và khôi phục, đọc và trích nguồn từ thư mục tham khảo, xuất Word, Excel và PDF. CI lặp lại việc này với bản đã cài trên Windows. Nhờ đó tìm ra và sửa hai lỗi: cửa sổ trắng trơn sau khi một thông báo lỗi biến mất, và nút "Mục lục" biến mất khi cửa sổ nhỏ.
+Trong ứng dụng thật, với **model giả lập**: kết nối bằng API key, đổi model, viết SRS có sơ đồ bằng skill, phóng to sơ đồ, xem nguồn, sửa một đoạn, xem bản cũ, viết test case, dừng rồi nhắn tiếp, lưu skill, tự sửa và so sánh, quy ước dự án, gửi lại tin nhắn cũ, tìm và ghim cuộc trò chuyện, viết tài liệu ở chế độ chuyên nghiệp, trả lời câu hỏi bằng nút, dán ảnh, xếp hàng tin nhắn, rẽ nhánh, nhận xét, quay lại rồi hoàn tác, thu gọn hội thoại, cập nhật nguồn đã đổi, xóa và khôi phục, đọc và trích nguồn từ thư mục tham khảo, tắt rồi mở lại giữa chừng, tìm chữ, điền prompt, lưu trữ nhiều cuộc trò chuyện, trả lời điểm cần xác nhận, duyệt tài liệu rồi sửa tiếp, dự án mẫu, báo có bản mới, xuất Word, Excel và PDF. CI lặp lại việc này với bản đã cài trên Windows. Nhờ đó tìm ra và sửa hai lỗi: cửa sổ trắng trơn sau khi một thông báo lỗi biến mất, và nút "Mục lục" biến mất khi cửa sổ nhỏ.
 
 ## Thử với Claude thật
 
@@ -121,6 +131,7 @@ Thử lại: `fuku chat evals/library "Viết SRS cho dự án này"`.
 - API key thật của từng provider, Ollama và LM Studio thật. Mới thử với máy chủ giả lập theo đúng tài liệu của họ.
 - Tài liệu thật của công ty và dự án có rất nhiều file.
 - Mở file kết quả bằng Microsoft Word và Excel. Mới xem bằng LibreOffice.
+- Thông báo của Windows trên máy thật, và việc bấm vào nó. Mới thử trọn vòng trên Linux với một chương trình nhận thông báo giả lập.
 
 ## Cách dùng thử
 

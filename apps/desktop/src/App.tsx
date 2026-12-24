@@ -1,11 +1,24 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Connection, type Message, type Overview, type Preferences, type Service, type Skill, type Offered } from "./api";
+import {
+  api,
+  type AboutApp,
+  type Connection,
+  type Message,
+  type Offered,
+  type Overview,
+  type Place,
+  type Preferences,
+  type Release,
+  type Service,
+  type Skill,
+} from "./api";
 import { accountName, fileName, isLetter, isSameAccount, keysOf, modelName, withSkill, zoomed } from "./logic";
 import type { Next } from "./next";
 import { HALF, isDraft, keepUnread, loadLayout, loadPlace, NEW, saveLayout, savePlace, withinStage } from "./place";
 import { blanksOf, type Prompt } from "./prompts";
+import { findNewer, skip, wasUpdated } from "./release";
 import { Asks, Chat, EMPTY, type Draft, type Waiting } from "./screens/Chat";
 import { ConnectionScreen } from "./screens/Connection";
 import { Find, Finding, type Wanted, type Where } from "./screens/Find";
@@ -16,6 +29,7 @@ import { Palette } from "./screens/Palette";
 import { Preview, type Shown } from "./screens/Preview";
 import { Projects } from "./screens/Projects";
 import { FillIn } from "./screens/Prompts";
+import { News } from "./screens/Release";
 import { Sidebar, type Page } from "./screens/Sidebar";
 import { SettingsScreen, type Tab } from "./screens/Settings";
 import { Skills, type Part } from "./screens/Skills";
@@ -26,6 +40,8 @@ import { copy, Icon, Problem, ProjectFolder, useContextMenu } from "./ui";
 const LONGEST_SEARCH = 100;
 /** How long something short stays there to be read, in milliseconds. */
 const MOMENT = 2000;
+/** Something newer than this version of Fuku is looked for when the start is over, and then from time to time. */
+const [SOON, LATER] = [3000, 60 * 60 * 1000];
 const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
@@ -68,10 +84,15 @@ export function App() {
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   /** Conversations with an answer that the user has not seen. */
   const [unread, setUnread] = useState<string[]>([]);
-  /** What was just done, and how to take it back. */
-  const [undo, setUndo] = useState<{ text: string; act: () => Promise<unknown> } | null>(null);
+  /** What was just done, and how to take it back, or what else there is to do about it. */
+  const [undo, setUndo] = useState<{ text: string; label?: string; act: () => Promise<unknown> } | null>(null);
   /** Something to know for a moment. */
   const [brief, setBrief] = useState("");
+  const [about, setAbout] = useState<AboutApp | null>(null);
+  /** A newer version of Fuku. */
+  const [newer, setNewer] = useState<Release | null>(null);
+  /** The version whose news the user is reading. */
+  const [reading, setReading] = useState<Release | null>(null);
   const [waiting, showWaiting] = useState<Waiting[]>([]);
   /** The same, for what happens before the next drawing. */
   const queue = useRef<Waiting[]>([]);
@@ -104,7 +125,7 @@ export function App() {
   const refresh = useCallback(() => attempt(async () => folder && setOverview(await api.overview(folder))), [attempt, folder]);
 
   const enter = useCallback(
-    (next: string, go = true) =>
+    (next: string, go = true, conversation?: string) =>
       attempt(async () => {
         await api.openProject(next);
         const found = await api.overview(next);
@@ -113,7 +134,7 @@ export function App() {
         setFolder(next);
         showProfessional(isProfessional(next));
         setOverview(found);
-        setChat(place.chat);
+        setChat(conversation ?? place.chat);
         setShown(place.document === null ? null : { kind: "document", name: place.document, version: null });
         setDrafts(place.drafts);
         setUnread(place.unread);
@@ -168,6 +189,31 @@ export function App() {
     });
   }, [attempt, enter]);
 
+  useEffect(() => {
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async (own: string) => {
+      const found = loadSettings().updates ? await findNewer(own).catch(() => null) : null;
+      if (!current) return;
+      if (found) setNewer(found);
+      timer = setTimeout(look, LATER, own);
+    };
+    const greet = (app: AboutApp) => {
+      if (wasUpdated(app.version)) setUndo({ text: `Fuku đã lên bản ${app.version}`, label: "Có gì mới", act: async () => setReading(app) });
+      return look(app.version);
+    };
+    const begin = (app: AboutApp) => {
+      if (!current) return;
+      setAbout(app);
+      timer = setTimeout(greet, SOON, app);
+    };
+    api.aboutApp().then(begin, console.warn);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
   // Each project has its own.
   useEffect(() => void loadSkills(), [loadSkills]);
 
@@ -179,7 +225,12 @@ export function App() {
   useEffect(() => {
     if (!folder) return;
     const stop = api.onProgress(({ folder: where, conversation, number, event }) => {
-      if (where !== folder) return event ? undefined : keepUnread(where, conversation);
+      const call = () => void callUser({ folder: where, conversation }).catch(console.warn);
+      if (where !== folder) {
+        if (event) return;
+        keepUnread(where, conversation);
+        return call();
+      }
       if (event?.kind === "document") {
         setChange((count) => count + 1);
         if ((conversation === chat || chat === null) && loadSettings().follow) setShown({ kind: "document", name: event.name, version: null });
@@ -198,10 +249,17 @@ export function App() {
       interrupted.current = false;
       const next = ready.find((one) => one.id === conversation) ?? ready[0];
       if (next) void sendWaiting(next);
-      else callUser();
+      else call();
     });
     return () => void stop.then((stop) => stop());
   }, [folder, chat, refresh, loadSkills, sendWaiting]);
+
+  /** Leads to the conversation of a notification. */
+  const goThere = useRef<(place: Place) => void>(() => undefined);
+  useEffect(() => {
+    const stop = api.onGo((place) => goThere.current(place));
+    return () => void stop.then((stop) => stop());
+  }, []);
 
   /** Stops the agent when Esc is pressed twice. */
   const escape = useRef<() => void>(() => undefined);
@@ -385,6 +443,7 @@ export function App() {
     if (kind === "document") show({ kind, name, version: null });
     else if (ids.length === 1) enterChat(name);
   };
+  goThere.current = (place) => (place.folder === folder ? enterChat(place.conversation) : void enter(place.folder, true, place.conversation));
   escape.current = () => {
     if (page !== "chat" || !chat || overview.answering !== chat) return;
     if (Date.now() - escaped.current < MOMENT) return void api.cancel();
@@ -472,6 +531,8 @@ export function App() {
               drafted={new Set(Object.keys(drafts).filter((id) => isDraft(drafts[id])))}
               unread={new Set(unread)}
               connection={active ? [accountName(active, services), modelName(active)] : null}
+              newer={loadSettings().updates ? newer : null}
+              onNewer={() => setReading(newer)}
               onPage={goTo}
               onSearch={() => setSearching("")}
               onNew={() => start()}
@@ -499,6 +560,9 @@ export function App() {
               preferences={preferences}
               connections={connections}
               services={services}
+              about={about}
+              onNewer={setNewer}
+              onNews={setReading}
               onTab={setTab}
               onSave={savePreferences}
               onConnections={loadConnections}
@@ -563,7 +627,12 @@ export function App() {
                 ) : page === "market" ? (
                   <Market key={folder} folder={folder} offered={offered} onOffered={clearOffered} onChange={loadSkills} />
                 ) : page === "projects" || !folder ? (
-                  <Projects current={folder} onOpen={(next) => void enter(next)} onChoose={choose} />
+                  <Projects
+                    current={folder}
+                    onOpen={(next) => void enter(next)}
+                    onChoose={choose}
+                    onSample={() => attempt(async () => enter(await api.sampleProject()))}
+                  />
                 ) : page === "instructions" ? (
                   <Instructions key={folder} folder={folder} onStart={(text) => write(null, text)} />
                 ) : page === "library" ? (
@@ -694,6 +763,22 @@ export function App() {
           {finding && places.length > 0 && (
             <Find wanted={finding} places={places} onWhere={(where) => setFinding({ words: "", where })} onClose={() => setFinding(null)} />
           )}
+          {reading && about && (
+            <News
+              release={reading}
+              own={about.version}
+              onGet={() => {
+                setReading(null);
+                void attempt(() => api.openOwnPage("releases"));
+              }}
+              onSkip={() => {
+                skip(reading);
+                setNewer(null);
+                setReading(null);
+              }}
+              onClose={() => setReading(null)}
+            />
+          )}
           {brief && (
             <div className="toast brief" role="status">
               {brief}
@@ -708,7 +793,7 @@ export function App() {
                   void attempt(undo.act);
                 }}
               >
-                Hoàn tác
+                {undo.label ?? "Hoàn tác"}
               </button>
               <button className="icon" aria-label="Đóng thông báo" onClick={() => setUndo(null)}>
                 <Icon name="close" />
