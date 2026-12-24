@@ -67,7 +67,46 @@ Bắt đầu -> Đã đặt: Bệnh nhân đặt lịch
 Đã khám, Đã hủy -> Kết thúc
 \`\`\`
 
-*Hình 3. Trạng thái của lịch khám*`;
+*Hình 3. Trạng thái của lịch khám*
+
+## Đặt lịch qua mạng
+
+\`\`\`sequence
+Tác nhân: Bệnh nhân
+Bệnh nhân -> Trang web: Chọn ca khám
+Trang web -> Máy chủ: Gửi yêu cầu
+Nếu ca còn trống
+Máy chủ --> Trang web: Mã lịch khám
+Ngược lại
+Máy chủ --> Trang web: Các ca khác
+Hết
+\`\`\`
+
+*Hình 4. Đặt lịch khám*
+
+## Dữ liệu
+
+\`\`\`entities
+[Bệnh nhân]
+PK mã: int
+họ_tên: varchar(100)
+[Lịch khám]
+PK mã: int
+FK mã_bệnh_nhân: int
+Bệnh nhân 1 - 0..n Lịch khám: đặt
+\`\`\`
+
+*Hình 5. Dữ liệu*
+
+## Màn hình đặt lịch
+
+\`\`\`wireframe
+Màn hình: Đặt lịch khám
+1 Ô nhập: Họ tên * || 2 Ô ngày: Ngày khám
+3 Nút: Hủy | Đặt lịch
+\`\`\`
+
+*Hình 6. Màn hình đặt lịch*`;
 const TESTS = `# Đặt lịch
 
 | Mã | Yêu cầu | Tiêu đề | Các bước | Kết quả mong đợi | Ưu tiên |
@@ -110,6 +149,16 @@ B2: Nhận email xác nhận
 Bắt đầu -> B1 -> B2 -> Kết thúc
 \end{flowchart}
 \caption{Lưu đồ đặt lịch}
+\end{figure}
+
+\begin{figure}[H]\centering
+\begin{deployment}
+[Máy bệnh nhân]
+[Máy chủ web]
+Node.js 20
+Máy bệnh nhân -> Máy chủ web: HTTPS
+\end{deployment}
+\caption{Triển khai}
 \end{figure}`;
 
 const step = (text, state) => ({ text, state });

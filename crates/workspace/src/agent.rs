@@ -78,6 +78,7 @@ Bắt đầu -> Đã đặt trước: Bạn đọc đặt
 Đã trả -> Kết thúc
 ```
   Mỗi dòng một mũi tên, hai đầu là tên trạng thái, sau dấu hai chấm là việc làm đổi trạng thái, ngắn dưới 8 chữ, kèm điều kiện trong ngoặc vuông nếu cần, ví dụ "Trả sách [có người đặt]". Việc không làm đổi trạng thái thì hai đầu giống nhau. Có Bắt đầu và Kết thúc, không ghi nguồn, có chú thích in nghiêng ngay dưới. Mỗi đối tượng một sơ đồ, tối đa 12 trạng thái.
+- Fuku còn vẽ chín loại nữa: sơ đồ ngữ cảnh (context), phân rã chức năng (functions), luồng dữ liệu (dataflow), tuần tự (sequence), thực thể quan hệ (entities), lớp (classes), luồng màn hình (screens), triển khai (deployment) và khung màn hình (wireframe). Mỗi loại có cách khai báo riêng: chưa đọc trong cuộc trò chuyện này thì gọi use_skill với name = "diagrams" trước khi viết. Đừng vẽ bằng ký tự hay thay bằng danh sách chữ.
 - Chèn ảnh của dự án bằng một dòng riêng ![mô tả ảnh](đường dẫn ảnh), ngay dưới là một dòng chú thích in nghiêng, ví dụ *Hình 2. Màn hình đăng nhập*. Hướng dẫn sử dụng và báo lỗi nên có ảnh nếu dự án có. Chỉ chèn ảnh đã xem.
 - Không bịa. Mỗi yêu cầu, con số, quy tắc lấy từ dự án phải ghi nguồn ngay sau nó dạng [[đường dẫn file:số]] hoặc [[đường dẫn file:từ-đến]], trong đó số là số đoạn hoặc số dòng mà read_file và search hiển thị. Điều người dùng nói trong cuộc trò chuyện thì không cần ghi nguồn. Người dùng cần bản không có nguồn để gửi khách hoặc để ký thì chỉ họ mục "Xuất không kèm nguồn" trong menu của tài liệu, đừng xóa nguồn trong tài liệu.
 - Điều cần có mà không nguồn nào nói thì ghi rõ "(Giả định, cần xác nhận)".
@@ -346,6 +347,14 @@ struct Edit {
     old: String,
     /// Đoạn thay vào
     new: String,
+    /// Các chỗ khác cần sửa trong cùng tài liệu, làm lần lượt sau chỗ đầu. Có một chỗ không được thì không sửa chỗ nào
+    more: Option<Vec<Change>>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Change {
+    old: String,
+    new: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -579,18 +588,20 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
         ),
         tool!(
             "edit_document",
-            "Thay một đoạn trong tài liệu",
+            "Thay một hoặc nhiều đoạn trong tài liệu. Sửa nhiều chỗ thì gọi một lần, ghi các chỗ còn lại trong more",
             |input: Edit, project, report| {
-                let result =
-                    project
-                        .documents
-                        .edit(&input.name, &input.old, &input.new, &project.files);
+                let mut changes = vec![(&input.old[..], &input.new[..])];
+                let more = input.more.iter().flatten();
+                changes.extend(more.map(|change| (&change.old[..], &change.new[..])));
+                let result = project
+                    .documents
+                    .edit(&input.name, &changes, &project.files);
                 saved(&project, &report, "edit", &input.name, result)
             }
         ),
         tool!(
             "check_document",
-            "Kiểm tra tài liệu trong Fuku hoặc file của dự án: mã trùng, mã không tồn tại, sơ đồ use case lệch với tài liệu, từ mơ hồ, ô trống, điểm cần xác nhận",
+            "Kiểm tra tài liệu trong Fuku hoặc file của dự án: mã trùng, mã không tồn tại, sơ đồ lệch với tài liệu, SRS còn thiếu chương hay biểu đồ nào, từ mơ hồ, ô trống, điểm cần xác nhận",
             |input: Name, project, report| {
                 let result = project.check(&input.name);
                 tell(&report, "check", &input.name, result.is_ok());

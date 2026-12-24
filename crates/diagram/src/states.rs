@@ -1,13 +1,13 @@
 //! State diagrams: which states something goes through, and what takes it from one to the next.
 
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::collections::BTreeMap;
 
-use regex::Regex;
 use unicode_normalization::UnicodeNormalization as _;
 
 use crate::{
     Picture, Result,
     flowchart::{ARROW, Arrow, Flowchart, Kind, Step, draw},
+    lines::same,
 };
 
 /// More do not fit on a page in a size that can be read.
@@ -22,7 +22,6 @@ const LONG_EVENT: usize = 45;
 const FORMS: &str = "Mỗi dòng viết theo một trong các dạng: \"Bắt đầu -> Chờ duyệt\", \"Chờ duyệt -> Đã duyệt: Quản lý duyệt\", \"Chờ duyệt, Đã duyệt -> Đã hủy: Khách hủy\", \"Đã hủy -> Kết thúc\"";
 const START: &str = "bắt đầu";
 const END: &str = "kết thúc";
-static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct States {
@@ -43,15 +42,6 @@ struct Change {
 /// Both stand for places that are no states.
 const FIRST: usize = usize::MAX - 1;
 const LAST: usize = usize::MAX;
-
-/// How names are compared.
-pub fn same(name: &str) -> String {
-    SPACES
-        .replace_all(name.trim(), " ")
-        .nfc()
-        .collect::<String>()
-        .to_lowercase()
-}
 
 impl States {
     pub fn parse(text: &str) -> Result<Self> {

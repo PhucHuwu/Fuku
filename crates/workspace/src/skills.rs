@@ -28,6 +28,7 @@ macro_rules! built_in {
 
 const BUILT_IN: &[(&str, &str)] = &[
     built_in!("srs"),
+    built_in!("diagrams"),
     built_in!("use-case-diagram"),
     built_in!("user-stories"),
     built_in!("clarify-requirements"),

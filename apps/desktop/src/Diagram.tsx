@@ -8,7 +8,20 @@ import { Icon, Problem } from "./ui";
 export const Ask = createContext<((text: string) => void) | null>(null);
 
 /** What people call the diagrams that Fuku draws, by the language of their code block. */
-export const DIAGRAMS: Record<string, string> = { usecase: "Sơ đồ use case", flowchart: "Lưu đồ", states: "Sơ đồ trạng thái" };
+export const DIAGRAMS: Record<string, string> = {
+  usecase: "Sơ đồ use case",
+  flowchart: "Lưu đồ",
+  states: "Sơ đồ trạng thái",
+  context: "Sơ đồ ngữ cảnh",
+  functions: "Sơ đồ phân rã chức năng",
+  dataflow: "Sơ đồ luồng dữ liệu",
+  sequence: "Sơ đồ tuần tự",
+  entities: "Sơ đồ thực thể quan hệ",
+  classes: "Sơ đồ lớp",
+  screens: "Sơ đồ luồng màn hình",
+  deployment: "Sơ đồ triển khai",
+  wireframe: "Khung màn hình",
+};
 
 /** Drawings by their text, so that a document can be drawn again without a flicker. */
 const drawings = new Map<string, Drawing>();

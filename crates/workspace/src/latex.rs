@@ -526,6 +526,11 @@ mod tests {
     }
 
     #[test]
+    fn latex_knows_every_diagram() {
+        assert_eq!(fuku_latex::DIAGRAMS, fuku_diagram::KINDS);
+    }
+
+    #[test]
     fn citations_lead_to_the_list_of_sources() {
         let (_folder, files) = project();
         let text =

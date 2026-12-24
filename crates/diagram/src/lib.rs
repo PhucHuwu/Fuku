@@ -2,19 +2,34 @@
 //! so a picture always agrees with its text and looks the same in the app and in Word.
 
 mod canvas;
+mod context;
 mod flowchart;
+mod flows;
+mod functions;
+mod graph;
+mod lines;
+mod sequence;
 mod states;
+mod tables;
 mod text;
 mod use_case;
+mod wireframe;
 
 use resvg::{
-    tiny_skia::{Pixmap, Transform},
+    tiny_skia::{Color, Pixmap, Transform},
     usvg::{Options, Resolvers, Tree},
 };
 
+pub use context::Context;
 pub use flowchart::{Flowchart, Step};
-pub use states::{States, same};
+pub use flows::{Flows, Moving};
+pub use functions::Functions;
+pub use lines::same;
+pub use sequence::Sequence;
+pub use states::States;
+pub use tables::{Sort, Tables};
 pub use use_case::{Actor, Case, Relation, UseCases};
+pub use wireframe::Wireframe;
 
 /// Messages for the user or the agent, in Vietnamese.
 pub type Result<T, E = String> = std::result::Result<T, E>;
@@ -25,58 +40,133 @@ pub enum Diagram {
     UseCases(UseCases),
     Flowchart(Flowchart),
     States(States),
+    Context(Context),
+    Functions(Functions),
+    Flows(Flows),
+    Sequence(Sequence),
+    Tables(Tables),
+    Wireframe(Wireframe),
+}
+
+/// Beyond this, letters become too small on a page of paper.
+const WIDEST: f32 = 950.0;
+const TALLEST: f32 = 1350.0;
+
+/// What every diagram can do.
+pub trait Drawn {
+    /// What can be drawn but is most likely a mistake.
+    fn problems(&self) -> Vec<String>;
+    /// The diagram in words, for people who cannot see it.
+    fn describe(&self) -> String;
+    fn draw(&self) -> Picture;
 }
 
 /// The names under which diagrams are written in a document.
-pub const KINDS: [&str; 3] = ["usecase", "flowchart", "states"];
+pub const KINDS: [&str; 12] = [
+    "usecase",
+    "flowchart",
+    "states",
+    "context",
+    "functions",
+    "dataflow",
+    "sequence",
+    "entities",
+    "classes",
+    "screens",
+    "deployment",
+    "wireframe",
+];
+
+/// What people call a diagram of this kind.
+pub fn title(kind: &str) -> &'static str {
+    match kind {
+        "flowchart" => "Lưu đồ",
+        "states" => "Sơ đồ trạng thái",
+        "context" => "Sơ đồ ngữ cảnh",
+        "functions" => "Sơ đồ phân rã chức năng",
+        "dataflow" => "Sơ đồ luồng dữ liệu",
+        "sequence" => "Sơ đồ tuần tự",
+        "entities" => "Sơ đồ thực thể quan hệ",
+        "classes" => "Sơ đồ lớp",
+        "screens" => "Sơ đồ luồng màn hình",
+        "deployment" => "Sơ đồ triển khai",
+        "wireframe" => "Khung màn hình",
+        _ => "Sơ đồ use case",
+    }
+}
 
 impl Diagram {
-    /// What people call a diagram of this kind.
-    pub fn title(kind: &str) -> &'static str {
-        match kind {
-            "flowchart" => "Lưu đồ",
-            "states" => "Sơ đồ trạng thái",
-            _ => "Sơ đồ use case",
-        }
-    }
-
     /// `kind` is one of `KINDS`.
     pub fn parse(kind: &str, text: &str) -> Result<Self> {
         let found = match kind {
             "usecase" => UseCases::parse(text).map(Self::UseCases),
             "flowchart" => Flowchart::parse(text).map(Self::Flowchart),
             "states" => States::parse(text).map(Self::States),
+            "context" => Context::parse(text).map(Self::Context),
+            "functions" => Functions::parse(text).map(Self::Functions),
+            "dataflow" => Flows::parse(Moving::Data, text).map(Self::Flows),
+            "screens" => Flows::parse(Moving::People, text).map(Self::Flows),
+            "sequence" => Sequence::parse(text).map(Self::Sequence),
+            "entities" => Tables::parse(Sort::Entities, text).map(Self::Tables),
+            "classes" => Tables::parse(Sort::Classes, text).map(Self::Tables),
+            "deployment" => Tables::parse(Sort::Deployment, text).map(Self::Tables),
+            "wireframe" => Wireframe::parse(text).map(Self::Wireframe),
             _ => return Err(format!("Fuku không vẽ được loại sơ đồ \"{kind}\".")),
         };
-        found.map_err(|problem| format!("{} chưa vẽ được. {problem}", Self::title(kind)))
+        found.map_err(|problem| format!("{} chưa vẽ được. {problem}", title(kind)))
     }
 
-    /// What can be drawn but is most likely a mistake.
+    fn own(&self) -> &dyn Drawn {
+        match self {
+            Self::UseCases(diagram) => diagram,
+            Self::Flowchart(diagram) => diagram,
+            Self::States(diagram) => diagram,
+            Self::Context(diagram) => diagram,
+            Self::Functions(diagram) => diagram,
+            Self::Flows(diagram) => diagram,
+            Self::Sequence(diagram) => diagram,
+            Self::Tables(diagram) => diagram,
+            Self::Wireframe(diagram) => diagram,
+        }
+    }
+
     pub fn problems(&self) -> Vec<String> {
-        match self {
-            Self::UseCases(diagram) => diagram.problems(),
-            Self::Flowchart(diagram) => diagram.problems(),
-            Self::States(diagram) => diagram.problems(),
+        let mut problems = self.own().problems();
+        let picture = self.draw();
+        if picture.width > WIDEST || picture.height > TALLEST {
+            problems.push(
+                "Sơ đồ lớn hơn một trang giấy nhiều nên chữ in ra sẽ rất nhỏ. Nên tách thành nhiều sơ đồ"
+                    .into(),
+            );
         }
+        problems
     }
 
-    /// The diagram in words, for people who cannot see it.
     pub fn describe(&self) -> String {
-        match self {
-            Self::UseCases(diagram) => diagram.describe(),
-            Self::Flowchart(diagram) => diagram.describe(),
-            Self::States(diagram) => diagram.describe(),
-        }
+        self.own().describe()
     }
 
     pub fn draw(&self) -> Picture {
-        match self {
-            Self::UseCases(diagram) => diagram.draw(),
-            Self::Flowchart(diagram) => diagram.draw(),
-            Self::States(diagram) => diagram.draw(),
-        }
+        self.own().draw()
     }
 }
+
+macro_rules! drawn {
+    ($($name:ident),*) => {
+        $(impl Drawn for $name {
+            fn problems(&self) -> Vec<String> {
+                Self::problems(self)
+            }
+            fn describe(&self) -> String {
+                Self::describe(self)
+            }
+            fn draw(&self) -> Picture {
+                Self::draw(self)
+            }
+        })*
+    };
+}
+drawn!(UseCases, Flowchart, States);
 
 /// A finished drawing. Its text is made of outlines, so it needs no fonts where it is shown.
 #[derive(Clone, Debug, PartialEq)]
@@ -95,6 +185,8 @@ impl Picture {
         let pixels = |length: f32| (length * scale).ceil() as u32;
         let mut pixmap = Pixmap::new(pixels(self.width), pixels(self.height))
             .ok_or_else(|| failed("kích thước không hợp lệ".into()))?;
+        // The last pixels are only covered in part, which would show as a grey line.
+        pixmap.fill(Color::WHITE);
         resvg::render(
             &tree,
             Transform::from_scale(scale, scale),
@@ -103,5 +195,22 @@ impl Picture {
         pixmap
             .encode_png()
             .map_err(|error| failed(error.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_are_white_up_to_their_edges() {
+        let picture = Diagram::parse("context", "Hệ thống: X\nA -> Hệ thống: b")
+            .unwrap()
+            .draw();
+        for scale in [1.0, 1.37, 2.9] {
+            let pixels = Pixmap::decode_png(&picture.png(scale).unwrap()).unwrap();
+            let last = pixels.pixels().last().unwrap();
+            assert_eq!((last.alpha(), last.red()), (255, 255));
+        }
     }
 }

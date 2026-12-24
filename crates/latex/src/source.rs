@@ -36,7 +36,20 @@ const OWN: &str = "own";
 /// These are shown as they are written.
 const CODE: [&str; 4] = ["code", "verbatim", "lstlisting", "minted"];
 /// Drawn by the crate that knows how.
-const DIAGRAMS: [&str; 3] = ["usecase", "flowchart", "states"];
+pub const DIAGRAMS: [&str; 12] = [
+    "usecase",
+    "flowchart",
+    "states",
+    "context",
+    "functions",
+    "dataflow",
+    "sequence",
+    "entities",
+    "classes",
+    "screens",
+    "deployment",
+    "wireframe",
+];
 /// Fuku does this part.
 const FRAME: [&str; 8] = [
     "documentclass",

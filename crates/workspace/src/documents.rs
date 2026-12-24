@@ -259,27 +259,34 @@ impl Documents {
         Ok(problems)
     }
 
-    /// Replaces a part that occurs exactly once.
-    pub fn edit(&self, name: &str, old: &str, new: &str, files: &Files) -> Result<Vec<String>> {
-        let text = self.load(name, None)?.text;
-        let tidy = |part: &str| {
-            if name.ends_with(PDF) {
-                latex::tidy(part)
+    /// Replaces parts that occur exactly once, all of them or none.
+    pub fn edit(&self, name: &str, changes: &[(&str, &str)], files: &Files) -> Result<Vec<String>> {
+        let mut text = self.load(name, None)?.text;
+        for (index, (old, new)) in changes.iter().enumerate() {
+            let old = if name.ends_with(PDF) {
+                latex::tidy(old)
             } else {
-                part.into()
-            }
-        };
-        let old = &tidy(old)[..];
-        match text.matches(old).count() {
-            _ if old.is_empty() => Err("Hãy cho biết đoạn cần thay.".into()),
-            0 => Err(
-                "Không tìm thấy đoạn cần thay. Hãy đọc lại tài liệu và chép đúng từng chữ.".into(),
-            ),
-            1 => self.save(name, &text.replacen(old, new, 1), files),
-            count => Err(format!(
-                "Đoạn này xuất hiện {count} lần. Hãy chép dài hơn để chỉ còn một chỗ."
-            )),
+                old.to_string()
+            };
+            let problem = match text.matches(&old[..]).count() {
+                _ if old.is_empty() => "Hãy cho biết đoạn cần thay.".into(),
+                0 => "Không tìm thấy đoạn cần thay. Hãy đọc lại tài liệu và chép đúng từng chữ."
+                    .into(),
+                1 => {
+                    text = text.replacen(&old, new, 1);
+                    continue;
+                }
+                count => {
+                    format!("Đoạn này xuất hiện {count} lần. Hãy chép dài hơn để chỉ còn một chỗ.")
+                }
+            };
+            return Err(if changes.len() > 1 {
+                format!("Chưa sửa gì. Chỗ thứ {}: {problem}", index + 1)
+            } else {
+                problem
+            });
         }
+        self.save(name, &text, files)
     }
 
     /// Brings an old version back, as a new version.
@@ -572,7 +579,7 @@ mod tests {
         assert!(save("# SRS\n\nĐặt lịch [[a.txt:2]]\n").is_empty());
         // Still the same answer of the agent.
         assert_eq!(
-            documents.edit(name, "Đặt lịch", "Hủy lịch", &files),
+            documents.edit(name, &[("Đặt lịch", "Hủy lịch")], &files),
             Ok(vec![])
         );
         assert_eq!(documents.load(name, None).unwrap().version, 1);
@@ -618,7 +625,11 @@ mod tests {
         let problems = documents.save(name, "Một [[a\\_b.txt:1]] [[a_b.txt:2]]", &files);
         assert_eq!(problems.unwrap().len(), 1);
         documents
-            .edit(name, "Một [[a\\_b.txt:1]]", "Hai [[a\\_b.txt:1]]", &files)
+            .edit(
+                name,
+                &[("Một [[a\\_b.txt:1]]", "Hai [[a\\_b.txt:1]]")],
+                &files,
+            )
             .unwrap();
         assert_eq!(
             documents.load(name, None).unwrap().text,
@@ -648,6 +659,22 @@ mod tests {
     }
 
     #[test]
+    fn several_parts_change_together_or_not_at_all() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let documents = open(&folder);
+        documents.save("a.docx", "một hai ba", &files).unwrap();
+        let problem = documents.edit("a.docx", &[("một", "1"), ("bốn", "4")], &files);
+        assert!(problem.unwrap_err().starts_with("Chưa sửa gì. Chỗ thứ 2:"));
+        let text = || documents.load("a.docx", None).unwrap().text;
+        assert_eq!(text(), "một hai ba");
+        documents
+            .edit("a.docx", &[("một", "1"), ("1 hai", "1 2")], &files)
+            .unwrap();
+        assert_eq!(text(), "1 2 ba");
+    }
+
+    #[test]
     fn unsafe_names_and_unclear_edits_are_refused() {
         let folder = tempfile::tempdir().unwrap();
         let files = Files::open(folder.path()).unwrap();
@@ -657,7 +684,7 @@ mod tests {
         }
         documents.save("a.docx", "một một", &files).unwrap();
         for old in ["một", "ba", ""] {
-            assert!(documents.edit("a.docx", old, "hai", &files).is_err());
+            assert!(documents.edit("a.docx", &[(old, "hai")], &files).is_err());
         }
     }
 
@@ -697,8 +724,7 @@ mod tests {
         documents
             .edit(
                 name,
-                "Ca 20 phút [[a.txt:2]]",
-                "Ca 30 phút [[a.txt:3]]",
+                &[("Ca 20 phút [[a.txt:2]]", "Ca 30 phút [[a.txt:3]]")],
                 &files,
             )
             .unwrap();

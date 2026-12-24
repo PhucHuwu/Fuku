@@ -113,8 +113,14 @@ try {
   await page.script('[...document.querySelectorAll("aside .diagram")].at(1).scrollIntoView({ block: "center" });');
   await picture("flowchart");
   await page.find('//aside//img[contains(@alt, "Đã đặt → Đã hủy khi Bệnh nhân hủy [trước 24 giờ]")]');
-  await page.script('[...document.querySelectorAll("aside .diagram")].at(-1).scrollIntoView({ block: "center" });');
+  await page.script('[...document.querySelectorAll("aside .diagram")].at(2).scrollIntoView({ block: "center" });');
   await picture("states");
+  await page.find('//aside//img[contains(@alt, "Nếu ca còn trống. Máy chủ → Trang web: Mã lịch khám")]');
+  await page.script('[...document.querySelectorAll("aside .diagram")].at(3).scrollIntoView({ block: "center" });');
+  await picture("sequence");
+  await page.find('//aside//img[contains(@alt, "Khung màn hình Đặt lịch khám. 1 Họ tên *")]');
+  await page.script('[...document.querySelectorAll("aside .diagram")].at(-1).scrollIntoView({ block: "center" });');
+  await picture("wireframe");
 
   step("look at a source");
   await page.clickOn('//aside//button[contains(@class, "cite")][contains(., "booking.ts")]');
@@ -201,7 +207,7 @@ try {
   await page.clickOn('//button[@aria-label="Mục lục"]');
   await item("Quy tắc");
   await page.find(words("Sơ đồ use case"));
-  await page.find('//div[@class="pager"][contains(., "Trang 3/3")]');
+  await page.find('//div[@class="pager"][contains(., "Trang 3/4")]');
   await picture("pdf");
   await page.clickOn('(//aside//button[@title="Xem nguồn"])[last()]');
   await page.find('//li[@class="chosen"][contains(., "CANCEL_BEFORE_HOURS")]');

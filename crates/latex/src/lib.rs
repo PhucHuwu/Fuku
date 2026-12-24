@@ -7,7 +7,7 @@ mod compile;
 mod source;
 
 pub use compile::{Latex, Pdf, main_file};
-pub use source::{File, Outside, Source, prepare};
+pub use source::{DIAGRAMS, File, Outside, Source, prepare};
 
 /// How the documents look.
 pub const STYLE: &str = include_str!("../style/fuku.sty");
