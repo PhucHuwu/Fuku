@@ -1,0 +1,5 @@
+The LaTeX packages and fonts come unchanged from the TeX Live packages of Ubuntu that are listed in engines/latex.json,
+at https://archive.ubuntu.com/ubuntu/. Each package keeps its own free licence, mostly the LaTeX Project Public License
+(https://www.latex-project.org/lppl/). The Latin Modern and TeX Gyre fonts are under the GUST Font License
+(https://www.gust.org.pl/projects/e-foundry/licenses). The full list of authors and licences is in the file
+usr/share/doc/<package>/copyright of each of those packages.
