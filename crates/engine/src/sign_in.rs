@@ -65,7 +65,7 @@ impl ChatGpt {
             match state["data"]["status"].as_str() {
                 Some("pending") => sleep(POLL).await,
                 Some("complete") => return Ok(()),
-                _ => return Err(EngineError::SignInFailed),
+                _ => return Err(refusal(state["data"]["message"].as_str())),
             }
         }
     }
@@ -100,6 +100,17 @@ impl ChatGpt {
             server.call(Method::DELETE, &path, None).await?;
         }
         Ok(())
+    }
+}
+
+/// Why the sign-in failed, from the little OpenCode tells.
+fn refusal(message: Option<&str>) -> EngineError {
+    match message {
+        // OpenAI's answer to accounts without a paid plan, after they agreed on its page.
+        // OpenCode leaves out OpenAI's own reason.
+        Some("Request failed: 400") => EngineError::PlanRefused,
+        Some(message) => EngineError::SignInStopped(message.into()),
+        None => EngineError::SignInFailed,
     }
 }
 
@@ -201,6 +212,15 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_why_a_sign_in_failed() {
+        let refused = refusal(Some("Request failed: 400")).to_string();
+        assert!(refused.contains("Plus hoặc Pro"), "{refused}");
+        let stopped = refusal(Some("Invalid OAuth state")).to_string();
+        assert!(stopped.contains("Invalid OAuth state"), "{stopped}");
+        assert!(matches!(refusal(None), EngineError::SignInFailed));
+    }
 
     #[test]
     fn models_of_the_plan_are_read() {
