@@ -15,7 +15,7 @@ const MOST_ACTORS: usize = 10;
 /// More are hard to take in at once.
 const MANY_CASES: usize = 15;
 
-const FORMS: &str = "Mỗi dòng viết theo một trong các dạng: \"Hệ thống: tên\", \"Tác nhân -> UC01, UC02\", \"UC03 -> Hệ thống ngoài\", \"Tác nhân A kế thừa Tác nhân B\", \"UC01: Tên use case\", \"UC02 include UC01\", \"UC03 extend UC02\"";
+const FORMS: &str = "Mỗi dòng viết theo một trong các dạng: \"Hệ thống: tên\", \"Actor -> UC01, UC02\", \"UC03 -> Hệ thống ngoài\", \"Actor A kế thừa Actor B\", \"UC01: Tên use case\", \"UC02 include UC01\", \"UC03 extend UC02\"";
 
 static ID: &str = r"[A-Z]{2,}[A-Z0-9]*(?:[-_.][A-Z0-9]+)*?[-_.]?\d+(?:\.\d+)*";
 static NAMED: LazyLock<Regex> =
@@ -102,7 +102,7 @@ impl UseCases {
         }
         if found.cases.len() > MOST_CASES || found.actors.len() > MOST_ACTORS {
             return Err(format!(
-                "Sơ đồ có {} use case và {} tác nhân, quá nhiều để đọc được trên một trang. Hãy tách thành nhiều sơ đồ theo nhóm chức năng, mỗi sơ đồ tối đa {MANY_CASES} use case.",
+                "Sơ đồ có {} use case và {} actor, quá nhiều để đọc được trên một trang. Hãy tách thành nhiều sơ đồ theo nhóm chức năng, mỗi sơ đồ tối đa {MANY_CASES} use case.",
                 found.cases.len(),
                 found.actors.len()
             ));
@@ -246,7 +246,7 @@ impl UseCases {
             }
             if next.is_some() {
                 return Err(format!(
-                    "Tác nhân \"{}\" kế thừa vòng tròn.",
+                    "Actor \"{}\" kế thừa vòng tròn.",
                     self.actors[start].name
                 ));
             }
@@ -261,10 +261,7 @@ impl UseCases {
             let linked = self.links.iter().any(|(_, to)| *to == index);
             let related = |(from, _, to): &(usize, Relation, usize)| *from == index || *to == index;
             if !linked && !self.relations.iter().any(related) {
-                problems.push(format!(
-                    "{} chưa nối với tác nhân hay use case nào",
-                    case.id
-                ));
+                problems.push(format!("{} chưa nối với actor hay use case nào", case.id));
             }
         }
         for (index, actor) in self.actors.iter().enumerate() {
@@ -272,7 +269,7 @@ impl UseCases {
             let parent = |actor: &Actor| actor.parent == Some(index);
             if !linked && actor.parent.is_none() && !self.actors.iter().any(parent) {
                 problems.push(format!(
-                    "Tác nhân \"{}\" chưa nối với use case nào",
+                    "Actor \"{}\" chưa nối với use case nào",
                     actor.name
                 ));
             }
@@ -288,7 +285,7 @@ impl UseCases {
 
     /// The diagram in words, for people who cannot see it.
     pub fn describe(&self) -> String {
-        let mut text = String::from("Sơ đồ use case");
+        let mut text = String::from("Use case diagram");
         if !self.system.is_empty() {
             text = format!("{text} của {}", self.system);
         }
@@ -382,7 +379,7 @@ mod tests {
         let lost = UseCases::parse("UC01: A\nUC02: B\nX -> UC01")
             .unwrap()
             .problems();
-        assert_eq!(lost, ["UC02 chưa nối với tác nhân hay use case nào"]);
+        assert_eq!(lost, ["UC02 chưa nối với actor hay use case nào"]);
     }
 
     #[test]

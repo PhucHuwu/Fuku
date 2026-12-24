@@ -606,7 +606,7 @@ impl Extensions {
         let mut titles: Vec<String> = ids.iter().map(title).collect();
         let mut keys: Vec<String> = ids.iter().map(|id| key("skill", id)).collect();
         if keys.is_empty() && bundle.services.is_empty() {
-            return Err("Kỹ năng ở đây thiếu mục name hoặc description.".into());
+            return Err("Skill ở đây thiếu mục name hoặc description.".into());
         }
         self.change(|state| {
             for (title, url) in &bundle.services {
@@ -647,7 +647,7 @@ impl Extensions {
     pub fn add_service(&self, title: &str, url: &str, project: Option<&str>) -> Result<String> {
         let title = title.trim();
         if title.is_empty() || title.chars().count() > 60 {
-            return Err("Hãy đặt cho kết nối một cái tên ngắn.".into());
+            return Err("Hãy đặt cho MCP server một cái tên ngắn.".into());
         }
         let address = reqwest::Url::parse(url.trim()).ok();
         let address = address.ok_or("Địa chỉ chưa đúng. Ví dụ: https://mcp.congty.vn/mcp")?;

@@ -9,18 +9,18 @@ export const Ask = createContext<((text: string) => void) | null>(null);
 
 /** What people call the diagrams that Fuku draws, by the language of their code block. */
 export const DIAGRAMS: Record<string, string> = {
-  usecase: "Sơ đồ use case",
-  flowchart: "Lưu đồ",
-  states: "Sơ đồ trạng thái",
-  context: "Sơ đồ ngữ cảnh",
-  functions: "Sơ đồ phân rã chức năng",
-  dataflow: "Sơ đồ luồng dữ liệu",
-  sequence: "Sơ đồ tuần tự",
-  entities: "Sơ đồ thực thể quan hệ",
-  classes: "Sơ đồ lớp",
-  screens: "Sơ đồ luồng màn hình",
-  deployment: "Sơ đồ triển khai",
-  wireframe: "Khung màn hình",
+  usecase: "Use case diagram",
+  flowchart: "Flowchart",
+  states: "State diagram",
+  context: "Context diagram",
+  functions: "Functional decomposition diagram",
+  dataflow: "Data flow diagram (DFD)",
+  sequence: "Sequence diagram",
+  entities: "ERD",
+  classes: "Class diagram",
+  screens: "Screen flow",
+  deployment: "Deployment diagram",
+  wireframe: "Wireframe",
 };
 
 /** Drawings by their text, so that a document can be drawn again without a flicker. */

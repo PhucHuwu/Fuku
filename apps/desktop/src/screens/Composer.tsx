@@ -83,7 +83,7 @@ export function Composer(props: ComposerProps) {
       ? [
           ...loadRequests()
             .filter((text) => fold(text).includes(fold(wanted)))
-            .map((text) => ({ key: `r ${text}`, icon: <Icon name="remember" />, title: text, note: "Yêu cầu đã lưu", act: () => change({ text }) })),
+            .map((text) => ({ key: `r ${text}`, icon: <Icon name="remember" />, title: text, note: "Prompt đã lưu", act: () => change({ text }) })),
           ...skills
             .filter((skill) => fold(`${skill.title} ${skill.id}`).includes(fold(wanted)))
             .map((skill) => ({
@@ -166,7 +166,7 @@ export function Composer(props: ComposerProps) {
     <div className={hovering ? "composer hovering" : "composer"}>
       {hovering && <div className="drop">Thả file để đính kèm</div>}
       {offered.length > 0 && (
-        <ul className="offer" role="listbox" aria-label={named ? "File và tài liệu" : "Kỹ năng"}>
+        <ul className="offer" role="listbox" aria-label={named ? "File và tài liệu" : "Skill"}>
           {offered.map((offer, index) => (
             <li
               key={offer.key}
@@ -189,7 +189,7 @@ export function Composer(props: ComposerProps) {
       )}
       {(skill || draft.quote || draft.files.length > 0) && (
         <div className="attached">
-          {skill && <Chip text={`Kỹ năng: ${skill.title}`} onRemove={() => change({ skill: null })} />}
+          {skill && <Chip text={`Skill: ${skill.title}`} onRemove={() => change({ skill: null })} />}
           {draft.quote && <Chip text={`Đoạn đã chọn: “${draft.quote}”`} onRemove={() => change({ quote: null })} />}
           {draft.files.map((file) => (
             <Chip key={file} text={fileName(file)} onRemove={() => change({ files: draft.files.filter((other) => other !== file) })} />
@@ -248,8 +248,8 @@ export function Composer(props: ComposerProps) {
         <button className="icon" aria-label="Đính kèm tài liệu" title="Đính kèm tài liệu" onClick={() => void choose()}>
           <Icon name="attach" />
         </button>
-        <button className="quiet" aria-label="Kỹ năng" title="Chọn kỹ năng" onClick={() => change({ text: "/" })}>
-          <Icon name="skill" /> <span>Kỹ năng</span>
+        <button className="quiet" aria-label="Skill" title="Chọn skill" onClick={() => change({ text: "/" })}>
+          <Icon name="skill" /> <span>Skill</span>
         </button>
         <button
           className="quiet toggle"
@@ -267,7 +267,7 @@ export function Composer(props: ComposerProps) {
         {context && <InMind context={context} limits={limits} spent={spent} busy={running} onCompact={onCompact} onUsage={onUsage} />}
         {efforts.length > 0 && (
           <Menu
-            label="Mức suy nghĩ"
+            label="Effort"
             className="quiet effort"
             items={[
               { text: "Tự động", note: "Theo mặc định của model", chosen: thinking === null, act: () => onEffort(null) },
@@ -353,18 +353,18 @@ function InMind({ context, limits, spent, busy, onCompact, onUsage }: MemoryProp
   };
   return (
     <Panel
-      label={`Ngữ cảnh đã dùng ${percent ?? `${tokens(context.used)} token`}`}
+      label={`Context đã dùng ${percent ?? `${tokens(context.used)} token`}`}
       className={share !== null && share >= NEARLY_FULL ? "quiet memory full" : "quiet memory"}
       face={face}
     >
       {(close) => (
         <>
-          <h2>Ngữ cảnh AI đang nhớ</h2>
+          <h2>Context AI đang nhớ</h2>
           <p>
             <strong>{tokens(context.used)}</strong>{" "}
-            {context.size ? `trên ${tokens(context.size)} token, còn trống ${tokens(room)}` : "token. Máy chủ không cho biết model nhớ được bao nhiêu"}
+            {context.size ? `trên ${tokens(context.size)} token, còn trống ${tokens(room)}` : "token. Provider không cho biết context của model lớn bao nhiêu"}
           </p>
-          {share !== null && <progress value={share} aria-label="Ngữ cảnh đã dùng" />}
+          {share !== null && <progress value={share} aria-label="Context đã dùng" />}
           {parts.length > 0 && (
             <>
               <h2>Gồm những gì (ước tính)</h2>
@@ -409,10 +409,10 @@ function InMind({ context, limits, spent, busy, onCompact, onUsage }: MemoryProp
             <>
               <h2>Cả cuộc trò chuyện đã tốn</h2>
               <p>
-                <strong>{tokens(spent.input + spent.output)}</strong> token: đọc {tokens(spent.input)}
-                {spent.cached > 0 && ` (${tokens(spent.cached)} là đọc lại, rẻ hơn)`}, viết {tokens(spent.output)}.
+                <strong>{tokens(spent.input + spent.output)}</strong> token: input {tokens(spent.input)}
+                {spent.cached > 0 && ` (${tokens(spent.cached)} từ cache, rẻ hơn)`}, output {tokens(spent.output)}.
               </p>
-              <p className="muted">Lớn hơn ngữ cảnh vì mỗi lần dùng công cụ, AI đọc lại toàn bộ phần đang nhớ.</p>
+              <p className="muted">Lớn hơn context vì mỗi lần dùng công cụ, AI đọc lại toàn bộ phần đang nhớ.</p>
             </>
           )}
           {limits.length > 0 && <h2>Hạn mức của gói</h2>}

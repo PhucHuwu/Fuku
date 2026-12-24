@@ -59,8 +59,8 @@ export function Sidebar(props: Props) {
       </button>
       {project && link("library", "document", "Tài liệu", String(overview.documents.length || ""))}
       {project && link("instructions", "notes", "Quy ước dự án")}
-      {link("skills", "skill", "Kỹ năng")}
-      {link("market", "market", "Kho tiện ích")}
+      {link("skills", "skill", "Skill")}
+      {link("market", "market", "Marketplace")}
       <div className="history">
         {[...groups].map(([group, conversations]) => (
           <section key={group}>

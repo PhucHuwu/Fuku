@@ -9,9 +9,9 @@ import { Shelf, Tabs } from "../shelf";
 type Kind = Extension["kind"];
 
 export const KINDS: { kind: Kind; name: string; icon: IconName }[] = [
-  { kind: "plugin", name: "Bộ tiện ích", icon: "bundle" },
-  { kind: "service", name: "Kết nối", icon: "connect" },
-  { kind: "skill", name: "Kỹ năng", icon: "skill" },
+  { kind: "plugin", name: "Plugin", icon: "bundle" },
+  { kind: "service", name: "MCP", icon: "connect" },
+  { kind: "skill", name: "Skill", icon: "skill" },
 ];
 
 type Way = "folder" | "zip" | "github" | "service" | "library";
@@ -108,17 +108,17 @@ export function Market({ folder, offered, onOffered, onChange }: Props) {
     <div className="page fit market">
       <header className="top">
         <div>
-          <h1>Kho tiện ích</h1>
-          <p className="muted">Kỹ năng, kết nối dịch vụ và bộ tiện ích cho AI. Dùng cho riêng dự án này hoặc cho mọi dự án.</p>
+          <h1>Marketplace</h1>
+          <p className="muted">Skill, MCP và plugin cho AI. Dùng cho riêng dự án này hoặc cho mọi dự án.</p>
         </div>
         <Menu
           label="Thêm từ nguồn khác"
           className="other"
           items={[
-            { text: "Từ GitHub", note: "Kho công khai có kỹ năng hoặc plugin", icon: "code", act: () => setBringing("github") },
+            { text: "Từ GitHub", note: "Repo công khai có skill hoặc plugin", icon: "code", act: () => setBringing("github") },
             { text: "Từ thư mục", icon: "folder", act: () => setBringing("folder") },
             { text: "Từ file .zip", icon: "document", act: () => setBringing("zip") },
-            { text: "Kết nối bằng địa chỉ", note: "Máy chủ MCP của công ty hoặc dịch vụ khác", icon: "connect", act: () => setBringing("service") },
+            { text: "MCP server", note: "Kết nối bằng URL, ví dụ MCP server của công ty", icon: "connect", act: () => setBringing("service") },
             { text: "Thư mục tham khảo", note: "Một thư mục ngoài dự án mà AI được đọc", icon: "library", act: () => setBringing("library") },
           ]}
         >
@@ -127,7 +127,7 @@ export function Market({ folder, offered, onOffered, onChange }: Props) {
       </header>
       <div className="filters">
         <Tabs
-          label="Phần của kho"
+          label="Phần của Marketplace"
           chosen={mine ? "mine" : "shop"}
           onChoose={(part) => setMine(part === "mine")}
           tabs={[
@@ -143,7 +143,13 @@ export function Market({ folder, offered, onOffered, onChange }: Props) {
         />
       </div>
       <div className="filters">
-        <input type="search" aria-label="Tìm trong kho" placeholder="Tìm theo tên hoặc việc cần làm" value={wanted} onChange={(event) => setWanted(event.target.value)} />
+        <input
+          type="search"
+          aria-label="Tìm trong Marketplace"
+          placeholder="Tìm theo tên hoặc việc cần làm"
+          value={wanted}
+          onChange={(event) => setWanted(event.target.value)}
+        />
         <select aria-label="Nhóm" value={chosen} onChange={(event) => setCategory(event.target.value)}>
           <option value="">Mọi nhóm</option>
           {categories.map((one) => (
@@ -162,9 +168,9 @@ export function Market({ folder, offered, onOffered, onChange }: Props) {
           <Spinner /> Đang mở kho…
         </p>
       ) : items.length === 0 ? (
-        <p className="muted">{mine && !wanted ? "Chưa cài thêm gì. Chọn Khám phá để xem kho." : "Không tìm thấy. Thử từ khác, hoặc thêm từ nguồn khác."}</p>
+        <p className="muted">{mine && !wanted ? "Chưa cài thêm gì. Chọn Khám phá để xem Marketplace." : "Không tìm thấy. Thử từ khác, hoặc thêm từ nguồn khác."}</p>
       ) : (
-        <Shelf key={[mine, kind, wanted, chosen].join("|")} label="Kho tiện ích" items={items} keyOf={(one) => one.key} width={290} height={112}>
+        <Shelf key={[mine, kind, wanted, chosen].join("|")} label="Marketplace" items={items} keyOf={(one) => one.key} width={290} height={112}>
           {card}
         </Shelf>
       )}
@@ -469,7 +475,7 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
               )}
               {locked && client?.kept && (
                 <button className="quiet" disabled={busy} onClick={() => setBringing(true)}>
-                  Đổi mã ứng dụng
+                  Đổi Client ID
                 </button>
               )}
               {!locked && (
@@ -496,14 +502,8 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
                 void connect(key);
               }}
             >
-              <input
-                type="password"
-                aria-label="Khóa truy cập"
-                placeholder="Hoặc dán khóa truy cập (token)"
-                value={key}
-                onChange={(event) => setKey(event.target.value)}
-              />
-              <button disabled={busy || !key.trim()}>Dùng khóa</button>
+              <input type="password" aria-label="Access token" placeholder="Hoặc dán access token" value={key} onChange={(event) => setKey(event.target.value)} />
+              <button disabled={busy || !key.trim()}>Dùng token</button>
             </form>
           )}
         </div>
@@ -516,7 +516,7 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
               <button
                 className="quiet"
                 disabled={busy}
-                title="Đổi tài khoản, mã ứng dụng hoặc quyền"
+                title="Đổi tài khoản, Client ID hoặc quyền"
                 onClick={() => {
                   setLocked(true);
                   setRefused(true);
@@ -525,7 +525,7 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
                 Đăng nhập lại
               </button>
             )}
-            <button className="quiet" disabled={busy} title="Hỏi lại dịch vụ xem có gì mới" onClick={() => void connect(null)}>
+            <button className="quiet" disabled={busy} title="Hỏi lại MCP server xem có gì mới" onClick={() => void connect(null)}>
               <Icon name="retry" /> Kiểm tra lại
             </button>
           </div>
@@ -569,7 +569,7 @@ function ClientForm({ one, busy, onCancel, onDone }: ClientProps) {
     >
       {one.service!.client?.shared ? (
         <>
-          <p>Google cần một mã ứng dụng của riêng bạn. Chỉ làm một lần, dùng chung cho Google Docs và Google Drive.</p>
+          <p>Google cần một Client ID (OAuth client) của riêng bạn. Chỉ làm một lần, dùng chung cho Google Docs và Google Drive.</p>
           <ol className="steps">
             <li>
               <button type="button" onClick={() => void api.openExtension(one.key)}>
@@ -586,16 +586,15 @@ function ClientForm({ one, busy, onCancel, onDone }: ClientProps) {
         </>
       ) : (
         <p>
-          Dịch vụ này không cho Fuku tự đăng ký. Hãy tạo mã ứng dụng (OAuth client) trên trang của dịch vụ hoặc xin quản trị viên, với địa chỉ quay về (redirect URI) là{" "}
-          <code>{COMES_BACK_TO}</code>.
+          MCP server này không cho Fuku tự đăng ký. Hãy tạo OAuth client trên trang của dịch vụ hoặc xin quản trị viên, với redirect URI là <code>{COMES_BACK_TO}</code>.
         </p>
       )}
       <label>
-        Mã ứng dụng (Client ID)
+        Client ID
         <input value={client} placeholder="Hoặc dán cả nội dung file JSON đã tải" onChange={(event) => setClient(event.target.value)} />
       </label>
       <label>
-        Khóa bí mật (Client secret)
+        Client secret
         <input type="password" value={secret} onChange={(event) => setSecret(event.target.value)} />
       </label>
       <div className="actions">
@@ -616,15 +615,15 @@ const TITLES: Record<Way, string> = {
   github: "Thêm từ GitHub",
   folder: "Thêm từ thư mục",
   zip: "Thêm từ file .zip",
-  service: "Kết nối bằng địa chỉ",
+  service: "Thêm MCP server",
   library: "Thư mục tham khảo",
 };
 
 const ABOUT: Record<Way, ReactNode> = {
-  github: "Dán địa chỉ một kho công khai, hoặc một thư mục trong kho đó.",
+  github: "Dán URL một repo GitHub công khai, hoặc một thư mục trong repo đó.",
   folder: "Chọn thư mục có file SKILL.md, hoặc một plugin theo dạng của Claude Code.",
   zip: "Chọn file .zip có SKILL.md bên trong, ví dụ file đồng nghiệp chia sẻ từ Fuku.",
-  service: "Dành cho máy chủ MCP có địa chỉ riêng, ví dụ của công ty bạn.",
+  service: "Dành cho MCP server có URL riêng, ví dụ của công ty bạn.",
   library: "AI được đọc, tìm và trích nguồn trong thư mục này ở những dự án bạn chọn, ví dụ quy định và mẫu tài liệu chung. AI không sửa được gì.",
 };
 
@@ -643,7 +642,7 @@ function Bring({ way, folder, given, onClose, onDone }: BringProps) {
   const add = async (): Promise<Added | string | null> => {
     if (way === "github") return api.addFromGithub(address, project);
     if (way === "service") return api.addService(title, address, project);
-    const from = await open(way === "zip" ? { filters: [{ name: "Bộ kỹ năng", extensions: ["zip"] }] } : { directory: true });
+    const from = await open(way === "zip" ? { filters: [{ name: "Bộ skill", extensions: ["zip"] }] } : { directory: true });
     if (!from) return null;
     return way === "library" ? api.addLibrary(from, project) : api.addFiles(from, project);
   };
@@ -676,10 +675,10 @@ function Bring({ way, folder, given, onClose, onDone }: BringProps) {
         )}
         {!picks && (
           <label>
-            Địa chỉ
+            URL
             <input
               value={address}
-              placeholder={way === "github" ? "https://github.com/tac-gia/ten-kho" : "https://mcp.congty.vn/mcp"}
+              placeholder={way === "github" ? "https://github.com/tac-gia/ten-repo" : "https://mcp.congty.vn/mcp"}
               onChange={(event) => setAddress(event.target.value)}
             />
           </label>
@@ -697,7 +696,7 @@ function Bring({ way, folder, given, onClose, onDone }: BringProps) {
         {way !== "library" && (
           <p className="notice">
             <Icon name="warning" />
-            <span>Chỉ thêm từ nơi bạn tin. {way === "service" ? "Dịch vụ sẽ nhận được điều AI tra cứu ở đó." : "Kỹ năng là lời hướng dẫn mà AI sẽ làm theo."}</span>
+            <span>Chỉ thêm từ nơi bạn tin. {way === "service" ? "MCP server sẽ nhận được điều AI tra cứu ở đó." : "Skill là lời hướng dẫn mà AI sẽ làm theo."}</span>
           </p>
         )}
         {problem && <Problem>{problem}</Problem>}

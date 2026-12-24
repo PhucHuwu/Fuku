@@ -81,7 +81,7 @@ impl Client {
             (id, secret) = (part.client_id, part.client_secret.unwrap_or_default());
         }
         if id.is_empty() || id.chars().any(char::is_whitespace) {
-            return Err("Mã ứng dụng chưa đúng. Hãy chép lại nguyên vẹn.".into());
+            return Err("Client ID chưa đúng. Hãy chép lại nguyên vẹn.".into());
         }
         let secret = (!secret.is_empty()).then_some(secret);
         Ok(Self { id, secret })

@@ -103,7 +103,7 @@ impl OpenCode {
                 return Err(EngineError::NoFreeModels);
             }
             if !offered.all(|model| model.starts_with(&format!("{only}/"))) {
-                return Err(options.failed("có model ngoài máy chủ đã chọn"));
+                return Err(options.failed("có model ngoài provider đã chọn"));
             }
         }
         opencode.session = session["sessionId"].as_str().unwrap_or_default().into();

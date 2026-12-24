@@ -49,7 +49,7 @@ enum Action {
     },
     /// Trò chuyện về một thư mục dự án, như trong ứng dụng
     Chat {
-        /// Nội dung file AI đọc trong thư mục này được gửi tới dịch vụ AI bạn chọn
+        /// Nội dung file AI đọc trong thư mục này được gửi tới provider bạn chọn
         folder: PathBuf,
         /// Các tin nhắn, gửi lần lượt
         #[arg(required = true)]
@@ -59,7 +59,7 @@ enum Action {
         /// Viết tài liệu dạng văn bản bằng LaTeX và xuất ra PDF
         #[arg(long)]
         professional: bool,
-        /// Một thứ trong Kho tiện ích không cần đăng nhập, ví dụ service/deepwiki. Dùng được nhiều lần
+        /// Một thứ trong Marketplace không cần đăng nhập, ví dụ service/deepwiki. Dùng được nhiều lần
         #[arg(long)]
         with: Vec<String>,
         /// Nơi lưu các file Word, Excel và PDF
@@ -78,7 +78,7 @@ enum Action {
     },
     /// Nhờ AI gán nhãn một file mẫu rồi dựng template
     Template {
-        /// File mẫu .docx hoặc .xlsx. Nội dung file được gửi tới dịch vụ AI bạn chọn
+        /// File mẫu .docx hoặc .xlsx. Nội dung file được gửi tới provider bạn chọn
         file: PathBuf,
         #[command(flatten)]
         model: Model,
@@ -131,13 +131,13 @@ enum Api {
 struct Model {
     #[arg(long, value_enum, default_value = "claude")]
     engine: Name,
-    /// Địa chỉ máy chủ AI riêng. Khóa API đặt trong biến môi trường FUKU_API_KEY
+    /// Base URL của provider riêng. API key đặt trong biến môi trường FUKU_API_KEY
     #[arg(long, requires = "model", requires = "api")]
     url: Option<String>,
-    /// Tên model trên máy chủ riêng
+    /// Tên model của provider riêng
     #[arg(long, requires = "url")]
     model: Option<String>,
-    /// Chuẩn API của máy chủ riêng
+    /// Chuẩn API của provider riêng
     #[arg(long, value_enum, requires = "url")]
     api: Option<Api>,
     /// Dùng model miễn phí của OpenCode, không cần tài khoản. Ghi tên model, hoặc để trống để OpenCode chọn

@@ -31,13 +31,13 @@ const MOST_TOOLS: usize = 200;
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum ServiceError {
-    #[error("Dịch vụ này cần đăng nhập.")]
+    #[error("MCP server này cần đăng nhập.")]
     NotSignedIn,
-    #[error("Dịch vụ không chấp nhận khóa này.")]
+    #[error("MCP server không chấp nhận token này.")]
     Rejected,
     #[error("Không kết nối được. Hãy kiểm tra địa chỉ và mạng.")]
     Unreachable,
-    #[error("Dịch vụ này cần mã ứng dụng để đăng nhập.")]
+    #[error("MCP server này cần Client ID để đăng nhập.")]
     NeedsClient,
     #[error("Đăng nhập chưa xong. Hãy thử lại.")]
     SignInFailed,
@@ -197,10 +197,10 @@ impl Service {
         }
         let result = timeout(CALL, self.client.call_tool(request))
             .await
-            .map_err(|_| "Dịch vụ không trả lời sau 2 phút.".to_string())?
+            .map_err(|_| "MCP server không trả lời sau 2 phút.".to_string())?
             .map_err(|error| match error {
-                CallError::McpError(error) => format!("Dịch vụ báo lỗi: {}", error.message),
-                _ => "Mất kết nối với dịch vụ.".into(),
+                CallError::McpError(error) => format!("MCP server báo lỗi: {}", error.message),
+                _ => "Mất kết nối với MCP server.".into(),
             })?;
         let mut answer = Answer::default();
         for block in &result.content {

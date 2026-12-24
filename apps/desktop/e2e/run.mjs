@@ -61,16 +61,16 @@ try {
   step("connect an account");
   await page.see("Kết nối AI");
   await picture("connection");
-  await page.type("Khóa API", "sk-ant-wrong-key");
-  await page.find('//button[contains(., "Lấy khóa Anthropic")]');
+  await page.type("API key", "sk-ant-wrong-key");
+  await page.find('//button[contains(., "Lấy API key Anthropic")]');
   await picture("key-recognised");
-  await page.clickOn('//*[@role="radio"][contains(., "Máy chủ khác")]');
-  await page.type("Địa chỉ máy chủ", model.url);
+  await page.clickOn('//*[@role="radio"][contains(., "Custom provider")]');
+  await page.type("Base URL", model.url);
   await page.clickOn('//form//button[contains(., "Kết nối")]');
   await page.find('//*[@role="alert"][contains(., "không chấp nhận")]');
   await picture("connection-refused");
-  await page.type("Khóa API", "\uE009a\uE000\uE003");
-  await page.type("Khóa API", KEY);
+  await page.type("API key", "\uE009a\uE000\uE003");
+  await page.type("API key", KEY);
   await page.clickOn('//form//button[contains(., "Kết nối")]');
   // Nobody had to type its name.
   await page.see("model fake.");
@@ -107,7 +107,7 @@ try {
   const send = '//button[@aria-label="Gửi"]';
   await page.type(message, "/srs");
   await page.clickOn('//*[@role="option"][contains(., "Viết SRS")]');
-  await page.see("Kỹ năng: Viết SRS");
+  await page.see("Skill: Viết SRS");
   await picture("skill-chosen");
   await page.clickOn(send);
   await page.see("Đặc tả yêu cầu: Đặt lịch khám An Tâm");
@@ -139,7 +139,7 @@ try {
   await page.find('//aside//img[contains(@alt, "Nếu ca còn trống. Máy chủ → Trang web: Mã lịch khám")]');
   await page.script('[...document.querySelectorAll("aside .diagram")].at(3).scrollIntoView({ block: "center" });');
   await picture("sequence");
-  await page.find('//aside//img[contains(@alt, "Khung màn hình Đặt lịch khám. 1 Họ tên *")]');
+  await page.find('//aside//img[contains(@alt, "Wireframe Đặt lịch khám. 1 Họ tên *")]');
   await page.script('[...document.querySelectorAll("aside .diagram")].at(-1).scrollIntoView({ block: "center" });');
   await picture("wireframe");
 
@@ -208,7 +208,7 @@ try {
   await page.see("Mọi yêu cầu đều có test.");
   await page.clickOn('//*[@role="tab"][contains(., "Hủy lịch")]');
   await page.see("TC_HL_001");
-  await page.clickOn('//*[@role="tab"][contains(., "Giá trị biên")]');
+  await page.clickOn('//*[@role="tab"][contains(., "Boundary value")]');
   await page.see("Ngay trên mức lớn nhất: 11 chữ số");
   await picture("test-cases");
   assert(JSON.stringify(model.requests.at(-1)).includes("## Cách gọi tên\\n- Gọi bệnh nhân là khách hàng"), "the agent knows the rules of the project");
@@ -230,7 +230,7 @@ try {
   await picture("pdf-cover");
   await page.clickOn('//button[@aria-label="Mục lục"]');
   await item("Quy tắc");
-  await page.find(words("Sơ đồ use case"));
+  await page.find(words("Use case diagram"));
   await page.find('//div[@class="pager"][contains(., "Trang 3/4")]');
   await picture("pdf");
   await page.clickOn('(//aside//button[@title="Xem nguồn"])[last()]');
@@ -276,9 +276,9 @@ try {
   await page.see("Ngày xưa có một dự án");
   await page.clickOn('//button[@aria-label="Dừng"]');
   await page.see("Bạn đã dừng câu trả lời này.");
-  await page.type(message, "Lưu mẫu này thành kỹ năng");
+  await page.type(message, "Lưu mẫu này thành skill");
   await page.clickOn(send);
-  await page.see("Đã lưu kỹ năng.");
+  await page.see("Đã lưu skill.");
   const again = JSON.stringify(model.requests.at(-1));
   assert(again.includes("Cuộc trò chuyện từ trước tới giờ") && again.includes("Viết test case cho SRS.docx"), "a new agent knows what was said before");
   await picture("stopped");
@@ -407,9 +407,9 @@ try {
   await page.see("Chọn ca khám còn trống.");
 
   step("make room in the model's memory");
-  await page.clickOn('//button[contains(@aria-label, "Ngữ cảnh đã dùng 10%")]');
+  await page.clickOn('//button[contains(@aria-label, "Context đã dùng 10%")]');
   await page.see("trên 200K token");
-  await page.find('//*[@class="mind"]//li[contains(., "Mô tả công cụ")]');
+  await page.find('//*[@class="mind"]//li[contains(., "Mô tả tool")]');
   await page.see("Cả cuộc trò chuyện đã tốn");
   await picture("context");
   await page.click("Thu gọn hội thoại");
@@ -480,9 +480,9 @@ try {
   await page.see("(nhánh)");
   await page.find('//main//section[@aria-label="Các bước"][contains(., "0/3")]');
   await page.type(message, "/huong dan");
-  await page.find('//*[@role="option"][contains(., "Yêu cầu đã lưu")]');
+  await page.find('//*[@role="option"][contains(., "Prompt đã lưu")]');
   await picture("saved-request");
-  await page.clickOn('//*[@role="option"][contains(., "Yêu cầu đã lưu")]');
+  await page.clickOn('//*[@role="option"][contains(., "Prompt đã lưu")]');
   assert.equal(await page.script('return document.querySelector("main textarea").value'), "Viết hướng dẫn sử dụng");
   await page.type(message, "\uE009a\uE000\uE003");
 
@@ -535,7 +535,7 @@ try {
   await tab("Mức sử dụng");
   await page.find('//section[@aria-label="Mức sử dụng AI"]//td[not(text()="0")]');
   await page.find('//section[@aria-label="Mức sử dụng AI"]//th[@title="fake"]');
-  await page.type('//input[@aria-label="fake: đọc vào"]', "5\uE004");
+  await page.type('//input[@aria-label="fake: input"]', "5\uE004");
   await page.find('//*[contains(@class, "tiles")][contains(., "$")]');
   await picture("settings-usage");
 
@@ -562,7 +562,7 @@ try {
   await page.gone("Fake cũ");
   await picture("engine");
   await page.clickOn('//*[@class="veil"]');
-  await page.clickOn('//button[@aria-label="Mức suy nghĩ"]');
+  await page.clickOn('//button[@aria-label="Effort"]');
   await picture("effort");
   await item("Việc khó");
   await page.type(message, "Việc kế tiếp");
@@ -610,7 +610,7 @@ try {
   await page.type('//button[@aria-label="Đổi phím: Cài đặt"]', "\uE009m\uE000");
   await page.find('//button[@aria-label="Đổi phím: Cài đặt"][text()="Ctrl + M"]');
   await page.click("Quay lại");
-  await page.clickOn('//nav//button[contains(., "Kỹ năng")]');
+  await page.clickOn('//nav//button[contains(., "Skill")]');
   await page.see("SRS mẫu An Tâm");
   await fits();
   await picture("skills");
@@ -633,18 +633,18 @@ try {
 
   step("add something from the shop, for this project only");
   const offer = (name) => `//article[@aria-label="${name}"]`;
-  await page.clickOn('//nav//button[contains(., "Kho tiện ích")]');
+  await page.clickOn('//nav//button[contains(., "Marketplace")]');
   await page.find(offer("Bộ Jira"));
   await fits();
   await picture("market");
   await page.clickOn('//button[@aria-label="Trang sau"]');
   await page.gone("Bộ Jira");
   await picture("market-page-2");
-  await page.clickOn('//*[@role="radio"][starts-with(., "Kết nối")]');
+  await page.clickOn('//*[@role="radio"][starts-with(., "MCP")]');
   await page.find(offer("Jira và Confluence"));
   await picture("market-services");
   await page.clickOn('//*[@aria-label="Loại"]//*[@role="radio"][starts-with(., "Tất cả")]');
-  await page.type('//input[@aria-label="Tìm trong kho"]', "viet brd");
+  await page.type('//input[@aria-label="Tìm trong Marketplace"]', "viet brd");
   await page.gone("Jira và Confluence");
   await page.clickOn(`${offer("Viết BRD")}//button[text()="Thêm"]`);
   await picture("market-where");
@@ -662,14 +662,14 @@ try {
   step("connect a service");
   await page.clickOn('//button[@aria-label="Thêm từ nguồn khác"]');
   await picture("market-other");
-  await page.clickOn('//*[@role="menuitem"][contains(., "Kết nối bằng địa chỉ")]');
+  await page.clickOn('//*[@role="menuitem"][contains(., "MCP server")]');
   await page.type('//*[@role="dialog"]//input[starts-with(@placeholder, "Ví dụ")]', "Việc của đội");
   await page.type('//*[@role="dialog"]//input[starts-with(@placeholder, "https")]', service.url);
   await picture("market-address");
   await page.clickOn('//*[@role="dialog"]//button[text()="Thêm"]');
-  await page.type('//input[@aria-label="Khóa truy cập"]', TOKEN);
+  await page.type('//input[@aria-label="Access token"]', TOKEN);
   await picture("service-locked");
-  await page.click("Dùng khóa");
+  await page.click("Dùng token");
   const ability = (name) => `//section[@aria-label="AI được làm gì"]//li[contains(., "${name}")]//input`;
   await page.find(ability("Tìm việc"));
   await picture("service");
@@ -704,16 +704,16 @@ try {
   await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
 
   step("bring a client for Google");
-  await page.type('//input[@aria-label="Tìm trong kho"]', "google docs");
+  await page.type('//input[@aria-label="Tìm trong Marketplace"]', "google docs");
   await page.clickOn(`${offer("Google Docs")}//button[text()="Thêm"]`);
   await page.clickOn('//*[@role="menuitem"][contains(., "Chỉ dự án này")]');
-  await page.see("Google cần một mã ứng dụng của riêng bạn");
+  await page.see("Google cần một Client ID (OAuth client) của riêng bạn");
   await picture("client");
-  await page.type("Mã ứng dụng (Client ID)", "some-id.apps.googleusercontent.com");
-  await page.type("Khóa bí mật (Client secret)", "client-secret");
+  await page.type("Client ID", "some-id.apps.googleusercontent.com");
+  await page.type("Client secret", "client-secret");
   await page.click("Lưu và tiếp tục");
   await page.see("Cho phép cả sửa và tạo");
-  await page.find('//*[@role="dialog"]//button[contains(., "Đổi mã ứng dụng")]');
+  await page.find('//*[@role="dialog"]//button[contains(., "Đổi Client ID")]');
   await picture("client-kept");
   assert(!readFileSync(join(data, "extensions.json"), "utf8").includes("client-secret"), "the secret must not be in a file");
   await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
@@ -730,7 +730,7 @@ try {
   const added = await page.command("add_library", { from: rules, folder: project });
   assert(added === "service/quy-dinh-chung", added);
   await page.clickOn('//*[@role="radio"][contains(., "File của dự án")]');
-  await page.clickOn('//nav//button[contains(., "Kỹ năng")]');
+  await page.clickOn('//nav//button[contains(., "Skill")]');
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.clickOn('//*[@role="radio"][starts-with(., "Tham khảo")]');
   await page.find('//button[@title="@Quy định chung/luu-tru.txt"]');

@@ -105,7 +105,7 @@ test("what the agent did fits on one line", () => {
     did("edit", "x.docx", false),
     did("check", "SRS.docx"),
   ];
-  expect(summary(tools)).toBe("Dùng kỹ năng Viết SRS, đọc 2 file, viết SRS.docx, kiểm tra lại");
+  expect(summary(tools)).toBe("Dùng skill Viết SRS, đọc 2 file, viết SRS.docx, kiểm tra lại");
   expect(summary([did("search", "24")])).toBe("Xem qua dự án");
   expect(summary([did("edit", "x.docx", false)])).toBe("Có việc chưa làm được");
   expect(written(tools)).toEqual(["SRS.docx"]);

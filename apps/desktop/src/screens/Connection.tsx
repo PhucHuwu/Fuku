@@ -5,7 +5,7 @@ import { forgetModels, modelItems } from "../models";
 import { Brand } from "../brands";
 import { Delete, Icon, Menu, Problem, Spinner } from "../ui";
 
-const OTHER = "Máy chủ khác";
+const OTHER = "Custom provider";
 const CLAUDE: Connection = { kind: "claude", model: null };
 const CHATGPT: Connection = { kind: "chatgpt", model: null, limits: UNKNOWN };
 const FREE: Connection = { kind: "free", model: null, limits: UNKNOWN };
@@ -110,7 +110,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
     <div className="page narrow">
       <header>
         <h1>Kết nối AI</h1>
-        <p className="lead">Fuku dùng tài khoản AI của chính bạn. Tài liệu bạn đưa vào chỉ được gửi tới dịch vụ bạn chọn ở đây.</p>
+        <p className="lead">Fuku dùng tài khoản AI của chính bạn. Tài liệu bạn đưa vào chỉ được gửi tới provider bạn chọn ở đây.</p>
       </header>
 
       <div ref={top} className="state">
@@ -216,7 +216,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
             way(
               "OpenCode miễn phí",
               "Model miễn phí của OpenCode",
-              "Không cần tài khoản hay khóa. Mỗi ngày có giới hạn lượt dùng. Nhà cung cấp có thể lưu nội dung bạn gửi để cải thiện model, nên đừng dùng cho tài liệu mật.",
+              "Không cần tài khoản hay API key. Mỗi ngày có giới hạn lượt dùng. Provider có thể lưu nội dung bạn gửi để cải thiện model, nên đừng dùng cho tài liệu mật.",
               <button onClick={() => void attempt("", () => connect(FREE))}>Dùng thử</button>,
             )}
           {found?.servers.map((server) => {
@@ -276,7 +276,7 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
       const found = models.find((one) => (typed ? one.id === typed : one.suggested)) ?? (typed ? { ...UNKNOWN, id: typed, name: typed, suggested: false } : null);
       if (!found) {
         setNaming(true);
-        throw "Máy chủ này không cho biết có model nào. Hãy nhập tên model ở dưới rồi thử lại.";
+        throw "Provider này không cho biết có model nào. Hãy nhập tên model ở dưới rồi thử lại.";
       }
       onWork("Đang hỏi thử AI một câu ngắn…");
       const size = Number(context.replace(/\D/g, "")) || null;
@@ -295,12 +295,12 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
       }}
     >
       <label>
-        Khóa API
-        <input type="password" autoComplete="off" value={key} placeholder="Dán khóa vào đây" onChange={(event) => setKey(event.target.value)} />
-        <span className="muted">Khóa được cất trong kho khóa của hệ điều hành, không nằm trong file nào.</span>
+        API key
+        <input type="password" autoComplete="off" value={key} placeholder="Dán API key vào đây" onChange={(event) => setKey(event.target.value)} />
+        <span className="muted">API key được cất trong kho khóa của hệ điều hành, không nằm trong file nào.</span>
       </label>
       <div className="field">
-        <span id="service">Dịch vụ {!name && <span className="muted">{key ? "Không nhận ra khóa này, hãy chọn" : "Fuku tự nhận ra khi bạn dán khóa"}</span>}</span>
+        <span id="service">Provider {!name && <span className="muted">{key ? "Không nhận ra API key này, hãy chọn" : "Fuku tự nhận ra khi bạn dán API key"}</span>}</span>
         <div className="brands" role="radiogroup" aria-labelledby="service">
           {[...services.map((one) => one.name), OTHER].map((one) => (
             <button key={one} type="button" role="radio" aria-checked={one === name} onClick={() => setChosen(one)}>
@@ -312,7 +312,7 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
       {other && (
         <>
           <label>
-            Địa chỉ máy chủ
+            Base URL
             <input value={server.url} placeholder="https://ai.congty.vn/v1" onChange={(event) => setServer({ ...server, url: event.target.value })} />
           </label>
           <label>
@@ -329,7 +329,7 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
         <div className="columns">
           <label>
             Model
-            <input value={model} placeholder={naming ? "Chép đúng tên từ máy chủ" : "Để trống, Fuku tự chọn"} onChange={(event) => setModel(event.target.value)} />
+            <input value={model} placeholder={naming ? "Chép đúng tên từ provider" : "Để trống, Fuku tự chọn"} onChange={(event) => setModel(event.target.value)} />
           </label>
           <label>
             Nhớ được bao nhiêu token
@@ -343,7 +343,7 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
         </button>
         {service && (
           <button type="button" className="quiet" onClick={() => void onAttempt("", () => api.openPage(service.name))}>
-            <Brand name={service.name} /> Lấy khóa {service.name}
+            <Brand name={service.name} /> Lấy API key {service.name}
           </button>
         )}
       </div>

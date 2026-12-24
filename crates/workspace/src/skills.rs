@@ -110,7 +110,7 @@ impl Skills {
 
     pub fn load(&self, id: &str) -> Result<Skill> {
         let found = self.list().into_iter().find(|skill| skill.id == id);
-        found.ok_or_else(|| format!("Không có kỹ năng \"{id}\"."))
+        found.ok_or_else(|| format!("Không có skill \"{id}\"."))
     }
 
     /// Instructions as the agent sees them, with the names of the files that belong to them.
@@ -123,7 +123,7 @@ impl Skills {
         };
         let mut text = skill.instructions;
         if !files.is_empty() {
-            text += "\n\nFile kèm theo kỹ năng, đọc bằng use_skill với file:\n";
+            text += "\n\nFile kèm theo skill, đọc bằng use_skill với file:\n";
             text += &files.join("\n");
         }
         Ok(text)
@@ -145,7 +145,7 @@ impl Skills {
     /// A file that comes with a skill, such as an example.
     pub fn read(&self, id: &str, file: &str) -> Result<String> {
         if !self.files(id).iter().any(|known| known == file) {
-            return Err(format!("Kỹ năng này không có file \"{file}\"."));
+            return Err(format!("Skill này không có file \"{file}\"."));
         }
         let data = fs::read(self.folder.join(id).join(file)).map_err(|error| error.to_string())?;
         let reading = crate::reading::read(file, &data).map_err(|error| error.to_string())?;
@@ -184,7 +184,7 @@ impl Skills {
         let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
         let (title, description) = (line(title), line(description));
         if title.is_empty() || description.is_empty() || instructions.trim().is_empty() {
-            return Err("Kỹ năng cần có tên, mô tả và hướng dẫn.".into());
+            return Err("Skill cần có tên, mô tả và hướng dẫn.".into());
         }
         let id = id_of(&title);
         let text = format!(
@@ -200,7 +200,7 @@ impl Skills {
         let folder = self.folder.join(id_of(id));
         fs::create_dir_all(&folder)
             .and_then(|()| fs::write(folder.join(MAIN), text))
-            .map_err(|error| format!("Không lưu được kỹ năng: {error}"))
+            .map_err(|error| format!("Không lưu được skill: {error}"))
     }
 
     /// Adds the skills among some files. The one at the top is called `name_at_top`. Returns their ids.
@@ -226,7 +226,7 @@ impl Skills {
                 let file = folder.join(inside);
                 fs::create_dir_all(file.parent().unwrap_or(&folder))
                     .and_then(|()| fs::write(&file, data))
-                    .map_err(|error| format!("Không lưu được kỹ năng: {error}"))?;
+                    .map_err(|error| format!("Không lưu được skill: {error}"))?;
             }
             ids.push(skill.id);
         }
@@ -236,13 +236,13 @@ impl Skills {
     pub fn delete(&self, id: &str) -> Result<()> {
         let skill = self.load(id)?;
         if !skill.own {
-            return Err("Đây là kỹ năng có sẵn của Fuku nên không xóa được.".into());
+            return Err("Đây là skill có sẵn của Fuku nên không xóa được.".into());
         }
         fs::remove_dir_all(self.folder.join(id)).map_err(|error| format!("Không xóa được: {error}"))
     }
 }
 
-const TOO_LARGE: &str = "Bộ kỹ năng quá lớn (tối đa 500 file, 20 MB).";
+const TOO_LARGE: &str = "Bộ skill quá lớn (tối đa 500 file, 20 MB).";
 
 /// Files that say what a plugin is, although their names begin like hidden ones.
 const TELLING: [&str; 2] = [".claude-plugin", ".mcp.json"];

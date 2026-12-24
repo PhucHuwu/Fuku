@@ -22,8 +22,8 @@ type Row = { group: string; key: string; icon: ReactNode; text: string; note?: s
 const PAGES: [Page, IconName, string, boolean][] = [
   ["library", "document", "Tài liệu", true],
   ["instructions", "notes", "Quy ước dự án", true],
-  ["skills", "skill", "Kỹ năng", false],
-  ["market", "market", "Kho tiện ích", false],
+  ["skills", "skill", "Skill", false],
+  ["market", "market", "Marketplace", false],
   ["projects", "folder", "Đổi dự án", false],
   ["connection", "settings", "Kết nối AI", false],
   ["settings", "settings", "Cài đặt", false],
@@ -95,7 +95,7 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
       ? skills
           .filter((skill) => fits(`${skill.title} ${skill.id}`))
           .map((skill) => ({
-            group: "Kỹ năng",
+            group: "Skill",
             key: skill.id,
             icon: <SkillIcon id={skill.id} title={skill.title} />,
             text: skill.title,
@@ -126,7 +126,7 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
           <input
             aria-label="Tìm mọi thứ"
             ref={input}
-            placeholder="Tìm cuộc trò chuyện, tài liệu, file, kỹ năng"
+            placeholder="Tìm cuộc trò chuyện, tài liệu, file, skill"
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {

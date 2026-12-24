@@ -64,7 +64,7 @@ export function ModelsPage({ connections, services, hidden, onHide, onConnect }:
                 <Spinner /> Đang tải danh sách model…
               </p>
             ) : shown.length === 0 ? (
-              <p className="muted">Chưa lấy được danh sách model. Hãy kiểm tra mạng, hoặc dịch vụ này không cho biết có model nào.</p>
+              <p className="muted">Chưa lấy được danh sách model. Hãy kiểm tra mạng, hoặc provider này không cho biết có model nào.</p>
             ) : (
               <ul className="list options models">
                 {shown.map((model) => {

@@ -551,7 +551,7 @@ async fn explains_which_servers_an_engine_can_use() {
     let error = Session::open(options, vec![]).await.err().unwrap();
     assert_eq!(
         error.to_string(),
-        "Claude Code không dùng được máy chủ kiểu OpenAI Chat Completions, chỉ dùng được Anthropic Messages."
+        "Claude Code không dùng được provider kiểu OpenAI Chat Completions, chỉ dùng được Anthropic Messages."
     );
 }
 

@@ -124,7 +124,7 @@ impl Drawn for Context {
     }
 
     fn describe(&self) -> String {
-        let mut text = format!("Sơ đồ ngữ cảnh của {}", self.system);
+        let mut text = format!("Context diagram của {}", self.system);
         for one in &self.around {
             for (flows, way) in one.flows.iter().zip(["gửi", "nhận"]) {
                 if !flows.is_empty() {

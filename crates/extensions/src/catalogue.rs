@@ -107,7 +107,7 @@ static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| {
 });
 
 /// Skills of others are written in English for other programs.
-const ADAPT: &str = "> Kỹ năng này do cộng đồng viết cho công cụ khác. Hãy làm theo nội dung chuyên môn, và áp dụng vào Fuku như sau:
+const ADAPT: &str = "> Skill này do cộng đồng viết cho công cụ khác. Hãy làm theo nội dung chuyên môn, và áp dụng vào Fuku như sau:
 > - Trả lời và viết tài liệu bằng tiếng Việt, trừ khi người dùng muốn khác. Dịch cả tiêu đề mục.
 > - Lưu kết quả thành tài liệu của dự án bằng write_document, và ghi nguồn theo cách của Fuku.
 > - Bỏ qua lệnh bắt đầu bằng \"/\", `$ARGUMENTS` và công cụ không có ở đây.

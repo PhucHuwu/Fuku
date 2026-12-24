@@ -12,9 +12,9 @@ const PERIODS: [number, string][] = [
   [365, "1 năm"],
 ];
 const SERIES = [
-  ["fresh", "Đọc mới"],
-  ["cached", "Đọc lại (rẻ hơn)"],
-  ["output", "Viết ra"],
+  ["fresh", "Input mới"],
+  ["cached", "Cache (rẻ hơn)"],
+  ["output", "Output"],
 ] as const;
 const BUDGETS: [number, string][] = [
   [0, "Không cảnh báo"],
@@ -98,12 +98,8 @@ export function UsagePage({ settings, onChange, onProblem, onDone }: Props) {
           <>
             <div className="card tiles">
               {tile("Tổng token", tokens(all.input + all.output), `${answers.length} câu trả lời`)}
-              {tile(
-                "Đọc vào",
-                tokens(all.input),
-                all.cached > 0 ? `${Math.round((all.cached / all.input) * 100)}% là đọc lại, rẻ hơn` : "gồm hội thoại, file, hướng dẫn",
-              )}
-              {tile("Viết ra", tokens(all.output), "gồm phần suy nghĩ")}
+              {tile("Input", tokens(all.input), all.cached > 0 ? `${Math.round((all.cached / all.input) * 100)}% từ cache, rẻ hơn` : "gồm hội thoại, file, hướng dẫn")}
+              {tile("Output", tokens(all.output), "gồm cả thinking")}
               {tile(
                 "Chi phí ước tính",
                 missing.length === models.length ? "–" : money(sum),
@@ -246,9 +242,9 @@ function Chart({ spans, title }: { spans: Span[]; title: string }) {
           <thead>
             <tr>
               <th>Thời gian</th>
-              <th>Đọc mới</th>
-              <th>Đọc lại</th>
-              <th>Viết ra</th>
+              <th>Input mới</th>
+              <th>Cache</th>
+              <th>Output</th>
               <th>Câu trả lời</th>
             </tr>
           </thead>
@@ -281,8 +277,8 @@ function Shares({ title, rows, all }: { title: string; rows: ReturnType<typeof s
           <tr>
             <th>{title}</th>
             <th>Câu trả lời</th>
-            <th>Đọc vào</th>
-            <th>Viết ra</th>
+            <th>Input</th>
+            <th>Output</th>
             <th>Tỷ lệ</th>
           </tr>
         </thead>
@@ -311,8 +307,8 @@ function Costly({ answers }: { answers: Taken[] }) {
         <thead>
           <tr>
             <th>Câu trả lời tốn nhất</th>
-            <th>Đọc vào</th>
-            <th>Viết ra</th>
+            <th>Input</th>
+            <th>Output</th>
             <th>Lượt gọi</th>
             <th>Thời gian</th>
           </tr>
@@ -351,17 +347,17 @@ function Prices({ names, prices, onChange }: { names: string[]; prices: Record<s
     <section className="group" aria-label="Giá model">
       <h2>Giá model</h2>
       <p className="muted">
-        Đô la cho 1M token, xem ở trang giá của dịch vụ bạn dùng. Gói trả theo tháng như Claude Pro không tính theo token nên có thể để trống. Ô Đọc lại để trống thì tính
-        bằng giá Đọc vào.
+        Đô la cho 1M token, xem ở trang giá của provider bạn dùng. Gói trả theo tháng như Claude Pro không tính theo token nên có thể để trống. Ô Cache để trống thì tính
+        bằng giá Input.
       </p>
       <div className="card wide">
         <table className="figures prices">
           <thead>
             <tr>
               <th>Model</th>
-              <th>Đọc vào</th>
-              <th>Đọc lại</th>
-              <th>Viết ra</th>
+              <th>Input</th>
+              <th>Cache</th>
+              <th>Output</th>
             </tr>
           </thead>
           <tbody>
@@ -372,7 +368,7 @@ function Prices({ names, prices, onChange }: { names: string[]; prices: Record<s
                   <td key={part}>
                     <input
                       inputMode="decimal"
-                      aria-label={`${name}: ${{ input: "đọc vào", cached: "đọc lại", output: "viết ra" }[part]}`}
+                      aria-label={`${name}: ${{ input: "input", cached: "cache", output: "output" }[part]}`}
                       placeholder="0"
                       defaultValue={prices[name]?.[part] || ""}
                       onBlur={(event) => change(name, part, event.target.value)}

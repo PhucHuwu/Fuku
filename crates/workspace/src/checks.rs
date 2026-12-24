@@ -51,10 +51,13 @@ const PARTS: [(&str, &[&str]); 14] = [
         &["bên ngoài", "tích hợp", "kết nối"],
     ),
     ("Báo cáo và thông báo", &["thông báo", "báo cáo"]),
-    ("Yêu cầu phi chức năng", &["phi chức năng"]),
+    (
+        "Yêu cầu phi chức năng",
+        &["phi chức năng", "non-functional"],
+    ),
     ("Môi trường và triển khai", &["môi trường", "triển khai"]),
     ("Tiêu chí nghiệm thu", &["nghiệm thu", "kiểm chứng"]),
-    ("Bảng truy vết", &["truy vết"]),
+    ("Traceability matrix", &["truy vết", "traceability"]),
     ("Điểm cần xác nhận", &["xác nhận"]),
 ];
 
@@ -167,7 +170,7 @@ impl Project {
                 absent(&drawings, &lines),
             );
         }
-        section("Từ mơ hồ, khó kiểm thử", vague(&lines));
+        section("Từ mơ hồ, khó test", vague(&lines));
         let empty = lines.iter().filter(|line| line.table.is_some());
         let empty = empty.filter(|line| line.text.split(" | ").any(|cell| cell.trim().is_empty()));
         section(
@@ -360,6 +363,24 @@ fn specification(name: &str) -> bool {
     name.contains("srs") || name.contains("đặc tả yêu cầu")
 }
 
+/// What a document may call a diagram of this kind, in English or Vietnamese.
+fn names(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "flowchart" => &["flowchart", "lưu đồ"],
+        "states" => &["state diagram", "sơ đồ trạng thái"],
+        "context" => &["context diagram", "sơ đồ ngữ cảnh"],
+        "functions" => &["functional decomposition", "phân rã chức năng"],
+        "dataflow" => &["data flow diagram", "dfd", "sơ đồ luồng dữ liệu"],
+        "sequence" => &["sequence diagram", "sơ đồ tuần tự"],
+        "entities" => &["erd", "entity relationship", "thực thể quan hệ"],
+        "classes" => &["class diagram", "sơ đồ lớp"],
+        "screens" => &["screen flow", "luồng màn hình"],
+        "deployment" => &["deployment diagram", "sơ đồ triển khai"],
+        "wireframe" => &["wireframe", "khung màn hình"],
+        _ => &["use case diagram", "sơ đồ use case"],
+    }
+}
+
 /// What a specification should have and has not, unless it says that there is no need for it.
 fn absent(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     let texts: Vec<String> = lines.iter().map(|line| same(&line.text)).collect();
@@ -370,7 +391,7 @@ fn absent(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     };
     let kinds = KINDS.iter().filter(|kind| {
         let drawn = drawings.iter().any(|(drawn, _)| drawn == *kind);
-        !drawn && !excused(&[&title(kind).to_lowercase()])
+        !drawn && !excused(names(kind))
     });
     let mut missing: Vec<String> = kinds
         .map(|kind| format!("{} (khối {kind})", title(kind)))
@@ -435,8 +456,8 @@ impl Others {
         let around: Vec<&str> = self.contexts.iter().flat_map(Context::names).collect();
         if whole && !outside.is_empty() && !around.is_empty() {
             let pairs = [
-                (&around, &outside, "sơ đồ ngữ cảnh", "sơ đồ luồng dữ liệu"),
-                (&outside, &around, "sơ đồ luồng dữ liệu", "sơ đồ ngữ cảnh"),
+                (&around, &outside, "context diagram", "DFD"),
+                (&outside, &around, "DFD", "context diagram"),
             ];
             let mut seen = BTreeSet::new();
             for (these, those, here, there) in pairs {
@@ -584,21 +605,21 @@ fn compare_steps(charts: &[Flowchart], whole: bool, lines: &[Line]) -> Vec<Strin
         if whole {
             for id in written.difference(&drawn) {
                 problems.push(format!(
-                    "{id} có trong bảng các bước nhưng không có trong lưu đồ"
+                    "{id} có trong bảng các bước nhưng không có trong flowchart"
                 ));
             }
         }
         for id in drawn.difference(&written) {
             if families.contains(&family(id)) {
                 problems.push(format!(
-                    "{id} có trong lưu đồ nhưng không có trong bảng các bước"
+                    "{id} có trong flowchart nhưng không có trong bảng các bước"
                 ));
             }
         }
         let lanes = charts.iter().flat_map(|chart| &chart.lanes);
         for name in unknown(lanes, lines) {
             problems.push(format!(
-                "Làn \"{name}\" của lưu đồ không được nhắc tới trong tài liệu"
+                "Làn \"{name}\" của flowchart không được nhắc tới trong tài liệu"
             ));
         }
     }
@@ -646,7 +667,7 @@ fn compare_use_cases(diagrams: &[UseCases], whole: bool, lines: &[Line]) -> Vec<
     let actors = diagrams.iter().flat_map(|diagram| &diagram.actors);
     for name in unknown(actors.map(|actor| &actor.name), lines) {
         problems.push(format!(
-            "Tác nhân \"{name}\" không được nhắc tới trong tài liệu"
+            "Actor \"{name}\" không được nhắc tới trong tài liệu"
         ));
     }
     problems
@@ -775,8 +796,8 @@ mod tests {
         for expected in [
             "Sơ đồ cần xem lại (3):",
             "B3 có trong bảng các bước nhưng",
-            "B2 có trong lưu đồ nhưng",
-            "Làn \"Thủ thư\" của lưu đồ không được nhắc tới",
+            "B2 có trong flowchart nhưng",
+            "Làn \"Thủ thư\" của flowchart không được nhắc tới",
         ] {
             assert!(report.contains(expected), "{expected}: {report}");
         }
@@ -829,11 +850,20 @@ mod tests {
             assert!(problems.is_empty(), "{problems:?}");
             project.check(name).unwrap()
         };
-        let text = "# Đặc tả\n\n## Phạm vi\n\nSơ đồ lớp: không áp dụng vì không có kế thừa.\n\nBảng truy vết không áp dụng.\n\n```context\nHệ thống: X\nKhách -> Hệ thống: Đơn\n```\n";
+        let text = "# Đặc tả\n\n## Phạm vi\n\nClass diagram: không áp dụng vì không có kế thừa.\n\nSơ đồ triển khai: không áp dụng.\n\nBảng truy vết không áp dụng.\n\n```context\nHệ thống: X\nKhách -> Hệ thống: Đơn\n```\n";
         let report = check("SRS bán hàng.docx", text);
         assert!(report.contains("SRS còn thiếu"), "{report}");
-        assert!(report.contains("Sơ đồ use case (khối usecase)"), "{report}");
-        for kind in ["khối context", "khối classes", "Phạm vi", "truy vết"] {
+        assert!(
+            report.contains("Use case diagram (khối usecase)"),
+            "{report}"
+        );
+        for kind in [
+            "khối context",
+            "khối classes",
+            "khối deployment",
+            "Phạm vi",
+            "Traceability",
+        ] {
             assert!(!report.contains(kind), "{kind}: {report}");
         }
         assert!(!check("Báo cáo.docx", text).contains("còn thiếu"));
@@ -858,8 +888,8 @@ mod tests {
         let report = project.check("Yêu cầu.docx").unwrap();
         for expected in [
             "Sơ đồ cần xem lại (3):",
-            "\"Kho\" có trong sơ đồ ngữ cảnh nhưng không có trong sơ đồ luồng dữ liệu",
-            "\"Kế toán\" có trong sơ đồ luồng dữ liệu nhưng",
+            "\"Kho\" có trong context diagram nhưng không có trong DFD",
+            "\"Kế toán\" có trong DFD nhưng",
             "Màn hình \"Đăng nhập\" trong sơ đồ không",
         ] {
             assert!(report.contains(expected), "{expected}: {report}");

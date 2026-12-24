@@ -18,7 +18,7 @@ const NARROW: f32 = 92.0;
 const BAR: f32 = 9.0;
 const LOOP: f32 = 26.0;
 
-const FORMS: &str = "Mỗi dòng một thông điệp: \"Khách -> Trang web: Chọn phòng\", trả lời dùng mũi tên hai gạch \"Trang web --> Khách: Danh sách giờ trống\". Người thì khai báo \"Tác nhân: Khách\". Rẽ nhánh viết \"Nếu còn phòng\", \"Ngược lại\", \"Hết\"; lặp viết \"Lặp mỗi 5 phút\" rồi \"Hết\"; bước có thể có viết \"Tùy chọn có mã giảm giá\" rồi \"Hết\"";
+const FORMS: &str = "Mỗi dòng một thông điệp: \"Khách -> Trang web: Chọn phòng\", trả lời dùng mũi tên hai gạch \"Trang web --> Khách: Danh sách giờ trống\". Người thì khai báo \"Actor: Khách\". Rẽ nhánh viết \"Nếu còn phòng\", \"Ngược lại\", \"Hết\"; lặp viết \"Lặp mỗi 5 phút\" rồi \"Hết\"; bước có thể có viết \"Tùy chọn có mã giảm giá\" rồi \"Hết\"";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sequence {
@@ -80,7 +80,7 @@ impl Sequence {
 
     fn read(&mut self, line: &str, open: &mut Vec<bool>) -> Result<()> {
         if let Some((what, names)) = line.split_once(':')
-            && ["tác nhân", "đối tượng"].contains(&&same(what)[..])
+            && ["actor", "tác nhân", "đối tượng"].contains(&&same(what)[..])
         {
             for name in names
                 .split([',', ';'])
@@ -88,7 +88,7 @@ impl Sequence {
                 .filter(|name| !name.is_empty())
             {
                 let index = self.part(name);
-                self.parts[index].person |= same(what) == "tác nhân";
+                self.parts[index].person |= same(what) != "đối tượng";
             }
             return Ok(());
         }
@@ -282,7 +282,7 @@ impl Drawn for Sequence {
     }
 
     fn describe(&self) -> String {
-        let mut text = String::from("Sơ đồ tuần tự");
+        let mut text = String::from("Sequence diagram");
         for event in &self.events {
             text.push_str(". ");
             match event {
@@ -527,7 +527,7 @@ fn condition_text(condition: &str) -> Label {
 mod tests {
     use super::*;
 
-    const BOOKING: &str = "Tác nhân: Khách\nKhách -> Trang web: Chọn phòng và giờ\nTrang web -> Máy chủ: Tìm phòng trống\nMáy chủ -> Máy chủ: Kiểm tra trùng lịch\nNếu còn phòng\nMáy chủ --> Trang web: Mã đặt phòng\nTrang web --> Khách: Đặt thành công\nNgược lại\nMáy chủ --> Trang web: Hết phòng\nTùy chọn khách đồng ý\nKhách -> Trang web: Chọn giờ khác\nHết\nHết";
+    const BOOKING: &str = "Actor: Khách\nKhách -> Trang web: Chọn phòng và giờ\nTrang web -> Máy chủ: Tìm phòng trống\nMáy chủ -> Máy chủ: Kiểm tra trùng lịch\nNếu còn phòng\nMáy chủ --> Trang web: Mã đặt phòng\nTrang web --> Khách: Đặt thành công\nNgược lại\nMáy chủ --> Trang web: Hết phòng\nTùy chọn khách đồng ý\nKhách -> Trang web: Chọn giờ khác\nHết\nHết";
 
     #[test]
     fn messages_and_frames_are_understood() {

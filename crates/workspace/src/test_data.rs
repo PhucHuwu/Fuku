@@ -76,7 +76,7 @@ pub struct Choice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Cover {
-    /// Mọi tổ hợp, dùng cho bảng quyết định
+    /// Mọi tổ hợp, dùng cho decision table
     All,
     /// Mọi cặp giá trị của hai điều kiện bất kỳ, ít dòng hơn nhiều
     Pairs,

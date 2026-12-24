@@ -1,12 +1,12 @@
 ---
 name: bug-report
-title: Viết báo cáo lỗi
-description: Viết báo cáo lỗi rõ ràng, tái hiện được, từ mô tả thô của người dùng.
+title: Viết bug report
+description: Viết bug report rõ ràng, tái hiện được, từ mô tả thô của người dùng.
 role: tester
-example: Viết báo cáo lỗi: 
+example: Viết bug report: 
 ---
 
-# Viết báo cáo lỗi
+# Viết bug report
 
 Kết quả: viết thẳng trong chat để người dùng chép đi. Nhiều lỗi thì tạo `Danh sách lỗi.xlsx`.
 
