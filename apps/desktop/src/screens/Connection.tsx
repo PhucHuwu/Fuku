@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Api, type Connection, type Detected, type Service } from "../api";
 import { accountName, isSameAccount, modelName, serviceOf, UNKNOWN, withModel } from "../logic";
 import { forgetModels, modelItems } from "../models";
-import { Delete, Icon, Menu, Problem, Spinner, type IconName } from "../ui";
+import { Brand } from "../brands";
+import { Delete, Icon, Menu, Problem, Spinner } from "../ui";
 
 const OTHER = "Máy chủ khác";
 const CLAUDE: Connection = { kind: "claude", model: null };
@@ -93,9 +94,9 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
     });
   const change = (act: () => Promise<unknown>) => attempt("Đang lưu…", () => act().then(onChange));
 
-  const way = (icon: IconName, title: string, text: string, button: React.ReactNode) => (
+  const way = (brand: string, title: string, text: string, button: React.ReactNode) => (
     <li key={title}>
-      <Icon name={icon} />
+      <Brand name={brand} />
       <span>
         <strong>{title}</strong>
         <span className="muted">{text}</span>
@@ -155,7 +156,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
               const name = accountName(one, services);
               return (
                 <li key={name}>
-                  <span className={index === 0 ? "dot on" : "dot off"} />
+                  <Brand name={name} />
                   <span>
                     <strong>{name}</strong>
                     <Menu
@@ -187,7 +188,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
           {/* Someone who has signed out since then needs the button again. */}
           {(!known(CLAUDE) || (claude && claude !== "ready")) &&
             way(
-              "talk",
+              "Claude",
               "Gói Claude",
               claude === "missing"
                 ? "Cần Claude Code của Anthropic. Fuku cài giúp, không cần quyền quản trị."
@@ -206,14 +207,14 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
             )}
           {!known(CHATGPT) &&
             way(
-              "talk",
+              "ChatGPT",
               "Gói ChatGPT",
               "Cần gói Plus hoặc Pro, tài khoản miễn phí không dùng được. Đăng nhập trên trang của OpenAI, Fuku không thấy mật khẩu.",
               <button onClick={() => void signInToChatGpt()}>Đăng nhập</button>,
             )}
           {!known(FREE) &&
             way(
-              "talk",
+              "OpenCode miễn phí",
               "Model miễn phí của OpenCode",
               "Không cần tài khoản hay khóa. Mỗi ngày có giới hạn lượt dùng. Nhà cung cấp có thể lưu nội dung bạn gửi để cải thiện model, nên đừng dùng cho tài liệu mật.",
               <button onClick={() => void attempt("", () => connect(FREE))}>Dùng thử</button>,
@@ -223,7 +224,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
             const model = server.models.find((model) => model.suggested) ?? server.models[0]!;
             if (known(local)) return null;
             return way(
-              "computer",
+              server.name,
               `${server.name} trên máy này`,
               `Có ${server.models.length} model. Tài liệu không ra khỏi máy, nhưng model nhỏ viết kém hơn.`,
               <button onClick={() => void attempt("", () => connect(withModel(local, model)))}>Dùng</button>,
@@ -298,18 +299,16 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
         <input type="password" autoComplete="off" value={key} placeholder="Dán khóa vào đây" onChange={(event) => setKey(event.target.value)} />
         <span className="muted">Khóa được cất trong kho khóa của hệ điều hành, không nằm trong file nào.</span>
       </label>
-      <label>
-        Dịch vụ
-        <select value={name} onChange={(event) => setChosen(event.target.value)}>
-          <option value="" disabled>
-            {key ? "Không nhận ra khóa này, hãy chọn" : "Fuku tự nhận ra khi bạn dán khóa"}
-          </option>
-          {services.map((one) => (
-            <option key={one.name}>{one.name}</option>
+      <div className="field">
+        <span id="service">Dịch vụ {!name && <span className="muted">{key ? "Không nhận ra khóa này, hãy chọn" : "Fuku tự nhận ra khi bạn dán khóa"}</span>}</span>
+        <div className="brands" role="radiogroup" aria-labelledby="service">
+          {[...services.map((one) => one.name), OTHER].map((one) => (
+            <button key={one} type="button" role="radio" aria-checked={one === name} onClick={() => setChosen(one)}>
+              <Brand name={one} /> {one}
+            </button>
           ))}
-          <option>{OTHER}</option>
-        </select>
-      </label>
+        </div>
+      </div>
       {other && (
         <>
           <label>
@@ -344,7 +343,7 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
         </button>
         {service && (
           <button type="button" className="quiet" onClick={() => void onAttempt("", () => api.openPage(service.name))}>
-            <Icon name="key" /> Lấy khóa {service.name}
+            <Brand name={service.name} /> Lấy khóa {service.name}
           </button>
         )}
       </div>
