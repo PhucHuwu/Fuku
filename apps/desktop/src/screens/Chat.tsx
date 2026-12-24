@@ -14,12 +14,13 @@ import {
   type Spent,
   type ToolEntry,
   type Usage,
+  type Offered,
 } from "../api";
 import { blocks, fileName, follow, isPicture, lasted, recent, spentIn, summary, tokens, total, warning, written, type Block } from "../logic";
 import { keepRules } from "../rules";
 import { keepRequest, loadRequests, loadSettings } from "../settings";
 import { copy, copyRich, Dialog, FileIcon, Icon, Picture, Problem, ProjectFolder, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
-import { Plan, Questions } from "./Cards";
+import { Offer, Plan, Questions } from "./Cards";
 import { Composer } from "./Composer";
 import type { Shown } from "./Preview";
 import { ROLES } from "./Skills";
@@ -68,6 +69,8 @@ export type Props = {
   onReverted: () => void;
   onKeep: (text: string) => void;
   onShow: (shown: Shown) => void;
+  /** The user wants to connect a service that the agent has suggested. */
+  onConnect: (offered: Offered) => void;
 };
 
 export function Chat(props: Props) {
@@ -198,6 +201,7 @@ export function Chat(props: Props) {
                 onFork={(index, entry) => onFork(index, entry && draftOf(entry))}
                 onQuote={(quote) => onDraft((draft) => ({ ...draft, quote }))}
                 onKeep={onKeep}
+                onConnect={props.onConnect}
               />
             )
           ) : (
@@ -331,9 +335,10 @@ type MessagesProps = Pick<Props, "onShow" | "onKeep"> & {
   /** With a message, the branch ends before it and begins with its text. */
   onFork: (index: number, entry?: Asking) => void;
   onQuote: (text: string) => void;
+  onConnect: (offered: Offered) => void;
 };
 
-function Messages({ view, onShow, onAgain, onAnswer, onRevert, onFork, onQuote, onKeep }: MessagesProps) {
+function Messages({ view, onConnect, onShow, onAgain, onAnswer, onRevert, onFork, onQuote, onKeep }: MessagesProps) {
   const { entries } = view.conversation;
   const all = blocks(entries);
   const last = all.at(-1);
@@ -344,6 +349,7 @@ function Messages({ view, onShow, onAgain, onAnswer, onRevert, onFork, onQuote, 
     <div className="thread">
       {all.map((block, index) => {
         if (block.kind === "question") return <Questions key={index} questions={block.questions} onAnswer={block.at > lastAsked ? onAnswer : undefined} />;
+        if (block.kind === "offer") return <Offer key={index} offer={block} onConnect={() => onConnect(block)} />;
         if (block.kind === "plan") return <Plan key={index} steps={block.steps} busy={view.running && block.at > lastAsked} />;
         if (block.kind === "agent") {
           const before = asked.findLast((one) => one.index < block.at);
@@ -606,7 +612,7 @@ function Answer({ text, spent, busy, onShow, onQuote, onKeep, onFork, onAgain, o
   );
 }
 
-type MessageProps = { block: Exclude<Block, { kind: "user" | "question" | "plan" | "agent" }>; onShow: (shown: Shown) => void };
+type MessageProps = { block: Exclude<Block, { kind: "user" | "question" | "offer" | "plan" | "agent" }>; onShow: (shown: Shown) => void };
 
 function Message({ block, onShow }: MessageProps) {
   switch (block.kind) {

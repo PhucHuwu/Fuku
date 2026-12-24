@@ -85,6 +85,12 @@ pub enum Entry {
     Question {
         questions: Vec<Question>,
     },
+    /// The agent thinks that a service would help. Only the user can connect it.
+    Offer {
+        title: String,
+        address: String,
+        reason: String,
+    },
     /// What the agent is going to do, and how far it is.
     Plan {
         steps: Vec<Step>,

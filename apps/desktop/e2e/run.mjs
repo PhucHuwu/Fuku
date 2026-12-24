@@ -319,6 +319,43 @@ try {
   await page.clickOn('(//button[@aria-label="Lưu thành tài liệu"])[last()]');
   await page.find('//aside//header[contains(., "Tóm tắt hướng dẫn.docx")]');
 
+  step("draw a region and ask about it");
+  // Moves the mouse like a person who draws a box over a picture in the document.
+  const draw = async (selector) => {
+    const box = await page.script(
+      `const target = document.querySelector(${JSON.stringify(selector)}); target.scrollIntoView({ block: "center" }); const { left, top, width, height } = target.getBoundingClientRect(); return { left, top, width, height };`,
+    );
+    await page.clickOn('//aside//header//button[@aria-label="Khoanh vùng"]');
+    await page.see("Kéo chuột để khoanh");
+    await page.drag({ x: box.left + 4, y: box.top + 4 }, { x: box.left + Math.min(box.width, 200), y: box.top + Math.min(box.height, 90) });
+  };
+  await page.clickOn('//main//button[contains(@class, "made")][contains(., "Hướng dẫn.docx")]');
+  await page.find('//aside//*[contains(@class, "paper")]//h1');
+  await draw("aside .paper h1");
+  await page.type('//textarea[@aria-label="Yêu cầu cho vùng này"]', "Ảnh ở vùng này");
+  await picture("region");
+  await page.click("Gửi cho AI");
+  await page.see("Đã xem vùng bạn khoanh.");
+  await page.find(send);
+  const drawn = JSON.stringify(model.requests.at(-1));
+  assert(drawn.includes("Xem nó bằng read_file trước") && drawn.includes("Hướng dẫn đặt lịch"), "the agent knows what the region is and which text is in it");
+  const attached = join(project, ".fuku", "attached");
+  const region = readdirSync(attached).find((name) => name.startsWith("Vùng khoanh"));
+  const colours = await page.script(`
+    const image = new Image();
+    image.src = "data:image/png;base64,${readFileSync(join(attached, region)).toString("base64")}";
+    return image.decode().then(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const pen = canvas.getContext("2d");
+      pen.drawImage(image, 0, 0);
+      const { data } = pen.getImageData(0, 0, canvas.width, canvas.height);
+      return { width: canvas.width, height: canvas.height, many: new Set(new Uint32Array(data.buffer)).size };
+    });`);
+  assert(colours.width >= 150 && colours.height >= 15 && colours.many > 10, `the picture shows something: ${JSON.stringify(colours)}`);
+  await picture("region-sent");
+
   step("comment on a document");
   await page.clickOn('//main//button[contains(@class, "made")][contains(., "Hướng dẫn.docx")]');
   const mark = (words) =>
@@ -651,6 +688,31 @@ try {
   await page.clickOn(send);
   await page.see("Đã làm việc kế tiếp.");
   assert(!JSON.stringify(model.requests.at(-1).tools).includes("search_issues"), "a service that is off is gone");
+
+  step("connect what the AI suggests");
+  await page.type(message, "Kết nối Notion giúp tôi");
+  await page.clickOn(send);
+  await page.see("Bạn bấm Kết nối ở trên nhé.");
+  assert(JSON.stringify(model.requests.at(-1)).includes("Google Docs: https://docsmcp"), "the AI knows what the shop has");
+  await picture("suggested");
+  await page.clickOn('//section[@aria-label="Kết nối Notion"]//button');
+  await page.find('//*[@role="dialog"][@aria-label="Notion"]//button[contains(., "Thêm")]');
+  await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
+
+  step("bring a client for Google");
+  await page.type('//input[@aria-label="Tìm trong kho"]', "google docs");
+  await page.clickOn(`${offer("Google Docs")}//button[text()="Thêm"]`);
+  await page.clickOn('//*[@role="menuitem"][contains(., "Chỉ dự án này")]');
+  await page.see("Google cần một mã ứng dụng của riêng bạn");
+  await picture("client");
+  await page.type("Mã ứng dụng (Client ID)", "some-id.apps.googleusercontent.com");
+  await page.type("Khóa bí mật (Client secret)", "client-secret");
+  await page.click("Lưu và tiếp tục");
+  await page.see("Cho phép cả sửa và tạo");
+  await page.find('//*[@role="dialog"]//button[contains(., "Đổi mã ứng dụng")]');
+  await picture("client-kept");
+  assert(!readFileSync(join(data, "extensions.json"), "utf8").includes("client-secret"), "the secret must not be in a file");
+  await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
 
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {

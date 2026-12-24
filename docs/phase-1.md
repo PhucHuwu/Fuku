@@ -24,6 +24,7 @@ Cập nhật: 24/12/2026
 | Các trang danh sách | Tài liệu, Kỹ năng và Kho tiện ích tự xếp vừa cửa sổ và chia trang nên không phải cuộn. Có tìm kiếm, lọc theo nhóm, và sắp xếp ở trang Tài liệu |
 | Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file. Có thể xuất không kèm nguồn để gửi khách hoặc để ký |
 | Nhận xét | Ghi nhận xét ở nhiều chỗ trong tài liệu, rồi gửi AI sửa một lần |
+| Khoanh vùng | Kéo chuột khoanh một chỗ trong tài liệu, sơ đồ, PDF hoặc ảnh; Fuku chụp đúng vùng đó và gửi AI kèm yêu cầu |
 | Nguồn đã đổi | Khi file nguồn đổi sau lúc viết, Fuku chỉ ra đoạn cũ và đoạn mới. Người dùng nhờ AI cập nhật, bấm "Vẫn đúng", hoặc cập nhật vị trí nếu đoạn đó chỉ dời chỗ |
 | Thùng rác | Tài liệu và cuộc trò chuyện đã xóa giữ 30 ngày, có nút hoàn tác ngay lúc xóa. Xuất mọi tài liệu thành một file .zip |
 | Chế độ chuyên nghiệp | Nút bật trong khung soạn tin. AI viết bằng LaTeX, Fuku dựng PDF có bìa, mục lục, công thức, sơ đồ và biểu đồ. Xem trước từng trang, bấm nguồn, phóng to, bôi đen để yêu cầu sửa; xuất PDF hoặc mã LaTeX; đổi qua lại với Word. Không cần cài LaTeX, không cần mạng để dựng |
@@ -34,7 +35,7 @@ Cập nhật: 24/12/2026
 | SRS đầy đủ | Kỹ năng "Viết SRS" có 14 chương theo ISO/IEC/IEEE 29148 và 12 loại biểu đồ. Fuku tự đối chiếu và báo chương hoặc biểu đồ nào còn thiếu; không cần thì tài liệu phải ghi lý do |
 | Dữ liệu test | Giá trị quanh giới hạn của từng trường (số, chữ, dãy số, ngày, giờ) và tổ hợp điều kiện: mọi tổ hợp cho bảng quyết định, hoặc phủ mọi cặp với ít dòng. Fuku tính bằng code rồi ghi thẳng vào Excel, AI chỉ khai báo giới hạn và điều kiện |
 | Kỹ năng | 19 kỹ năng có sẵn cho BA và Tester; thêm từ Kho tiện ích hoặc từ tài liệu mẫu; gửi kỹ năng của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
-| Kho tiện ích | 40 kỹ năng, 10 kết nối dịch vụ (MCP) và 9 bộ tiện ích để cài bằng một nút, **riêng cho dự án đang mở hoặc cho mọi dự án**. Thêm được từ GitHub, thư mục, file .zip và plugin theo dạng của Claude Code; kết nối máy chủ MCP bằng địa chỉ; cho AI đọc một thư mục dùng chung |
+| Kho tiện ích | 40 kỹ năng, 12 kết nối dịch vụ (MCP) và 10 bộ tiện ích để cài bằng một nút, **riêng cho dự án đang mở hoặc cho mọi dự án**. Thêm được từ GitHub, thư mục, file .zip và plugin theo dạng của Claude Code; kết nối máy chủ MCP bằng địa chỉ, hoặc nhờ AI đề xuất rồi tự bấm đồng ý; cho AI đọc một thư mục dùng chung |
 | Kết nối dịch vụ | Jira, Confluence, Trello, Linear, ClickUp, monday.com, Notion, Canva (đăng nhập bằng trình duyệt); Microsoft Learn, Context7, DeepWiki (không cần tài khoản). AI chỉ được dùng việc "chỉ đọc", việc thay đổi dữ liệu phải do người dùng bật từng cái |
 | Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ lệch với tài liệu hoặc lệch nhau, SRS còn thiếu mục nào, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
 | Cài đặt | Trang riêng có 12 mục và ô tìm. Ứng dụng: màu nền, màu nhấn, cỡ chữ, giảm chuyển động, báo khi AI làm xong, giữ máy thức, đổi phím tắt. Trò chuyện: phím gửi, xếp hàng hoặc dừng để gửi ngay, kiểm tra chính tả. AI: mức suy nghĩ, độ dài câu trả lời, khi chưa rõ thì hỏi hay giả định, tự kiểm tra sau khi viết, ngưỡng thu gọn. Tài liệu: phông, cỡ chữ, giãn dòng, lề, số trang của file Word, tên file xuất. Riêng tư: file AI không được xem. Xuất, nhập và đặt lại cài đặt |
@@ -102,13 +103,15 @@ Thử lại: `fuku chat evals/library "Viết SRS cho dự án này"`.
 - Fuku không chạy chương trình nào từ kho: kết nối kiểu lệnh (`command`), hook, lệnh và agent phụ trong plugin bị bỏ qua và có báo cho người dùng.
 - Kỹ năng của cộng đồng được tải từ đúng phiên bản đã đọc qua, có mã kiểm tra SHA-256. Nội dung khác đi thì không cài.
 - Điều đang bật được lưu trong dữ liệu của app, không lưu trong thư mục dự án. Một dự án lấy từ nơi khác về không tự bật được gì.
-- Khóa và phiên đăng nhập nằm trong kho khóa của hệ điều hành.
+- Khóa, mã ứng dụng và phiên đăng nhập nằm trong kho khóa của hệ điều hành.
+- AI chỉ đề xuất kết nối bằng một thẻ trong cuộc trò chuyện. Người dùng thấy địa chỉ và tự bấm thì mới kết nối.
+- Google Docs và Google Drive chỉ được xin quyền đọc, trừ khi người dùng bật quyền sửa trước khi đăng nhập.
 
-Đã kiểm tra với máy chủ thật: ba dịch vụ mở trả về danh sách việc làm được; bảy dịch vụ còn lại mở được trang đăng nhập. Claude thật đã tra Microsoft Learn qua Fuku và trả lời đúng, có dẫn nguồn (`fuku chat --with service/microsoft-learn <thư mục> "…"`). Figma và Asana chưa cho ứng dụng tự đăng ký nên chưa có trong kho.
+Đã kiểm tra với máy chủ thật: ba dịch vụ mở trả về danh sách việc làm được; bảy dịch vụ còn lại mở được trang đăng nhập. Claude thật đã tra Microsoft Learn qua Fuku và trả lời đúng, có dẫn nguồn (`fuku chat --with service/microsoft-learn <thư mục> "…"`). Google không cho ứng dụng tự đăng ký nên người dùng tự tạo mã ứng dụng rồi dán vào Fuku; đã kiểm tra tới trang đăng nhập của Google. Figma và Asana chưa cho ứng dụng tự đăng ký nên chưa có trong kho.
 
 ## Chưa thử
 
-- Đăng nhập bằng tài khoản thật vào Jira, Notion và các dịch vụ khác. Mới thử trọn vòng với dịch vụ giả lập.
+- Đăng nhập bằng tài khoản thật vào Google Docs, Jira, Notion và các dịch vụ khác. Mới thử trọn vòng với dịch vụ giả lập.
 - Chất lượng tài liệu khi AI dùng kỹ năng trong kho.
 
 - **Chất lượng với engine khác Claude Code**, và khi chạy lặp lại nhiều lần.

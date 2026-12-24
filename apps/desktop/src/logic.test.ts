@@ -50,6 +50,7 @@ import {
   withModel,
   withPictures,
   written,
+  spanned,
 } from "./logic";
 
 const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [], context: null }, number: 5, running: true };
@@ -371,4 +372,10 @@ test("rules of a project are kept as text", () => {
 test("files are told apart", () => {
   expect(["a/SRS.docx", "b.csv", "c.PDF", "d.png", "e.ts", "f.txt"].map(kindOf)).toEqual(["word", "sheet", "pdf", "picture", "code", "other"]);
   expect([0, 999, 12_400, 2_340_000].map(weight)).toEqual(["0 B", "999 B", "12 KB", "2,3 MB"]);
+});
+
+test("a region is the same from whichever corner it is drawn", () => {
+  const box = { left: 10, top: 20, width: 30, height: 40 };
+  expect(spanned({ x: 10, y: 20 }, { x: 40, y: 60 })).toEqual(box);
+  expect(spanned({ x: 40, y: 20 }, { x: 10, y: 60 })).toEqual(box);
 });

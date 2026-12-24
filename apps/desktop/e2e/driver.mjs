@@ -76,6 +76,12 @@ export async function openApp(app, driver, env) {
     },
     click: async (text) => call("POST", `${await find(`//button[not(@disabled)][contains(normalize-space(.), "${text}")]`)}/click`, {}),
     clickOn: async (xpath) => call("POST", `${await find(xpath)}/click`, {}),
+    /** Presses the mouse at one place of the window and lets go at another. */
+    drag: async (from, to) => {
+      const move = ({ x, y }, duration) => ({ type: "pointerMove", origin: "viewport", x: Math.round(x), y: Math.round(y), duration });
+      const actions = [move(from, 0), { type: "pointerDown", button: 0 }, move(to, 200), { type: "pointerUp", button: 0 }];
+      await call("POST", `${path}/actions`, { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
+    },
     /** Fields can be disabled until their content is loaded. */
     type: async (field, text) => call("POST", `${await find(`${field.startsWith("//") ? field : label(field)}[not(@disabled)]`)}/value`, { text }),
     /** Runs a command of the app. For what lies behind the file dialogs of the system. */

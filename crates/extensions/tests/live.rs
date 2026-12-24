@@ -25,6 +25,8 @@ fn listed(sign_in: bool) -> Vec<String> {
     let services = catalogue["services"].as_array().unwrap();
     services
         .iter()
+        // Those that want a client have their own test.
+        .filter(|one| one["client"].is_null())
         .filter(|one| one["sign_in"].as_bool().unwrap_or_default() == sign_in)
         .map(|one| one["url"].as_str().unwrap().into())
         .collect()
@@ -49,7 +51,7 @@ async fn services_with_accounts_have_a_page_to_sign_in() {
     for url in listed(true) {
         let refused = Service::connect(&url, Access::Open).await.err();
         assert_eq!(refused, Some(ServiceError::NotSignedIn), "{url}");
-        let page = SignIn::start(&url, Arc::new(Nowhere)).await;
+        let page = SignIn::start(&url, Arc::new(Nowhere), None, &[]).await;
         assert!(page.is_ok(), "{url}: {:?}", page.err());
     }
 }

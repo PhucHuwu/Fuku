@@ -1,11 +1,12 @@
 import { askWhere, loadSettings } from "../settings";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { api, type Comment, type Document, type Reading } from "../api";
 import { Ask } from "../Diagram";
 import { exportName, fileName, isPicture, sheets, splitName } from "../logic";
 import { FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, type Item } from "../ui";
 import { Comments, Sources, useMarks } from "./Notices";
 import { Pdf } from "./Pdf";
+import { Region } from "./Region";
 import { Check, Compare, Editor, moveUnsaved, placeOf, unsaved } from "./Review";
 
 export type Shown = { kind: "document"; name: string; version: number | null } | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
@@ -24,13 +25,28 @@ type Props = {
   onAsk: (text: string, professional?: boolean) => void;
   /** Sends a request to the AI right away. */
   onSend: (text: string) => Promise<void>;
+  /** A picture of a part of the preview, with the text in it. Without a request it only waits in the message box. */
+  onPicture: (picture: string, quote: string | null, text: string) => Promise<void>;
 };
+type ViewProps = Props & { onRegion: () => void };
 
 export function Preview(props: Props) {
-  const { shown } = props;
+  const { shown, folder, onPicture } = props;
+  const view = useRef<HTMLElement>(null);
+  const [drawing, setDrawing] = useState(false);
+  const what = JSON.stringify(shown);
+  useEffect(() => setDrawing(false), [what]);
+  const stop = useCallback(() => setDrawing(false), []);
+  // Some views have nothing to draw on.
+  const onRegion = () => setDrawing((drawing) => !drawing && Boolean(view.current?.querySelector(".body")));
   return (
-    <aside className="preview" aria-label="Xem trước">
-      {shown.kind === "document" ? <DocumentView key={shown.name} {...props} shown={shown} /> : <FileView key={shown.path} {...props} shown={shown} />}
+    <aside className="preview" aria-label="Xem trước" ref={view}>
+      {shown.kind === "document" ? (
+        <DocumentView key={shown.name} {...props} shown={shown} onRegion={onRegion} />
+      ) : (
+        <FileView key={shown.path} {...props} shown={shown} onRegion={onRegion} />
+      )}
+      {drawing && <Region folder={folder} view={view} onPicture={onPicture} onClose={stop} />}
     </aside>
   );
 }
@@ -43,7 +59,26 @@ function Close({ onShow }: { onShow: Props["onShow"] }) {
   );
 }
 
-function DocumentView({ folder, shown, documents, change, onChange, onShow, onQuote, onAsk, onSend }: Props & { shown: Extract<Shown, { kind: "document" }> }) {
+function DrawRegion({ onRegion }: { onRegion: () => void }) {
+  return (
+    <button className="icon" aria-label="Khoanh vùng" title="Khoanh vùng để hỏi AI" onClick={onRegion}>
+      <Icon name="region" />
+    </button>
+  );
+}
+
+function DocumentView({
+  folder,
+  shown,
+  documents,
+  change,
+  onChange,
+  onShow,
+  onQuote,
+  onAsk,
+  onSend,
+  onRegion,
+}: ViewProps & { shown: Extract<Shown, { kind: "document" }> }) {
   const { name, version } = shown;
   const [document, setDocument] = useState<Document | null>(null);
   const [problem, setProblem] = useState("");
@@ -186,6 +221,7 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
             <Icon name="contents" />
           </Menu>
         )}
+        {document && mode === "read" && <DrawRegion onRegion={onRegion} />}
         <Menu label="Thêm việc với tài liệu" items={items}>
           <Icon name="more" />
         </Menu>
@@ -262,7 +298,12 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
       {document && mode === "read" && <Comments name={name} comments={comments} body={body} onChange={note} onSend={(text) => attempt(() => onSend(text))} />}
       {document && mode === "read" && (
         // Lines of a PDF end where the paper does.
-        <Quotable body={body} onQuote={(text) => onQuote(pdf ? text.replace(/\s+/g, " ") : text)} onNote={(quote, text) => void note([...comments, { quote, text }])}>
+        <Quotable
+          body={body}
+          onRegion={onRegion}
+          onQuote={(text) => onQuote(pdf ? text.replace(/\s+/g, " ") : text)}
+          onNote={(quote, text) => void note([...comments, { quote, text }])}
+        >
           {excel ? (
             <Workbook text={document.text} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
           ) : pdf ? (
@@ -314,13 +355,14 @@ type QuotableProps = {
   children: React.ReactNode;
   onQuote: (text: string) => void;
   onNote: (quote: string, text: string) => void;
+  onRegion: () => void;
 };
 
-/** What the two buttons take, in pixels. */
-const ROOM = { width: 330, height: 46 };
+/** What the buttons take, in pixels. */
+const ROOM = { width: 460, height: 46 };
 
 /** Lets the user select text, and ask about it or note something. */
-function Quotable({ body: box, children, onQuote, onNote }: QuotableProps) {
+function Quotable({ body: box, children, onQuote, onNote, onRegion }: QuotableProps) {
   const [picked, setPicked] = useState<{ text: string; top: number; left: number } | null>(null);
   /** The selection is gone while the user writes, but not what was selected. */
   const [note, setNote] = useState<string | null>(null);
@@ -371,6 +413,14 @@ function Quotable({ body: box, children, onQuote, onNote }: QuotableProps) {
           <button onClick={() => setNote("")}>
             <Icon name="comment" /> Nhận xét
           </button>
+          <button
+            onClick={() => {
+              done();
+              onRegion();
+            }}
+          >
+            <Icon name="region" /> Khoanh vùng
+          </button>
         </div>
       )}
       {picked && note !== null && (
@@ -405,7 +455,7 @@ function Quotable({ body: box, children, onQuote, onNote }: QuotableProps) {
 /** Rows drawn at once. Source files can have thousands of lines. */
 const MOST_ROWS = 1500;
 
-function FileView({ folder, shown, onShow }: Pick<Props, "folder" | "onShow"> & { shown: Extract<Shown, { kind: "file" }> }) {
+function FileView({ folder, shown, onShow, onRegion }: Pick<ViewProps, "folder" | "onShow" | "onRegion"> & { shown: Extract<Shown, { kind: "file" }> }) {
   const { path, first, last = first, from } = shown;
   const [reading, setReading] = useState<Reading | null>(null);
   const [problem, setProblem] = useState("");
@@ -429,6 +479,7 @@ function FileView({ folder, shown, onShow }: Pick<Props, "folder" | "onShow"> & 
         )}
         <FileIcon path={path} />
         <strong title={path}>{fileName(path)}</strong>
+        <DrawRegion onRegion={onRegion} />
         <Close onShow={onShow} />
       </header>
       {problem && <Problem>{problem}</Problem>}
