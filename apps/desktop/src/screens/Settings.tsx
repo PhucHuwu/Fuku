@@ -1,26 +1,32 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import { api, type Preferences } from "../api";
-import { fileName } from "../logic";
+import { api, type Connection, type Look, type Preferences, type Service } from "../api";
+import { exportName, fileName, fold, keysOf, keysText } from "../logic";
 import { EFFORT_NAMES } from "../models";
-import { applySettings, askWhere, loadRequests, loadSettings, readSettings, ring, saveRequests, USUAL, type Settings } from "../settings";
-import { Delete, Icon, Problem } from "../ui";
-import { About, Usage } from "./Personal";
+import { applySettings, askWhere, loadRequests, loadSettings, readSettings, ring, saveRequests, USUAL, type Act, type Settings } from "../settings";
+import { Delete, Icon, Problem, type IconName } from "../ui";
+import { ConnectionScreen } from "./Connection";
+import { ModelsPage } from "./Models";
+import { About } from "./Personal";
+import { UsagePage } from "./Usage";
 
 const THEMES: [Settings["theme"], string][] = [
   ["system", "Theo máy tính"],
   ["light", "Sáng"],
   ["dark", "Tối"],
 ];
+const ACCENTS: [Settings["accent"], string][] = [
+  ["blue", "Xanh dương"],
+  ["violet", "Tím"],
+  ["green", "Xanh lá"],
+  ["orange", "Cam"],
+  ["pink", "Hồng"],
+];
 const SIZES: [number, string][] = [
   [0.9, "Nhỏ"],
   [1, "Vừa"],
   [1.15, "Lớn"],
   [1.3, "Rất lớn"],
-];
-const SENDING: [boolean, string][] = [
-  [true, "Enter"],
-  [false, "Ctrl + Enter"],
 ];
 const EFFORTS: [Preferences["effort"], string][] = [
   [null, "Tự động"],
@@ -30,32 +36,71 @@ const EFFORTS: [Preferences["effort"], string][] = [
   ["xhigh", EFFORT_NAMES.xhigh[0]],
   ["max", EFFORT_NAMES.max[0]],
 ];
+const NAMES: [string, string][] = [
+  ["{name}", "Tên tài liệu"],
+  ["{name} v{version}", "Tên và số bản"],
+  ["{name} {date}", "Tên và ngày xuất"],
+  ["{project} - {name} v{version}", "Dự án, tên và số bản"],
+];
+const ACTS: [Act, string][] = [
+  ["search", "Tìm cuộc trò chuyện, tài liệu, file, kỹ năng"],
+  ["new", "Cuộc trò chuyện mới"],
+  ["sidebar", "Ẩn hoặc hiện thanh bên"],
+  ["preview", "Ẩn hoặc hiện tài liệu bên phải"],
+  ["settings", "Cài đặt"],
+];
 const KEYS: [string, string][] = [
-  ["Ctrl + K", "Tìm cuộc trò chuyện, tài liệu, file, kỹ năng"],
-  ["Ctrl + N", "Cuộc trò chuyện mới"],
-  ["Ctrl + B", "Ẩn hoặc hiện thanh bên"],
-  ["Ctrl + ,", "Cài đặt"],
   ["/", "Chọn kỹ năng hoặc yêu cầu đã lưu, khi ô nhập đang trống"],
   ["@", "Nhắc tới một file hoặc tài liệu"],
   ["Shift + Enter", "Xuống dòng"],
   ["Ctrl + V", "Dán ảnh chụp màn hình vào tin nhắn"],
   ["Chuột phải", "Việc với tin nhắn, cuộc trò chuyện, tài liệu"],
 ];
-const TABS = ["Chung", "Trò chuyện", "AI", "Tài liệu", "Về bạn", "Dữ liệu", "Phím tắt"] as const;
+
+export const TABS = {
+  general: ["Chung", "settings"],
+  look: ["Giao diện", "look"],
+  chat: ["Trò chuyện", "talk"],
+  keys: ["Phím tắt", "keyboard"],
+  connection: ["Kết nối AI", "connect"],
+  models: ["Model", "model"],
+  work: ["Cách AI làm việc", "effort"],
+  about: ["Về bạn", "person"],
+  usage: ["Mức sử dụng", "usage"],
+  documents: ["Tài liệu", "document"],
+  private: ["Riêng tư", "private"],
+  data: ["Dữ liệu", "data"],
+} satisfies Record<string, [string, IconName]>;
+export type Tab = keyof typeof TABS;
+
+const GROUPS: [string, Tab[]][] = [
+  ["Ứng dụng", ["general", "look", "chat", "keys"]],
+  ["AI", ["connection", "models", "work", "about", "usage"]],
+  ["Tài liệu và dữ liệu", ["documents", "private", "data"]],
+];
+
+/** A line of the settings, with the words by which it is found. */
+type Row = { words: string; show: React.ReactNode };
 
 type Props = {
+  tab: Tab;
   folder: string | null;
   preferences: Preferences | null;
+  connections: Connection[];
+  services: Service[];
+  onTab: (tab: Tab) => void;
   onSave: (preferences: Preferences) => Promise<boolean>;
-  onConnections: () => void;
+  onConnections: () => Promise<void>;
+  onBack: () => void;
+  children: React.ReactNode;
 };
 
-export function SettingsScreen({ folder, preferences, onSave, onConnections }: Props) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Chung");
+export function SettingsScreen({ tab, folder, preferences, connections, services, onTab, onSave, onConnections, onBack, children }: Props) {
   const [settings, setSettings] = useState(loadSettings);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
   const [app, setApp] = useState<{ version: string; data: string } | null>(null);
+  const [wanted, setWanted] = useState("");
   useEffect(() => {
     api.aboutApp().then(setApp, () => undefined);
   }, []);
@@ -65,6 +110,7 @@ export function SettingsScreen({ folder, preferences, onSave, onConnections }: P
     applySettings(all);
   };
   const change = (next: Partial<Settings>) => replace({ ...settings, ...next });
+  const prefer = (next: Partial<Preferences>) => void (preferences && onSave({ ...preferences, ...next }));
   const attempt = async (work: () => Promise<unknown>) => {
     setProblem("");
     setDone("");
@@ -75,41 +121,56 @@ export function SettingsScreen({ folder, preferences, onSave, onConnections }: P
     }
   };
 
-  const choice = <T,>(label: string, all: [T, string][], value: T, pick: (value: T) => void, note?: string) => (
-    <li>
-      <span className="said">
-        <strong>{label}</strong>
-        {note && <span className="muted">{note}</span>}
-      </span>
+  const said = (label: string, note?: string) => (
+    <span className="said">
+      <strong>{label}</strong>
+      {note && <span className="muted">{note}</span>}
+    </span>
+  );
+  const row = (label: string, note: string, buttons: React.ReactNode): Row => ({
+    words: `${label} ${note}`,
+    show: (
+      <li key={label}>
+        {said(label, note)}
+        {buttons}
+      </li>
+    ),
+  });
+  const choice = <T,>(label: string, all: [T, string][], value: T, pick: (value: T) => void, note = ""): Row =>
+    row(
+      label,
+      note,
       <div className="roles" role="radiogroup" aria-label={label}>
         {all.map(([one, name]) => (
           <button key={name} role="radio" aria-checked={one === value} onClick={() => pick(one)}>
             {name}
           </button>
         ))}
-      </div>
-    </li>
-  );
-  const toggle = (label: string, note: string, on: boolean, turn: (on: boolean) => void) => (
-    <li>
-      <label className="switch">
-        <span>
-          <strong>{label}</strong>
-          <span className="muted">{note}</span>
-        </span>
-        <input type="checkbox" checked={on} onChange={(event) => turn(event.target.checked)} />
-      </label>
-    </li>
-  );
-  const row = (label: string, note: string, buttons: React.ReactNode) => (
-    <li>
-      <span className="said">
-        <strong>{label}</strong>
-        <span className="muted">{note}</span>
-      </span>
-      {buttons}
-    </li>
-  );
+      </div>,
+    );
+  const select = <T extends string | number>(label: string, note: string, all: [T, string][], value: T, pick: (value: T) => void): Row =>
+    row(
+      label,
+      note,
+      <select aria-label={label} value={value} onChange={(event) => pick(all[event.target.selectedIndex]![0])}>
+        {all.map(([one, name]) => (
+          <option key={name} value={one}>
+            {name}
+          </option>
+        ))}
+      </select>,
+    );
+  const toggle = (label: string, note: string, on: boolean, turn: (on: boolean) => void): Row => ({
+    words: `${label} ${note}`,
+    show: (
+      <li key={label}>
+        <label className="switch">
+          {said(label, note)}
+          <input type="checkbox" role="switch" checked={on} onChange={(event) => turn(event.target.checked)} />
+        </label>
+      </li>
+    ),
+  });
 
   const exportAll = () =>
     attempt(async () => {
@@ -124,176 +185,461 @@ export function SettingsScreen({ folder, preferences, onSave, onConnections }: P
       if (!file) return;
       const kept = (await api.importSettings(file)) as { settings?: unknown; requests?: unknown; preferences?: Preferences } | null;
       if (!kept?.settings) throw "File này không phải cài đặt của Fuku.";
-      if (kept.preferences && !(await onSave(kept.preferences))) return;
+      // A file of an earlier version does not have everything.
+      if (kept.preferences && !(await onSave({ ...preferences, ...kept.preferences }))) return;
       if (Array.isArray(kept.requests)) saveRequests([...new Set([...kept.requests.map(String), ...loadRequests()])]);
       replace(readSettings(kept.settings));
       setDone("Đã nhập cài đặt.");
     });
+  const reset = () =>
+    attempt(async () => {
+      replace(USUAL);
+      if (preferences) await onSave({ ...USUAL_PREFERENCES, about: preferences.about, private: preferences.private });
+      setDone("Đã đặt lại cài đặt.");
+    });
+
+  const word = preferences?.word;
+  const style = (next: Partial<Look>) => word && prefer({ word: { ...word, ...next } });
+  const example = exportName(settings.exportName, "SRS.docx", 3, folder ? fileName(folder) : "Dự án");
+
+  const rows: Record<Tab, Row[]> = {
+    general: [
+      toggle("Mở lại dự án gần nhất", "Khi bật Fuku, bạn vào thẳng dự án đang làm dở.", settings.reopen, (reopen) => change({ reopen })),
+      toggle("Nhấp nháy khi AI làm xong", "Biểu tượng Fuku trên thanh tác vụ nhấp nháy nếu bạn đang ở cửa sổ khác.", settings.notify, (notify) => change({ notify })),
+      toggle("Phát tiếng khi AI làm xong", "Hai nốt ngắn, kể cả khi bạn đang ở Fuku.", settings.sound, (sound) => {
+        change({ sound });
+        if (sound) ring();
+      }),
+      ...(preferences
+        ? [toggle("Giữ máy thức khi AI đang làm", "Máy không tự ngủ giữa chừng. Màn hình vẫn tắt như bình thường.", preferences.awake, (awake) => prefer({ awake }))]
+        : []),
+    ],
+    look: [
+      choice("Màu nền", THEMES, settings.theme, (theme) => change({ theme })),
+      row(
+        "Màu nhấn",
+        "Màu của liên kết, nút đang bật và chỗ đang chọn.",
+        <div className="accents" role="radiogroup" aria-label="Màu nhấn">
+          {ACCENTS.map(([one, name]) => (
+            <button
+              key={one}
+              role="radio"
+              aria-checked={one === settings.accent}
+              aria-label={name}
+              title={name}
+              data-accent={one}
+              onClick={() => change({ accent: one })}
+            />
+          ))}
+        </div>,
+      ),
+      choice("Cỡ chữ", SIZES, settings.zoom, (zoom) => change({ zoom })),
+      toggle("Khung trò chuyện rộng", "Hợp với màn hình lớn và câu trả lời có nhiều bảng.", settings.broad, (broad) => change({ broad })),
+      toggle("Giảm chuyển động", "Tắt các hiệu ứng trượt, xoay, nhấp nháy.", settings.still, (still) => change({ still })),
+    ],
+    chat: [
+      choice(
+        "Phím gửi tin nhắn",
+        [
+          [true, "Enter"],
+          [false, "Ctrl + Enter"],
+        ],
+        settings.enter,
+        (enter) => change({ enter }),
+        settings.enter ? "Shift + Enter để xuống dòng." : "Enter để xuống dòng.",
+      ),
+      choice(
+        "Gửi khi AI đang làm",
+        [
+          [false, "Xếp hàng"],
+          [true, "Dừng và gửi ngay"],
+        ],
+        settings.interrupt,
+        (interrupt) => change({ interrupt }),
+        settings.interrupt ? "AI dừng việc đang làm để làm theo tin mới." : "Tin mới chờ tới khi AI làm xong việc đang làm.",
+      ),
+      toggle("Tự mở tài liệu AI đang viết", "Tài liệu hiện ở bên phải ngay khi AI bắt đầu viết.", settings.follow, (follow) => change({ follow })),
+      toggle("Hiện sẵn từng bước AI làm", "Thấy ngay AI đọc file nào, tìm gì, không cần bấm mở.", settings.steps, (steps) => change({ steps })),
+      toggle("Hiện số token dưới câu trả lời", "Mỗi câu trả lời đọc và viết bao nhiêu, mất bao lâu.", settings.spent, (spent) => change({ spent })),
+      toggle("Kiểm tra chính tả khi gõ", "Gạch chân từ lạ. Chỉ có ích khi máy đã cài từ điển tiếng Việt.", settings.spelling, (spelling) => change({ spelling })),
+    ],
+    keys: [
+      ...ACTS.map(([act, text]) =>
+        row(
+          text,
+          "",
+          <>
+            {settings.keys[act] !== USUAL.keys[act] && (
+              <button
+                className="icon"
+                aria-label={`Trả lại phím gốc: ${text}`}
+                title="Trả lại phím gốc"
+                onClick={() => change({ keys: { ...settings.keys, [act]: USUAL.keys[act] } })}
+              >
+                <Icon name="undo" />
+              </button>
+            )}
+            <Keys
+              label={text}
+              keys={settings.keys[act]}
+              onChange={(keys) => {
+                const taken = ACTS.find(([other]) => other !== act && settings.keys[other] === keys);
+                setProblem(taken ? `${keysText(keys)} đang dùng cho “${taken[1]}”. Hãy chọn phím khác.` : "");
+                if (!taken) change({ keys: { ...settings.keys, [act]: keys } });
+              }}
+            />
+          </>,
+        ),
+      ),
+      ...[...KEYS, [settings.enter ? "Enter" : "Ctrl + Enter", "Gửi tin nhắn"] as const].map(([keys, text]) => row(text, "", <kbd>{keys}</kbd>)),
+    ],
+    connection: [],
+    models: [],
+    work: preferences
+      ? [
+          choice("Mức suy nghĩ", EFFORTS, preferences.effort, (effort) => prefer({ effort }), "Model không có mức này thì dùng mức thấp hơn gần nhất."),
+          choice<Preferences["length"]>(
+            "Độ dài câu trả lời",
+            [
+              ["short", "Ngắn"],
+              ["usual", "Vừa"],
+              ["long", "Chi tiết"],
+            ],
+            preferences.length,
+            (length) => prefer({ length }),
+            "Chỉ áp dụng cho khung chat, không đổi độ dài tài liệu.",
+          ),
+          choice<Preferences["doubt"]>(
+            "Khi chưa rõ yêu cầu",
+            [
+              ["ask", "Luôn hỏi"],
+              ["usual", "Hỏi điều quan trọng"],
+              ["assume", "Tự giả định"],
+            ],
+            preferences.doubt,
+            (doubt) => prefer({ doubt }),
+            preferences.doubt === "assume" ? "AI ghi rõ chỗ nào là giả định để bạn xem lại." : "",
+          ),
+          toggle("Tự kiểm tra tài liệu sau khi viết", "AI soát lỗi và sửa trước khi báo xong. Lâu và tốn hơn một chút.", preferences.check, (check) => prefer({ check })),
+          toggle("Tự thu gọn hội thoại dài", "AI tóm tắt phần cũ để còn chỗ làm tiếp.", preferences.compact, (compact) => prefer({ compact })),
+          ...(preferences.compact
+            ? [
+                choice(
+                  "Thu gọn khi ngữ cảnh đầy",
+                  [60, 70, 80, 90].map((one): [number, string] => [one, `${one}%`]),
+                  preferences.compact_at,
+                  (compact_at) => prefer({ compact_at }),
+                  "Sớm thì đỡ tốn, muộn thì AI nhớ được nhiều chi tiết hơn.",
+                ),
+              ]
+            : []),
+        ]
+      : [],
+    about: [],
+    usage: [],
+    documents: [
+      toggle(
+        "Dự án mới dùng chế độ Chuyên nghiệp",
+        "Tài liệu viết bằng LaTeX và xuất ra PDF. Từng dự án vẫn đổi được ở ô nhập tin nhắn.",
+        settings.professional,
+        (professional) => change({ professional }),
+      ),
+      toggle("Xuất kèm nguồn", "File Word, Excel, PDF có ghi chú cho biết mỗi ý lấy từ đâu.", settings.sources, (sources) => change({ sources })),
+      toggle("Mở file sau khi xuất", "Mở luôn bằng Word, Excel hoặc trình đọc PDF của máy.", settings.openAfter, (openAfter) => change({ openAfter })),
+      select("Tên file khi xuất", `Ví dụ: ${example}`, NAMES, settings.exportName, (exportName) => change({ exportName })),
+      row(
+        "Thư mục xuất",
+        settings.exports || "Thư mục dùng lần trước",
+        <>
+          {settings.exports && (
+            <button className="quiet" onClick={() => change({ exports: "" })}>
+              Bỏ chọn
+            </button>
+          )}
+          <button
+            onClick={() =>
+              void attempt(async () => {
+                const exports = await open({ directory: true, title: "Chọn thư mục xuất" });
+                if (exports) change({ exports });
+              })
+            }
+          >
+            Chọn
+          </button>
+        </>,
+      ),
+    ],
+    private: [],
+    data: [
+      ...(folder ? [row("Thư mục dự án", folder, <button onClick={() => void attempt(() => api.openFolder(folder))}>Mở</button>)] : []),
+      ...(app ? [row("Dữ liệu của Fuku", app.data, <button onClick={() => void attempt(() => api.openFolder(null))}>Mở</button>)] : []),
+      row(
+        "Chuyển cài đặt sang máy khác",
+        "Gồm cài đặt, yêu cầu đã lưu và phần Về bạn. Không có khóa API.",
+        <>
+          <button onClick={() => void importAll()}>Nhập</button>
+          <button onClick={() => void exportAll()}>Xuất</button>
+        </>,
+      ),
+      row(
+        "Cài đặt gốc",
+        "Đưa mọi lựa chọn về như lúc mới cài. Tài khoản, tài liệu, cuộc trò chuyện, phần Về bạn và danh sách riêng tư giữ nguyên.",
+        <Delete text="Đặt lại" label="Đặt lại cài đặt" sure="Đặt lại?" onDelete={() => void reset()} />,
+      ),
+      row(
+        `Phiên bản ${app?.version ?? ""}`,
+        "Mã nguồn mở. Bản mới có trên GitHub.",
+        <button onClick={() => void attempt(() => api.openPage(null))}>
+          <Icon name="share" /> Xem bản mới
+        </button>,
+      ),
+    ],
+  };
+  const words: Row[] = word
+    ? [
+        select(
+          "Phông chữ",
+          "Có sẵn trong mọi máy cài Word và đủ dấu tiếng Việt.",
+          ["Times New Roman", "Arial", "Calibri"].map((one): [string, string] => [one, one]),
+          word.font,
+          (font) => style({ font }),
+        ),
+        choice(
+          "Cỡ chữ trong file",
+          [11, 12, 13, 14].map((one): [number, string] => [one, String(one)]),
+          word.size,
+          (size) => style({ size }),
+          "Đề mục và bảng tự đổi theo.",
+        ),
+        choice(
+          "Giãn dòng",
+          [
+            [100, "1"],
+            [120, "1,2"],
+            [150, "1,5"],
+          ],
+          word.spacing,
+          (spacing) => style({ spacing }),
+        ),
+        select(
+          "Lề trang",
+          "Khổ A4.",
+          [
+            ["usual", "Thông thường: trái 2,5 cm, phải 2 cm"],
+            ["official", "Văn bản hành chính: trái 3 cm, còn lại 2 cm"],
+            ["narrow", "Hẹp: 1,8 cm"],
+          ],
+          word.margins,
+          (margins) => style({ margins }),
+        ),
+        toggle("Đánh số trang", "Số trang ở giữa, cuối mỗi trang.", word.numbers, (numbers) => style({ numbers })),
+        row(
+          "Dòng đầu trang",
+          "Lặp lại trên mọi trang, ví dụ tên công ty.",
+          <Typed label="Dòng đầu trang" value={word.header} placeholder="Để trống nếu không cần" onDone={(header) => style({ header })} />,
+        ),
+      ]
+    : [];
+
+  const found = wanted.trim()
+    ? (Object.keys(TABS) as Tab[])
+        .map((one) => {
+          const fits = ({ words }: Row) => fold(words).includes(fold(wanted.trim()));
+          const own = [...rows[one], ...(one === "documents" ? words : [])];
+          // Pages without rows are found by their name.
+          return { tab: one, rows: own.filter(fits), named: own.length === 0 && fits({ words: `${TABS[one][0]} ${HINTS[one] ?? ""}`, show: null }) };
+        })
+        .filter((one) => one.rows.length > 0 || one.named)
+    : null;
+  const list = (all: Row[]) => all.length > 0 && <ul className="list options">{all.map((one) => one.show)}</ul>;
+  const go = (next: Tab) => {
+    setWanted("");
+    setProblem("");
+    setDone("");
+    onTab(next);
+  };
 
   return (
-    <div className="page">
-      <h1>Cài đặt</h1>
-      <div className="roles tabs" role="tablist" aria-label="Nhóm cài đặt">
-        {TABS.map((name) => (
-          <button key={name} role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
-            {name}
-          </button>
-        ))}
-      </div>
-      {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
-      {done && (
-        <div className="notice good" role="status">
-          <div>{done}</div>
-        </div>
-      )}
-
-      {tab === "Chung" && (
-        <ul className="list options">
-          {choice("Màu nền", THEMES, settings.theme, (theme) => change({ theme }))}
-          {choice("Cỡ chữ", SIZES, settings.zoom, (zoom) => change({ zoom }))}
-          {toggle("Mở lại dự án gần nhất", "Khi bật Fuku, bạn vào thẳng dự án đang làm dở.", settings.reopen, (reopen) => change({ reopen }))}
-          {toggle("Nhấp nháy khi AI làm xong", "Biểu tượng Fuku trên thanh tác vụ nhấp nháy nếu bạn đang ở cửa sổ khác.", settings.notify, (notify) =>
-            change({ notify }),
-          )}
-          {toggle("Phát tiếng khi AI làm xong", "Hai nốt ngắn, kể cả khi bạn đang ở Fuku.", settings.sound, (sound) => {
-            change({ sound });
-            if (sound) ring();
-          })}
-        </ul>
-      )}
-
-      {tab === "Trò chuyện" && (
-        <ul className="list options">
-          {choice("Phím gửi tin nhắn", SENDING, settings.enter, (enter) => change({ enter }), settings.enter ? "Shift + Enter để xuống dòng." : "Enter để xuống dòng.")}
-          {toggle("Tự mở tài liệu AI đang viết", "Tài liệu hiện ở bên phải ngay khi AI bắt đầu viết.", settings.follow, (follow) => change({ follow }))}
-          {toggle("Hiện sẵn từng bước AI làm", "Thấy ngay AI đọc file nào, tìm gì, không cần bấm mở.", settings.steps, (steps) => change({ steps }))}
-        </ul>
-      )}
-
-      {tab === "AI" && (
-        <>
-          <ul className="list options">
-            {row("Tài khoản và model", "Thêm, đổi hoặc bỏ tài khoản AI.", <button onClick={onConnections}>Kết nối AI</button>)}
-            {preferences &&
-              choice(
-                "Mức suy nghĩ",
-                EFFORTS,
-                preferences.effort,
-                (effort) => void onSave({ ...preferences, effort }),
-                "Model không có mức này thì dùng mức thấp hơn gần nhất.",
-              )}
-            {preferences &&
-              toggle(
-                "Tự thu gọn hội thoại dài",
-                "Khi ngữ cảnh đầy 80%, AI tóm tắt phần cũ để còn chỗ làm tiếp.",
-                preferences.compact,
-                (compact) => void onSave({ ...preferences, compact }),
-              )}
-          </ul>
-          <Usage />
-        </>
-      )}
-
-      {tab === "Tài liệu" && (
-        <ul className="list options">
-          {toggle(
-            "Dự án mới dùng chế độ Chuyên nghiệp",
-            "Tài liệu viết bằng LaTeX và xuất ra PDF. Từng dự án vẫn đổi được ở ô nhập tin nhắn.",
-            settings.professional,
-            (professional) => change({ professional }),
-          )}
-          {toggle("Xuất kèm nguồn", "File Word, Excel, PDF có ghi chú cho biết mỗi ý lấy từ đâu.", settings.sources, (sources) => change({ sources }))}
-          {toggle("Mở file sau khi xuất", "Mở luôn bằng Word, Excel hoặc trình đọc PDF của máy.", settings.openAfter, (openAfter) => change({ openAfter }))}
-          {row(
-            "Thư mục xuất",
-            settings.exports || "Thư mục dùng lần trước",
-            <>
-              {settings.exports && (
-                <button className="quiet" onClick={() => change({ exports: "" })}>
-                  Bỏ chọn
+    <>
+      <nav className="sidebar" aria-label="Nhóm cài đặt">
+        <button className="link" onClick={onBack}>
+          <Icon name="back" />
+          <span>Quay lại</span>
+        </button>
+        <input type="search" aria-label="Tìm trong cài đặt" placeholder="Tìm trong cài đặt" value={wanted} onChange={(event) => setWanted(event.target.value)} />
+        <div className="history" role="tablist" aria-orientation="vertical">
+          {GROUPS.map(([group, tabs]) => (
+            <section key={group}>
+              <h2>{group}</h2>
+              {tabs.map((one) => (
+                <button key={one} className="link" role="tab" aria-selected={!found && one === tab} onClick={() => go(one)}>
+                  <Icon name={TABS[one][1]} />
+                  <span>{TABS[one][0]}</span>
                 </button>
-              )}
-              <button
-                onClick={() =>
-                  void attempt(async () => {
-                    const exports = await open({ directory: true, title: "Chọn thư mục xuất" });
-                    if (exports) change({ exports });
-                  })
-                }
-              >
-                Chọn
-              </button>
-            </>,
-          )}
-        </ul>
-      )}
-
-      {tab === "Về bạn" && preferences && <About preferences={preferences} onSave={onSave} />}
-
-      {tab === "Dữ liệu" && (
-        <>
-          <ul className="list options">
-            {folder && row("Thư mục dự án", folder, <button onClick={() => void attempt(() => api.openFolder(folder))}>Mở</button>)}
-            {app && row("Dữ liệu của Fuku", app.data, <button onClick={() => void attempt(() => api.openFolder(null))}>Mở</button>)}
-            {row(
-              "Chuyển cài đặt sang máy khác",
-              "Gồm cài đặt, yêu cầu đã lưu và phần Về bạn. Không có khóa API.",
-              <>
-                <button onClick={() => void importAll()}>Nhập</button>
-                <button onClick={() => void exportAll()}>Xuất</button>
-              </>,
-            )}
-            {row(
-              "Lịch sử mức sử dụng",
-              "Số token Fuku đã đếm trên máy này.",
-              <Delete
-                text="Xóa"
-                label="Xóa lịch sử mức sử dụng"
-                onDelete={() => void attempt(() => api.forgetUsage().then(() => setDone("Đã xóa lịch sử mức sử dụng.")))}
-              />,
-            )}
-            {row(
-              "Cài đặt gốc",
-              "Đưa mọi lựa chọn ở trang này về như lúc mới cài. Tài khoản, tài liệu và cuộc trò chuyện giữ nguyên.",
-              <Delete
-                text="Đặt lại"
-                label="Đặt lại cài đặt"
-                sure="Đặt lại?"
-                onDelete={() =>
-                  void attempt(async () => {
-                    replace(USUAL);
-                    if (preferences) await onSave({ ...preferences, effort: null, compact: true });
-                    setDone("Đã đặt lại cài đặt.");
-                  })
-                }
-              />,
-            )}
-          </ul>
-          <section className="group">
-            <h2>Về Fuku</h2>
-            <ul className="list options">
-              {row(
-                `Phiên bản ${app?.version ?? ""}`,
-                "Mã nguồn mở. Bản mới có trên GitHub.",
-                <button onClick={() => void attempt(() => api.openPage(null))}>
-                  <Icon name="share" /> Xem bản mới
-                </button>,
-              )}
-            </ul>
-          </section>
-        </>
-      )}
-
-      {tab === "Phím tắt" && (
-        <ul className="list options">
-          {[...KEYS, [settings.enter ? "Enter" : "Ctrl + Enter", "Gửi. Khi AI đang làm thì tin nhắn chờ tới lượt"] as const].map(([keys, text]) => (
-            <li key={keys}>
-              <span>{text}</span>
-              <kbd>{keys}</kbd>
-            </li>
+              ))}
+            </section>
           ))}
-        </ul>
-      )}
-    </div>
+        </div>
+      </nav>
+      <div className="stage">
+        <main key={found ? "" : tab}>
+          {children}
+          {!found && tab === "connection" ? (
+            <ConnectionScreen connections={connections} services={services} onChange={onConnections} />
+          ) : (
+            <div className="page settings">
+              <h1>{found ? "Kết quả tìm" : TABS[tab][0]}</h1>
+              {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
+              {done && (
+                <div className="notice good" role="status">
+                  <div>{done}</div>
+                </div>
+              )}
+              {found ? (
+                <>
+                  {found.map((one) => (
+                    <section key={one.tab} className="group">
+                      <div className="title">
+                        <h2>{TABS[one.tab][0]}</h2>
+                        <button className="quiet" onClick={() => go(one.tab)}>
+                          Mở trang
+                        </button>
+                      </div>
+                      {list(one.rows)}
+                    </section>
+                  ))}
+                  {found.length === 0 && <p className="muted">Không có cài đặt nào như vậy.</p>}
+                </>
+              ) : (
+                <>
+                  {list(rows[tab])}
+                  {tab === "documents" && words.length > 0 && (
+                    <section className="group">
+                      <h2>Cách trình bày file Word</h2>
+                      {list(words)}
+                    </section>
+                  )}
+                  {tab === "models" && (
+                    <ModelsPage
+                      connections={connections}
+                      services={services}
+                      hidden={settings.hidden}
+                      onHide={(hidden) => change({ hidden })}
+                      onConnect={() => go("connection")}
+                    />
+                  )}
+                  {tab === "about" && preferences && <About preferences={preferences} onSave={onSave} />}
+                  {tab === "usage" && <UsagePage settings={settings} onChange={change} onProblem={setProblem} onDone={setDone} />}
+                  {tab === "private" && preferences && <Private value={preferences.private} onSave={(all) => onSave({ ...preferences, private: all })} />}
+                </>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+    </>
+  );
+}
+
+/** What pages without rows are about. */
+const HINTS: Partial<Record<Tab, string>> = {
+  connection: "tài khoản provider khóa API đăng nhập Claude ChatGPT miễn phí",
+  models: "bật tắt ẩn hiện model danh sách",
+  about: "tên vai trò tổ chức mong muốn",
+  usage: "token chi phí giá hạn mức thống kê ngân sách cảnh báo",
+  private: "file riêng tư ẩn bí mật",
+};
+
+const USUAL_PREFERENCES: Omit<Preferences, "about" | "private"> = {
+  effort: null,
+  compact: true,
+  compact_at: 80,
+  length: "usual",
+  doubt: "usual",
+  check: false,
+  awake: true,
+  word: { font: "Times New Roman", size: 13, spacing: 120, margins: "usual", header: "", numbers: true },
+};
+
+/** A shortcut, which is changed by pressing the new one. */
+function Keys({ label, keys, onChange }: { label: string; keys: string; onChange: (keys: string) => void }) {
+  const [waiting, setWaiting] = useState(false);
+  return (
+    <button
+      className="keys"
+      aria-label={`Đổi phím: ${label}`}
+      title="Bấm rồi nhấn phím mới"
+      onClick={() => setWaiting(true)}
+      onBlur={() => setWaiting(false)}
+      onKeyDown={(event) => {
+        if (!waiting) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const next = keysOf(event);
+        if (next) onChange(next);
+        if (next || event.key === "Escape") setWaiting(false);
+      }}
+    >
+      {waiting ? "Nhấn phím mới…" : keysText(keys)}
+    </button>
+  );
+}
+
+/** A field that is saved when the user leaves it. */
+function Typed({ label, value, placeholder, onDone }: { label: string; value: string; placeholder: string; onDone: (value: string) => void }) {
+  const [text, setText] = useState(value);
+  return (
+    <input
+      aria-label={label}
+      placeholder={placeholder}
+      maxLength={120}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={() => text.trim() !== value && onDone(text.trim())}
+      onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && event.currentTarget.blur()}
+    />
+  );
+}
+
+/** Which files the AI may not see. */
+function Private({ value, onSave }: { value: string[]; onSave: (all: string[]) => Promise<boolean> }) {
+  const [text, setText] = useState(value.join("\n"));
+  const [saved, setSaved] = useState(false);
+  const all = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const same = all.join("\n") === value.join("\n");
+  return (
+    <form
+      className="card form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onSave(all).then(setSaved);
+      }}
+    >
+      <label>
+        File và thư mục AI không được xem
+        <textarea
+          rows={6}
+          placeholder={"Hợp đồng\nBảng lương*.xlsx\n*.key"}
+          value={text}
+          onChange={(event) => {
+            setSaved(false);
+            setText(event.target.value);
+          }}
+        />
+        <span className="muted">
+          Mỗi dòng một tên file hoặc thư mục, áp dụng cho mọi dự án. Dấu * thay cho chữ bất kỳ, không phân biệt hoa thường và dấu. AI không thấy, không tìm và không mở
+          được những file này.
+        </span>
+      </label>
+      <div className="actions">
+        <button className="primary" disabled={same}>
+          Lưu danh sách
+        </button>
+        {saved && same && <span className="muted">Đã lưu. AI áp dụng từ tin nhắn tiếp theo.</span>}
+      </div>
+    </form>
   );
 }

@@ -14,6 +14,8 @@ const ENGINE: Engine = Engine::OpenCode;
 const PROVIDER: &str = "fuku-custom";
 /// OpenCode's name for the models of a ChatGPT account.
 pub(crate) const CHATGPT: &str = "openai";
+/// And for its own, some of which are free.
+pub(crate) const OWN: &str = "opencode";
 const DELETE_TIMEOUT: Duration = Duration::from_secs(5);
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -41,8 +43,10 @@ impl OpenCode {
         command
             .env("OPENCODE_CONFIG_PROJECT_DISABLE", "1")
             .env("OPENCODE_DISABLE_CLAUDE_CODE", "1");
-        // Never fall back to free models, whose providers may keep what they are sent.
-        command.env("OPENCODE_DISABLE_FREE_MODELS", "1");
+        // Their providers may keep what they are sent, so the user has to choose them. Never fall back to them.
+        if !options.free {
+            command.env("OPENCODE_DISABLE_FREE_MODELS", "1");
+        }
         if let Some(provider) = &options.provider {
             // There is no account to remember, so conversations need not touch the disk either.
             command.env("OPENCODE_DB", ":memory:");
@@ -89,10 +93,18 @@ impl OpenCode {
             .await
             .map_err(|_| options.failed("quá thời gian chờ khởi động"))??;
         // Should a later version read the configuration differently, documents must still not go to anyone else.
-        if options.provider.is_some()
-            && !choices(&session, "model").all(|model| model.starts_with(&format!("{PROVIDER}/")))
-        {
-            return Err(options.failed("có model ngoài máy chủ đã chọn"));
+        let only = match &options.provider {
+            Some(_) => Some(PROVIDER),
+            None => options.free.then_some(OWN),
+        };
+        let mut offered = choices(&session, "model").peekable();
+        if let Some(only) = only {
+            if options.free && offered.peek().is_none() {
+                return Err(EngineError::NoFreeModels);
+            }
+            if !offered.all(|model| model.starts_with(&format!("{only}/"))) {
+                return Err(options.failed("có model ngoài máy chủ đã chọn"));
+            }
         }
         opencode.session = session["sessionId"].as_str().unwrap_or_default().into();
         let offered = choices(&session, "effort").filter_map(Effort::find);
@@ -114,8 +126,8 @@ impl OpenCode {
             .request_and_listen("session/prompt", prompt, said)
             .await?;
         let count = |name| result["usage"][name].as_u64().unwrap_or_default();
-        self.usage.input =
-            count("inputTokens") + count("cachedReadTokens") + count("cachedWriteTokens");
+        self.usage.cached = count("cachedReadTokens");
+        self.usage.input = count("inputTokens") + self.usage.cached + count("cachedWriteTokens");
         self.usage.output = count("outputTokens") + count("thoughtTokens");
         match result["stopReason"].as_str() {
             Some("end_turn") => Ok(std::mem::take(&mut self.answer)),
@@ -207,7 +219,7 @@ impl OpenCode {
                     let size = update["size"].as_u64().filter(|_| self.sized);
                     let context = Context { used, size };
                     self.usage.context = Some(context);
-                    said(News::Context(context));
+                    said(News::Usage(&self.usage));
                 }
             }
             Some("tool_call") => {
@@ -238,7 +250,11 @@ fn config(options: &Options, tools: &ToolServer) -> Value {
     let unused = json!({ "title": { "disabled": true }, "summary": { "disabled": true } });
     let mut config = json!({ "update": "disable", "snapshots": false, "permissions": permissions, "agents": unused });
     if let Some(model) = &options.model {
-        config["model"] = json!(format!("{CHATGPT}/{model}"));
+        let owner = if options.free { OWN } else { CHATGPT };
+        config["model"] = json!(format!("{owner}/{model}"));
+    }
+    if options.free {
+        config["policies"] = only(OWN);
     }
     if let Some(provider) = &options.provider {
         let package = match provider.protocol {
@@ -254,12 +270,16 @@ fn config(options: &Options, tools: &ToolServer) -> Value {
             "models": { &provider.model: model(provider) },
         });
         // Documents may only be sent to the server the user chose.
-        config["policies"] = json!([
-            { "action": "provider.use", "resource": "*", "effect": "deny" },
-            { "action": "provider.use", "resource": PROVIDER, "effect": "allow" },
-        ]);
+        config["policies"] = only(PROVIDER);
     }
     config
+}
+
+fn only(provider: &str) -> Value {
+    json!([
+        { "action": "provider.use", "resource": "*", "effect": "deny" },
+        { "action": "provider.use", "resource": provider, "effect": "allow" },
+    ])
 }
 
 /// What OpenCode takes when nothing is known.

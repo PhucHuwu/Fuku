@@ -173,7 +173,10 @@ mod tests {
         turn(&project, &mut conversation, "hai", &["a.docx", "b.docx"]);
         turn(&project, &mut conversation, "ba", &["b.docx"]);
         let (used, size) = (9000, Some(200_000));
-        conversation.context = Some(fuku_engine::Context { used, size });
+        conversation.context = Some(crate::Memory {
+            context: fuku_engine::Context { used, size },
+            parts: Vec::new(),
+        });
         let whole = conversation.clone();
 
         let second = 3;

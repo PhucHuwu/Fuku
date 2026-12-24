@@ -52,6 +52,8 @@ pub struct Files {
     root: PathBuf,
     /// Reading office files takes a while, and searching reads all of them.
     read: Mutex<Known>,
+    /// Files and folders that the user keeps from the agent, folded. A `*` stands for anything.
+    private: Mutex<Vec<String>>,
 }
 
 type Known = HashMap<PathBuf, (Stamp, Result<Arc<Reading>>)>;
@@ -74,6 +76,7 @@ impl Files {
         Ok(Self {
             root,
             read: Mutex::default(),
+            private: Mutex::default(),
         })
     }
 
@@ -81,8 +84,36 @@ impl Files {
         &self.root
     }
 
+    pub(crate) fn set_private(&self, patterns: &[String]) {
+        let patterns = patterns.iter().map(|pattern| {
+            let pattern = fold(pattern.trim()).replace('\\', "/");
+            pattern.trim_matches('/').to_string()
+        });
+        let patterns = patterns.filter(|pattern| !pattern.is_empty()).collect();
+        *self.private.lock().unwrap_or_else(PoisonError::into_inner) = patterns;
+    }
+
+    /// Whether the user keeps this file, or a folder it lies in, from the agent.
+    fn is_private(&self, path: &str) -> bool {
+        let patterns = self.private.lock().unwrap_or_else(PoisonError::into_inner);
+        if patterns.is_empty() {
+            return false;
+        }
+        let path = fold(path);
+        let ends = path.match_indices('/').map(|(at, _)| at);
+        let folders: Vec<&str> = ends.map(|at| &path[..at]).chain([&path[..]]).collect();
+        patterns.iter().any(|pattern| {
+            folders.iter().any(|folder| {
+                let name = folder.rsplit('/').next().unwrap_or(folder);
+                matches(pattern, folder) || matches(pattern, name)
+            })
+        })
+    }
+
     pub fn list(&self) -> Vec<Found> {
-        let visible = |entry: &DirEntry| entry.depth() == 0 || !hidden(entry);
+        let visible = |entry: &DirEntry| {
+            entry.depth() == 0 || !(hidden(entry) || self.is_private(&self.relative(entry.path())))
+        };
         let entries = WalkDir::new(&self.root)
             .sort_by_file_name()
             .into_iter()
@@ -127,6 +158,11 @@ impl Files {
         if secret(&name) {
             return Err(format!(
                 "\"{path}\" thường chứa mật khẩu hoặc khóa nên Fuku không đọc."
+            ));
+        }
+        if self.is_private(&self.relative(&found)) {
+            return Err(format!(
+                "\"{path}\" nằm trong danh sách file riêng tư nên AI không được đọc."
             ));
         }
         Ok(found)
@@ -231,9 +267,12 @@ impl Files {
             let path = self.relative(&file);
             return self.resolve(&path).map(|_| path);
         }
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        if self.is_private(&name) {
+            return Err("File này nằm trong danh sách riêng tư ở Cài đặt.".into());
+        }
         // Reading it first tells the user right away when a file is of no use.
         self.read_file(&file)?;
-        let name = file.file_name().unwrap_or_default().to_string_lossy();
         let folder = self.root.join(OWN).join(ATTACHED);
         let copied =
             fs::create_dir_all(&folder).and_then(|()| fs::copy(&file, folder.join(&*name)));
@@ -432,6 +471,28 @@ fn hidden(entry: &DirEntry) -> bool {
         || (entry.file_type().is_dir() && SKIPPED.contains(&&*name))
 }
 
+/// Whether a text is what a pattern stands for. Both are folded.
+fn matches(pattern: &str, text: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let first = parts.next().unwrap_or_default();
+    let Some(mut rest) = text.strip_prefix(first) else {
+        return false;
+    };
+    let mut last = None;
+    for part in parts {
+        if let Some(before) = last.replace(part) {
+            let Some(at) = rest.find(before) else {
+                return false;
+            };
+            rest = &rest[at + before.len()..];
+        }
+    }
+    match last {
+        Some(end) => rest.ends_with(end),
+        None => rest.is_empty(),
+    }
+}
+
 /// Files that usually hold passwords or keys, which must not be sent to an AI service.
 fn secret(name: &str) -> bool {
     let name = name.to_lowercase();
@@ -465,6 +526,48 @@ mod tests {
 
     use super::*;
     use crate::pictures::tests::sample;
+
+    #[test]
+    fn private_files_stay_away_from_the_agent() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        fs::create_dir_all(root.join("Nhân sự/2026")).unwrap();
+        for path in ["Nhân sự/2026/a.txt", "luong-t12.txt", "Biên bản.txt"] {
+            fs::write(root.join(path), "bí mật").unwrap();
+        }
+        let files = Files::open(root).unwrap();
+        files.set_private(&["nhan su/".into(), "*LUONG*.txt".into(), "  ".into()]);
+        let names = |files: &Files| files.list().into_iter().map(|file| file.path);
+        assert_eq!(names(&files).collect::<Vec<_>>(), ["Biên bản.txt"]);
+        assert!(
+            files
+                .read("Nhân sự/2026/a.txt")
+                .unwrap_err()
+                .contains("riêng tư")
+        );
+        assert!(files.read("luong-t12.txt").is_err());
+        assert_eq!(files.search("bí mật").unwrap().1, 1);
+        let other = tempfile::tempdir().unwrap();
+        fs::write(other.path().join("Bảng luong.txt"), "x").unwrap();
+        assert!(files.attach(&other.path().join("Bảng luong.txt")).is_err());
+        files.set_private(&[]);
+        assert_eq!(names(&files).count(), 3);
+    }
+
+    #[test]
+    fn stars_stand_for_anything() {
+        for (pattern, text, fits) in [
+            ("a*c", "abc", true),
+            ("a*c", "ac", true),
+            ("a*c", "abcd", false),
+            ("*b*", "abc", true),
+            ("a*b*c", "a-c-b", false),
+            ("ab*b", "ab", false),
+            ("abc", "abcd", false),
+        ] {
+            assert_eq!(matches(pattern, text), fits, "{pattern} {text}");
+        }
+    }
 
     #[test]
     fn places_can_be_found_in_the_file() {

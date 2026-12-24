@@ -1,8 +1,8 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { api, type Context, type Skill, type Usage } from "../api";
-import { accountName, clock, day, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, resets, tokens } from "../logic";
+import { api, type Memory, type Part, type Skill, type Spent, type Usage } from "../api";
+import { accountName, clock, day, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens } from "../logic";
 import { EFFORT_NAMES, modelItems } from "../models";
 import { loadRequests, loadSettings } from "../settings";
 import { FileIcon, Icon, Menu, Panel, SkillIcon, type Item } from "../ui";
@@ -16,7 +16,9 @@ type ComposerProps = Omit<Props, "onSend"> & {
   running: boolean;
   sending: boolean;
   /** How full the model's memory is. Nothing before the first answer. */
-  context: Context | null;
+  context: Memory | null;
+  /** What the whole conversation has taken. */
+  spent: Spent;
   limits: Usage["limits"];
   onCompact: () => void;
   onProblem: (problem: string) => void;
@@ -35,6 +37,9 @@ export function Composer(props: ComposerProps) {
     effort,
     context,
     limits,
+    spent,
+    onUsage,
+    onModels,
     onProfessional,
     onConnection,
     onEffort,
@@ -49,6 +54,7 @@ export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const connection = connections[0]!;
   const model = modelName(connection);
+  const { interrupt } = loadSettings();
   const efforts = effortsOf(connection);
   const thinking = effortWithin(effort, efforts);
   const engines = async (): Promise<Item[]> => [
@@ -60,7 +66,8 @@ export function Composer(props: ComposerProps) {
       icon: "talk" as const,
       act: () => onConnection(one),
     })),
-    { group: "Đổi sang AI khác", text: "Kết nối AI khác", icon: "settings" as const, act: onEngine },
+    { group: "Đổi sang AI khác", text: "Kết nối AI khác", icon: "connect" as const, act: onEngine },
+    { group: "Đổi sang AI khác", text: "Bật, tắt model trong danh sách", icon: "model" as const, act: onModels },
   ];
   const [marked, setMarked] = useState(0);
   const [hovering, setHovering] = useState(false);
@@ -185,8 +192,17 @@ export function Composer(props: ComposerProps) {
       <textarea
         ref={input}
         rows={2}
+        spellCheck={loadSettings().spelling}
         aria-label="Tin nhắn"
-        placeholder={draft.quote ? "Bạn muốn sửa đoạn này thế nào?" : running ? "Nhắn thêm, AI làm khi xong việc này" : "Bạn muốn viết hoặc sửa tài liệu gì?"}
+        placeholder={
+          draft.quote
+            ? "Bạn muốn sửa đoạn này thế nào?"
+            : running
+              ? interrupt
+                ? "Nhắn để AI dừng và làm theo ý mới"
+                : "Nhắn thêm, AI làm khi xong việc này"
+              : "Bạn muốn viết hoặc sửa tài liệu gì?"
+        }
         value={draft.text}
         onChange={(event) => {
           setCaret(event.target.selectionStart);
@@ -241,7 +257,7 @@ export function Composer(props: ComposerProps) {
           <Icon name="professional" /> <span>Chuyên nghiệp</span>
         </button>
         <span className="gap" />
-        {context && <Memory context={context} limits={limits} busy={running} onCompact={onCompact} />}
+        {context && <InMind context={context} limits={limits} spent={spent} busy={running} onCompact={onCompact} onUsage={onUsage} />}
         {efforts.length > 0 && (
           <Menu
             label="Mức suy nghĩ"
@@ -265,8 +281,8 @@ export function Composer(props: ComposerProps) {
         {(!running || draft.text.trim()) && (
           <button
             className="round"
-            aria-label={running ? "Xếp hàng" : "Gửi"}
-            title={running ? "Gửi khi AI làm xong việc đang làm" : "Gửi"}
+            aria-label={running ? (interrupt ? "Dừng và gửi" : "Xếp hàng") : "Gửi"}
+            title={running ? (interrupt ? "Dừng việc đang làm và gửi ngay" : "Gửi khi AI làm xong việc đang làm") : "Gửi"}
             disabled={!draft.text.trim() || sending}
             onClick={onSend}
           >
@@ -301,11 +317,15 @@ function Chip({ text, onRemove }: { text: string; onRemove: () => void }) {
 
 /** From here on the user should know that there is not much room left. */
 const NEARLY_FULL = 0.8;
+/** Neighbours in this order can be told apart by everyone. */
+const ORDER: Part[] = ["files", "documents", "messages", "answers", "skills", "tools", "guide", "rules", "project", "other"];
+/** Files and documents of one kind that are named one by one. */
+const MOST_NAMED = 4;
 
-type MemoryProps = Pick<ComposerProps, "context" | "limits" | "onCompact"> & { context: Context; busy: boolean };
+type MemoryProps = Pick<ComposerProps, "limits" | "spent" | "onCompact" | "onUsage"> & { context: Memory; busy: boolean };
 
-/** How much the model has in mind, as a ring that fills up. */
-function Memory({ context, limits, busy, onCompact }: MemoryProps) {
+/** How much the model has in mind, as a ring that fills up, and what that is made of. */
+function InMind({ context, limits, spent, busy, onCompact, onUsage }: MemoryProps) {
   const share = fullness(context);
   const percent = share === null ? null : `${Math.round(share * 100)}%`;
   const face = (
@@ -317,6 +337,12 @@ function Memory({ context, limits, busy, onCompact }: MemoryProps) {
       <span>{percent ?? tokens(context.used)}</span>
     </>
   );
+  const parts = ORDER.flatMap((part) => context.parts.filter((one) => one.part === part && one.tokens > 0));
+  const room = context.size ? Math.max(0, context.size - context.used) : 0;
+  const portion = (tokens: number) => {
+    const whole = (tokens / Math.max(context.used, 1)) * 100;
+    return whole < 1 ? "<1%" : `${Math.round(whole)}%`;
+  };
   return (
     <Panel
       label={`Ngữ cảnh đã dùng ${percent ?? `${tokens(context.used)} token`}`}
@@ -325,12 +351,43 @@ function Memory({ context, limits, busy, onCompact }: MemoryProps) {
     >
       {(close) => (
         <>
-          <h2>Ngữ cảnh đã dùng</h2>
+          <h2>Ngữ cảnh AI đang nhớ</h2>
           <p>
-            <strong>{tokens(context.used)}</strong> {context.size ? `trên ${tokens(context.size)} token` : "token. Máy chủ không cho biết model nhớ được bao nhiêu"}
+            <strong>{tokens(context.used)}</strong>{" "}
+            {context.size ? `trên ${tokens(context.size)} token, còn trống ${tokens(room)}` : "token. Máy chủ không cho biết model nhớ được bao nhiêu"}
           </p>
           {share !== null && <progress value={share} aria-label="Ngữ cảnh đã dùng" />}
-          <p className="muted">Đây là phần AI đang nhớ: cuộc trò chuyện, hướng dẫn và các file đã đọc. Khi gần đầy, AI dễ quên và tốn hơn.</p>
+          {parts.length > 0 && (
+            <>
+              <h2>Gồm những gì (ước tính)</h2>
+              <div className="mix" aria-hidden>
+                {parts.map((one) => (
+                  <i key={one.part} data-part={one.part} style={{ flexGrow: one.tokens }} title={`${PARTS[one.part]}: ${tokens(one.tokens)}`} />
+                ))}
+              </div>
+              <ul className="mind">
+                {parts.map((one) => (
+                  <li key={one.part}>
+                    <i data-part={one.part} />
+                    <span>{PARTS[one.part]}</span>
+                    <b>{tokens(one.tokens)}</b>
+                    <small>{portion(one.tokens)}</small>
+                    {(one.part === "files" || one.part === "documents" || one.part === "skills") && one.names.length > 0 && (
+                      <ul>
+                        {one.names.slice(0, MOST_NAMED).map(([name, count]) => (
+                          <li key={name}>
+                            <span title={name}>{fileName(name)}</span>
+                            <b>{tokens(count)}</b>
+                          </li>
+                        ))}
+                        {one.names.length > MOST_NAMED && <li>và {one.names.length - MOST_NAMED} mục khác</li>}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <button
             disabled={busy}
             onClick={() => {
@@ -340,12 +397,30 @@ function Memory({ context, limits, busy, onCompact }: MemoryProps) {
           >
             <Icon name="shrink" /> Thu gọn hội thoại
           </button>
+          {spent.input > 0 && (
+            <>
+              <h2>Cả cuộc trò chuyện đã tốn</h2>
+              <p>
+                <strong>{tokens(spent.input + spent.output)}</strong> token: đọc {tokens(spent.input)}
+                {spent.cached > 0 && ` (${tokens(spent.cached)} là đọc lại, rẻ hơn)`}, viết {tokens(spent.output)}.
+              </p>
+              <p className="muted">Lớn hơn ngữ cảnh vì mỗi lần dùng công cụ, AI đọc lại toàn bộ phần đang nhớ.</p>
+            </>
+          )}
           {limits.length > 0 && <h2>Hạn mức của gói</h2>}
           {limits.map(({ period, used, resets: until }) => (
             <p key={period} className="muted">
               Đã dùng {Math.round(used * 100)}% {LIMITS[period]}, đặt lại {resets(until)}.
             </p>
           ))}
+          <button
+            onClick={() => {
+              close();
+              onUsage();
+            }}
+          >
+            <Icon name="usage" /> Xem mức sử dụng
+          </button>
         </>
       )}
     </Panel>

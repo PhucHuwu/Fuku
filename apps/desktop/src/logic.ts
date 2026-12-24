@@ -1,5 +1,24 @@
 import { diffArrays } from "diff";
-import type { Comment, Connection, Context, ConversationView, Effort, Entry, Event, Limits, Model, Outdated, Progress, Question, Service, ToolEntry, Usage } from "./api";
+import type {
+  Comment,
+  Connection,
+  Context,
+  ConversationView,
+  Effort,
+  Entry,
+  Event,
+  Limits,
+  Model,
+  Outdated,
+  Part,
+  Progress,
+  Question,
+  Service,
+  Spent,
+  Taken,
+  ToolEntry,
+  Usage,
+} from "./api";
 
 export function addEvent(entries: Entry[], event: Event): Entry[] {
   if (event.kind === "entry") {
@@ -28,8 +47,9 @@ export function follow(view: ConversationView, progress: Progress): Conversation
 /** A number of tokens in a few letters. */
 export function tokens(count: number): string {
   const short = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: value < 10 ? 1 : 0 });
-  if (count >= 999_500) return `${short(count / 1e6)} triệu`;
-  return count >= 1000 ? `${short(count / 1000)} nghìn` : String(count);
+  if (count >= 999_500_000) return `${short(count / 1e9)}B`;
+  if (count >= 999_500) return `${short(count / 1e6)}M`;
+  return count >= 1000 ? `${short(count / 1000)}K` : String(Math.round(count));
 }
 
 /** How full the model's memory is, from 0 to 1. */
@@ -53,7 +73,7 @@ export function withModel(connection: Connection, model: Model | null): Connecti
   if (connection.kind === "claude") return { ...connection, model: model?.id ?? null };
   const { context, output, efforts } = model ?? UNKNOWN;
   const limits = { context, output, efforts };
-  return connection.kind === "chatgpt" ? { ...connection, model: model?.id ?? null, limits } : { ...connection, model: model?.id ?? "", limits };
+  return connection.kind === "server" ? { ...connection, model: model?.id ?? "", limits } : { ...connection, model: model?.id ?? null, limits };
 }
 
 /** Programs that run models on the user's computer, by their port. */
@@ -63,6 +83,7 @@ const LOCAL: Record<string, string> = { "11434": "Ollama", "1234": "LM Studio" }
 export function accountName(connection: Connection, services: Service[]): string {
   if (connection.kind === "claude") return "Claude";
   if (connection.kind === "chatgpt") return "ChatGPT";
+  if (connection.kind === "free") return "OpenCode miễn phí";
   const url = URL.parse(connection.url);
   const own = url && ["localhost", "127.0.0.1"].includes(url.hostname) ? LOCAL[url.port] : undefined;
   return services.find((service) => service.url === connection.url)?.name ?? own ?? url?.host ?? connection.url;
@@ -80,15 +101,32 @@ export const isSameAccount = (one: Connection, other: Connection) => one.kind ==
 /** The service that a key belongs to, as far as its look tells. */
 export const serviceOf = (key: string, services: Service[]) => services.find((service) => service.key && new RegExp(service.key).test(key.trim()));
 
-/** `at` is the place of its last entry. */
-export type Block = (Exclude<Entry, ToolEntry> | { kind: "tools"; tools: ToolEntry[] }) & { at: number };
+/** `at` is the place of its last entry, and `spent` what the whole answer has taken. */
+export type Block = (Exclude<Entry, ToolEntry | { kind: "usage" }> | { kind: "tools"; tools: ToolEntry[] }) & { at: number; spent?: Spent };
+
+export const add = (one: Spent, other: Spent): Spent => ({
+  model: other.model || one.model,
+  input: one.input + other.input,
+  cached: one.cached + other.cached,
+  output: one.output + other.output,
+  calls: one.calls + other.calls,
+  seconds: one.seconds + other.seconds,
+});
+const NONE: Spent = { model: "", input: 0, cached: 0, output: 0, calls: 0, seconds: 0 };
+
+export const total = (all: Spent[]) => all.reduce(add, NONE);
+
+/** What all answers of a conversation have taken. */
+export const spentIn = (entries: Entry[]) => total(entries.filter((entry) => entry.kind === "usage"));
 
 /** Puts what the agent did in a row together. */
 export function blocks(entries: Entry[]): Block[] {
   const found: Block[] = [];
   for (const [at, entry] of entries.entries()) {
     const last = found.at(-1);
-    if (entry.kind !== "tool") found.push({ ...entry, at });
+    if (entry.kind === "usage") {
+      if (last && last.kind !== "user") last.spent = last.spent ? add(last.spent, entry) : entry;
+    } else if (entry.kind !== "tool") found.push({ ...entry, at });
     else if (last?.kind === "tools") {
       last.tools.push(entry);
       last.at = at;
@@ -273,15 +311,129 @@ export function warning(limits: Usage["limits"], now = Date.now()): string | nul
   return near ? `Đã dùng ${Math.round(near.used * 100)}% ${LIMITS[near.period]}, đặt lại ${resets(near.resets, now)}.` : null;
 }
 
-/** What the answers of the last days have taken. Today is one day. */
-export function taken(answers: Usage["answers"], days: number, now = Date.now()) {
+/** The answers of the last days. Today is one day. */
+export function recent(answers: Taken[], days: number, now = Date.now()): Taken[] {
   const since = new Date(now);
   since.setHours(0, 0, 0, 0);
   since.setDate(since.getDate() - days + 1);
-  const recent = answers.filter((answer) => answer.time * 1000 >= since.getTime());
-  const sum = (count: (answer: Usage["answers"][number]) => number) => recent.reduce((sum, answer) => sum + count(answer), 0);
-  return { answers: recent.length, input: sum((answer) => answer.input), output: sum((answer) => answer.output) };
+  return answers.filter((answer) => answer.time * 1000 >= since.getTime());
 }
+
+/** Some days in a row, with what they have taken. A longer time is put together by weeks or months. */
+export type Span = { name: string; full: string; spent: Spent; answers: number };
+
+export function spans(answers: Taken[], days: number, now = Date.now()): Span[] {
+  const step = days > 90 ? "month" : days > 31 ? "week" : "day";
+  const found = new Map<string, Span>();
+  /** The first moment of the day, week or month. */
+  const start = (time: number) => {
+    const date = new Date(time);
+    date.setHours(0, 0, 0, 0);
+    if (step === "month") date.setDate(1);
+    if (step === "week") date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+    return date;
+  };
+  const from = new Date(now);
+  from.setDate(from.getDate() - days + 1);
+  for (const date = start(from.getTime()); date.getTime() <= now; ) {
+    const [short, seconds] = [`${date.getDate()}/${date.getMonth() + 1}`, date.getTime() / 1000];
+    const month = `${date.getMonth() + 1}/${date.getFullYear()}`;
+    const full = step === "month" ? `Tháng ${month}` : step === "week" ? `Tuần từ ${day(seconds)}` : day(seconds);
+    found.set(String(date.getTime()), { name: step === "month" ? `T${date.getMonth() + 1}` : short, full, spent: NONE, answers: 0 });
+    if (step === "month") date.setMonth(date.getMonth() + 1);
+    else date.setDate(date.getDate() + (step === "week" ? 7 : 1));
+  }
+  for (const answer of recent(answers, days, now)) {
+    const span = found.get(String(start(answer.time * 1000).getTime()));
+    if (!span) continue;
+    span.spent = add(span.spent, answer);
+    span.answers += 1;
+  }
+  return [...found.values()];
+}
+
+/** What each model or project has taken, the most first. */
+export function sharedBy(answers: Taken[], name: (answer: Taken) => string): { name: string; spent: Spent; answers: number }[] {
+  const groups = [...Map.groupBy(answers, name)].map(([name, all]) => ({ name, spent: total(all), answers: all.length }));
+  return groups.sort((a, b) => b.spent.input + b.spent.output - a.spent.input - a.spent.output);
+}
+
+/** In dollars for a million tokens. */
+export type Price = { input: number; cached: number; output: number };
+
+export const cost = ({ input, cached, output }: Spent, price: Price) =>
+  ((input - cached) * price.input + cached * (price.cached || price.input) + output * price.output) / 1e6;
+
+/** What the answers have cost, and which of their models have no price. */
+export function costs(answers: Taken[], prices: Record<string, Price>) {
+  const missing = new Set<string>();
+  let sum = 0;
+  for (const answer of answers) {
+    const price = prices[answer.model];
+    if (price) sum += cost(answer, price);
+    else missing.add(answer.model);
+  }
+  return { sum, missing: [...missing] };
+}
+
+/** For Excel, which expects semicolons where a comma stands in numbers. */
+export function usageTable(answers: Taken[]): string {
+  const cell = (value: string | number) => (typeof value === "number" ? String(value) : `"${value.replaceAll('"', '""').replace(/^[=+@-]/, "'$&")}"`);
+  const rows = answers.map((one) => [`${day(one.time)} ${clock(one.time)}`, one.project, one.model, one.input, one.cached, one.output, one.calls, one.seconds]);
+  const head = ["Thời điểm", "Dự án", "Model", "Token đọc", "Trong đó đọc lại", "Token viết", "Lượt gọi model", "Giây"];
+  return [head, ...rows].map((row) => row.map(cell).join(";")).join("\r\n");
+}
+
+/** How long something took, such as "1 phút 5 giây". */
+export function lasted(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  return [minutes && `${minutes} phút`, (seconds % 60 || !minutes) && `${Math.round(seconds % 60)} giây`].filter(Boolean).join(" ");
+}
+
+export const PARTS: Record<Part, string> = {
+  guide: "Hướng dẫn của Fuku",
+  tools: "Mô tả công cụ",
+  skills: "Kỹ năng",
+  rules: "Quy ước và cài đặt của bạn",
+  project: "Danh sách file, tài liệu",
+  files: "File đã đọc",
+  documents: "Tài liệu viết và đọc lại",
+  messages: "Tin nhắn của bạn",
+  answers: "Câu trả lời của AI",
+  other: "AI suy nghĩ và phần riêng của chương trình AI",
+};
+
+const INVALID = '\\/:*?"<>|';
+
+/** The name for a file to export. `{name}`, `{version}`, `{date}` and `{project}` stand for what they say. */
+export function exportName(pattern: string, name: string, version: number, project: string, now = Date.now()): string {
+  const [stem, end] = splitName(name);
+  const words: Record<string, string> = {
+    name: stem,
+    version: String(version),
+    date: day(now / 1000)
+      .split("/")
+      .reverse()
+      .join("-"),
+    project,
+  };
+  const filled = pattern.replace(/\{(\w+)\}/g, (all, word: string) => words[word] ?? all);
+  const safe = [...filled].filter((one) => !INVALID.includes(one)).join("");
+  return (safe.trim() || stem) + end;
+}
+
+/** The keys that were pressed, such as "ctrl+shift+k". Nothing without Ctrl or Alt, which would get in the way of typing. */
+export function keysOf(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">): string | null {
+  const ctrl = event.ctrlKey || event.metaKey;
+  if (event.key.length !== 1 || event.key === " " || !(ctrl || event.altKey)) return null;
+  return [ctrl && "ctrl", event.altKey && "alt", event.shiftKey && "shift", event.key.toLowerCase()].filter(Boolean).join("+");
+}
+
+export const keysText = (keys: string) =>
+  keys
+    .split("+")
+    .map((key) => key[0]!.toUpperCase() + key.slice(1))
+    .join(" + ");
 
 /** Without case and accents, so that "dat lich" finds "Đặt lịch". */
 export function fold(text: string): string {
@@ -294,9 +446,9 @@ export function mention(text: string, caret: number): { start: number; words: st
   return found && { start: caret - found[1]!.length - 1, words: found[1]! };
 }
 
-export type Part = { text: string; mark: "added" | "removed" | null };
+export type Piece = { text: string; mark: "added" | "removed" | null };
 /** No parts for lines that are left out because nothing changed there. */
-export type Change = { mark: "added" | "removed" | "changed" | null; parts: Part[] };
+export type Change = { mark: "added" | "removed" | "changed" | null; parts: Piece[] };
 
 /** A line of Markdown or LaTeX as people read it. */
 function readable(line: string, latex: boolean): string {
@@ -345,7 +497,7 @@ export function compare(before: string, after: string, latex = false): Change[] 
         const [old, now] = [step.value[row], next.value[row]];
         if (old !== undefined && now !== undefined) {
           const parts = diffArrays(words(old), words(now)).map(
-            (part): Part => ({ text: part.value.join(""), mark: part.added ? "added" : part.removed ? "removed" : null }),
+            (part): Piece => ({ text: part.value.join(""), mark: part.added ? "added" : part.removed ? "removed" : null }),
           );
           const kept = parts.filter((part) => !part.mark).reduce((sum, part) => sum + part.text.length, 0);
           if (kept * 3 > Math.min(old.length, now.length)) {

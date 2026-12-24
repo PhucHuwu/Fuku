@@ -137,9 +137,23 @@ struct Model {
     /// Chuẩn API của máy chủ riêng
     #[arg(long, value_enum, requires = "url")]
     api: Option<Api>,
+    /// Dùng model miễn phí của OpenCode, không cần tài khoản. Ghi tên model, hoặc để trống để OpenCode chọn
+    #[arg(long, conflicts_with = "url", conflicts_with = "engine", num_args = 0..=1)]
+    free: Option<Option<String>>,
 }
 
 impl Model {
+    fn options(&self, engines: &Path) -> Outcome<Options> {
+        let Some(model) = &self.free else {
+            return options(self.engine.into(), self.provider()?, engines);
+        };
+        Ok(Options {
+            model: model.clone(),
+            free: true,
+            ..options(Engine::OpenCode, None, engines)?
+        })
+    }
+
     fn provider(&self) -> Outcome<Option<Provider>> {
         let (Some(url), Some(model), Some(api)) = (&self.url, &self.model, self.api) else {
             return Ok(None);
@@ -182,7 +196,7 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
         }
         Action::Login { engine } => return login(options(engine.into(), None, engines)?),
         Action::Test { model } => {
-            let options = options(model.engine.into(), model.provider()?, engines)?;
+            let options = model.options(engines)?;
             runtime()?.block_on(check_connection(options))?;
             println!("Kết nối tốt.");
         }
@@ -193,7 +207,7 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
             professional,
             output,
         } => {
-            let options = options(model.engine.into(), model.provider()?, engines)?;
+            let options = model.options(engines)?;
             let data = data_folder()?;
             let skills = data.join("skills");
             let latex = Latex::new(engines, data.join("latex"));
@@ -221,7 +235,7 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
             output,
         } => {
             let sample = read(&file)?;
-            let options = options(model.engine.into(), model.provider()?, engines)?;
+            let options = model.options(engines)?;
             let name = file.file_name().unwrap_or_default().to_string_lossy();
             println!("Đang gửi nội dung \"{name}\" cho {}…", options.engine);
             let work = label(options, &name, sample.clone(), show);
@@ -278,6 +292,7 @@ fn options(engine: Engine, provider: Option<Provider>, engines: &Path) -> Outcom
         work_dir: folder.join("work"),
         state_dir: folder.join("engines"),
         provider,
+        free: false,
     })
 }
 

@@ -1,10 +1,12 @@
 // The models of a connection, asked for once and remembered until Fuku closes.
 import { api, type Connection, type Effort, type Model } from "./api";
 import { modelName, tokens, withModel } from "./logic";
+import { loadSettings } from "./settings";
 import type { Item } from "./ui";
 
 const known = new Map<string, Promise<Model[]>>();
-const place = (connection: Connection) => (connection.kind === "server" ? connection.url : connection.kind);
+/** Names a connection in what the user has chosen for it. */
+export const place = (connection: Connection) => (connection.kind === "server" ? connection.url : connection.kind);
 
 /** Empty when the server has no list or cannot be reached. */
 export function loadModels(connection: Connection): Promise<Model[]> {
@@ -36,22 +38,34 @@ export const EFFORT_NAMES: Record<Effort, [string, string]> = {
   max: ["Tối đa", "Lâu nhất và tốn nhất"],
 };
 
+/** What tells a model from others. */
+export const noteOf = (connection: Connection, model: Model) =>
+  connection.kind === "claude"
+    ? NOTES[model.id]
+    : [model.name === model.id ? "" : model.id, model.context && `nhớ ${tokens(model.context)} token`].filter(Boolean).join(", ");
+
 /** What the user can choose from for a connection. */
 export async function modelItems(connection: Connection, onPick: (connection: Connection) => void): Promise<Item[]> {
-  const models = await loadModels(connection);
+  const all = await loadModels(connection);
+  const hidden = loadSettings().hidden[place(connection)] ?? [];
+  // The one in use is never missing.
+  const models = all.filter((model) => model.id === connection.model || !hidden.includes(model.id));
   const item = (model: Model): Item => ({
     group: "Model",
     text: model.name,
-    note:
-      connection.kind === "claude"
-        ? NOTES[model.id]
-        : [model.name === model.id ? "" : model.id, model.context && `nhớ ${tokens(model.context)} token`].filter(Boolean).join(", "),
+    note: noteOf(connection, model),
     chosen: model.id === connection.model,
     act: () => onPick(withModel(connection, model)),
   });
   const items = models.map(item);
   if (connection.kind !== "server") {
-    items.unshift({ group: "Model", text: "Tự chọn", note: "Theo gói của bạn", chosen: connection.model === null, act: () => onPick(withModel(connection, null)) });
+    items.unshift({
+      group: "Model",
+      text: "Tự chọn",
+      note: connection.kind === "free" ? "OpenCode chọn model hợp nhất đang miễn phí" : "Theo gói của bạn",
+      chosen: connection.model === null,
+      act: () => onPick(withModel(connection, null)),
+    });
   } else if (!models.some((model) => model.id === connection.model)) {
     items.unshift({ group: "Model", text: modelName(connection)!, chosen: true, act: () => undefined });
   }
