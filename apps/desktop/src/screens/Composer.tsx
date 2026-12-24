@@ -5,7 +5,7 @@ import { api, sourceFiles, type Memory, type Part, type Skill, type Spent, type 
 import { accountName, clock, day, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens, withSkill } from "../logic";
 import { EFFORT_NAMES, modelItems } from "../models";
 import { loadTyped } from "../place";
-import { loadPrompts, outlined, READY, type Prompt } from "../prompts";
+import { loadPrompts, outlined, readyPrompts, type Prompt } from "../prompts";
 import { loadSettings } from "../settings";
 import { Brand } from "../brands";
 import { FileIcon, Icon, Menu, Panel, SkillIcon, type Item } from "../ui";
@@ -101,7 +101,7 @@ export function Composer(props: ComposerProps) {
               note: skill.description,
               act: () => pick(skill),
             })),
-          ...READY.flatMap(offer),
+          ...readyPrompts().flatMap(offer),
         ]
       : named
         ? [
@@ -205,7 +205,7 @@ export function Composer(props: ComposerProps) {
     return [
       ...skills.map((skill) => ({ group: "Skill", text: skill.title, icon: <SkillIcon id={skill.id} title={skill.title} />, act: () => pick(skill) })),
       ...prompts("Prompt của bạn", loadPrompts()),
-      ...prompts("Prompt có sẵn", READY),
+      ...prompts("Prompt có sẵn", readyPrompts()),
     ];
   };
   /** Puts text in the place of what was typed after the @, or attaches a file. */

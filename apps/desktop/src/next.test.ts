@@ -15,6 +15,8 @@ const titles = (entries: Entry[]) => nextSteps(entries, skills).map(({ title }) 
 test("what comes next depends on the skill and names the document", () => {
   const written = [user("Viết SRS", "Viết SRS"), tool("write", "SRS.docx"), agent];
   expect(nextSteps(written, skills)[2]).toEqual({ title: "Viết test case", skill: "test-cases", text: "Viết test case cho SRS.docx" });
+  // Some names could be read as a pattern.
+  expect(nextSteps([user("Viết SRS", "Viết SRS"), tool("write", "Giá $& $$.docx")], skills)[2]!.text).toBe("Viết test case cho Giá $& $$.docx");
   // The AI has chosen the skill.
   expect(titles([user("Viết đặc tả"), tool("skill", "Viết SRS"), tool("write", "SRS.docx"), agent])).toContain("Rà soát tài liệu");
   // A change later on is about the same document.

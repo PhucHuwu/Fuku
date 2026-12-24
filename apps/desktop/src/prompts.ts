@@ -70,6 +70,9 @@ export const savePrompts = (prompts: Prompt[]) => save(PROMPTS, prompts);
 export const keepPrompt = (next: Prompt, before?: Prompt) => savePrompts(withPrompt(loadPrompts(), next, before));
 export const forgetPrompt = ({ text }: Prompt) => savePrompts(loadPrompts().filter((one) => one.text !== text));
 
+/** The ready prompts, without those that the user has taken over under another name. */
+export const readyPrompts = (own = loadPrompts()) => READY.filter(({ text }) => own.every((one) => one.text !== text));
+
 /** Short requests that are answered in the conversation. For whole documents there are skills. */
 export const READY: (Prompt & { role: Role })[] = [
   {

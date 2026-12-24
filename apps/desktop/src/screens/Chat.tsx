@@ -22,7 +22,7 @@ import { REVEAL } from "../find";
 import { nextSteps, type Next } from "../next";
 import { keepRules } from "../rules";
 import { keepTyped } from "../place";
-import { keepPrompt, loadPrompts, outlined, READY, type Prompt } from "../prompts";
+import { keepPrompt, loadPrompts, outlined, readyPrompts, type Prompt } from "../prompts";
 import { loadSettings } from "../settings";
 import {
   copy,
@@ -448,7 +448,7 @@ function Starts({ skills, onPick, onPrompt, onPrompts }: StartsProps) {
       </div>
       {role === "prompt" && (
         <div className="prompts">
-          {[...loadPrompts(), ...READY].slice(0, MOST_PROMPTS).map((prompt, index) => (
+          {[...loadPrompts(), ...readyPrompts()].slice(0, MOST_PROMPTS).map((prompt, index) => (
             <button key={index} title={outlined(prompt.text)} onClick={() => onPrompt(prompt)}>
               {prompt.title}
             </button>
