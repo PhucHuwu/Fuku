@@ -15,7 +15,7 @@ Kết quả: `Test case.xlsx`, mỗi chức năng một sheet.
 2. Chọn kỹ thuật:
    - Trường nhập: gọi `boundary_values` để có giá trị biên, rồi thêm phân vùng tương đương, ký tự đặc biệt, tiếng Việt có dấu.
    - Nhiều điều kiện kết hợp: gọi `combine_conditions` để có bảng quyết định. Mỗi dòng của bảng là một test.
-   - Có trạng thái: chuyển trạng thái, cả bước chuyển không được phép.
+   - Có trạng thái: mỗi mũi tên của sơ đồ trạng thái hoặc mỗi dòng của bảng chuyển trạng thái là một test, thêm các bước chuyển không được phép.
    - Phân quyền: mỗi vai trò, và khi chưa đăng nhập.
    - Thao tác thật: bấm hai lần, quay lại, mất mạng, hai người cùng sửa.
 3. Viết mỗi chức năng một lần `add_to_document`.

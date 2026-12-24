@@ -13,6 +13,8 @@ pub struct Link {
     pub to: usize,
     /// Leaves its step together with others. The branches of a decision do not.
     pub fork: bool,
+    /// May lie beside another line where there is usually room for one only.
+    pub share: bool,
     /// Goes back to an earlier step.
     pub back: bool,
 }
@@ -44,6 +46,8 @@ const TOUCH: u32 = 5;
 const TURN: u32 = 14;
 /// Two lines in one place cannot be told apart.
 const SHARED: u32 = 150;
+/// Two lines beside each other at the same side of a state.
+const BESIDE: u32 = 16;
 /// Time goes down the page.
 const RISE: u32 = 6;
 /// Lines enter at the top and leave at the bottom, and otherwise at a side.
@@ -175,9 +179,22 @@ impl Router<'_> {
         let own = &self.links[link];
         let middle = self.middle(spot, direction);
         let mut cost = STEP;
+        let mut foreign: Vec<(usize, usize)> = Vec::new();
         for (other, way) in self.between(spot, direction) {
             if !friends(own, &self.links[*other]) || *way != direction {
-                cost += if middle { SHARED } else { 1 };
+                // Lines that lie on each other need room only once.
+                let known = |(one, its): &(usize, usize)| {
+                    own.share && its == way && friends(&self.links[*one], &self.links[*other])
+                };
+                if foreign.iter().any(known) {
+                    continue;
+                }
+                cost += match (middle, own.share && foreign.is_empty()) {
+                    (false, _) => 1,
+                    (true, true) => BESIDE,
+                    (true, false) => SHARED,
+                };
+                foreign.push((*other, *way));
             }
         }
         if direction == UP && !own.back {

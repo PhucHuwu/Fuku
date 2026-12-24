@@ -3,6 +3,8 @@
 mod layout;
 mod route;
 
+pub(crate) use layout::draw;
+
 use std::{collections::BTreeSet, sync::LazyLock};
 
 use regex::Regex;
@@ -37,14 +39,15 @@ static PLACE: LazyLock<Regex> = LazyLock::new(|| {
     ))
     .unwrap()
 });
-static ARROW: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*(?:-+>|→|⟶)\s*").unwrap());
+pub(crate) static ARROW: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\s*(?:-+>|→|⟶)\s*").unwrap());
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Flowchart {
     /// Who does the steps. Empty when the chart does not say.
     pub lanes: Vec<String>,
     pub steps: Vec<Step>,
-    arrows: Vec<Arrow>,
+    pub(crate) arrows: Vec<Arrow>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,24 +55,30 @@ pub struct Step {
     /// Empty for the start and the end.
     pub id: String,
     pub text: String,
+    /// What happens in a state without changing it.
+    pub(crate) inside: Vec<String>,
     /// 0 when there are no lanes.
-    lane: usize,
-    kind: Kind,
+    pub(crate) lane: usize,
+    pub(crate) kind: Kind,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     Start,
     Step,
     Decision,
     End,
+    /// These three are for state diagrams.
+    State,
+    First,
+    Last,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Arrow {
-    from: usize,
-    to: usize,
-    label: String,
+pub(crate) struct Arrow {
+    pub from: usize,
+    pub to: usize,
+    pub label: String,
 }
 
 /// A line of the text, before all steps are known.
@@ -362,6 +371,7 @@ fn build(
                 String::new()
             },
             text,
+            inside: Vec::new(),
             lane: lane.unwrap_or(0),
             kind,
         });
@@ -380,6 +390,7 @@ fn build(
             steps.push(Step {
                 id: String::new(),
                 text: if kind(key) == Kind::Start { START } else { END }.into(),
+                inside: Vec::new(),
                 lane,
                 kind: kind(key),
             });
