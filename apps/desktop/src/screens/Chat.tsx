@@ -1,4 +1,5 @@
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   api,
   type Change,
@@ -17,11 +18,29 @@ import {
   type Offered,
 } from "../api";
 import { blocks, fileName, follow, isPicture, lasted, recent, spentIn, summary, tokens, total, warning, withSkill, written, type Block } from "../logic";
+import { REVEAL } from "../find";
+import { nextSteps, type Next } from "../next";
 import { keepRules } from "../rules";
 import { keepTyped } from "../place";
 import { keepPrompt, loadPrompts, outlined, READY, type Prompt } from "../prompts";
 import { loadSettings } from "../settings";
-import { copy, copyRich, Dialog, FileIcon, Icon, Picture, Problem, ProjectFolder, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
+import {
+  copy,
+  copyRich,
+  Dialog,
+  FileIcon,
+  Icon,
+  Menu,
+  Picture,
+  Problem,
+  ProjectFolder,
+  Rich,
+  selected,
+  SkillIcon,
+  useContextMenu,
+  type IconName,
+  type Item,
+} from "../ui";
 import { Offer, Plan, Questions } from "./Cards";
 import { Composer } from "./Composer";
 import type { Shown } from "./Preview";
@@ -34,6 +53,9 @@ export const EMPTY: Draft = { text: "", files: [], quote: null, skill: null };
 
 /** A message that is sent when the AI is done with the one before. */
 export type Waiting = { id: string; message: Sent };
+
+/** So much is out of sight, in pixels, when the user is offered a way to the end. */
+const FAR = 200;
 
 export type Props = {
   folder: string;
@@ -65,6 +87,8 @@ export type Props = {
   onPrompt: (prompt: Prompt) => void;
   /** Goes to the page with all prompts. */
   onPrompts: () => void;
+  /** Puts what usually comes next into the field. */
+  onNext: (next: Next) => void;
   /** `rewind` is the entry of an earlier message to replace. While the AI is busy the message waits. */
   onSend: (message: Sent, rewind: number | null) => Promise<void>;
   /** Takes a message out of the queue, to send it now, to change it or to drop it. */
@@ -89,6 +113,10 @@ export function Chat(props: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   /** Whether the user is reading the end, which then stays in sight. */
   const atEnd = useRef(true);
+  /** Where the messages were the last time. The browser tells later than it happens that the user has moved them. */
+  const top = useRef(0);
+  /** Whether there is more below, or even something new since the user has left the end. */
+  const [below, setBelow] = useState<"more" | "new" | null>(null);
 
   useEffect(() => {
     setView((view) => (view?.conversation.id === id ? view : null));
@@ -96,6 +124,7 @@ export function Chat(props: Props) {
     if (!id) return;
     let current = true;
     atEnd.current = true;
+    setBelow(null);
     // Events can arrive before the conversation is loaded.
     let early: Progress[] | null = [];
     const load = async () => {
@@ -116,13 +145,33 @@ export function Chat(props: Props) {
     };
   }, [folder, id, turn]);
 
+  const goToEnd = () => {
+    const box = scroll.current!;
+    atEnd.current = true;
+    box.scrollTo({ top: box.scrollHeight });
+    top.current = box.scrollTop;
+  };
+  const look = () => {
+    const box = scroll.current!;
+    const rest = box.scrollHeight - box.scrollTop - box.clientHeight;
+    const way = box.scrollTop - top.current;
+    // Whoever goes up wants to read, however short the way is.
+    if (way !== 0) atEnd.current = rest < (way < 0 ? 2 : 60);
+    top.current = box.scrollTop;
+    setBelow((below) => (atEnd.current ? null : (below ?? (rest > FAR ? "more" : null))));
+  };
+  const stay = () => {
+    look();
+    if (atEnd.current) goToEnd();
+  };
   useEffect(() => {
-    if (atEnd.current) scroll.current?.scrollTo({ top: scroll.current.scrollHeight });
+    stay();
+    if (!atEnd.current) setBelow("new");
   }, [view]);
   // The preview takes room from the chat when it opens, and pictures come later than the words.
   useEffect(() => {
     const box = scroll.current!;
-    const observer = new ResizeObserver(() => atEnd.current && box.scrollTo({ top: box.scrollHeight }));
+    const observer = new ResizeObserver(stay);
     observer.observe(box);
     observer.observe(box.firstElementChild!);
     return () => observer.disconnect();
@@ -194,10 +243,19 @@ export function Chat(props: Props) {
     });
   const pick = (skill: Skill) => onDraft((draft) => withSkill(draft, skill, skills));
   const elsewhere = answering && answering !== id;
+  const next = view && !answering && !reverted && waiting.length === 0 && loadSettings().next ? nextSteps(view.conversation.entries, skills) : [];
 
   return (
     <div className={id ? "chat" : "chat fresh"}>
-      <div className="messages" ref={scroll} onScroll={({ currentTarget: box }) => (atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60)}>
+      <div
+        className="messages"
+        ref={scroll}
+        onScroll={look}
+        onWheel={({ deltaY }) => {
+          // Before the next words bring the end back.
+          if (deltaY < 0 && scroll.current!.scrollTop > 0) atEnd.current = false;
+        }}
+      >
         <div>
           {id ? (
             view && (
@@ -216,8 +274,26 @@ export function Chat(props: Props) {
           ) : (
             <h1>Bạn cần tài liệu gì cho {fileName(folder)}?</h1>
           )}
+          {next.length > 0 && (
+            <div className="next" role="group" aria-label="Bước tiếp theo">
+              <span className="muted">Tiếp theo</span>
+              {next.map((step) => (
+                <button key={step.title} title={step.text} onClick={() => props.onNext(step)}>
+                  {step.title}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
+      {below && (
+        <div className="below">
+          <button aria-label="Xuống cuối" title="Xuống cuối" onClick={goToEnd}>
+            {below === "new" && "Có phần mới"}
+            <Icon name="down" />
+          </button>
+        </div>
+      )}
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {asking && (
         <Dialog title="Đưa cả tài liệu trở lại?" onClose={() => setAsking(null)}>
@@ -293,6 +369,24 @@ export function Chat(props: Props) {
       </p>
       {!id && <Starts skills={skills} onPick={pick} onPrompt={props.onPrompt} onPrompts={props.onPrompts} />}
     </div>
+  );
+}
+
+/** Goes to one of the messages that the user has sent. */
+export function Asks({ folder, id }: { folder: string; id: string }) {
+  const goTo = (at: number) => {
+    const message = document.querySelector(`.messages [data-at="${at}"]`);
+    message?.scrollIntoView({ block: "start" });
+    message?.animate([{ opacity: 0.3 }, { opacity: 1 }], 800);
+  };
+  const items = async (): Promise<Item[]> => {
+    const { conversation } = await api.conversation(folder, id);
+    return conversation.entries.flatMap((entry, at) => (entry.kind === "user" ? [{ text: entry.text.trim().split("\n")[0]!, act: () => goTo(at) }] : []));
+  };
+  return (
+    <Menu label="Tới một tin nhắn của bạn" items={items}>
+      <Icon name="asked" />
+    </Menu>
   );
 }
 
@@ -454,10 +548,23 @@ const forMarked = (words: string, folder: string, onQuote: (text: string) => voi
       ]
     : [];
 
+/** Longer messages are folded, so that the answer is not far away. */
+const LONG = 1200;
+const MANY_LINES = 14;
+
 /** A message of the user, which can be changed and sent again. */
 function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: AskedProps) {
   const folder = useContext(ProjectFolder);
   const [text, setText] = useState<string | null>(null);
+  const long = block.text.length > LONG || block.text.split("\n").length > MANY_LINES;
+  const [whole, setWhole] = useState(false);
+  const words = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = words.current;
+    const show = () => flushSync(() => setWhole(true));
+    box?.addEventListener(REVEAL, show);
+    return () => box?.removeEventListener(REVEAL, show);
+  }, [text]);
   const [openMenu, menu] = useContextMenu("Việc với tin nhắn", (at) => [
     ...forMarked(selected(at), folder, onQuote),
     { text: "Sao chép tin nhắn", icon: "copy", act: () => void copy(block.text) },
@@ -478,7 +585,7 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
       onAgain(text);
     };
     return (
-      <div className="bubble editing">
+      <div className="bubble editing" data-at={block.at}>
         <textarea
           aria-label="Sửa tin nhắn"
           autoFocus
@@ -505,7 +612,7 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
     );
   }
   return (
-    <div className="asked" onContextMenu={openMenu}>
+    <div className="asked" data-at={block.at} onContextMenu={openMenu}>
       {menu}
       <div className="bubble">
         {block.skill && (
@@ -514,7 +621,14 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
           </span>
         )}
         {block.quote && <blockquote>{block.quote}</blockquote>}
-        <div>{block.text}</div>
+        <div ref={words} className={long && !whole ? "folded" : undefined}>
+          {block.text}
+        </div>
+        {long && (
+          <button className="quiet" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+            {whole ? "Thu gọn" : "Xem hết"}
+          </button>
+        )}
         {block.files.map((file) => (
           <button
             key={file}

@@ -25,6 +25,9 @@ pub struct Conversation {
     /// Kept at the top of the list.
     #[serde(default)]
     pub pinned: bool,
+    /// Put away until something new is said.
+    #[serde(default)]
+    pub archived: bool,
     pub entries: Vec<Entry>,
     /// How full the model's memory was after the last answer.
     #[serde(default)]
@@ -177,6 +180,7 @@ pub struct Heading {
     pub title: String,
     pub changed: u64,
     pub pinned: bool,
+    pub archived: bool,
 }
 
 /// A conversation in which some words were found.
@@ -196,6 +200,7 @@ impl Conversation {
                 _ => self.entries.push(Entry::Agent { text: text.clone() }),
             },
             Event::Entry { entry } => {
+                self.archived &= !matches!(entry, Entry::User { .. });
                 match self.plan().filter(|_| matches!(entry, Entry::Plan { .. })) {
                     Some(plan) => *plan = entry.clone(),
                     None => self.entries.push(entry.clone()),
@@ -302,6 +307,7 @@ impl Conversation {
         {
             self.id.clear();
             self.pinned = false;
+            self.archived = false;
         }
         self.entries.truncate(index);
         self.context = None;
@@ -409,12 +415,14 @@ impl Conversations {
                      title,
                      changed,
                      pinned,
+                     archived,
                      ..
                  }| Heading {
                     id,
                     title,
                     changed,
                     pinned,
+                    archived,
                 },
             )
             .collect();
@@ -571,17 +579,32 @@ mod tests {
     }
 
     #[test]
+    fn a_new_message_takes_a_conversation_out_of_the_archive() {
+        let mut conversation = Conversation {
+            archived: true,
+            ..Conversation::default()
+        };
+        let entry = agent("Xong.");
+        conversation.apply(&Event::Entry { entry });
+        assert!(conversation.archived);
+        let entry = user("Làm tiếp");
+        conversation.apply(&Event::Entry { entry });
+        assert!(!conversation.archived);
+    }
+
+    #[test]
     fn a_conversation_can_go_on_in_two_ways() {
         let conversation = Conversation {
             id: "a".into(),
             title: "SRS".into(),
             pinned: true,
+            archived: true,
             entries: vec![user("Một"), agent("1"), user("Hai"), agent("2")],
             ..Conversation::default()
         };
         let fork = conversation.fork(1).unwrap();
         assert_eq!(fork.title, "SRS (nhánh)");
-        assert!(fork.id.is_empty() && !fork.pinned);
+        assert!(fork.id.is_empty() && !fork.pinned && !fork.archived);
         assert_eq!(fork.entries, conversation.entries[..2]);
         assert_eq!(fork.fork(0).unwrap().title, "SRS (nhánh)");
         assert!(conversation.fork(4).is_err());

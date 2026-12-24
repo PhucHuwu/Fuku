@@ -49,6 +49,7 @@ const ACTS: [Act, string][] = [
 const KEYS: [string, string][] = [
   ["/", "Chọn skill hoặc prompt, khi ô nhập đang trống"],
   ["↑ và ↓", "Gọi lại tin nhắn đã gửi, khi ô nhập đang trống"],
+  ["Esc hai lần", "Dừng AI đang trả lời"],
   ["@", "Nhắc tới một file hoặc tài liệu"],
   ["Shift + Enter", "Xuống dòng"],
   ["Ctrl + và Ctrl −", "Phóng to, thu nhỏ chữ. Ctrl + 0 để về cỡ vừa"],
@@ -272,6 +273,9 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       ),
       toggle("Tự mở tài liệu AI đang viết", "Tài liệu hiện ở bên phải ngay khi AI bắt đầu viết.", settings.follow, (follow) => change({ follow })),
       toggle("Hiện sẵn từng bước AI làm", "Thấy ngay AI đọc file nào, tìm gì, không cần bấm mở.", settings.steps, (steps) => change({ steps })),
+      toggle("Gợi ý bước tiếp theo", "Sau khi viết xong tài liệu, Fuku gợi ý việc hay làm tiếp. Bấm vào thì câu yêu cầu nằm sẵn trong ô nhập.", settings.next, (next) =>
+        change({ next }),
+      ),
       toggle("Hiện số token dưới câu trả lời", "Input, output của mỗi câu trả lời và mất bao lâu.", settings.spent, (spent) => change({ spent })),
       toggle(
         "Đoạn dán dài thành file",

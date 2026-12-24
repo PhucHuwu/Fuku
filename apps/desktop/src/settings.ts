@@ -46,6 +46,8 @@ export type Settings = {
   spelling: boolean;
   /** Says under each answer what it has taken. */
   spent: boolean;
+  /** Offers what usually comes after a document. */
+  next: boolean;
   /** Lets a new message stop the answer that is being written, instead of waiting. */
   interrupt: boolean;
   /** Attaches a long text as a file when it is pasted. */
@@ -81,6 +83,7 @@ export const USUAL: Settings = {
   broad: false,
   spelling: false,
   spent: true,
+  next: true,
   interrupt: false,
   longAsFile: true,
   budget: 0,

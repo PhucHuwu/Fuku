@@ -74,6 +74,7 @@ fn main() {
             commands::delete_conversation,
             commands::rename_conversation,
             commands::pin_conversation,
+            commands::archive_conversation,
             commands::search_conversations,
             commands::search_documents,
             commands::search_files,

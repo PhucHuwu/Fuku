@@ -786,6 +786,116 @@ try {
   await page.see("Đã ghim");
   await picture("pinned");
 
+  step("keep conversations in order");
+  const past = (name) => `//nav//div[@class="past"][.//button[@title="${name}"]]`;
+  const more = (name) => page.clickOn(`${past(name)}//button[@aria-haspopup]`);
+  const [srs, payment, branch] = ["Viết SRS cho dự án này", question, "Viết hướng dẫn sử dụng (nhánh)"];
+  const none = async (selector) => {
+    const there = `return Boolean(document.querySelector(${JSON.stringify(selector)}))`;
+    for (let tries = 0; await page.script(there); tries++) {
+      assert(tries < 50, `${selector} is gone`);
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  };
+  // What usually comes next waits in the field, with its skill.
+  await page.clickOn('//*[@role="group"][@aria-label="Bước tiếp theo"]//button[text()="Viết test case"]');
+  assert.equal(await typed(), "Viết test case cho SRS.docx");
+  await page.see("Skill: Viết test case");
+  await picture("next-steps");
+  await page.clickOn('//div[@class="attached"]//button');
+  await page.type(message, "\uE009a\uE000\uE003");
+  // An answer that the user has not seen.
+  const seen = '//*[@role="img"][@aria-label="Chưa đọc"]';
+  await page.type(message, "Kể chuyện ngắn");
+  await page.clickOn(send);
+  await page.find('//button[@aria-label="Dừng"]');
+  await page.clickOn(`${past(payment)}//button[@title]`);
+  await page.find(`${past(srs)}${seen}`);
+  await picture("unread");
+  await page.clickOn(`${past(srs)}//button[@title]`);
+  await none("nav .new");
+  await more(srs);
+  await item("Đánh dấu chưa đọc");
+  await page.find(`${past(srs)}${seen}`);
+  await more(srs);
+  await item("Đánh dấu đã đọc");
+  await none("nav .new");
+  // Whatever is typed goes to the AI. Esc twice stops it.
+  await page.type('//nav//button[contains(., "Tìm kiếm")]', "k");
+  assert.equal(await typed(), "k");
+  await page.type(message, "\uE009a\uE000\uE003");
+  await page.type(message, "Kể chuyện dài");
+  await page.clickOn(send);
+  await page.see("Ngày xưa có một dự án phần mềm. Ngày xưa");
+  await page.script('document.querySelector(".messages").scrollTo({ top: 0 })');
+  await page.find('//button[@aria-label="Xuống cuối"][contains(., "Có phần mới")]');
+  await picture("new-below");
+  assert(await page.script('return document.querySelector(".messages").scrollTop < 40'), "new words do not pull the reader away");
+  await page.type(message, "\uE00C");
+  await page.see("Bấm Esc lần nữa để dừng AI");
+  await page.type(message, "\uE00C");
+  await page.find(send);
+  await page.clickOn('//button[@aria-label="Xuống cuối"]');
+  await page.see("Bạn đã dừng câu trả lời này.");
+  await none(".below");
+  // Goes to a message far up, and back to the end.
+  await page.clickOn('//button[@aria-label="Tới một tin nhắn của bạn"]');
+  await page.find('(//*[@role="menuitem"])[3]');
+  await picture("asked");
+  await item(srs);
+  await page.find('//button[@aria-label="Xuống cuối"]');
+  assert(await page.script('return document.querySelector(".messages").scrollTop < 40'), "the first message is in sight");
+  await picture("below");
+  await page.clickOn('//button[@aria-label="Xuống cuối"]');
+  await none(".below");
+  // A long message is folded.
+  await page.script(`
+    const field = document.querySelector('textarea[aria-label="Tin nhắn"]');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, "Việc kế tiếp" + "\\nviệc".repeat(15));
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  `);
+  await page.clickOn(send);
+  await page.see("Đã làm việc kế tiếp.");
+  await page.find(send);
+  await page.find('//button[@aria-expanded="false"][text()="Xem hết"]');
+  await picture("folded");
+  await page.click("Xem hết");
+  await page.click("Thu gọn");
+  // Put away, and back again.
+  const archive = '//nav//details[contains(., "Đã lưu trữ")]';
+  await more(branch);
+  await item("Lưu trữ");
+  await page.see(`Đã lưu trữ “${branch}”`);
+  await page.find(`${archive}${past(branch).replace("//nav", "")}`);
+  await page.click("Hoàn tác");
+  await page.find(`//nav//section${past(branch).replace("//nav", "")}`);
+  await none("nav details");
+  await more(branch);
+  await item("Chọn nhiều");
+  await page.clickOn(`//nav//label[@title="${payment}"]`);
+  await page.find('//*[@role="toolbar"][contains(., "Đã chọn 2")]');
+  await picture("many");
+  const many = (name) => page.clickOn(`//*[@role="toolbar"]//button[@aria-label="${name}"]`);
+  await many("Lưu trữ");
+  await page.see("Đã lưu trữ 2 cuộc trò chuyện");
+  await page.clickOn(`${archive}/summary`);
+  await picture("archived");
+  // Something new takes it out again.
+  await page.clickOn(`${past(payment)}//button[@title]`);
+  await page.type(message, "Việc kế tiếp");
+  await page.clickOn(send);
+  await page.find(`//nav//section${past(payment).replace("//nav", "")}`);
+  await page.find(send);
+  await more(branch);
+  await item("Chọn nhiều");
+  await page.clickOn(`//nav//label[@title="${payment}"]`);
+  await many("Xóa các cuộc đã chọn");
+  await page.see("Đã xóa 2 cuộc trò chuyện");
+  await page.see("Bạn cần tài liệu gì cho Đặt lịch khám?");
+  await page.click("Hoàn tác");
+  await page.find(past(payment));
+  await page.find(past(branch));
+
   step("other pages");
   await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
   await picture("settings");

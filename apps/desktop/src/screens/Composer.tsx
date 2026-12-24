@@ -308,6 +308,7 @@ export function Composer(props: ComposerProps) {
             event.preventDefault();
             onSend();
           } else if (event.key === "Escape" && offered.length > 0) {
+            event.stopPropagation();
             // The caret at another place ends the offer.
             if (named) setCaret(0);
             else change({ text: "" });
