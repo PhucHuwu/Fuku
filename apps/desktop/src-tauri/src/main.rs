@@ -118,6 +118,7 @@ fn main() {
             commands::paste_picture,
             commands::comments,
             commands::save_comments,
+            commands::documents,
             commands::outdated,
             commands::outdated_sources,
             commands::confirm_sources,

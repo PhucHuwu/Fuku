@@ -1,12 +1,16 @@
+import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import { api, type Deleted, type Found } from "../api";
-import { day, fileName, splitName } from "../logic";
+import { api, type Deleted, type Found, type Listed } from "../api";
+import { FILE_KINDS, fileName, fold, kindOf, splitName, weight, when, type FileKind } from "../logic";
 import { askWhere } from "../settings";
-import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type Item } from "../ui";
+import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type IconName, type Item } from "../ui";
+import { Shelf, Tabs } from "../shelf";
 import type { Shown } from "./Preview";
 import { moveUnsaved } from "./Review";
 
-const MOST_SHOWN = 300;
+type Part = "documents" | "files" | "trash";
+/** All of them are as high, so that the page fits the window. */
+const ROW = { width: 330, height: 62 };
 
 type Props = {
   folder: string;
@@ -22,25 +26,40 @@ type Props = {
 
 export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onChat }: Props) {
   const [files, setFiles] = useState<Found[] | null>(null);
+  const [listed, setListed] = useState<Listed[] | null>(null);
+  const [chosen, setPart] = useState<Part | null>(null);
   const [filter, setFilter] = useState("");
+  const [kind, setKind] = useState<FileKind | "">("");
+  const [byName, setByName] = useState(false);
   const [problem, setProblem] = useState("");
   const [naming, setNaming] = useState<string | null>(null);
   const [outdated, setOutdated] = useState<Record<string, number>>({});
   const [trash, setTrash] = useState<Deleted[]>([]);
   const [exported, setExported] = useState<{ file: string; problems: string[] } | null>(null);
+  const loadFiles = () => api.files(folder).then(setFiles, (error) => setProblem(String(error)));
+  useEffect(() => void loadFiles(), [folder]);
+  // These follow the documents.
   useEffect(() => {
-    api.files(folder).then(setFiles, (error) => setProblem(String(error)));
-  }, [folder]);
-  // Both follow the documents.
-  useEffect(() => {
+    api.documents(folder).then(setListed, (error) => setProblem(String(error)));
     api.outdated(folder).then(
       (found) => setOutdated(Object.fromEntries(found)),
       () => undefined,
     );
     api.trash(folder).then(setTrash, () => undefined);
   }, [folder, documents]);
-  const wanted = filter.trim().toLowerCase().normalize();
-  const found = files?.filter((file) => file.path.toLowerCase().normalize().includes(wanted)) ?? [];
+  // Someone who has written nothing yet sees what there is to start from. An emptied trash goes away.
+  const part = chosen === "trash" && trash.length === 0 ? "documents" : (chosen ?? (documents.length > 0 ? "documents" : "files"));
+  const words = fold(filter).split(/\s+/).filter(Boolean);
+  const fits = (name: string) => (!kind || kindOf(name) === kind) && words.every((word) => fold(name).includes(word));
+  const sorted = <T extends { changed: number }>(all: T[], nameOf: (one: T) => string) =>
+    all.filter((one) => fits(nameOf(one))).sort((a, b) => (byName ? 0 : b.changed - a.changed) || nameOf(a).localeCompare(nameOf(b), "vi", { numeric: true }));
+  // Those whose sources have changed come first, as they need the user.
+  const written = sorted(listed ?? [], (one) => one.name).sort((a, b) => (byName ? 0 : Number(b.name in outdated) - Number(a.name in outdated)));
+  const found = sorted(files ?? [], (one) => one.path);
+  const gone = trash.filter((one) => fits(one.name));
+  const names = part === "documents" ? (listed ?? []).map(({ name }) => name) : part === "files" ? (files ?? []).map(({ path }) => path) : trash.map(({ name }) => name);
+  const kinds = (Object.keys(FILE_KINDS) as FileKind[]).filter((kind) => names.some((name) => kindOf(name) === kind));
+  const current = [part, filter, kind, byName].join("|");
 
   /** `work` returns the name that the document has afterwards. */
   async function change(name: string, work: () => Promise<string | null>) {
@@ -68,6 +87,11 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
       const file = await askWhere(`Tài liệu ${fileName(folder)}.zip`, "File nén");
       if (file) setExported({ file, problems: await api.exportAll(folder, file) });
     });
+  const bring = () =>
+    attempt(async () => {
+      for (const file of (await open({ multiple: true, title: "Thêm file vào dự án" })) ?? []) await api.attach(folder, file);
+      await loadFiles();
+    });
   const bringBack = (one: Deleted) =>
     attempt(async () => {
       const [kind, name] = await api.bringBack(folder, one.id);
@@ -84,115 +108,186 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
     });
 
   return (
-    <div className="page">
-      <h1>Tài liệu</h1>
-      {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
-      <section className="group">
-        <div className="title">
-          <h2>Đã viết trong Fuku</h2>
-          {documents.length > 1 && (
-            <button className="quiet" onClick={() => void exportAll()}>
+    <div className="page fit">
+      <header className="top">
+        <div>
+          <h1>Tài liệu</h1>
+          <p className="muted">
+            {part === "documents"
+              ? "Tài liệu AI đã viết. Bấm để xem, sửa hoặc xuất ra Word, Excel, PDF."
+              : part === "files"
+                ? "File có sẵn trong thư mục dự án mà AI dùng làm nguồn. Fuku không sửa chúng."
+                : "Tài liệu và cuộc trò chuyện đã xóa. Giữ 30 ngày."}
+          </p>
+        </div>
+        <div className="actions">
+          {part === "documents" && documents.length > 1 && (
+            <button onClick={() => void exportAll()}>
               <Icon name="export" /> Xuất tất cả
             </button>
           )}
-        </div>
-        {exported && (
-          <div className={exported.problems.length > 0 ? "notice" : "notice good"}>
-            <div>
-              Đã lưu {fileName(exported.file)}.{exported.problems.length > 0 && ` Chưa xuất được: ${exported.problems.join(" ")}`}
-            </div>
-            <button className="quiet" onClick={() => setExported(null)}>
-              Đóng
+          {part === "files" && (
+            <button title="Chép file vào thư mục dự án để AI đọc được" onClick={() => void bring()}>
+              <Icon name="attach" /> Thêm file
             </button>
-          </div>
+          )}
+          {part === "trash" && <Delete text="Dọn sạch" label="Dọn sạch thùng rác" onDelete={() => void forget(api.emptyTrash(folder))} />}
+        </div>
+      </header>
+      <div className="filters">
+        <Tabs
+          label="Phần tài liệu"
+          chosen={part}
+          onChoose={(part) => {
+            setPart(part);
+            setKind("");
+          }}
+          tabs={[
+            { id: "documents", name: "Đã viết", count: documents.length },
+            { id: "files", name: "File của dự án", count: files?.length },
+            ...(trash.length > 0 ? [{ id: "trash" as const, name: "Thùng rác", count: trash.length }] : []),
+          ]}
+        />
+        <input type="search" aria-label="Tìm file" placeholder="Tìm theo tên" value={filter} onChange={(event) => setFilter(event.target.value)} />
+        {(kinds.length > 1 || kind) && (
+          <select aria-label="Loại file" value={kind} onChange={(event) => setKind(event.target.value as FileKind | "")}>
+            <option value="">Mọi loại</option>
+            {kinds.map((kind) => (
+              <option key={kind} value={kind}>
+                {FILE_KINDS[kind]}
+              </option>
+            ))}
+          </select>
         )}
-        {documents.length === 0 && <p className="muted">Chưa có tài liệu nào. Hãy nhờ AI viết trong cuộc trò chuyện.</p>}
-        <ul className="list">
-          {documents.map((name) => (
-            <Row
-              key={name}
-              label={`Tùy chọn cho ${name}`}
-              items={[
-                { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
-                { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
-                { text: "Xóa", icon: "trash", act: () => void change(name, () => onDelete(name).then(() => null)) },
-              ]}
-            >
-              {naming === name ? (
-                <NameInput
-                  value={splitName(name)[0]}
-                  onDone={(next) => {
-                    setNaming(null);
-                    if (next) void change(name, () => api.renameDocument(folder, name, next + splitName(name)[1]).then(() => next + splitName(name)[1]));
-                  }}
-                />
-              ) : (
-                <button className="open" onClick={() => onShow({ kind: "document", name, version: null })}>
-                  <FileIcon path={name} /> <strong>{name}</strong>
-                  {outdated[name] && (
-                    <span className="tag late" title={`${outdated[name]} nguồn đã đổi từ khi viết`}>
-                      Nguồn đã đổi
-                    </span>
-                  )}
-                </button>
-              )}
-            </Row>
-          ))}
-        </ul>
-      </section>
-      <section className="group">
-        <h2>File của dự án</h2>
-        <input type="search" aria-label="Tìm file" placeholder="Tìm theo tên file" value={filter} onChange={(event) => setFilter(event.target.value)} />
-        {files && found.length === 0 && <p className="muted">Không có file nào.</p>}
-        <ul className="files">
-          {found.slice(0, MOST_SHOWN).map(({ path }) => (
-            <li key={path}>
-              <button className="quiet" onClick={() => onShow({ kind: "file", path })}>
-                <FileIcon path={path} /> <span>{path}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {found.length > MOST_SHOWN && <p className="muted">Còn {found.length - MOST_SHOWN} file nữa. Gõ tên để tìm.</p>}
-      </section>
-      {trash.length > 0 && (
-        <section className="group" aria-label="Thùng rác">
-          <div className="title">
-            <h2>Thùng rác</h2>
-            <span className="muted">Giữ 30 ngày</span>
-            <Delete text="Dọn sạch" label="Dọn sạch thùng rác" onDelete={() => void forget(api.emptyTrash(folder))} />
+        {part !== "trash" && (
+          <select aria-label="Sắp xếp" value={byName ? "name" : "time"} onChange={(event) => setByName(event.target.value === "name")}>
+            <option value="time">Mới sửa trước</option>
+            <option value="name">Theo tên</option>
+          </select>
+        )}
+      </div>
+      {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
+      {exported && (
+        <div className={exported.problems.length > 0 ? "notice" : "notice good"}>
+          <div>
+            Đã lưu {fileName(exported.file)}.{exported.problems.length > 0 && ` Chưa xuất được: ${exported.problems.join(" ")}`}
           </div>
-          <ul className="list">
-            {trash.map((one) => (
-              <li key={one.id}>
-                <span className="gone">
+          <button className="quiet" onClick={() => setExported(null)}>
+            Đóng
+          </button>
+        </div>
+      )}
+      {part === "documents" ? (
+        !listed ? null : written.length === 0 ? (
+          <Nothing icon="document" text={listed.length > 0 ? "Không có tài liệu nào như vậy." : "Chưa có tài liệu nào. Hãy nhờ AI viết trong cuộc trò chuyện."} />
+        ) : (
+          <Shelf key={current} label="Đã viết trong Fuku" items={written} keyOf={(one) => one.name} width={330} height={106} dense={ROW.height}>
+            {({ name, version, changed, chapters }) => (
+              <Row
+                about={chapters.join(" · ") || "Chưa chia mục."}
+                label={`Tùy chọn cho ${name}`}
+                items={[
+                  { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
+                  { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
+                  { text: "Xóa", icon: "trash", act: () => void change(name, () => onDelete(name).then(() => null)) },
+                ]}
+              >
+                {naming === name ? (
+                  <NameInput
+                    value={splitName(name)[0]}
+                    onDone={(next) => {
+                      setNaming(null);
+                      if (next) void change(name, () => api.renameDocument(folder, name, next + splitName(name)[1]).then(() => next + splitName(name)[1]));
+                    }}
+                  />
+                ) : (
+                  <button className="open" title={name} onClick={() => onShow({ kind: "document", name, version: null })}>
+                    <FileIcon path={name} />
+                    <span>
+                      <strong>{name}</strong>
+                      <span className="muted">
+                        Bản {version}
+                        {changed > 0 && ` · sửa ${when(changed)}`}
+                      </span>
+                    </span>
+                    {outdated[name] && (
+                      <span className="tag late" title={`${outdated[name]} nguồn đã đổi từ khi viết`}>
+                        Nguồn đã đổi
+                      </span>
+                    )}
+                  </button>
+                )}
+              </Row>
+            )}
+          </Shelf>
+        )
+      ) : part === "files" ? (
+        !files ? null : found.length === 0 ? (
+          <Nothing icon="folder" text={files.length > 0 ? "Không có file nào như vậy." : "Thư mục dự án chưa có file nào. Bấm Thêm file để đưa tài liệu vào."} />
+        ) : (
+          <Shelf key={current} label="File của dự án" items={found} keyOf={(one) => one.path} {...ROW}>
+            {({ path, size, changed }) => (
+              <div className="row">
+                <button className="open" title={path} onClick={() => onShow({ kind: "file", path })}>
+                  <FileIcon path={path} />
+                  <span>
+                    <strong>{fileName(path)}</strong>
+                    <span className="muted">
+                      {[path.slice(0, -fileName(path).length - 1), weight(size), changed > 0 && `sửa ${when(changed)}`].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                </button>
+              </div>
+            )}
+          </Shelf>
+        )
+      ) : (
+        <section className="fill" aria-label="Thùng rác">
+          <Shelf key={current} label="Đã xóa" items={gone} keyOf={(one) => one.id} {...ROW}>
+            {(one) => (
+              <div className="row">
+                <span className="gone" title={one.name}>
                   {one.kind === "document" ? <FileIcon path={one.name} /> : <Icon name="talk" />}
                   <span>
                     {one.name}
-                    <small className="muted">Xóa {day(one.deleted)}</small>
+                    <small className="muted">Xóa {when(one.deleted)}</small>
                   </span>
                 </span>
                 <button onClick={() => void bringBack(one)}>Khôi phục</button>
                 <Delete label={`Xóa hẳn ${one.name}`} onDelete={() => void forget(api.deleteForGood(folder, one.id))} />
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          </Shelf>
         </section>
       )}
     </div>
   );
 }
 
-/** Something in a list whose options open with a button or the right button of the mouse. */
-function Row({ label, items, children }: { label: string; items: Item[]; children: React.ReactNode }) {
+function Nothing({ icon, text }: { icon: IconName; text: string }) {
+  return (
+    <div className="nothing">
+      <Icon name={icon} />
+      <p>{text}</p>
+    </div>
+  );
+}
+
+/** A document, whose options open with a button or the right button of the mouse. */
+function Row({ label, about, items, children }: { label: string; about: string; items: Item[]; children: React.ReactNode }) {
   const [openMenu, menu] = useContextMenu(label, () => items);
   return (
-    <li onContextMenu={openMenu}>
+    <div className="ware" onContextMenu={openMenu}>
       {menu}
-      {children}
-      <Menu label={label} items={items}>
-        <Icon name="more" />
-      </Menu>
-    </li>
+      <header>
+        {children}
+        <Menu label={label} items={items}>
+          <Icon name="more" />
+        </Menu>
+      </header>
+      <p className="muted" title={about}>
+        {about}
+      </p>
+    </div>
   );
 }

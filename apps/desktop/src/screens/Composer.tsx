@@ -86,7 +86,13 @@ export function Composer(props: ComposerProps) {
             .map((text) => ({ key: `r ${text}`, icon: <Icon name="remember" />, title: text, note: "Yêu cầu đã lưu", act: () => change({ text }) })),
           ...skills
             .filter((skill) => fold(`${skill.title} ${skill.id}`).includes(fold(wanted)))
-            .map((skill) => ({ key: skill.id, icon: <SkillIcon id={skill.id} />, title: skill.title, note: skill.description, act: () => pick(skill) })),
+            .map((skill) => ({
+              key: skill.id,
+              icon: <SkillIcon id={skill.id} title={skill.title} />,
+              title: skill.title,
+              note: skill.description,
+              act: () => pick(skill),
+            })),
         ]
       : named
         ? [

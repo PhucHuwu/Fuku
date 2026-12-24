@@ -15,11 +15,14 @@ type SourcesProps = {
   onAsk: (text: string) => void;
   onShow: (shown: Extract<Shown, { kind: "file" }>) => void;
   /** The document has a new version. */
+  /** The document has a new version. */
   onChange: () => void;
+  /** The document is still right. */
+  onConfirm: () => Promise<unknown>;
 };
 
 /** Tells that sources have changed since the document was written. */
-export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange }: SourcesProps) {
+export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange, onConfirm }: SourcesProps) {
   const [outdated, setOutdated] = useState<Outdated[]>([]);
   const [again, setAgain] = useState(0);
   useEffect(() => {
@@ -94,7 +97,14 @@ export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange
         {changed > 0 && (
           <button
             title="Tài liệu không cần sửa. Fuku ghi nhớ nội dung mới của các nguồn."
-            onClick={() => void attempt(() => api.confirmSources(folder, name).then(() => setAgain((count) => count + 1)))}
+            onClick={() =>
+              void attempt(() =>
+                api.confirmSources(folder, name).then(() => {
+                  setAgain((count) => count + 1);
+                  return onConfirm();
+                }),
+              )
+            }
           >
             Vẫn đúng
           </button>

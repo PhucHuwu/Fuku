@@ -1,8 +1,10 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Face } from "../brands";
 import { api, type Added, type Extension } from "../api";
 import { fileName, findExtensions, membersOf } from "../logic";
-import { Delete, Dialog, Icon, Menu, Problem, SkillIcon, Spinner, type IconName } from "../ui";
+import { Delete, Dialog, Icon, Menu, Problem, Spinner, type IconName } from "../ui";
+import { Shelf, Tabs } from "../shelf";
 
 type Kind = Extension["kind"];
 
@@ -26,6 +28,7 @@ export function Market({ folder, onChange }: Props) {
   const [mine, setMine] = useState(false);
   const [kind, setKind] = useState<Kind | null>(null);
   const [wanted, setWanted] = useState("");
+  const [category, setCategory] = useState("");
   const [shown, setShown] = useState<string | null>(null);
   const [bringing, setBringing] = useState<Way | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -63,8 +66,15 @@ export function Market({ folder, onChange }: Props) {
     setWanted("");
   };
 
-  const items = findExtensions(all ?? [], { mine, kind, wanted });
-  const count = all?.filter((one) => one.installed && one.origin !== "built-in").length;
+  const order = ({ kind }: Extension) => KINDS.findIndex((one) => one.kind === kind);
+  const found = findExtensions(all ?? [], { mine, kind, wanted }).sort((a, b) => order(a) - order(b));
+  const categories = [...new Set(findExtensions(all ?? [], { mine, kind, wanted: "" }).map((one) => one.category))]
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b, "vi"));
+  // A group that is not in this part of the shop does not hide everything.
+  const chosen = categories.includes(category) ? category : "";
+  const items = found.filter((one) => !chosen || one.category === chosen);
+  const many = (kind: Kind | null) => findExtensions(all ?? [], { mine, kind, wanted }).length;
   const detail = all?.find((one) => one.key === shown);
   const card = (one: Extension) => (
     <Card
@@ -79,33 +89,12 @@ export function Market({ folder, onChange }: Props) {
   );
 
   return (
-    <div className="page market">
-      <header>
-        <h1>Kho tiện ích</h1>
-        <p className="lead">Thêm kỹ năng, kết nối dịch vụ và bộ tiện ích cho AI. Mỗi thứ dùng cho riêng dự án này hoặc cho mọi dự án.</p>
-      </header>
-      <div className="filters">
-        <div className="roles" role="radiogroup" aria-label="Phần của kho">
-          <button role="radio" aria-checked={!mine} onClick={() => setMine(false)}>
-            Khám phá
-          </button>
-          <button role="radio" aria-checked={mine} onClick={() => setMine(true)}>
-            Đã cài{count ? ` (${count})` : ""}
-          </button>
+    <div className="page fit market">
+      <header className="top">
+        <div>
+          <h1>Kho tiện ích</h1>
+          <p className="muted">Kỹ năng, kết nối dịch vụ và bộ tiện ích cho AI. Dùng cho riêng dự án này hoặc cho mọi dự án.</p>
         </div>
-        <div className="roles" role="radiogroup" aria-label="Loại">
-          <button role="radio" aria-checked={kind === null} onClick={() => setKind(null)}>
-            Tất cả
-          </button>
-          {KINDS.map((one) => (
-            <button key={one.kind} role="radio" aria-checked={kind === one.kind} onClick={() => setKind(one.kind)}>
-              {one.name}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="filters">
-        <input type="search" aria-label="Tìm trong kho" placeholder="Tìm theo tên hoặc việc cần làm" value={wanted} onChange={(event) => setWanted(event.target.value)} />
         <Menu
           label="Thêm từ nguồn khác"
           className="other"
@@ -119,6 +108,32 @@ export function Market({ folder, onChange }: Props) {
         >
           <Icon name="attach" /> Thêm từ nguồn khác
         </Menu>
+      </header>
+      <div className="filters">
+        <Tabs
+          label="Phần của kho"
+          chosen={mine ? "mine" : "shop"}
+          onChoose={(part) => setMine(part === "mine")}
+          tabs={[
+            { id: "shop", name: "Khám phá" },
+            { id: "mine", name: "Đã cài", count: all?.filter((one) => one.installed && one.origin !== "built-in").length },
+          ]}
+        />
+        <Tabs
+          label="Loại"
+          chosen={kind ?? "all"}
+          onChoose={(kind) => setKind(kind === "all" ? null : kind)}
+          tabs={[{ id: "all" as const, name: "Tất cả", count: many(null) }, ...KINDS.map(({ kind, name }) => ({ id: kind, name, count: many(kind) }))]}
+        />
+      </div>
+      <div className="filters">
+        <input type="search" aria-label="Tìm trong kho" placeholder="Tìm theo tên hoặc việc cần làm" value={wanted} onChange={(event) => setWanted(event.target.value)} />
+        <select aria-label="Nhóm" value={chosen} onChange={(event) => setCategory(event.target.value)}>
+          <option value="">Mọi nhóm</option>
+          {categories.map((one) => (
+            <option key={one}>{one}</option>
+          ))}
+        </select>
       </div>
       {problem && !detail && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {done && (
@@ -133,16 +148,9 @@ export function Market({ folder, onChange }: Props) {
       ) : items.length === 0 ? (
         <p className="muted">{mine && !wanted ? "Chưa cài thêm gì. Chọn Khám phá để xem kho." : "Không tìm thấy. Thử từ khác, hoặc thêm từ nguồn khác."}</p>
       ) : (
-        KINDS.map(({ kind, name }) => {
-          const some = items.filter((one) => one.kind === kind);
-          if (some.length === 0) return null;
-          return (
-            <section key={kind} className="group" aria-label={name}>
-              <h2>{name}</h2>
-              <div className="cards">{some.map(card)}</div>
-            </section>
-          );
-        })
+        <Shelf key={[mine, kind, wanted, chosen].join("|")} label="Kho tiện ích" items={items} keyOf={(one) => one.key} width={290} height={112}>
+          {card}
+        </Shelf>
       )}
       {detail && (
         <Detail
@@ -184,15 +192,6 @@ export function Market({ folder, onChange }: Props) {
 
 const idOf = (key: string) => key.slice(key.indexOf("/") + 1);
 
-function Face({ one }: { one: Extension }) {
-  if (one.kind === "skill") return <SkillIcon id={idOf(one.key)} />;
-  return (
-    <span className="tile">
-      <Icon name={one.kind === "plugin" ? "bundle" : one.service?.way === "library" ? "library" : "connect"} />
-    </span>
-  );
-}
-
 /** Who made it, in a few words. */
 const maker = ({ origin, author }: Extension) => (origin === "built-in" ? "Có sẵn" : author || (origin === "fuku" ? "Fuku" : "Bạn thêm"));
 
@@ -217,16 +216,14 @@ type CardProps = AddProps & { onOpen: () => void; onSwitch: (on: boolean) => voi
 function Card({ one, folder, busy, onOpen, onAdd, onSwitch }: CardProps) {
   return (
     <article className="ware" aria-label={one.title}>
-      <button className="open" onClick={onOpen}>
-        <Face one={one} />
-        <span>
-          <strong>{one.title}</strong>
-          <span className="muted">{maker(one)}</span>
-        </span>
-      </button>
-      <p className="muted">{one.description}</p>
-      <footer>
-        <span className="muted">{needs(one) ? <span className="tag warn">Cần kết nối</span> : one.installed ? where(one, folder) : one.category}</span>
+      <header>
+        <button className="open" onClick={onOpen}>
+          <Face one={one} />
+          <span>
+            <strong title={one.title}>{one.title}</strong>
+            <span className="muted">{[maker(one), one.installed && !needs(one) ? where(one, folder) : one.category].filter(Boolean).join(" · ")}</span>
+          </span>
+        </button>
         {!one.installed ? (
           <Add one={one} folder={folder} busy={busy} onAdd={onAdd} />
         ) : busy ? (
@@ -244,7 +241,10 @@ function Card({ one, folder, busy, onOpen, onAdd, onSwitch }: CardProps) {
             />
           </label>
         )}
-      </footer>
+      </header>
+      <p className="muted" title={one.description}>
+        {one.description}
+      </p>
     </article>
   );
 }

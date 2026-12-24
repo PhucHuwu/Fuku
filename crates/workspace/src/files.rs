@@ -3,10 +3,10 @@
 use std::{
     collections::HashMap,
     fmt::Write as _,
-    fs,
+    fs::{self, Metadata},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
-    time::SystemTime,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use fuku_engine::Answer;
@@ -64,6 +64,14 @@ pub struct Found {
     /// Relative to the project, with forward slashes.
     pub path: String,
     pub size: u64,
+    /// Seconds since 1970, or 0 when the system does not tell.
+    pub changed: u64,
+}
+
+pub(crate) fn changed(data: &Metadata) -> u64 {
+    let time = data.modified().ok();
+    time.and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |time| time.as_secs())
 }
 
 impl Files {
@@ -122,9 +130,13 @@ impl Files {
             .filter(|entry| entry.file_type().is_file());
         entries
             .take(MOST_FILES)
-            .map(|entry| Found {
-                path: self.relative(entry.path()),
-                size: entry.metadata().map_or(0, |data| data.len()),
+            .map(|entry| {
+                let data = entry.metadata().ok();
+                Found {
+                    path: self.relative(entry.path()),
+                    size: data.as_ref().map_or(0, Metadata::len),
+                    changed: data.as_ref().map_or(0, changed),
+                }
             })
             .collect()
     }

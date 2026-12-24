@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import {
   api,
   type Change,
@@ -16,8 +16,9 @@ import {
   type Usage,
 } from "../api";
 import { blocks, fileName, follow, isPicture, lasted, recent, spentIn, summary, tokens, total, warning, written, type Block } from "../logic";
+import { keepRules } from "../rules";
 import { keepRequest, loadRequests, loadSettings } from "../settings";
-import { copy, copyRich, Dialog, FileIcon, Icon, Picture, Problem, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
+import { copy, copyRich, Dialog, FileIcon, Icon, Picture, Problem, ProjectFolder, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
 import { Plan, Questions } from "./Cards";
 import { Composer } from "./Composer";
 import type { Shown } from "./Preview";
@@ -306,7 +307,7 @@ function Starts({ skills, onPick }: { skills: Skill[]; onPick: (skill: Skill) =>
           .filter((skill) => skill.role === role)
           .map((skill) => (
             <button key={skill.id} title={skill.description} onClick={() => onPick(skill)}>
-              <SkillIcon id={skill.id} />
+              <SkillIcon id={skill.id} title={skill.title} />
               <span>
                 <strong>{skill.title}</strong>
                 <span className="muted">{skill.description}</span>
@@ -409,19 +410,21 @@ type AskedProps = {
 };
 
 /** What can be done with the marked words of a message. */
-const forMarked = (words: string, onQuote: (text: string) => void): Item[] =>
+const forMarked = (words: string, folder: string, onQuote: (text: string) => void): Item[] =>
   words
     ? [
         { text: "Sao chép phần đã chọn", icon: "copy", act: () => void copy(words) },
         { text: "Hỏi về phần đã chọn", icon: "quote", act: () => onQuote(words) },
+        { text: "Thêm vào quy ước dự án", note: "AI làm theo trong mọi cuộc trò chuyện", icon: "notes", act: () => void keepRules(folder, words).catch(console.warn) },
       ]
     : [];
 
 /** A message of the user, which can be changed and sent again. */
 function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: AskedProps) {
+  const folder = useContext(ProjectFolder);
   const [text, setText] = useState<string | null>(null);
   const [openMenu, menu] = useContextMenu("Việc với tin nhắn", (at) => [
-    ...forMarked(selected(at), onQuote),
+    ...forMarked(selected(at), folder, onQuote),
     { text: "Sao chép tin nhắn", icon: "copy", act: () => void copy(block.text) },
     ...(onAgain
       ? [
@@ -565,9 +568,10 @@ type AnswerProps = {
 };
 
 function Answer({ text, spent, busy, onShow, onQuote, onKeep, onFork, onAgain, onRevert }: AnswerProps) {
+  const folder = useContext(ProjectFolder);
   const rich = useRef<HTMLDivElement>(null);
   const [openMenu, menu] = useContextMenu("Việc với câu trả lời", (at) => [
-    ...forMarked(selected(at), onQuote),
+    ...forMarked(selected(at), folder, onQuote),
     { text: "Sao chép câu trả lời", icon: "copy", act: () => void copyRich(rich.current!) },
     { text: "Sao chép dạng Markdown", icon: "code", act: () => void copy(text) },
     ...(busy ? [] : [{ text: "Lưu thành tài liệu Word", icon: "keep" as const, act: () => onKeep(text) }]),
