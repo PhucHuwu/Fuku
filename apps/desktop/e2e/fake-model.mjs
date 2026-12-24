@@ -292,7 +292,9 @@ export async function startFakeModel(delay) {
     }
     send({
       ...chunk({ delta: {}, finish_reason: typeof now === "string" ? "stop" : "tool_calls" }),
-      usage: heavy ? { prompt_tokens: 162_000, completion_tokens: 5, total_tokens: 162_005 } : { prompt_tokens: 20_000, completion_tokens: 5, total_tokens: 20_005 },
+      usage: heavy
+        ? { prompt_tokens: 162_000, completion_tokens: 5, total_tokens: 162_005, prompt_tokens_details: { cached_tokens: 100_000 } }
+        : { prompt_tokens: 20_000, completion_tokens: 5, total_tokens: 20_005, prompt_tokens_details: { cached_tokens: 12_000 } },
     });
     response.end("data: [DONE]\n\n");
   });

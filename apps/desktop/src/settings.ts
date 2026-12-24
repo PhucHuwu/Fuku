@@ -2,6 +2,10 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { save } from "@tauri-apps/plugin-dialog";
+import type { Price } from "./logic";
+
+/** What a shortcut does. */
+export type Act = "search" | "new" | "sidebar" | "settings" | "preview";
 
 export type Settings = {
   theme: "system" | "light" | "dark";
@@ -26,6 +30,26 @@ export type Settings = {
   openAfter: boolean;
   /** Where exported files go at first. Empty for the last folder. */
   exports: string;
+  /** What exported files are called, see `exportName`. */
+  exportName: string;
+  accent: "blue" | "violet" | "green" | "orange" | "pink";
+  /** Without movement, whatever the system says. */
+  still: boolean;
+  /** Gives the conversation more room. */
+  broad: boolean;
+  /** Underlines words that the system does not know. */
+  spelling: boolean;
+  /** Says under each answer what it has taken. */
+  spent: boolean;
+  /** Lets a new message stop the answer that is being written, instead of waiting. */
+  interrupt: boolean;
+  /** Tokens a day after which Fuku warns. 0 for never. */
+  budget: number;
+  /** In dollars for a million tokens, by model. The user knows what they pay. */
+  prices: Record<string, Price>;
+  /** Models that the user does not want to see, by the place of their connection. */
+  hidden: Record<string, string[]>;
+  keys: Record<Act, string>;
 };
 
 const NAME = "settings";
@@ -42,6 +66,17 @@ export const USUAL: Settings = {
   sources: true,
   openAfter: false,
   exports: "",
+  exportName: "{name}",
+  accent: "blue",
+  still: false,
+  broad: false,
+  spelling: false,
+  spent: true,
+  interrupt: false,
+  budget: 0,
+  prices: {},
+  hidden: {},
+  keys: { search: "ctrl+k", new: "ctrl+n", sidebar: "ctrl+b", settings: "ctrl+,", preview: "ctrl+j" },
 };
 
 function load<T>(name: string, usual: T): T {
@@ -52,7 +87,10 @@ function load<T>(name: string, usual: T): T {
   }
 }
 
-export const loadSettings = (): Settings => ({ ...USUAL, ...load<Partial<Settings>>(NAME, {}) });
+export function loadSettings(): Settings {
+  const kept = load<Partial<Settings>>(NAME, {});
+  return { ...USUAL, ...kept, keys: { ...USUAL.keys, ...kept.keys } };
+}
 
 const PROFESSIONAL = "professional";
 
@@ -84,7 +122,11 @@ export const forgetRequest = (text: string) => saveRequests(loadRequests().filte
 export function applySettings(settings: Settings) {
   localStorage.setItem(NAME, JSON.stringify(settings));
   const theme = settings.theme === "system" ? null : settings.theme;
-  document.documentElement.style.colorScheme = theme ?? "";
+  const page = document.documentElement;
+  page.style.colorScheme = theme ?? "";
+  page.dataset.accent = settings.accent;
+  page.classList.toggle("still", settings.still);
+  page.classList.toggle("broad", settings.broad);
   // The title bar belongs to the system. The app works without these two.
   getCurrentWindow().setTheme(theme).catch(console.warn);
   getCurrentWebview().setZoom(settings.zoom).catch(console.warn);
@@ -94,7 +136,14 @@ export function applySettings(settings: Settings) {
 export function readSettings(kept: unknown): Settings {
   const given = Object.entries(kept && typeof kept === "object" ? kept : {});
   const known = given.filter(([name, value]) => typeof value === typeof USUAL[name as keyof Settings]);
-  return { ...USUAL, ...(Object.fromEntries(known) as Partial<Settings>) };
+  const { prices, hidden, keys, ...rest } = { ...USUAL, ...(Object.fromEntries(known) as Partial<Settings>) };
+  const only = <T>(all: Record<string, T>, fits: (one: T) => boolean) => Object.fromEntries(Object.entries(all ?? {}).filter(([, one]) => fits(one)));
+  return {
+    ...rest,
+    prices: only(prices, (one) => [one?.input, one?.cached, one?.output].every((part) => typeof part === "number" && part >= 0)),
+    hidden: only(hidden, (one) => Array.isArray(one) && one.every((id) => typeof id === "string")),
+    keys: { ...USUAL.keys, ...only(keys, (one) => typeof one === "string" && one.length > 0) },
+  };
 }
 
 /** Two short notes. */

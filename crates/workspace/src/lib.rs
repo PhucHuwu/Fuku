@@ -9,6 +9,7 @@ mod excel;
 mod files;
 mod latex;
 mod markdown;
+mod mind;
 mod pictures;
 mod reading;
 mod revert;
@@ -26,20 +27,22 @@ use std::{
 
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-pub use agent::{Chat, Message};
+pub use agent::{Chat, Message, User};
 pub use conversation::{
-    Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, State, Step,
-    Undone,
+    Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
+    Step, Undone,
 };
 pub use documents::{Citation, Comment, Document, Documents, Preview};
 pub use files::{Files, Found};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
+pub use mind::{Memory, Mind, Part, Portion};
 pub use reading::{Passage, Reading, ReadingError};
 pub use revert::Change;
 pub use skills::{Skill, Skills};
 pub use sources::{Now, Outdated, Source};
 pub use trash::{Deleted, Kind, Trash};
+pub use word::{Look, Margins};
 
 use latex::Printer;
 
@@ -79,6 +82,12 @@ impl Project {
             trash: Trash::open(own.join("trash")),
             files,
         }))
+    }
+
+    /// Follows what the user has chosen for all projects: how Word files look, and files the agent must not see.
+    pub fn configure(&self, look: &Look, private: &[String]) {
+        self.documents.set_look(look.clone());
+        self.files.set_private(private);
     }
 
     /// Returns the id to bring it back with.
@@ -134,7 +143,11 @@ impl Project {
 
     /// What was said in a conversation, as a Word file.
     pub fn export_conversation(&self, conversation: &Conversation) -> Result<Vec<u8>> {
-        word::write(&conversation.document(), &self.files)
+        word::write(
+            &conversation.document(),
+            &self.files,
+            &self.documents.look(),
+        )
     }
 
     /// What the user wants the agent to keep to in this project.

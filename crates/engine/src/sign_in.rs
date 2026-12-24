@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
 
 use crate::{
-    Effort, Engine, EngineError, Model, Options, Result, opencode::CHATGPT, process::Process,
+    Effort, Engine, EngineError, Model, Options, Result,
+    opencode::{CHATGPT, OWN},
+    process::Process,
 };
 
 const START_TIMEOUT: Duration = Duration::from_secs(60);
@@ -81,16 +83,7 @@ impl ChatGpt {
         if server.accounts().await?.is_empty() {
             return Ok(Vec::new());
         }
-        // Like the ways to sign in, they appear shortly after the start.
-        for _ in 0..MODELS_TRIES {
-            let found = server.call(Method::GET, "model", None).await?;
-            let models = models(&found["data"]);
-            if !models.is_empty() {
-                return Ok(models);
-            }
-            sleep(POLL / 4).await;
-        }
-        Ok(Vec::new())
+        server.models(CHATGPT).await
     }
 
     pub async fn sign_out(options: &Options) -> Result<()> {
@@ -101,6 +94,12 @@ impl ChatGpt {
         }
         Ok(())
     }
+}
+
+/// The models that OpenCode gives away without an account, best first.
+pub async fn free_models(options: &Options) -> Result<Vec<Model>> {
+    let server = Server::start(options).await?;
+    server.models(OWN).await
 }
 
 /// Why the sign-in failed, from the little OpenCode tells.
@@ -114,9 +113,10 @@ fn refusal(message: Option<&str>) -> EngineError {
     }
 }
 
-fn models(list: &Value) -> Vec<Model> {
+fn models(list: &Value, provider: &str) -> Vec<Model> {
     let list = list.as_array().into_iter().flatten();
-    let own = list.filter(|entry| entry["providerID"] == CHATGPT && entry["enabled"] != false);
+    let own = list.filter(|entry| entry["providerID"] == provider && entry["enabled"] != false);
+    let own = own.filter(|entry| provider != OWN || is_free(entry));
     let model = |entry: &Value| {
         let levels = entry["variants"].as_array().into_iter().flatten();
         let levels = levels.filter_map(|level| Effort::find(level["id"].as_str()?));
@@ -139,6 +139,13 @@ fn models(list: &Value) -> Vec<Model> {
     models.into_iter().map(|(_, model)| model).collect()
 }
 
+/// Whether nobody pays for a model. Nothing is known about one without a price.
+fn is_free(entry: &Value) -> bool {
+    let costs = entry["cost"].as_array().map_or(&[][..], Vec::as_slice);
+    let nothing = |cost: &Value| cost["input"] == 0.0 && cost["output"] == 0.0;
+    !costs.is_empty() && costs.iter().all(nothing)
+}
+
 /// OpenCode's own interface, on this machine only and behind a password.
 struct Server {
     _process: Process,
@@ -159,8 +166,10 @@ impl Server {
             .env("OPENCODE_SERVER_PASSWORD", &password)
             .env("OPENCODE_CONFIG_CONTENT", r#"{"update":"disable"}"#)
             .env("OPENCODE_CONFIG_PROJECT_DISABLE", "1")
-            .env("OPENCODE_DISABLE_CLAUDE_CODE", "1")
-            .env("OPENCODE_DISABLE_FREE_MODELS", "1");
+            .env("OPENCODE_DISABLE_CLAUDE_CODE", "1");
+        if !options.free {
+            command.env("OPENCODE_DISABLE_FREE_MODELS", "1");
+        }
         let mut process = Process::start(Engine::OpenCode, command)?;
         let address = process.find(|line| {
             let (_, address) = line.split_once("listening on ")?;
@@ -177,6 +186,19 @@ impl Server {
             url,
             password,
         })
+    }
+
+    async fn models(&self, provider: &str) -> Result<Vec<Model>> {
+        // Like the ways to sign in, they appear shortly after the start.
+        for _ in 0..MODELS_TRIES {
+            let found = self.call(Method::GET, "model", None).await?;
+            let models = models(&found["data"], provider);
+            if !models.is_empty() {
+                return Ok(models);
+            }
+            sleep(POLL / 4).await;
+        }
+        Ok(Vec::new())
     }
 
     /// Ids of the accounts OpenCode keeps.
@@ -223,6 +245,22 @@ mod tests {
     }
 
     #[test]
+    fn only_free_models_of_opencode_are_offered_without_an_account() {
+        let entry = |id: &str, cost: Value| json!({ "id": id, "providerID": OWN, "name": id, "cost": cost });
+        let list = json!([
+            entry("free", json!([{ "input": 0, "output": 0 }])),
+            entry("paid", json!([{ "input": 1.5, "output": 0 }])),
+            entry(
+                "long",
+                json!([{ "input": 0, "output": 0 }, { "input": 2, "output": 8 }])
+            ),
+            entry("unknown", json!([])),
+        ]);
+        let found: Vec<String> = models(&list, OWN).into_iter().map(|one| one.id).collect();
+        assert_eq!(found, ["free"]);
+    }
+
+    #[test]
     fn models_of_the_plan_are_read() {
         let entry = |id: &str, provider: &str, released: u64| {
             json!({ "id": id, "providerID": provider, "name": id.to_uppercase(), "enabled": true,
@@ -234,10 +272,10 @@ mod tests {
             entry("other", "someone-else", 9),
             entry("gpt-5.5", CHATGPT, 2),
         ]);
-        let found = models(&list);
+        let found = models(&list, CHATGPT);
         assert_eq!((found.len(), &found[0].name[..]), (2, "GPT-5.5"));
         assert_eq!(found[0].efforts, Some(vec![Effort::Low, Effort::XHigh]));
         assert_eq!(found[0].context, Some(400_000));
-        assert_eq!(models(&Value::Null), []);
+        assert_eq!(models(&Value::Null, CHATGPT), []);
     }
 }

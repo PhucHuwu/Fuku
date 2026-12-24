@@ -12,6 +12,8 @@ export type Limits = { context: number | null; output: number | null; efforts: E
 export type Connection =
   | { kind: "claude"; model: string | null }
   | { kind: "chatgpt"; model: string | null; limits: Limits }
+  /** Models that OpenCode gives away. */
+  | { kind: "free"; model: string | null; limits: Limits }
   | { kind: "server"; api: Api; url: string; model: string; limits: Limits };
 
 export type Model = Limits & { id: string; name: string; suggested: boolean };
@@ -25,6 +27,14 @@ export type Detected = { claude: ClaudeState; servers: { name: string; url: stri
 
 /** How much the model has in mind, in tokens. */
 export type Context = { used: number; size: number | null };
+
+export type Part = "guide" | "tools" | "skills" | "rules" | "project" | "files" | "documents" | "messages" | "answers" | "other";
+
+/** What the model has in mind and where that comes from, as far as Fuku can estimate it. */
+export type Memory = Context & { parts: { part: Part; tokens: number; names: [string, number][] }[] };
+
+/** What an answer has taken, in tokens. `cached` is the part of `input` that the server still knew. `calls` is 0 when nobody tells. */
+export type Spent = { model: string; input: number; cached: number; output: number; calls: number; seconds: number };
 
 export type ToolEntry = { kind: "tool"; action: string; target: string; ok: boolean };
 
@@ -40,12 +50,13 @@ export type Entry =
   | { kind: "question"; questions: Question[] }
   | { kind: "plan"; steps: Step[] }
   | { kind: "error"; text: string }
-  | { kind: "stopped" };
+  | { kind: "stopped" }
+  | ({ kind: "usage" } & Spent);
 
 /** What the user has taken back, and the documents that went back with it. */
 export type Reverted = { entries: Entry[]; documents: { name: string }[] };
 
-export type Conversation = { id: string; title: string; changed: number; entries: Entry[]; context: Context | null; reverted?: Reverted };
+export type Conversation = { id: string; title: string; changed: number; entries: Entry[]; context: Memory | null; reverted?: Reverted };
 
 /** `compacting` while the agent sums up what was said. */
 export type ConversationView = { conversation: Conversation; number: number; running: boolean; compacting?: boolean };
@@ -63,7 +74,7 @@ export type Event =
   | { kind: "text"; text: string }
   | { kind: "entry"; entry: Entry }
   | { kind: "document"; name: string }
-  | { kind: "context"; context: Context }
+  | { kind: "context"; context: Memory }
   | { kind: "compacting" };
 
 /** No event means that the agent is done. */
@@ -103,11 +114,31 @@ export type Deleted = { id: string; kind: "document" | "conversation"; name: str
 
 export type About = { name: string; role: string; organisation: string; wishes: string };
 
-export type Preferences = { effort: Effort | null; about: About; compact: boolean };
+/** How exported Word files look. */
+export type Look = { font: string; size: number; spacing: number; margins: "usual" | "official" | "narrow"; header: string; numbers: boolean };
+
+export type Preferences = {
+  effort: Effort | null;
+  about: About;
+  compact: boolean;
+  /** How full the model's memory is then, in percent. */
+  compact_at: number;
+  length: "short" | "usual" | "long";
+  /** What the AI does when something is not clear. */
+  doubt: "ask" | "usual" | "assume";
+  check: boolean;
+  awake: boolean;
+  /** Names or patterns of files that no AI may see. */
+  private: string[];
+  word: Look;
+};
+
+/** An answer of some time ago. Earlier versions did not keep everything. */
+export type Taken = Spent & { time: number; project: string };
 
 export type Usage = {
-  /** In tokens, for the last month. */
-  answers: { time: number; input: number; output: number }[];
+  /** Of the last year. */
+  answers: Taken[];
   /** `used` is 1 when nothing is left. */
   limits: { period: "session" | "week"; used: number; resets: number }[];
 };
@@ -193,6 +224,8 @@ export const api = {
   preferences: () => invoke<Preferences>("preferences"),
   savePreferences: (preferences: Preferences) => invoke<void>("save_preferences", { preferences }),
   usage: () => invoke<Usage>("usage"),
+  /** Saves text for Excel. */
+  saveTable: (file: string, text: string) => invoke<void>("save_table", { file, text }),
   forgetUsage: () => invoke<void>("forget_usage"),
   aboutApp: () => invoke<{ version: string; data: string }>("about_app"),
   /** Shows a project, or Fuku's own files, in the file manager. */

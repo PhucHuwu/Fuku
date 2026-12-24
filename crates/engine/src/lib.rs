@@ -23,7 +23,7 @@ pub use locate::find_engine;
 pub use models::{LocalServer, Model, list_models, local_servers};
 pub(crate) use session::Said;
 pub use session::{News, Options, Session, check_connection};
-pub use sign_in::ChatGpt;
+pub use sign_in::{ChatGpt, free_models};
 pub use tools::{Answer, Picture, Tool};
 pub use usage::{Context, Effort, Limit, Period, Usage};
 

@@ -39,6 +39,13 @@ const rightClick = async (xpath) => {
     at.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left + 20, clientY: top + 10 }));
   `);
 };
+/** Opens a page of the settings. */
+const tab = async (name) => {
+  await page.clickOn(`//*[@role="tab"][normalize-space(.)="${name}"]`);
+  await page.find(`//main//h1[text()="${name}"]`);
+  // Colours take a moment to change.
+  await new Promise((done) => setTimeout(done, 200));
+};
 const start = Date.now();
 const step = (name) => console.log(`- ${name} (${Math.round((Date.now() - start) / 1000)} s)`);
 
@@ -61,7 +68,7 @@ try {
   await page.see("model fake.");
   await picture("connected");
   await page.clickOn('//button[starts-with(@aria-label, "Đổi model của")]');
-  await page.find('//*[@role="menuitem"][contains(., "Fake cũ")][contains(., "200 nghìn")]');
+  await page.find('//*[@role="menuitem"][contains(., "Fake cũ")][contains(., "200K")]');
   await picture("models");
   await page.clickOn('//*[@role="menuitem"][contains(., "Fake cũ")]');
   await page.find('//button[starts-with(@aria-label, "Đổi model của")][contains(., "fake-old")]');
@@ -353,7 +360,9 @@ try {
 
   step("make room in the model's memory");
   await page.clickOn('//button[contains(@aria-label, "Ngữ cảnh đã dùng 10%")]');
-  await page.see("trên 200 nghìn token");
+  await page.see("trên 200K token");
+  await page.find('//*[@class="mind"]//li[contains(., "Mô tả công cụ")]');
+  await page.see("Cả cuộc trò chuyện đã tốn");
   await picture("context");
   await page.click("Thu gọn hội thoại");
   await page.see("Đã thu gọn phần trên");
@@ -404,6 +413,17 @@ try {
   await page.see("Đã làm việc kế tiếp.");
   await page.gone("Bỏ việc này");
   await page.find(send);
+  // Or the new message stops the answer, if the user prefers that.
+  const prefer = (interrupt) => page.script(`localStorage.settings = JSON.stringify({ ...JSON.parse(localStorage.settings ?? "{}"), interrupt: ${interrupt} })`);
+  await prefer(true);
+  await page.type(message, "Kể chuyện dài");
+  await page.clickOn(send);
+  await page.see("Ngày xưa có một dự án");
+  await page.type(message, "Việc kế tiếp");
+  await page.clickOn('//button[@aria-label="Dừng và gửi"]');
+  await page.find('(//*[normalize-space(text())="Đã làm việc kế tiếp."])[2]');
+  await page.find(send);
+  await prefer(false);
 
   step("keep a request, and go on in a branch");
   await page.clickOn('(//button[@aria-label="Lưu yêu cầu để dùng lại"])[1]');
@@ -453,17 +473,39 @@ try {
 
   step("tell the AI about yourself");
   await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
-  await page.click("Về bạn");
+  await tab("Về bạn");
   await page.type("Vai trò", "BA của An Tâm");
   await page.click("Lưu thông tin");
   await page.see("Đã lưu. AI áp dụng");
   await picture("about-you");
-  await page.clickOn('//*[@role="tab"][text()="AI"]');
+  await tab("Mức sử dụng");
   await page.find('//section[@aria-label="Mức sử dụng AI"]//td[not(text()="0")]');
-  await picture("settings-ai");
+  await page.find('//section[@aria-label="Mức sử dụng AI"]//th[@title="fake"]');
+  await page.type('//input[@aria-label="fake: đọc vào"]', "5\uE004");
+  await page.find('//*[contains(@class, "tiles")][contains(., "$")]');
+  await picture("settings-usage");
+
+  step("choose which models are offered");
+  await tab("Model");
+  await page.clickOn('//li[contains(., "Fake cũ")]//input');
+  await page.see("1/2 đang bật");
+  await picture("settings-models");
+  await page.type('//input[@aria-label="Tìm trong cài đặt"]', "giãn dòng");
+  await page.find('//*[@role="radiogroup"][@aria-label="Giãn dòng"]');
+  await picture("settings-search");
+  await tab("Cách AI làm việc");
+  await page.clickOn('//*[@role="radiogroup"][@aria-label="Độ dài câu trả lời"]//button[text()="Ngắn"]');
+  await page.find('//*[@role="radiogroup"][@aria-label="Độ dài câu trả lời"]//button[text()="Ngắn"][@aria-checked="true"]');
+  await tab("Riêng tư");
+  await page.type('//textarea[contains(@placeholder, "Hợp đồng")]', "Bảng lương*");
+  await page.click("Lưu danh sách");
+  await page.see("Đã lưu. AI áp dụng");
+  await picture("settings-private");
+  await page.click("Quay lại");
   await page.click("Cuộc trò chuyện mới");
   await page.clickOn('//button[@aria-label="Đổi AI"]');
   await page.find('//*[@role="menuitem"][contains(., "Fake mới")]');
+  await page.gone("Fake cũ");
   await picture("engine");
   await page.clickOn('//*[@class="veil"]');
   await page.clickOn('//button[@aria-label="Mức suy nghĩ"]');
@@ -495,13 +537,25 @@ try {
 
   step("other pages");
   await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
-  await page.click("Tối");
   await picture("settings");
+  await tab("Giao diện");
+  await page.click("Tối");
+  await picture("settings-dark");
+  await tab("Mức sử dụng");
+  await picture("settings-usage-dark");
+  await tab("Giao diện");
   await page.click("Theo máy tính");
-  for (const tab of ["Trò chuyện", "Tài liệu", "Dữ liệu"]) {
-    await page.clickOn(`//*[@role="tab"][text()="${tab}"]`);
-    await picture(`settings-${{ "Trò chuyện": "chat", "Tài liệu": "documents", "Dữ liệu": "data" }[tab]}`);
+  const others = { "Trò chuyện": "chat", "Phím tắt": "keys", "Kết nối AI": "connection", "Cách AI làm việc": "work", "Tài liệu": "documents", "Dữ liệu": "data" };
+  for (const [name, file] of Object.entries(others)) {
+    await tab(name);
+    await picture(`settings-${file}`);
   }
+  await tab("Phím tắt");
+  await page.clickOn('//button[@aria-label="Đổi phím: Cài đặt"]');
+  await page.see("Nhấn phím mới…");
+  await page.type('//button[@aria-label="Đổi phím: Cài đặt"]', "\uE009m\uE000");
+  await page.find('//button[@aria-label="Đổi phím: Cài đặt"][text()="Ctrl + M"]');
+  await page.click("Quay lại");
   await page.clickOn('//nav//button[contains(., "Kỹ năng")]');
   await page.see("SRS mẫu An Tâm");
   await picture("skills");

@@ -37,6 +37,12 @@ pub enum Connection {
         #[serde(default)]
         limits: ModelLimits,
     },
+    /// Models that OpenCode gives away without an account. Their providers may keep what they are sent.
+    Free {
+        model: Option<String>,
+        #[serde(default)]
+        limits: ModelLimits,
+    },
     /// A server, usually with an API key.
     Server {
         api: Api,
@@ -181,7 +187,8 @@ impl Connection {
         match (self, other) {
             (Self::Server { url, .. }, Self::Server { url: other, .. }) => url == other,
             (Self::Claude { .. }, Self::Claude { .. })
-            | (Self::ChatGpt { .. }, Self::ChatGpt { .. }) => true,
+            | (Self::ChatGpt { .. }, Self::ChatGpt { .. })
+            | (Self::Free { .. }, Self::Free { .. }) => true,
             _ => false,
         }
     }
@@ -207,7 +214,7 @@ impl Connection {
     fn engine(&self) -> Engine {
         match self {
             Self::Claude { .. } => Engine::Claude,
-            Self::ChatGpt { .. } | Self::Server { .. } => Engine::OpenCode,
+            Self::ChatGpt { .. } | Self::Free { .. } | Self::Server { .. } => Engine::OpenCode,
         }
     }
 
@@ -224,7 +231,9 @@ impl Connection {
             _ => "Thiếu thành phần đi kèm của Fuku. Hãy cài lại Fuku.",
         })?;
         let (model, provider) = match self {
-            Self::Claude { model } | Self::ChatGpt { model, .. } => (model.clone(), None),
+            Self::Claude { model } | Self::ChatGpt { model, .. } | Self::Free { model, .. } => {
+                (model.clone(), None)
+            }
             Self::Server {
                 api,
                 url,
@@ -249,6 +258,7 @@ impl Connection {
             model,
             effort: None,
             provider,
+            free: matches!(self, Self::Free { .. }),
         })
     }
 
@@ -266,6 +276,11 @@ impl Connection {
                 ChatGpt::models(&options)
                     .await
                     .map_err(|error| error.to_string())
+            }
+            Self::Free { .. } => {
+                let options = self.options(data, engines, None)?;
+                let models = fuku_engine::free_models(&options);
+                models.await.map_err(|error| error.to_string())
             }
             Self::Server { api, url, .. } => {
                 check_address(url)?;
@@ -382,6 +397,24 @@ mod tests {
                 .unwrap()
                 .contains("key")
         );
+    }
+
+    #[test]
+    fn free_models_are_an_account_of_their_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let free = |model: Option<&str>| Connection::Free {
+            model: model.map(Into::into),
+            limits: ModelLimits::default(),
+        };
+        take(folder, free(None)).unwrap();
+        take(folder, server("https://ai.example.com/v1")).unwrap();
+        take(folder, free(Some("big-pickle"))).unwrap();
+        let kept = load(folder).unwrap();
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[0], free(Some("big-pickle")));
+        let written = fs::read_to_string(folder.join(FILE)).unwrap();
+        assert!(written.contains(r#""free""#));
     }
 
     #[test]

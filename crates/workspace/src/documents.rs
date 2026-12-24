@@ -19,7 +19,7 @@ use crate::{
     latex::{self, Printer},
     markdown::{self, Figures},
     sources::{self, Now, Outdated, Source},
-    word,
+    word::{self, Look},
 };
 
 pub struct Documents {
@@ -27,6 +27,7 @@ pub struct Documents {
     /// Documents changed since the user's last message. More changes belong to the same version.
     changed: Mutex<Vec<String>>,
     printer: Printer,
+    look: Mutex<Look>,
 }
 
 /// Kinds of documents by the end of their name.
@@ -171,6 +172,7 @@ impl Documents {
             folder,
             printer,
             changed: Mutex::default(),
+            look: Mutex::default(),
         }
     }
 
@@ -561,6 +563,15 @@ impl Documents {
         self.finish(name, &text, files)
     }
 
+    pub(crate) fn look(&self) -> Look {
+        let look = self.look.lock();
+        look.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub(crate) fn set_look(&self, look: Look) {
+        *self.look.lock().unwrap_or_else(PoisonError::into_inner) = look;
+    }
+
     fn finish(&self, name: &str, text: &str, files: &Files) -> Result<Vec<u8>> {
         if name.ends_with(PDF) {
             let prepared = latex::read(text, files).map_err(told)?;
@@ -570,7 +581,7 @@ impl Documents {
         if name.ends_with(".xlsx") {
             excel::write(text, files)
         } else {
-            word::write(text, files)
+            word::write(text, files, &self.look())
         }
     }
 
