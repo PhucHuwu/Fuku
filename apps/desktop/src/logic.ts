@@ -12,11 +12,14 @@ import type {
   Model,
   Outdated,
   Part,
+  Point,
   Progress,
   Question,
   Service,
   Skill,
   Spent,
+  Stage,
+  Standing,
   Taken,
   ToolEntry,
   Usage,
@@ -144,12 +147,64 @@ export function answerText(questions: Question[], answers: string[][]): string {
   return questions.map(({ question }, index) => `${question}\n→ ${said[index]!.join(", ") || "Bạn tự chọn"}`).join("\n");
 }
 
+/** A number as people write it. */
+export const amount = (number: number) => number.toLocaleString("vi-VN");
+
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** Asks the agent to work through the comments on a document. */
 export function commentsText(name: string, comments: Comment[]): string {
   const list = comments.map(({ quote, text }, index) => `${index + 1}. Đoạn “${oneLine(quote)}”: ${text.trim()}`);
   return `Sửa ${name} theo các nhận xét sau:\n${list.join("\n")}`;
+}
+
+export const AGREED = "Đồng ý";
+
+/** What the user can answer with a click, and which of it the agent proposes. */
+export function choicesOf({ text, options, proposal }: Point): { choices: string[]; proposed: string | null } {
+  if (options.length > 0) {
+    const letter = proposal?.match(/^([A-H])(?!\p{L})/u)?.[1];
+    return { choices: options, proposed: options.find((option) => letter && option.startsWith(letter)) ?? null };
+  }
+  if (proposal) return { choices: [proposal], proposed: proposal };
+  const questions = text.match(/[^.?!]*\?/g) ?? [];
+  if (questions.length === 0) return { choices: [AGREED], proposed: null };
+  // One answer cannot be for two questions.
+  const closed = questions.length === 1 && /\s(đúng |phải )?không\?$/.exec(questions[0]!.normalize());
+  return { choices: closed ? (closed[1] ? ["Đúng", "Không đúng"] : ["Có", "Không"]) : [], proposed: null };
+}
+
+const STAGES: Record<Stage, string> = { review: "Chờ duyệt", approved: "Đã duyệt" };
+
+/** What the standing of a document means for its newest version. */
+export const stageName = ({ stage, version }: Standing, latest: number) => (stage === "approved" && version !== latest ? "Đã sửa sau khi duyệt" : STAGES[stage]);
+
+/** Tells the agent what the user has decided about the open points of a document. */
+export function decidedText(name: string, decided: { point: Point; answer: string }[]): string {
+  // The chapter of open points is known, but not where the others stand.
+  const where = ({ place, remark }: Point) => (remark || place.includes(" · ") ? `${place}: ` : "");
+  const list = decided.map(({ point, answer }, index) => `${index + 1}. ${where(point)}“${oneLine(point.text)}” → ${oneLine(answer)}`);
+  return `Tôi trả lời các điểm cần xác nhận trong ${name}:\n${list.join("\n")}\nHãy cập nhật tài liệu theo các câu trả lời này. Chỗ đã chốt thì bỏ ghi chú “(Giả định, cần xác nhận)” và bỏ khỏi danh sách điểm cần xác nhận. Bảng có cột Trả lời thì điền vào đó.`;
+}
+
+/** The places of all letters and digits. */
+const lettersIn = (text: string) => Array.from({ length: text.length }, (_, at) => at).filter((at) => /[\p{L}\p{N}]/u.test(text[at]!));
+
+/** Where words of the preview stand in the text of a document, which has signs in between. When they stand there more
+ * than once, the place counts that is about as far down, with 0 for the start and 1 for the end. */
+export function placeIn(source: string, words: string, share: number): number | null {
+  const plain = (text: string, places: number[]) => places.map((at) => text[at]).join("");
+  const places = lettersIn(source);
+  const [text, all] = [plain(source, places), plain(words, lettersIn(words))];
+  // LaTeX has more than signs in between, so fewer letters have to do.
+  for (const length of [60, 25, 12]) {
+    const wanted = all.slice(0, length);
+    const found: number[] = [];
+    for (let at = wanted ? text.indexOf(wanted) : -1; at >= 0; at = text.indexOf(wanted, at + 1)) found.push(at);
+    const far = (at: number) => Math.abs(at / text.length - share);
+    if (found.length > 0) return places[found.reduce((best, at) => (far(at) < far(best) ? at : best))]!;
+  }
+  return null;
 }
 
 /** Asks the agent to look at the sources of a document again. */

@@ -4,7 +4,8 @@ import { commentsText, fileName, outdatedText } from "../logic";
 import { Icon } from "../ui";
 import type { Shown } from "./Preview";
 
-type Attempt = (work: () => Promise<unknown>) => Promise<void>;
+/** Returns whether it went well. */
+type Attempt = (work: () => Promise<unknown>) => Promise<boolean>;
 
 type SourcesProps = {
   folder: string;
@@ -117,9 +118,9 @@ type CommentsProps = {
   name: string;
   comments: Comment[];
   body: RefObject<HTMLDivElement | null>;
-  onChange: (comments: Comment[]) => Promise<void>;
-  /** Sends a message right away. */
-  onSend: (text: string) => Promise<void>;
+  onChange: (comments: Comment[]) => Promise<unknown>;
+  /** Sends a message right away. Returns whether that went well. */
+  onSend: (text: string) => Promise<boolean>;
 };
 
 /** What the user has noted, to be sent to the agent all at once. */
@@ -128,12 +129,8 @@ export function Comments({ name, comments, body, onChange, onSend }: CommentsPro
   if (comments.length === 0) return null;
   const send = async () => {
     setSending(true);
-    try {
-      await onSend(commentsText(name, comments));
-      await onChange([]);
-    } finally {
-      setSending(false);
-    }
+    if (await onSend(commentsText(name, comments))) await onChange([]);
+    setSending(false);
   };
   const find = (quote: string) => body.current && findText(body.current, quote)?.startContainer.parentElement?.scrollIntoView({ block: "center" });
   return (

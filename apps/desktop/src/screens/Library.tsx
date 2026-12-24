@@ -1,12 +1,12 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, type Deleted, type Found, type Listed, type Reference } from "../api";
-import { FILE_KINDS, fileName, fold, kindOf, splitName, weight, when, type FileKind } from "../logic";
+import { FILE_KINDS, fileName, fold, kindOf, splitName, stageName, weight, when, type FileKind } from "../logic";
 import { askWhere } from "../settings";
 import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type IconName, type Item } from "../ui";
 import { Shelf, Tabs } from "../shelf";
 import type { Shown } from "./Preview";
-import { moveEdit } from "./Review";
+import { isEdited, moveUnfinished, placeOf } from "../unfinished";
 
 type Part = "documents" | "files" | "references" | "trash";
 /** All of them are as high, so that the page fits the window. */
@@ -89,7 +89,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
     try {
       setProblem("");
       const next = await work();
-      if (next !== name) moveEdit(folder, name, next);
+      if (next !== name) moveUnfinished(folder, name, next);
       if (shown?.kind === "document" && shown.name === name) onShow(next === null ? null : { kind: "document", name: next, version: null });
       await onChange();
     } catch (error) {
@@ -215,8 +215,9 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           <div>
             Đã lưu {fileName(exported.file)}.{exported.problems.length > 0 && ` Chưa xuất được: ${exported.problems.join(" ")}`}
           </div>
-          <button className="quiet" onClick={() => setExported(null)}>
-            Đóng
+          <button onClick={() => void attempt(() => api.showFile(exported.file))}>Mở thư mục</button>
+          <button className="icon" aria-label="Đóng thông báo" onClick={() => setExported(null)}>
+            <Icon name="close" />
           </button>
         </div>
       )}
@@ -225,7 +226,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           <Nothing icon="document" text={listed.length > 0 ? "Không có tài liệu nào như vậy." : "Chưa có tài liệu nào. Hãy nhờ AI viết trong cuộc trò chuyện."} />
         ) : (
           <Shelf key={current} label="Đã viết trong Fuku" items={written} keyOf={(one) => one.name} width={330} height={106} dense={ROW.height}>
-            {({ name, version, changed, chapters }) => (
+            {({ name, version, changed, chapters, standing }) => (
               <Row
                 about={chapters.join(" · ") || "Chưa chia mục."}
                 label={`Tùy chọn cho ${name}`}
@@ -249,8 +250,13 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                     <span>
                       <strong>{name}</strong>
                       <span className="muted">
-                        Bản {version}
-                        {changed > 0 && ` · sửa ${when(changed)}`}
+                        {[
+                          `Bản ${version}`,
+                          standing && stageName(standing, version).toLowerCase(),
+                          isEdited(placeOf(folder, name)) ? "đang sửa dở" : changed > 0 && `sửa ${when(changed)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </span>
                     </span>
                     {outdated[name] && (

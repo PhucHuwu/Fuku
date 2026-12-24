@@ -44,6 +44,7 @@ const ACTS: [Act, string][] = [
   ["new", "Cuộc trò chuyện mới"],
   ["sidebar", "Ẩn hoặc hiện thanh bên"],
   ["preview", "Ẩn hoặc hiện tài liệu bên phải"],
+  ["expand", "Mở rộng khung xem tài liệu"],
   ["settings", "Cài đặt"],
 ];
 const KEYS: [string, string][] = [

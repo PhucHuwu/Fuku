@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Connection, ConversationView, Entry, Event, Extension, Skill, Step } from "./api";
+import type { Connection, ConversationView, Entry, Event, Extension, Point, Skill, Step } from "./api";
 import {
   accountName,
   addEvent,
@@ -53,6 +53,10 @@ import {
   written,
   spanned,
   zoomed,
+  choicesOf,
+  decidedText,
+  placeIn,
+  stageName,
 } from "./logic";
 
 const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [], context: null }, number: 5, running: true };
@@ -401,4 +405,44 @@ test("letters become larger and smaller by keys", () => {
   expect(zoomed(1.3, press("0"))).toBe(1);
   expect(zoomed(1, press("0", { ctrlKey: false }))).toBe(null);
   expect(zoomed(1, press("a"))).toBe(null);
+});
+
+test("open points can be answered with a click", () => {
+  const point = (text: string, options: string[] = [], proposal: string | null = null): Point => ({ place: "", text, options, proposal, remark: false });
+  const choices = (...[text, options, proposal]: Parameters<typeof point>) => {
+    const { choices, proposed } = choicesOf(point(text, options, proposal));
+    return [...choices, proposed];
+  };
+  expect(choices("Có được đổi lịch không?", ["A. Có", "B. Không"], "B, vì khó theo dõi")).toEqual(["A. Có", "B. Không", "B. Không"]);
+  expect(choices("Có được đổi lịch không?", ["A. Có", "B. Không"], "Bỏ qua")).toEqual(["A. Có", "B. Không", null]);
+  expect(choices("Ai duyệt?", [], "Lễ tân")).toEqual(["Lễ tân", "Lễ tân"]);
+  expect(choices("Biên bản không nhắc tới. Có cấm không? Mã nguồn đang cấm.")).toEqual(["Có", "Không", null]);
+  expect(choices("Giờ làm việc 08:00–17:00 có đúng không?")).toEqual(["Đúng", "Không đúng", null]);
+  expect(choices("Khóa sau 5 lần sai")).toEqual(["Đồng ý", null]);
+  // One answer is not enough for these.
+  for (const text of ["Nhắc qua Zalo hay email?", "Có nhắc không? Ai gửi?"]) expect(choices(text)).toEqual([null]);
+
+  const answered = { point: { ...point("Khóa sau\n5 lần sai"), place: "Quy tắc · BR01", remark: true }, answer: "Đồng ý " };
+  const [first, second] = decidedText("SRS.docx", [{ point: { ...point("Ai duyệt?"), place: "Điểm cần xác nhận" }, answer: "Lễ tân" }, answered])
+    .split("\n")
+    .slice(1);
+  expect(first).toBe("1. “Ai duyệt?” → Lễ tân");
+  expect(second).toBe("2. Quy tắc · BR01: “Khóa sau 5 lần sai” → Đồng ý");
+});
+
+test("the text of a document is found again without its signs", () => {
+  const text = "# SRS\n\n**Mỗi ca** 20 phút [[a.txt:3]].\n\n| UC01 | Đặt lịch |\n\nMỗi ca 20 phút.\n";
+  expect(placeIn(text, "Mỗi ca 20 phút", 0)).toBe(text.indexOf("Mỗi"));
+  expect(placeIn(text, "Mỗi ca 20 phút", 1)).toBe(text.lastIndexOf("Mỗi"));
+  expect(placeIn(text, "UC01Đặt lịch", 0)).toBe(text.indexOf("UC01"));
+  const latex = "\\section{Quy tắc}\nHủy trước 24 giờ, theo \\textbf{quy định}.";
+  expect(placeIn(latex, "Hủy trước 24 giờ, theo quy định.", 0)).toBe(latex.indexOf("Hủy"));
+  expect(placeIn(text, "Không có", 0)).toBe(null);
+  expect(placeIn(text, "–", 0)).toBe(null);
+});
+
+test("a document is approved in one version", () => {
+  const approved = { stage: "approved" as const, version: 3, since: 0 };
+  expect([stageName(approved, 3), stageName(approved, 4)]).toEqual(["Đã duyệt", "Đã sửa sau khi duyệt"]);
+  expect(stageName({ ...approved, stage: "review" }, 4)).toBe("Chờ duyệt");
 });

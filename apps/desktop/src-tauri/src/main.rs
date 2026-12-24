@@ -130,6 +130,9 @@ fn main() {
             commands::comments,
             commands::save_comments,
             commands::documents,
+            commands::open_points,
+            commands::facts,
+            commands::set_stage,
             commands::outdated,
             commands::outdated_sources,
             commands::confirm_sources,
@@ -147,6 +150,7 @@ fn main() {
             commands::save_table,
             commands::about_app,
             commands::open_folder,
+            commands::show_file,
             commands::export_settings,
             commands::import_settings,
         ])

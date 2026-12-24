@@ -1,16 +1,19 @@
 import { askWhere, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { api, type Comment, type Document, type Reading } from "../api";
+import { api, type Comment, type Document, type Point, type Reading, type Stage } from "../api";
 import { Ask } from "../Diagram";
-import { REVEAL } from "../find";
-import { exportName, fileName, isPicture, sheets, splitName } from "../logic";
-import { FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, type Item } from "../ui";
+import { flash, REVEAL, reveal, seek } from "../find";
+import { clock, exportName, fileName, isPicture, placeIn, sheets, splitName, stageName, when } from "../logic";
+import { copyRich, FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, selected, type Item } from "../ui";
+import { edits, moveUnfinished, placeOf } from "../unfinished";
+import { Facts, stages } from "./Facts";
 import { Finding } from "./Find";
 import { Comments, Sources, useMarks } from "./Notices";
 import { Pdf } from "./Pdf";
+import { OpenPoints, Points } from "./Points";
 import { Region } from "./Region";
-import { Check, Compare, editOf, Editor, keepEdit, moveEdit, placeOf } from "./Review";
+import { Check, Compare, Editor } from "./Review";
 
 export type Shown = { kind: "document"; name: string; version: number | null } | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
 
@@ -32,6 +35,9 @@ type Props = {
   onSend: (text: string) => Promise<void>;
   /** A picture of a part of the preview, with the text in it. Without a request it only waits in the message box. */
   onPicture: (picture: string, quote: string | null, text: string) => Promise<void>;
+  /** Whether the preview has taken the place of the conversation. */
+  expanded: boolean;
+  onExpand: (expanded: boolean) => void;
 };
 type ViewProps = Props & { onRegion: () => void };
 
@@ -56,11 +62,17 @@ export function Preview(props: Props) {
   );
 }
 
-function Close({ onShow }: { onShow: Props["onShow"] }) {
+function Corner({ expanded, onExpand, onShow }: Pick<Props, "expanded" | "onExpand" | "onShow">) {
+  const text = expanded ? "Thu khung xem lại" : "Mở rộng khung xem";
   return (
-    <button className="icon" aria-label="Đóng xem trước" onClick={() => onShow(null)}>
-      <Icon name="close" />
-    </button>
+    <span className="corner">
+      <button className="icon" aria-label={text} title={text} onClick={() => onExpand(!expanded)}>
+        <Icon name={expanded ? "reduce" : "expand"} />
+      </button>
+      <button className="icon" aria-label="Đóng xem trước" title="Đóng" onClick={() => onShow(null)}>
+        <Icon name="close" />
+      </button>
+    </span>
   );
 }
 
@@ -70,6 +82,19 @@ function DrawRegion({ onRegion }: { onRegion: () => void }) {
       <Icon name="region" />
     </button>
   );
+}
+
+type Mode = "read" | "edit" | "compare" | "check" | "points";
+
+/** Versions whose open points the user has put off. */
+const putOff = new Set<string>();
+
+/** The text at the top of what is in sight, and how far down that is, with 1 for the end. */
+function lineInSight(body: HTMLElement): [string, number] {
+  const top = body.getBoundingClientRect().top;
+  const lines = body.querySelectorAll<HTMLElement>("p, li, tr, h1, h2, h3, h4, h5, h6, .textLayer span");
+  const line = [...lines].find((one) => one.getBoundingClientRect().top >= top && one.textContent);
+  return [line?.textContent ?? "", body.scrollTop / body.scrollHeight];
 }
 
 function DocumentView({
@@ -84,8 +109,11 @@ function DocumentView({
   onSend,
   onFind,
   onRegion,
+  expanded,
+  onExpand,
 }: ViewProps & { shown: Extract<Shown, { kind: "document" }> }) {
   const { name, version } = shown;
+  const finding = useContext(Finding);
   const [document, setDocument] = useState<Document | null>(null);
   const [problem, setProblem] = useState("");
   const [exported, setExported] = useState("");
@@ -95,11 +123,28 @@ function DocumentView({
   const pdf = end === ".pdf";
   const [outline, setOutline] = useState<Item[]>([]);
   const place = placeOf(folder, name);
-  const [mode, setMode] = useState<"read" | "edit" | "compare" | "check">(editOf(place) ? "edit" : "read");
+  const [mode, setMode] = useState<Mode>(edits.of(place) ? "edit" : "read");
   const [naming, setNaming] = useState(false);
   const paper = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [comments, setComments] = useState<Comment[]>([]);
+  const [points, setPoints] = useState<Point[]>([]);
+  /** The one that the user wants to see in the document. */
+  const [sought, setSought] = useState<Point | null>(null);
+  const [asked, setAsked] = useState(false);
+  /** Where the user goes on writing, in the text. */
+  const [start, setStart] = useState<number | null>(null);
+  /** The version to compare the newest one with, if it is not the one before. */
+  const [since, setSince] = useState<number | null>(null);
+  /** How far down the user was reading. */
+  const read = useRef(0);
+  const turn = (next: Mode) => {
+    if (body.current && mode === "read") read.current = body.current.scrollTop;
+    setMode(next);
+  };
+  useLayoutEffect(() => {
+    if (mode === "read" && body.current) body.current.scrollTop = read.current;
+  }, [mode]);
   useMarks(body, comments, document);
   useEffect(() => {
     api.comments(folder, name).then(setComments, () => undefined);
@@ -123,12 +168,49 @@ function DocumentView({
     return () => void (current = false);
   }, [folder, name, version, change, again]);
 
+  const old = document && document.version < document.latest;
+  useEffect(() => {
+    if (!document || old) return setPoints([]);
+    let current = true;
+    api.openPoints(folder, name).then(
+      (points) => current && setPoints(points),
+      // It is only a hint.
+      () => undefined,
+    );
+    return () => void (current = false);
+  }, [folder, name, document, old]);
+  useEffect(() => {
+    if (!sought || mode !== "read") return;
+    const box = body.current!;
+    const look = () => {
+      // The pages of a PDF are read one after the other.
+      const pages = [...box.querySelectorAll(".page-sheet")];
+      if (pdf && (pages.length === 0 || pages.some((page) => !page.firstChild))) return;
+      setSought(null);
+      const range = seek(box, sought.place.split(" · ")[0]!, sought.text);
+      if (!range) return;
+      reveal(range);
+      flash(range);
+    };
+    // Another sheet can only be opened when this one is drawn.
+    const wait = setTimeout(look);
+    const observer = new MutationObserver(look);
+    observer.observe(box, { childList: true, subtree: true });
+    return () => {
+      clearTimeout(wait);
+      observer.disconnect();
+    };
+  }, [sought, mode, pdf]);
+
+  /** Returns whether it went well. */
   const attempt = async (work: () => Promise<unknown>) => {
     setProblem("");
     try {
       await work();
+      return true;
     } catch (error) {
       setProblem(String(error));
+      return false;
     }
   };
   const withSources = loadSettings().sources;
@@ -149,12 +231,38 @@ function DocumentView({
       setExported(file);
     });
   const show = (version: number) => onShow({ kind: "document", name, version: version === document?.latest ? null : version });
-  const old = document && document.version < document.latest;
   const newest = { kind: "document" as const, name, version: null };
   const edit = () => {
     if (!document) return;
-    if (!editOf(place)) keepEdit(place, { version: document.version, before: document.text, text: document.text });
-    setMode("edit");
+    if (!edits.of(place)) edits.keep(place, { version: document.version, before: document.text, text: document.text });
+    const box = body.current;
+    if (box && mode === "read") {
+      const [line, share] = lineInSight(box);
+      setStart(placeIn(edits.of(place)!.text, selected(box) || line, share));
+    }
+    turn("edit");
+  };
+  const compare = (since: number | null) => {
+    setSince(since);
+    turn("compare");
+  };
+  const setStage = (stage: Stage | null) =>
+    void attempt(async () => {
+      await api.setStage(folder, name, stage);
+      setAgain((count) => count + 1);
+      await onChange();
+    });
+  const versions = async (): Promise<Item[]> => {
+    const { versions } = await api.facts(folder, name);
+    const { standing } = document!;
+    return versions.toReversed().map(({ version, changed }) => ({
+      text: `Bản ${version}`,
+      note: [changed > 0 && `${clock(changed)} ${when(changed)}`, standing?.stage === "approved" && standing.version === version && "đã duyệt"]
+        .filter(Boolean)
+        .join(" · "),
+      chosen: version === document!.version,
+      act: () => show(version),
+    }));
   };
   const rename = (stem: string | null) => {
     setNaming(false);
@@ -162,32 +270,43 @@ function DocumentView({
     void attempt(async () => {
       const next = stem + end;
       await api.renameDocument(folder, name, next);
-      moveEdit(folder, name, next);
+      moveUnfinished(folder, name, next);
       onShow({ kind: "document", name: next, version: null });
       await onChange();
     });
   };
+  const listed = points.filter((point) => !point.remark).length;
+  const item = (when: unknown, item: Item): Item[] => (when ? [item] : []);
   const items: Item[] = [
-    { text: "Kiểm tra tài liệu", icon: "inspect", act: () => setMode("check") },
+    ...item(document && !old, { text: "Tự sửa", icon: "write", act: edit }),
+    ...item(mode === "read", { text: "Tìm trong tài liệu", icon: "search", act: onFind }),
+    ...item(mode === "read" && !pdf, {
+      text: excel ? "Chép cả sheet" : "Chép cả tài liệu",
+      icon: "copy",
+      act: () => void copyRich(body.current!.querySelector(".rich:not([hidden])")!),
+    }),
+    ...item(points.length > 0, { group: "Xem lại", text: `Điểm cần xác nhận (${points.length})`, icon: "question", act: () => turn("points") }),
+    { group: "Xem lại", text: "Kiểm tra tài liệu", icon: "inspect", act: () => turn("check") },
+    ...item(document && document.latest > 1, { group: "Xem lại", text: "So sánh các bản", icon: "compare", act: () => compare(null) }),
+    ...(document ? stages(document, listed, setStage) : []),
     // Customers do not have the files of the project.
-    { text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
-    ...(pdf
-      ? [
-          { text: "Xuất mã LaTeX", icon: "code" as const, act: () => void exportCode() },
-          { text: "Chuyển sang Word", icon: "word" as const, act: () => onAsk(`Viết lại ${name} thành ${stem}.docx, giữ nguyên nội dung và nguồn.`, false) },
-        ]
-      : []),
-    ...(end === ".docx"
-      ? [
-          {
-            text: "Chuyển sang bản chuyên nghiệp",
-            icon: "professional" as const,
-            act: () => onAsk(`Viết lại ${name} thành bản chuyên nghiệp ${stem}.pdf, giữ nguyên nội dung và nguồn.`, true),
-          },
-        ]
-      : []),
-    { text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
+    { group: "File", text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
+    ...item(pdf, { group: "File", text: "Xuất mã LaTeX", icon: "code", act: () => void exportCode() }),
+    ...item(pdf, {
+      group: "File",
+      text: "Chuyển sang Word",
+      icon: "word",
+      act: () => onAsk(`Viết lại ${name} thành ${stem}.docx, giữ nguyên nội dung và nguồn.`, false),
+    }),
+    ...item(end === ".docx", {
+      group: "File",
+      text: "Chuyển sang bản chuyên nghiệp",
+      icon: "professional",
+      act: () => onAsk(`Viết lại ${name} thành bản chuyên nghiệp ${stem}.pdf, giữ nguyên nội dung và nguồn.`, true),
+    }),
+    { group: "File", text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
     {
+      group: "File",
       text: "Nhân bản",
       icon: "duplicate",
       act: () =>
@@ -196,10 +315,8 @@ function DocumentView({
           await onChange();
         }),
     },
+    ...item(document, { group: "File", text: "Thông tin", icon: "info", act: () => setAsked(true) }),
   ];
-  if (mode === "read") items.unshift({ text: "Tìm trong tài liệu", icon: "search", act: onFind });
-  if (document && document.latest > 1) items.unshift({ text: "So sánh các bản", icon: "compare", act: () => setMode("compare") });
-  if (document && !old) items.unshift({ text: "Tự sửa", icon: "write", act: edit });
   const headings = (): Item[] =>
     [...(paper.current?.querySelectorAll("h1, h2, h3, h4") ?? [])].map((heading) => ({
       text: heading.textContent ?? "",
@@ -212,12 +329,30 @@ function DocumentView({
       <header className="wide">
         <FileIcon path={name} />
         {naming ? <NameInput value={stem} onDone={rename} /> : <strong title={name}>{name}</strong>}
+        {document?.standing && (
+          <Menu
+            label="Trạng thái"
+            className={`tag ${document.standing.stage === "approved" ? (document.standing.version === document.latest ? "approved" : "late") : "warn"}`}
+            items={[
+              ...item(document.standing.stage === "approved" && document.standing.version !== document.latest, {
+                text: "Xem phần đã sửa từ khi duyệt",
+                icon: "compare",
+                act: () => compare(document.standing!.version),
+              }),
+              ...stages(document, listed, setStage),
+            ]}
+          >
+            {stageName(document.standing, document.latest)}
+          </Menu>
+        )}
         {document && document.latest > 1 && mode === "read" && (
           <span className="versions">
             <button className="icon" aria-label="Bản trước" disabled={document.version === 1} onClick={() => show(document.version - 1)}>
               <Icon name="back" />
             </button>
-            Bản {document.version}/{document.latest}
+            <Menu label="Chọn bản" className="quiet" items={versions}>
+              Bản {document.version}/{document.latest}
+            </Menu>
             <button className="icon" aria-label="Bản sau" disabled={!old} onClick={() => show(document.version + 1)}>
               <Icon name="forward" />
             </button>
@@ -235,15 +370,17 @@ function DocumentView({
         <button className="primary" disabled={!document} onClick={() => void exportIt(withSources)}>
           Xuất {KINDS[end]}
         </button>
-        <Close onShow={onShow} />
+        <Corner expanded={expanded} onExpand={onExpand} onShow={onShow} />
       </header>
+      {asked && document && <Facts folder={folder} document={document} onShow={(path) => onShow({ kind: "file", path, from: shown })} onClose={() => setAsked(false)} />}
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {exported && (
         <div className="notice good">
           <div>Đã lưu {fileName(exported)}.</div>
           {!exported.endsWith(".zip") && <button onClick={() => void attempt(() => api.openFile(exported))}>Mở file</button>}
-          <button className="quiet" onClick={() => setExported("")}>
-            Đóng
+          <button onClick={() => void attempt(() => api.showFile(exported))}>Mở thư mục</button>
+          <button className="icon" aria-label="Đóng thông báo" onClick={() => setExported("")}>
+            <Icon name="close" />
           </button>
         </div>
       )}
@@ -266,10 +403,11 @@ function DocumentView({
       {document && mode === "edit" && (
         <Editor
           place={place}
+          start={start}
           onSave={(text, version) =>
             void attempt(async () => {
               await api.saveDocument(folder, name, version, text);
-              keepEdit(place, null);
+              edits.keep(place, null);
               setMode("read");
               setAgain((count) => count + 1);
               onShow(newest);
@@ -277,15 +415,39 @@ function DocumentView({
             })
           }
           onCancel={() => {
-            keepEdit(place, null);
+            edits.keep(place, null);
             setProblem("");
             setMode("read");
           }}
         />
       )}
-      {document && mode === "compare" && <Compare folder={folder} document={document} onClose={() => setMode("read")} />}
+      {document && mode === "compare" && <Compare folder={folder} document={document} since={since} onClose={() => setMode("read")} />}
       {document && mode === "check" && (
         <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
+      )}
+      {document && mode === "points" && (
+        <Points
+          name={name}
+          place={place}
+          points={points}
+          onFind={(point) => {
+            setSought(point);
+            setMode("read");
+          }}
+          onSend={(text) => attempt(() => onSend(text))}
+          onClose={() => setMode("read")}
+        />
+      )}
+      {document && mode === "read" && points.length > 0 && !putOff.has(`${place}\n${document.version}`) && (
+        <OpenPoints
+          place={place}
+          points={points}
+          onOpen={() => turn("points")}
+          onClose={() => {
+            putOff.add(`${place}\n${document.version}`);
+            setPoints([...points]);
+          }}
+        />
       )}
       {document && !old && mode === "read" && (
         <Sources
@@ -311,26 +473,28 @@ function DocumentView({
           onQuote={(text) => onQuote(pdf ? text.replace(/\s+/g, " ") : text)}
           onNote={(quote, text) => void note([...comments, { quote, text }])}
         >
-          {excel ? (
-            <Workbook text={document.text} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
-          ) : pdf ? (
-            <Pdf
-              folder={folder}
-              name={name}
-              version={version}
-              change={change + again}
-              onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
-              onHeadings={setOutline}
-              onRepair={old ? undefined : (problems) => onAsk(`Sửa các lỗi khiến ${name} chưa dựng được PDF:\n${problems.map((problem) => `- ${problem}`).join("\n")}`)}
-            />
-          ) : (
-            <div className="paper rich" ref={paper}>
-              <Rich
-                text={document.text.replace(/^\[TOC\]$/gim, "*(Mục lục được tạo khi xuất Word)*")}
+          <Finding.Provider value={finding || sought !== null}>
+            {excel ? (
+              <Workbook text={document.text} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+            ) : pdf ? (
+              <Pdf
+                folder={folder}
+                name={name}
+                version={version}
+                change={change + again}
                 onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
+                onHeadings={setOutline}
+                onRepair={old ? undefined : (problems) => onAsk(`Sửa các lỗi khiến ${name} chưa dựng được PDF:\n${problems.map((problem) => `- ${problem}`).join("\n")}`)}
               />
-            </div>
-          )}
+            ) : (
+              <div className="paper rich" ref={paper}>
+                <Rich
+                  text={document.text.replace(/^\[TOC\]$/gim, "*(Mục lục được tạo khi xuất Word)*")}
+                  onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
+                />
+              </div>
+            )}
+          </Finding.Provider>
         </Quotable>
       )}
     </>
@@ -481,9 +645,9 @@ function Quotable({ body: box, children, onQuote, onNote, onRegion }: QuotablePr
 const MOST_ROWS = 1500;
 const MOST_SEARCHED = 20_000;
 
-type FileProps = Pick<ViewProps, "folder" | "onShow" | "onFind" | "onRegion"> & { shown: Extract<Shown, { kind: "file" }> };
+type FileProps = Pick<ViewProps, "folder" | "onShow" | "onFind" | "onRegion" | "expanded" | "onExpand"> & { shown: Extract<Shown, { kind: "file" }> };
 
-function FileView({ folder, shown, onShow, onFind, onRegion }: FileProps) {
+function FileView({ folder, shown, onShow, onFind, onRegion, expanded, onExpand }: FileProps) {
   const { path, first, last = first, from } = shown;
   const [reading, setReading] = useState<Reading | null>(null);
   const [problem, setProblem] = useState("");
@@ -514,7 +678,7 @@ function FileView({ folder, shown, onShow, onFind, onRegion }: FileProps) {
           </button>
         )}
         <DrawRegion onRegion={onRegion} />
-        <Close onShow={onShow} />
+        <Corner expanded={expanded} onExpand={onExpand} onShow={onShow} />
       </header>
       {problem && <Problem>{problem}</Problem>}
       {picture ? (

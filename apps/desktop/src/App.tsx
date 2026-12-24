@@ -56,6 +56,10 @@ export function App() {
   /** The palette is open, with something to begin with. */
   const [searching, setSearching] = useState<string | null>(null);
   const [finding, setFinding] = useState<Wanted | null>(null);
+  /** The preview has taken the place of the conversation. */
+  const [expanded, setExpanded] = useState(false);
+  /** Counts the messages that were sent from the preview. */
+  const [sent, setSent] = useState(0);
   /** The prompt that the user is filling in. */
   const [filling, setFilling] = useState<Prompt | null>(null);
   /** The side that the user has last clicked on. */
@@ -145,6 +149,7 @@ export function App() {
   const start = (change?: (draft: Draft) => Draft) => {
     setChat(null);
     if (change) setDrafts((drafts) => ({ ...drafts, [NEW]: change(drafts[NEW] ?? EMPTY) }));
+    setExpanded(false);
     setPage("chat");
   };
 
@@ -279,9 +284,16 @@ export function App() {
     if (folder) setProfessional(folder, on);
     showProfessional(on);
   };
+  /** Leads to the conversation from everywhere. */
+  const showChat = () => {
+    setExpanded(false);
+    setPage("chat");
+  };
   const enterChat = (id: string | null) => {
     setChat(id);
-    setPage("chat");
+    // What was looked for in the last one is not in this one.
+    if (id !== chat) setFinding((finding) => (finding?.where === "chat" ? null : finding));
+    showChat();
   };
   /** While the AI is busy the message waits. */
   const send = async (message: Message, rewind: number | null = null) => {
@@ -294,6 +306,12 @@ export function App() {
       return;
     }
     setChat(await api.send(folder!, chat, message, rewind));
+  };
+  /** Sends a message about what is shown on the right, and leads to it. */
+  const sendAbout = async (message: Partial<Message>) => {
+    await send({ ...EMPTY, ...message, document: paper, professional });
+    setSent((sent) => sent + 1);
+    showChat();
   };
   const savePreferences = async (next: Preferences) => {
     let done = false;
@@ -325,7 +343,8 @@ export function App() {
     if (page !== "library") setPage("chat");
   };
   const preview = folder && shown && (page === "chat" || page === "library");
-  const places: Where[] = [...(preview ? ["document" as const] : []), ...(page === "chat" && chat ? ["chat" as const] : [])];
+  const large = preview && expanded;
+  const places: Where[] = [...(preview ? ["document" as const] : []), ...(page === "chat" && chat && !large ? ["chat" as const] : [])];
   const find = (words: string, where: Where = looked.current) => setFinding({ words, where });
   const openSettings = (tab: Tab = "general") => {
     if (page !== "settings") setBefore(page);
@@ -375,6 +394,7 @@ export function App() {
   const goTo = (next: Page) => {
     if (next === "settings") return openSettings();
     if (next === "skills") setPart("all");
+    setExpanded(false);
     setPage(next);
   };
   acts.current = {
@@ -388,7 +408,11 @@ export function App() {
     new: () => folder && start(),
     sidebar: () => setWide(!wide),
     settings: () => openSettings(),
-    preview: () => page === "chat" && setShown(shown ? null : latest),
+    preview: () => {
+      setExpanded(false);
+      if (page === "chat") setShown(shown ? null : latest);
+    },
+    expand: () => preview && setExpanded(!expanded),
   };
   const notice = problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>;
 
@@ -485,7 +509,7 @@ export function App() {
           )}
           {page !== "settings" && (
             <div
-              className="stage"
+              className={large ? "stage covered" : "stage"}
               style={preview ? { gridTemplateColumns: `minmax(360px, ${100 - width}fr) 8px minmax(340px, ${width}fr)` } : undefined}
               onPointerDown={({ target }) => {
                 if (!(target instanceof Element)) return;
@@ -593,6 +617,7 @@ export function App() {
                     effort={preferences?.effort ?? null}
                     onEffort={(effort) => void (preferences && savePreferences({ ...preferences, effort }))}
                     waiting={waiting.filter((one) => one.id === chat)}
+                    sent={sent}
                     onWaiting={(one, act) => {
                       if (act === "send") return void sendWaiting(one);
                       setWaiting(queue.current.filter((other) => other !== one));
@@ -645,20 +670,22 @@ export function App() {
                       if (professional !== undefined) changeProfessional(professional);
                       write(chat, text);
                     }}
-                    onSend={async (text) => {
-                      await send({ ...EMPTY, text, document: paper, professional });
-                      setPage("chat");
-                    }}
+                    onSend={(text) => sendAbout({ text })}
                     onPicture={async (picture, quote, text) => {
-                      if (text) await send({ ...EMPTY, text, quote, files: [picture], document: paper, professional });
-                      else setDraft((draft) => ({ ...draft, quote, files: [...draft.files, picture] }));
-                      setPage("chat");
+                      if (text) return sendAbout({ text, quote, files: [picture] });
+                      setDraft((draft) => ({ ...draft, quote, files: [...draft.files, picture] }));
+                      showChat();
                     }}
-                    onShow={setShown}
+                    onShow={(shown) => {
+                      setShown(shown);
+                      if (!shown) setExpanded(false);
+                    }}
                     onQuote={(quote) => {
                       setDraft((draft) => ({ ...draft, quote }));
-                      setPage("chat");
+                      showChat();
                     }}
+                    expanded={expanded}
+                    onExpand={setExpanded}
                   />
                 </>
               )}
