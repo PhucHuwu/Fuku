@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Deleted, Files, Kind, Problem, Result, Trash, excel,
-    files::unit,
+    files::{changed, unit},
     latex::{self, Printer},
     markdown::{self, Figures},
     sources::{self, Now, Outdated, Source},
@@ -49,6 +49,39 @@ pub struct Document {
     pub version: u32,
     /// The newest version.
     pub latest: u32,
+}
+
+/// A document in a list.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Listed {
+    pub name: String,
+    /// The newest version.
+    pub version: u32,
+    /// Seconds since 1970, or 0 when the system does not tell.
+    pub changed: u64,
+    /// Titles of the first chapters, which tell what it is about.
+    pub chapters: Vec<String>,
+}
+
+const CHAPTERS: usize = 8;
+
+/// The title of the document itself is left out.
+fn chapters(text: &str, latex: bool) -> Vec<String> {
+    let mut code = false;
+    let title = |line: &str| {
+        code ^= line.trim_start().starts_with("```");
+        let rest = if latex {
+            let rest = line.trim_start().strip_prefix(r"\section")?;
+            rest.trim_start_matches('*')
+                .strip_prefix('{')?
+                .rsplit_once('}')?
+                .0
+        } else {
+            line.strip_prefix("## ")?
+        };
+        (!code).then(|| CITATION.replace_all(rest, "").trim().to_owned())
+    };
+    text.lines().filter_map(title).take(CHAPTERS).collect()
 }
 
 impl Document {
@@ -199,6 +232,22 @@ impl Documents {
         let mut versions: Vec<u32> = entries.filter_map(number).collect();
         versions.sort_unstable();
         versions
+    }
+
+    pub fn entries(&self) -> Vec<Listed> {
+        let entry = |(name, version): (String, u32)| {
+            let file = self.file(&name, version);
+            let changed = fs::metadata(&file).map_or(0, |data| changed(&data));
+            let text = fs::read_to_string(&file).unwrap_or_default();
+            let chapters = chapters(&text, language(&name) != "md");
+            Listed {
+                name,
+                version,
+                changed,
+                chapters,
+            }
+        };
+        self.newest().into_iter().map(entry).collect()
     }
 
     /// The newest version of every document.
@@ -628,6 +677,20 @@ mod tests {
     }
 
     #[test]
+    fn chapters_tell_what_a_document_is_about() {
+        let text =
+            "# SRS\n\n## 1. Phạm vi [[a.txt:2]]\n\n```\n## no\n```\n### 1.1\n## 2. Yêu cầu\n";
+        assert_eq!(chapters(text, false), ["1. Phạm vi", "2. Yêu cầu"]);
+        assert_eq!(
+            chapters(
+                "\\section{Quy tắc}\n\\subsection{a}\n\\section*{Phụ lục}\n",
+                true
+            ),
+            ["Quy tắc", "Phụ lục"]
+        );
+    }
+
+    #[test]
     fn versions_follow_the_conversation() {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("a.txt"), "một\nhai\n").unwrap();
@@ -642,6 +705,8 @@ mod tests {
             Ok(vec![])
         );
         assert_eq!(documents.load(name, None).unwrap().version, 1);
+        let entry = &documents.entries()[0];
+        assert!(entry.name == name && entry.version == 1 && entry.changed > 0);
 
         documents.next_turn();
         assert_eq!(save("x [[a.txt:3]] [[b.txt:1]] [[a.txt:1-2]]").len(), 2);

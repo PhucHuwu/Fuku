@@ -32,7 +32,7 @@ pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
     Step, Undone,
 };
-pub use documents::{Citation, Comment, Document, Documents, Preview};
+pub use documents::{Citation, Comment, Document, Documents, Listed, Preview};
 pub use files::{Files, Found};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};

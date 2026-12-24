@@ -88,7 +88,14 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
     wanted && folder
       ? skills
           .filter((skill) => fits(`${skill.title} ${skill.id}`))
-          .map((skill) => ({ group: "Kỹ năng", key: skill.id, icon: <SkillIcon id={skill.id} />, text: skill.title, note: skill.description, act: () => onUse(skill) }))
+          .map((skill) => ({
+            group: "Kỹ năng",
+            key: skill.id,
+            icon: <SkillIcon id={skill.id} title={skill.title} />,
+            text: skill.title,
+            note: skill.description,
+            act: () => onUse(skill),
+          }))
       : [],
     PAGES.filter(([, , name, inside]) => (folder || !inside) && fits(name)).map(([page, icon, text]) => ({
       group: "Trang",

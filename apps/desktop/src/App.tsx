@@ -371,7 +371,7 @@ export function App() {
               ) : page === "projects" || !folder ? (
                 <Projects current={folder} onOpen={(next) => void enter(next)} onChoose={choose} />
               ) : page === "instructions" ? (
-                <Instructions key={folder} folder={folder} />
+                <Instructions key={folder} folder={folder} onStart={(text) => start({ text })} />
               ) : page === "library" ? (
                 <Library
                   folder={folder}

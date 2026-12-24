@@ -1,74 +1,204 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { Problem } from "../ui";
+import { fileName, rulesIn, rulesText, withRules, type Rule } from "../logic";
+import { GROUPS } from "../rules";
+import { Delete, Icon, Menu, NameInput, Problem, Spinner, type Item } from "../ui";
 
-const EXAMPLES = [
-  "Gọi người dùng là “khách hàng”, không dùng “user”.",
-  "Đánh mã use case dạng UC-001, test case dạng TC-<chức năng>-001.",
-  "Người đọc là khách hàng, không rành kỹ thuật. Câu ngắn, tránh từ tiếng Anh.",
-  "Mọi màn hình nhập liệu đều phải có bảng mô tả trường.",
-];
+const ASK =
+  "Đọc các tài liệu của dự án và đề xuất quy ước chung cho các tài liệu sẽ viết: cách gọi tên, cách đánh mã, văn phong, điều bắt buộc phải có, điều không được làm. Mỗi quy ước một dòng ngắn, nêu nguồn nếu có.";
+const LONGEST = 10_000;
+
+type Props = { folder: string; /** Starts a conversation with this text. */ onStart: (text: string) => void };
 
 /** What the agent keeps to in every conversation of this project. */
-export function Instructions({ folder }: { folder: string }) {
-  const [saved, setSaved] = useState<string | null>(null);
-  const [text, setText] = useState("");
+export function Instructions({ folder, onStart }: Props) {
+  const [rules, setRules] = useState<Rule[] | null>(null);
+  const [chosen, setChosen] = useState(GROUPS[0]!.name);
+  const [added, setAdded] = useState("");
+  const [changing, setChanging] = useState<Rule | null>(null);
+  /** The rules as one text, while the user writes them like that. */
+  const [text, setText] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState("");
   useEffect(() => {
     api.instructions(folder).then(
-      (text) => {
-        setSaved(text);
-        setText(text);
-      },
+      (text) => setRules(rulesIn(text)),
       (error) => setProblem(String(error)),
     );
   }, [folder]);
-  const save = async () => {
+
+  const save = async (next: Rule[]) => {
+    const before = rules;
+    setRules(next);
+    setSaved(false);
+    setProblem("");
     try {
-      setProblem("");
-      await api.saveInstructions(folder, text);
-      setSaved(text);
+      await api.saveInstructions(folder, rulesText(next));
+      setSaved(true);
+      return true;
     } catch (error) {
+      setRules(before);
       setProblem(String(error));
+      return false;
     }
   };
+  const add = (group: string, text: string) => save(withRules(rules!, [{ group, text }]));
+  /** Other projects that have rules of their own. */
+  const others = async (): Promise<Item[]> => {
+    const recent = (await api.recentProjects().catch(() => [])).filter((other) => other !== folder);
+    const found = await Promise.all(recent.map(async (other) => [other, rulesIn(await api.instructions(other).catch(() => ""))] as const));
+    const items = found
+      .filter(([, rules]) => rules.length > 0)
+      .map(([other, more]) => ({
+        text: fileName(other),
+        note: `${more.length} quy ước`,
+        icon: "folder" as const,
+        act: () => void save(withRules(rules!, more)),
+      }));
+    return items.length > 0 ? items : [{ text: "Chưa có dự án nào khác có quy ước", act: () => undefined }];
+  };
+
+  // Headings the user has made up get a place of their own.
+  const own = [...new Set(rules?.map(({ group }) => group))].filter((name) => !GROUPS.some((group) => group.name === name));
+  const groups = [...GROUPS, ...own.map((name) => ({ name, title: name, note: "Nhóm bạn tự đặt.", examples: [] as string[] }))];
+  const group = groups.find(({ name }) => name === chosen) ?? groups[0]!;
+  const shown = rules?.filter((rule) => rule.group === group.name) ?? [];
+  const examples = group.examples.filter((example) => !rules?.some((rule) => rule.text === example));
+
   return (
-    <div className="page">
-      <header>
-        <h1>Quy ước dự án</h1>
-        <p className="lead">Viết một lần, AI làm theo trong mọi cuộc trò chuyện của dự án này: cách gọi tên, cách đánh mã, văn phong, điều bắt buộc.</p>
+    <div className="page fit">
+      <header className="top">
+        <div>
+          <h1>Quy ước dự án</h1>
+          <p className="muted">Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án này.</p>
+        </div>
+        {rules && text === null && (
+          <div className="actions">
+            <button title="AI đọc tài liệu của dự án rồi đề xuất trong một cuộc trò chuyện mới" onClick={() => onStart(ASK)}>
+              <Icon name="skill" /> Nhờ AI đề xuất
+            </button>
+            <Menu label="Chép từ dự án khác" className="" items={others}>
+              <Icon name="copy" /> Chép từ dự án khác
+            </Menu>
+            <button onClick={() => setText(rulesText(rules))}>
+              <Icon name="write" /> Sửa dạng văn bản
+            </button>
+          </div>
+        )}
       </header>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
-      <textarea
-        className="notes"
-        aria-label="Quy ước dự án"
-        placeholder="Mỗi quy ước một dòng"
-        disabled={saved === null}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <div className="actions">
-        <button className="primary" disabled={saved === null || text === saved} onClick={() => void save()}>
-          Lưu quy ước
-        </button>
-        {saved !== null && text === saved && saved.trim() && <span className="muted">Đã lưu. AI áp dụng từ tin nhắn tiếp theo.</span>}
-      </div>
-      <section className="group">
-        <h2>Bấm để thêm ví dụ</h2>
-        <ul className="files">
-          {EXAMPLES.map((example) => (
-            <li key={example}>
-              <button
-                className="quiet"
-                disabled={saved === null || text.includes(example)}
-                onClick={() => setText((text) => (text.trim() ? `${text.trimEnd()}\n${example}` : example))}
-              >
-                {example}
+      {!rules ? (
+        !problem && <Spinner />
+      ) : text !== null ? (
+        <>
+          <textarea
+            className="notes fill"
+            aria-label="Quy ước dạng văn bản"
+            placeholder={"## Đánh mã\n- Use case đánh mã UC-001"}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <div className="actions">
+            <button
+              className="primary"
+              disabled={text.length > LONGEST}
+              onClick={async () => {
+                if (await save(rulesIn(text))) setText(null);
+              }}
+            >
+              Lưu quy ước
+            </button>
+            <button onClick={() => setText(null)}>Hủy</button>
+            <span className="muted">
+              Mỗi dòng một quy ước, dòng bắt đầu bằng ## là tên nhóm. {text.length.toLocaleString("vi-VN")}/{LONGEST.toLocaleString("vi-VN")} chữ.
+            </span>
+          </div>
+        </>
+      ) : (
+        <div className="rules">
+          <div className="groups" role="radiogroup" aria-label="Nhóm quy ước">
+            {groups.map(({ name, title }) => {
+              const many = rules.filter((rule) => rule.group === name).length;
+              return (
+                <button
+                  key={name}
+                  role="radio"
+                  aria-checked={name === group.name}
+                  onClick={() => {
+                    setChosen(name);
+                    setChanging(null);
+                  }}
+                >
+                  <span>{title}</span>
+                  {many > 0 && <small>{many}</small>}
+                </button>
+              );
+            })}
+          </div>
+          <section aria-label={group.title}>
+            <header>
+              <h2>{group.title}</h2>
+              <p className="muted">{group.note}</p>
+            </header>
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (added.trim() && (await add(group.name, added.trim()))) setAdded("");
+              }}
+            >
+              <input
+                aria-label="Quy ước mới"
+                placeholder={group.examples[0] ? `Ví dụ: ${group.examples[0]}` : "Viết quy ước mới"}
+                value={added}
+                onChange={(event) => setAdded(event.target.value)}
+              />
+              <button className="primary" disabled={!added.trim()}>
+                Thêm
               </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+            </form>
+            <div className="fill scroll">
+              {shown.length > 0 && (
+                <ul className="list">
+                  {shown.map((rule) => (
+                    <li key={rule.text}>
+                      {changing === rule ? (
+                        <NameInput
+                          value={rule.text}
+                          onDone={(text) => {
+                            setChanging(null);
+                            if (text) void save(rules.map((one) => (one === rule ? { ...rule, text } : one)));
+                          }}
+                        />
+                      ) : (
+                        <>
+                          <span className="rule">{rule.text}</span>
+                          <button className="icon" aria-label={`Sửa quy ước ${rule.text}`} title="Sửa" onClick={() => setChanging(rule)}>
+                            <Icon name="edit" />
+                          </button>
+                          <Delete label={`Xóa quy ước ${rule.text}`} onDelete={() => void save(rules.filter((one) => one !== rule))} />
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {examples.length > 0 && (
+                <div className="suggested">
+                  <h3>Gợi ý, bấm để thêm</h3>
+                  {examples.map((example) => (
+                    <button key={example} onClick={() => void add(group.name, example)}>
+                      <Icon name="attach" /> <span>{example}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <p className="muted" role="status">
+              {saved ? "Đã lưu. AI áp dụng từ tin nhắn tiếp theo." : rules.length > 0 ? `${rules.length} quy ước đang áp dụng.` : "Chưa có quy ước nào."}
+            </p>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

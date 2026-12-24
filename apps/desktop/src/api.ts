@@ -82,7 +82,9 @@ export type Progress = { folder: string; conversation: string; number: number; e
 
 export type Message = { text: string; files: string[]; document: string | null; quote: string | null; skill: string | null; professional: boolean };
 
-export type Found = { path: string; size: number };
+/** `changed` is in seconds since 1970, or 0. */
+export type Found = { path: string; size: number; changed: number };
+export type Listed = { name: string; version: number; changed: number; chapters: string[] };
 
 export type Reading = { lines: boolean; passages: { text: string; heading: boolean; place: string | null }[] };
 
@@ -223,6 +225,7 @@ export const api = {
   comments: (folder: string, name: string) => invoke<Comment[]>("comments", { folder, name }),
   saveComments: (folder: string, name: string, comments: Comment[]) => invoke<void>("save_comments", { folder, name, comments }),
   /** Names of documents with the number of their sources that have changed. */
+  documents: (folder: string) => invoke<Listed[]>("documents", { folder }),
   outdated: (folder: string) => invoke<[string, number][]>("outdated", { folder }),
   outdatedSources: (folder: string, name: string) => invoke<Outdated[]>("outdated_sources", { folder, name }),
   confirmSources: (folder: string, name: string) => invoke<void>("confirm_sources", { folder, name }),

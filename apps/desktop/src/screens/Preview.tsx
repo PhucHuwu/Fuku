@@ -230,6 +230,7 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
               setMode("read");
               setAgain((count) => count + 1);
               onShow(newest);
+              await onChange();
             })
           }
           onCancel={() => {
@@ -251,7 +252,11 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
           attempt={attempt}
           onAsk={onAsk}
           onShow={(file) => onShow({ ...file, from: shown })}
-          onChange={() => setAgain((count) => count + 1)}
+          onChange={() => {
+            setAgain((count) => count + 1);
+            void onChange();
+          }}
+          onConfirm={onChange}
         />
       )}
       {document && mode === "read" && <Comments name={name} comments={comments} body={body} onChange={note} onSend={(text) => attempt(() => onSend(text))} />}

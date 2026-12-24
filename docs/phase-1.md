@@ -20,7 +20,8 @@ Cập nhật: 24/12/2026
 | Hỏi lại và báo tiến độ | AI hỏi bằng câu có sẵn phương án để bấm chọn, có ô cho ý khác. Việc dài có danh sách bước, tích dần khi làm xong |
 | Hàng đợi, rẽ nhánh | Nhắn tiếp khi AI đang làm, tin nhắn chờ tới lượt. Rẽ nhánh từ một câu trả lời để thử hướng khác. Xuất cuộc trò chuyện ra Word, lưu một câu trả lời thành tài liệu |
 | Ảnh | Dán ảnh chụp màn hình hoặc dùng ảnh trong dự án. AI nhìn được ảnh và chèn vào tài liệu Word, Excel, PDF |
-| Quy ước dự án | Viết một lần, AI làm theo trong mọi cuộc trò chuyện của dự án |
+| Quy ước dự án | Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án. Chia nhóm cách gọi tên, đánh mã, văn phong, bắt buộc có, không được làm; có gợi ý bấm để thêm, nhờ AI đề xuất, chép từ dự án khác, thêm từ phần bôi đen trong cuộc trò chuyện |
+| Các trang danh sách | Tài liệu, Kỹ năng và Kho tiện ích tự xếp vừa cửa sổ và chia trang nên không phải cuộn. Có tìm kiếm, lọc theo nhóm, và sắp xếp ở trang Tài liệu |
 | Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file. Có thể xuất không kèm nguồn để gửi khách hoặc để ký |
 | Nhận xét | Ghi nhận xét ở nhiều chỗ trong tài liệu, rồi gửi AI sửa một lần |
 | Nguồn đã đổi | Khi file nguồn đổi sau lúc viết, Fuku chỉ ra đoạn cũ và đoạn mới. Người dùng nhờ AI cập nhật, bấm "Vẫn đúng", hoặc cập nhật vị trí nếu đoạn đó chỉ dời chỗ |
@@ -119,7 +120,7 @@ Thử lại: `fuku chat evals/library "Viết SRS cho dự án này"`.
 
 ## Cách dùng thử
 
-1. Trên GitHub, mở tab Actions, chọn lần chạy mới nhất của nhánh `main`, tải `fuku-installer` rồi giải nén.
+1. Tải bộ cài ở [trang Releases](https://github.com/PhucHuwu/Fuku/releases). Muốn thử bản mới hơn thì mở tab Actions, chọn lần chạy mới nhất của nhánh `main`, tải `fuku-installer` rồi giải nén.
 2. Chạy file cài. Bộ cài chưa có chữ ký số nên nếu SmartScreen cảnh báo, chọn **More info** rồi **Run anyway**.
 3. Mở Fuku, chọn tài khoản AI. Có gói Claude thì bấm nút cạnh **Gói Claude**; có khóa API thì dán vào rồi bấm **Kết nối**.
 4. Mở thư mục dự án và nhắn điều bạn cần. Nội dung file mà AI đọc sẽ được gửi tới dịch vụ AI đã chọn, nên hãy bỏ thông tin nhạy cảm ra trước.

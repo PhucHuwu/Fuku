@@ -52,6 +52,9 @@ const start = Date.now();
 const step = (name) => console.log(`- ${name} (${Math.round((Date.now() - start) / 1000)} s)`);
 
 try {
+  /** Pages with many things show them on several pages instead of scrolling. */
+  const fits = async () =>
+    assert(await page.script('const at = document.querySelector("main > .page"); return at.scrollHeight <= at.clientHeight + 1;'), "the page fits the window");
   step("connect an account");
   await page.see("Kết nối AI");
   await picture("connection");
@@ -187,9 +190,12 @@ try {
 
   step("set rules for the project");
   await page.clickOn('//nav//button[contains(., "Quy ước dự án")]');
-  await page.type('//textarea[@aria-label="Quy ước dự án"]', "Gọi bệnh nhân là khách hàng");
-  await page.click("Lưu quy ước");
+  await page.type('//input[@aria-label="Quy ước mới"]', "Gọi bệnh nhân là khách hàng\uE007");
   await page.see("AI áp dụng từ tin nhắn tiếp theo");
+  await page.clickOn('//*[@role="radio"][contains(., "Đánh mã")]');
+  await page.clickOn('//button[contains(., "Không dùng lại mã đã xóa.")]');
+  await page.find('//ul//li[contains(., "Không dùng lại mã đã xóa.")]');
+  await fits();
   await picture("instructions");
 
   step("write test cases, in a new conversation");
@@ -202,7 +208,7 @@ try {
   await page.clickOn('//*[@role="tab"][contains(., "Giá trị biên")]');
   await page.see("Ngay trên mức lớn nhất: 11 chữ số");
   await picture("test-cases");
-  assert(JSON.stringify(model.requests.at(-1)).includes("Gọi bệnh nhân là khách hàng"), "the agent knows the rules of the project");
+  assert(JSON.stringify(model.requests.at(-1)).includes("## Cách gọi tên\\n- Gọi bệnh nhân là khách hàng"), "the agent knows the rules of the project");
   await page.clickOn(document);
   await item("Kiểm tra tài liệu");
   await page.see("Yêu cầu chưa có test (0): không có");
@@ -458,9 +464,13 @@ try {
 
   step("delete, and bring back");
   const options = (name) => page.clickOn(`//button[@aria-label="Tùy chọn cho ${name}"]`);
+  // Its list has followed what was done next to it.
+  await page.find('//main//li[contains(., "SRS.docx")][contains(., "Bản 4")][not(contains(., "Nguồn đã đổi"))]');
   await options("Tóm tắt hướng dẫn.docx");
   await item("Xóa");
   await page.see("Đã xóa “Tóm tắt hướng dẫn.docx”");
+  const trash = '//*[@role="radio"][contains(., "Thùng rác")]';
+  await page.clickOn(trash);
   await page.find('//section[@aria-label="Thùng rác"][contains(., "Tóm tắt hướng dẫn.docx")]');
   await picture("trash");
   await page.click("Hoàn tác");
@@ -468,7 +478,8 @@ try {
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await options("Tóm tắt hướng dẫn.docx");
   await item("Xóa");
-  await page.clickOn('//section[@aria-label="Thùng rác"]//button[@aria-label="Dọn sạch thùng rác"]');
+  await page.clickOn(trash);
+  await page.clickOn('//button[@aria-label="Dọn sạch thùng rác"]');
   await page.click("Xóa hẳn?");
   await page.gone("Thùng rác");
   await page.gone("Hoàn tác");
@@ -560,10 +571,19 @@ try {
   await page.click("Quay lại");
   await page.clickOn('//nav//button[contains(., "Kỹ năng")]');
   await page.see("SRS mẫu An Tâm");
+  await fits();
   await picture("skills");
+  await page.clickOn('//article[@aria-label="SRS mẫu An Tâm"]//button[contains(@class, "open")]');
+  await picture("skill");
+  await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
-  await page.see("src/booking.ts");
+  await page.see("Bản 4");
+  await fits();
   await picture("library");
+  await page.clickOn('//*[@role="radio"][contains(., "File của dự án")]');
+  await page.find('//button[@title="src/booking.ts"]');
+  await fits();
+  await picture("library-files");
   await page.clickOn('//nav//button[@aria-label="Dự án"]');
   await page.see("Đang mở");
   await picture("projects");
@@ -573,8 +593,16 @@ try {
   step("add something from the shop, for this project only");
   const offer = (name) => `//article[@aria-label="${name}"]`;
   await page.clickOn('//nav//button[contains(., "Kho tiện ích")]');
-  await page.find(offer("Jira và Confluence"));
+  await page.find(offer("Bộ Jira"));
+  await fits();
   await picture("market");
+  await page.clickOn('//button[@aria-label="Trang sau"]');
+  await page.gone("Bộ Jira");
+  await picture("market-page-2");
+  await page.clickOn('//*[@role="radio"][starts-with(., "Kết nối")]');
+  await page.find(offer("Jira và Confluence"));
+  await picture("market-services");
+  await page.clickOn('//*[@aria-label="Loại"]//*[@role="radio"][starts-with(., "Tất cả")]');
   await page.type('//input[@aria-label="Tìm trong kho"]', "viet brd");
   await page.gone("Jira và Confluence");
   await page.clickOn(`${offer("Viết BRD")}//button[text()="Thêm"]`);

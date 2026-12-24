@@ -532,3 +532,72 @@ export function findExtensions(all: Extension[], { mine, kind, wanted }: { mine:
     return words.every((word) => text.includes(word));
   });
 }
+
+/** The kinds of files people tell apart. */
+export const FILE_KINDS = { word: "Word", sheet: "Excel", pdf: "PDF", picture: "Ảnh", code: "Mã nguồn", other: "Loại khác" };
+export type FileKind = keyof typeof FILE_KINDS;
+
+const CODE = /\.(c|cpp|cs|css|go|html?|java|jsx?|json|kt|php|py|rb|rs|scss|sh|sql|swift|tsx?|vue|xml|ya?ml)$/i;
+
+export function kindOf(path: string): FileKind {
+  if (/\.(xlsx?|csv)$/i.test(path)) return "sheet";
+  if (/\.docx?$/i.test(path)) return "word";
+  if (/\.pdf$/i.test(path)) return "pdf";
+  if (isPicture(path)) return "picture";
+  return CODE.test(path) ? "code" : "other";
+}
+
+/** The size of a file, such as "12 KB". */
+export function weight(bytes: number): string {
+  const [size, unit] = bytes < 1e3 ? [bytes, "B"] : bytes < 1e6 ? [bytes / 1e3, "KB"] : [bytes / 1e6, "MB"];
+  return `${size.toLocaleString("vi-VN", { maximumFractionDigits: unit === "MB" ? 1 : 0 })} ${unit}`;
+}
+
+/** "hôm nay", "hôm qua" or the day. */
+export function when(seconds: number, now = Date.now()): string {
+  const of = (time: number) => day(time / 1000);
+  const that = day(seconds);
+  return that === of(now) ? "hôm nay" : that === of(now - 86_400_000) ? "hôm qua" : that;
+}
+
+/** The numbers to choose a page from, the first being 0. Nothing stands for those left out. */
+export function pageNumbers(page: number, count: number): (number | null)[] {
+  const near = Array.from({ length: count }, (_, at) => at).filter((at) => at === 0 || at === count - 1 || Math.abs(at - page) <= 1);
+  return near.flatMap((at, index) => {
+    const left = at - (near[index - 1] ?? -1) - 1;
+    return left === 0 ? [at] : left === 1 ? [at - 1, at] : [null, at];
+  });
+}
+
+/** Something the agent keeps to in a project. Rules that belong to no group have an empty one. */
+export type Rule = { group: string; text: string };
+
+/** The rules are kept as Markdown, which the agent reads as it is: a heading for each group, a line for each rule. */
+export function rulesIn(text: string): Rule[] {
+  const rules: Rule[] = [];
+  let group = "";
+  for (const line of text.split(/\r?\n/)) {
+    const heading = /^#+\s+(.+)$/.exec(line);
+    const last = rules.at(-1);
+    if (heading) group = heading[1]!.trim();
+    // What is indented belongs to the rule above.
+    else if (/^\s+\S/.test(line) && last?.group === group) last.text += `\n${line.trimEnd()}`;
+    else if (line.trim()) rules.push({ group, text: line.trim().replace(/^[-*]\s+/, "") });
+  }
+  return rules;
+}
+
+export function rulesText(rules: Rule[]): string {
+  const groups = [...new Set(["", ...rules.map(({ group }) => group)])];
+  const lines = (group: string) => rules.filter((rule) => rule.group === group).map(({ text }) => `- ${text}`);
+  return groups
+    .map((group) => [...(group ? [`## ${group}`] : []), ...lines(group)].join("\n"))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** Adds rules, leaving out those that are there. */
+export function withRules(rules: Rule[], more: Rule[]): Rule[] {
+  const known = new Set(rules.map(({ text }) => fold(text)));
+  return [...rules, ...more.filter(({ text }) => !known.has(fold(text)))];
+}

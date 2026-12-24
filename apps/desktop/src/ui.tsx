@@ -80,10 +80,59 @@ import {
   Laptop,
   TextQuote,
   Undo2,
+  Shapes,
+  BriefcaseBusiness,
+  Braces,
+  FileCheck2,
+  ListTree,
+  UserRoundCheck,
+  Megaphone,
+  FilePenLine,
+  Swords,
+  Lightbulb,
+  Milestone,
+  CalendarRange,
+  Send,
+  Combine,
+  ChartLine,
+  ScrollText,
+  TrendingUp,
+  ShieldAlert,
+  Activity,
+  FileDiff,
+  BookMarked,
+  Handshake,
+  UsersRound,
+  ShieldCheck,
+  FlaskConical,
+  Rocket,
+  Siren,
+  Landmark,
+  Network,
+  BookText,
+  Accessibility,
+  MessageSquareQuote,
+  PencilRuler,
+  Telescope,
+  Type,
+  LifeBuoy,
+  Reply,
+  Ticket,
+  CircleArrowUp,
+  Scale,
+  FileLock2,
+  ClipboardPenLine,
+  TestTubes,
+  KanbanSquare,
+  FileSearch2,
+  Package,
+  Cog,
+  Brush,
+  Headset,
 } from "lucide-react";
 import { Diagram, DIAGRAMS } from "./Diagram";
 import { api } from "./api";
-import { citationOf, documentMarks, fileName, fold, isPicture, isSigned, withPictures, type Citation } from "./logic";
+import { citationOf, documentMarks, fileName, fold, isSigned, kindOf, withPictures, type Citation } from "./logic";
 
 export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -218,6 +267,7 @@ export function Icon({ name }: { name: IconName }) {
   return <Glyph className="glyph" strokeWidth={1.75} fill={name === "stop" ? "currentColor" : "none"} aria-hidden />;
 }
 
+/** Those of the shop too, with the kits. */
 const SKILL_ICONS: Record<string, LucideIcon> = {
   srs: FileText,
   "use-case-diagram": PersonStanding,
@@ -237,30 +287,74 @@ const SKILL_ICONS: Record<string, LucideIcon> = {
   "meeting-minutes": NotebookPen,
   "user-guide": BookOpen,
   "learn-sample": WandSparkles,
+  diagrams: Shapes,
+  brd: BriefcaseBusiness,
+  "api-spec": Braces,
+  "acceptance-record": FileCheck2,
+  wbs: ListTree,
+  "uat-script": UserRoundCheck,
+  "release-notes": Megaphone,
+  "write-spec": FilePenLine,
+  "competitive-brief": Swords,
+  "product-brainstorming": Lightbulb,
+  "roadmap-update": Milestone,
+  "sprint-planning": CalendarRange,
+  "stakeholder-update": Send,
+  "synthesize-research": Combine,
+  "metrics-review": ChartLine,
+  "process-doc": ScrollText,
+  "process-optimization": TrendingUp,
+  "risk-assessment": ShieldAlert,
+  "status-report": Activity,
+  "change-request": FileDiff,
+  runbook: BookMarked,
+  "vendor-review": Handshake,
+  "capacity-plan": UsersRound,
+  "compliance-tracking": ShieldCheck,
+  "testing-strategy": FlaskConical,
+  "deploy-checklist": Rocket,
+  "incident-response": Siren,
+  architecture: Landmark,
+  "system-design": Network,
+  documentation: BookText,
+  "accessibility-review": Accessibility,
+  "design-critique": MessageSquareQuote,
+  "design-handoff": PencilRuler,
+  "user-research": Telescope,
+  "ux-copy": Type,
+  "kb-article": LifeBuoy,
+  "draft-response": Reply,
+  "ticket-triage": Ticket,
+  "customer-escalation": CircleArrowUp,
+  "review-contract": Scale,
+  "triage-nda": FileLock2,
+  "ba-kit": ClipboardPenLine,
+  "tester-kit": TestTubes,
+  "pm-kit": KanbanSquare,
+  "lookup-kit": FileSearch2,
+  "product-management": Package,
+  operations: Cog,
+  design: Brush,
+  "customer-support": Headset,
 };
 
-export function SkillIcon({ id }: { id: string }) {
-  const Glyph = SKILL_ICONS[id] ?? Sparkles;
+/** A skill that Fuku does not know shows the first letters of its name. */
+export function SkillIcon({ id, title }: { id: string; title: string }) {
+  const Glyph = SKILL_ICONS[id];
+  const letters = title.split(/\s+/).filter(Boolean).slice(0, 2);
   return (
-    <span className="tile">
-      <Glyph className="glyph" strokeWidth={1.75} aria-hidden />
+    <span className="tile" aria-hidden>
+      {Glyph ? <Glyph className="glyph" strokeWidth={1.75} /> : <b>{letters.map((word) => word[0]!.toUpperCase()).join("")}</b>}
     </span>
   );
 }
 
-const CODE = /\.(c|cpp|cs|css|go|html?|java|jsx?|json|kt|php|py|rb|rs|scss|sh|sql|swift|tsx?|vue|xml|ya?ml)$/i;
-
 /** Word files are blue and Excel files green, as people know them. */
 export function FileIcon({ path }: { path: string }) {
-  const [kind, Glyph] = /\.(xlsx?|csv)$/i.test(path)
-    ? (["sheet", FileSpreadsheet] as const)
-    : /\.docx?$/i.test(path)
-      ? (["word", FileText] as const)
-      : /\.pdf$/i.test(path)
-        ? (["pdf", FileText] as const)
-        : (["other", isPicture(path) ? Image : CODE.test(path) ? FileCode : File] as const);
+  const kind = kindOf(path);
+  const Glyph = { word: FileText, sheet: FileSpreadsheet, pdf: FileText, picture: Image, code: FileCode, other: File }[kind];
   return (
-    <span className={`file ${kind}`}>
+    <span className={`file ${["word", "sheet", "pdf"].includes(kind) ? kind : "other"}`}>
       <Glyph className="glyph" strokeWidth={1.75} aria-hidden />
     </span>
   );

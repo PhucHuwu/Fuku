@@ -11,8 +11,8 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Item, ServiceError};
 use fuku_workspace::{
-    Change, Comment, Conversation, Deleted, Diagram, Document, Found, Heading, Hit, Kind, Message,
-    Outdated, Reading, Skill,
+    Change, Comment, Conversation, Deleted, Diagram, Document, Found, Heading, Hit, Kind, Listed,
+    Message, Outdated, Reading, Skill,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -545,6 +545,12 @@ pub fn save_comments(
     desk.project(folder)?
         .documents
         .save_comments(&name, &comments)
+}
+
+#[tauri::command]
+pub async fn documents(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Listed>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.documents.entries())).await
 }
 
 /// Documents with sources that have changed since, and how many.

@@ -14,6 +14,12 @@ import {
   effortsOf,
   effortWithin,
   findExtensions,
+  kindOf,
+  pageNumbers,
+  rulesIn,
+  rulesText,
+  weight,
+  withRules,
   fold,
   follow,
   fullness,
@@ -333,4 +339,36 @@ test("the shop is searched without accents, and only shows what is new to Fuku",
 test("the use of a service is told by its name", () => {
   const used = (target: string) => ({ kind: "tool" as const, action: "service", target, ok: true });
   expect(summary([used("Jira: Tìm việc"), used("Jira: đọc a/b"), used("Notion: Tìm")])).toBe("Tra cứu Jira, Notion");
+});
+
+test("pages are chosen by number, without the ones in between", () => {
+  expect(pageNumbers(0, 1)).toEqual([0]);
+  expect(pageNumbers(0, 4)).toEqual([0, 1, 2, 3]);
+  expect(pageNumbers(0, 9)).toEqual([0, 1, null, 8]);
+  expect(pageNumbers(4, 9)).toEqual([0, null, 3, 4, 5, null, 8]);
+  expect(pageNumbers(8, 9)).toEqual([0, null, 7, 8]);
+});
+
+test("rules of a project are kept as text", () => {
+  const text = "Câu ngắn.\n* Ghi nguồn\n\n## Đánh mã\n- UC-001\n  - UC con: UC-001a\n- TC-001\n";
+  const rules = rulesIn(text);
+  expect(rules).toEqual([
+    { group: "", text: "Câu ngắn." },
+    { group: "", text: "Ghi nguồn" },
+    { group: "Đánh mã", text: "UC-001\n  - UC con: UC-001a" },
+    { group: "Đánh mã", text: "TC-001" },
+  ]);
+  expect(rulesIn(rulesText(rules))).toEqual(rules);
+  expect(rulesText([])).toBe("");
+  expect(
+    withRules(rules, [
+      { group: "", text: "câu ngắn." },
+      { group: "", text: "Mới" },
+    ]),
+  ).toHaveLength(5);
+});
+
+test("files are told apart", () => {
+  expect(["a/SRS.docx", "b.csv", "c.PDF", "d.png", "e.ts", "f.txt"].map(kindOf)).toEqual(["word", "sheet", "pdf", "picture", "code", "other"]);
+  expect([0, 999, 12_400, 2_340_000].map(weight)).toEqual(["0 B", "999 B", "12 KB", "2,3 MB"]);
 });
