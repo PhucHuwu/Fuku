@@ -250,6 +250,8 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .gap { flex: 1; }
 .engine { min-width: 62px; margin-right: 5px; }
 .engine > span { overflow: hidden; text-overflow: ellipsis; }
+/* No letter of the name would fit. */
+@container composer (max-width: 330px) { .engine { min-width: 0; } .engine > span { display: none; } }
 .engine .glyph { width: 14px; height: 14px; }
 .round { border: 0; border-radius: 50%; width: 34px; height: 34px; padding: 0; flex: none; background: var(--strong); color: var(--on-strong); }
 .round:hover:not(:disabled) { background: color-mix(in srgb, var(--strong) 85%, var(--paper)); }
