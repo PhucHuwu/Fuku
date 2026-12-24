@@ -4,7 +4,7 @@
 
 1. Tăng số phiên bản: `npm --prefix apps/desktop version 0.2.0 --no-git-tag-version`, rồi commit và đẩy lên `main`. Bản đầu tiên là 0.1.0 thì không cần bước này.
 2. Trên GitHub, mở **Actions**, chọn **Release**, bấm **Run workflow**.
-3. Sau khoảng 30–40 phút, mở **Releases**. Bản nháp đã có bộ cài, mã SHA-256 và hướng dẫn cài.
+3. Sau khoảng 25–30 phút, mở **Releases**. Bản nháp đã có bộ cài, mã SHA-256 và hướng dẫn cài.
 4. Đọc lại rồi bấm **Publish release**. Trước lúc đó, người ngoài chưa thấy gì.
 
 ## Chữ ký số làm được gì
