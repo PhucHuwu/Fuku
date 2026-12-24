@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { blanksOf, DOCUMENT, filled, outlined, READY, readPrompts, titleOf, withPrompt } from "./prompts";
+import { blanksOf, DOCUMENT, filled, outlined, READY, readPrompts, readyPrompts, titleOf, withPrompt } from "./prompts";
 
 test("a prompt has blanks to fill in or to choose from", () => {
   const text = "Tóm tắt {{Tài liệu}} dài {{độ dài: nửa trang | một trang|}}, giữ {{ độ dài }} cho {{người đọc}}. {{}} {{: a|b}} {x}";
@@ -39,6 +39,13 @@ test("a changed prompt stays where it is, and none is there twice", () => {
   expect(withPrompt([a, b], b)).toEqual([b, a]);
   // One of the ready ones becomes a prompt of the user.
   expect(withPrompt([a], c, b)).toEqual([c, a]);
+});
+
+test("a ready prompt that the user has taken over is not there twice", () => {
+  const [first, ...others] = READY as [(typeof READY)[0], ...typeof READY];
+  const own = withPrompt([], { title: "Tên khác", text: `${first.text}\n` });
+  expect(readyPrompts(own)).toEqual(others);
+  expect(readyPrompts([])).toEqual(READY);
 });
 
 test("the ready prompts can be filled in", () => {

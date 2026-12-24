@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, sourceFiles, type Found, type Hit, type Mention, type Overview, type Skill } from "../api";
 import { fold } from "../logic";
-import { loadPrompts, outlined, READY, type Prompt } from "../prompts";
+import { loadPrompts, outlined, readyPrompts, type Prompt } from "../prompts";
 import { FileIcon, Icon, SkillIcon, type IconName } from "../ui";
 import type { Shown } from "./Preview";
 import type { Page } from "./Sidebar";
@@ -149,7 +149,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
           }))
       : [],
     wanted && folder
-      ? [...loadPrompts(), ...READY]
+      ? [...loadPrompts(), ...readyPrompts()]
           .filter(({ title }) => fits(title))
           .map((prompt) => ({
             group: "Prompt",

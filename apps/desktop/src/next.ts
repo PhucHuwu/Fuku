@@ -98,5 +98,5 @@ export function nextSteps(entries: Entry[], skills: Skill[]): Next[] {
   // A document that is changed later is still of the same kind.
   const skill = (made ? entries : turn).flatMap(known).at(-1);
   const steps = skill ? NEXT[skill]! : [];
-  return steps.filter(({ text }) => made || !text.includes(IT)).map((step) => ({ ...step, text: step.text.replace(IT, made ?? "") }));
+  return steps.filter(({ text }) => made || !text.includes(IT)).map((step) => ({ ...step, text: step.text.replace(IT, () => made ?? "") }));
 }

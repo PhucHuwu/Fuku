@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type Role, type Skill } from "../api";
 import { fileName, fold } from "../logic";
-import { forgetPrompt, keepPrompt, loadPrompts, outlined, READY, type Prompt } from "../prompts";
+import { forgetPrompt, keepPrompt, loadPrompts, outlined, readyPrompts, type Prompt } from "../prompts";
 import { askWhere } from "../settings";
 import { Delete, Dialog, Icon, Problem, Rich, SkillIcon } from "../ui";
 import { Shelf, Tabs } from "../shelf";
@@ -63,7 +63,7 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
     fits(`${skill.title} ${skill.description}`),
   );
   const within = (part: Part) => found.filter((skill) => part === "all" || (part === "own" ? skill.own : !skill.own && skill.role === part));
-  const offered: Offered[] = [...prompts, ...READY].filter(({ title, text }) => fits(`${title} ${text}`));
+  const offered: Offered[] = [...prompts, ...readyPrompts(prompts)].filter(({ title, text }) => fits(`${title} ${text}`));
   const use = canUse ? undefined : "Hãy mở một dự án trước";
   const sample = skills.find((skill) => skill.id === "learn-sample");
 
