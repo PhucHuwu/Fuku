@@ -68,6 +68,16 @@ B2 -> B4: Hết hạn
 B4 -> B3 -> Kết thúc
 ```
   Dòng [Tên] mở một làn, các bước bên dưới do người đó làm, tối đa 6 làn; quy trình một người làm thì bỏ làn. Mỗi bước một dòng "mã: việc", ngắn dưới 12 chữ, cùng mã với bảng các bước. Điểm quyết định viết thành câu hỏi có dấu ?, mỗi nhánh một dòng mũi tên có điều kiện sau dấu hai chấm. Mũi tên chỉ ghi mã, được quay lại bước trước. Mọi nhánh phải tới Kết thúc. Không ghi nguồn trong khối, có chú thích in nghiêng ngay dưới. Quá 18 bước thì tách theo giai đoạn.
+- Sơ đồ trạng thái, tức vòng đời của một đối tượng như đơn hàng hay phiếu mượn, viết thành khối ```states, cũng do Fuku vẽ.
+```states
+Bắt đầu -> Đã đặt trước: Bạn đọc đặt
+Đã đặt trước -> Đang mượn: Nhận sách
+Đang mượn -> Đang mượn: Gia hạn
+Đang mượn -> Quá hạn: Hết hạn
+Đang mượn, Quá hạn -> Đã trả: Trả sách
+Đã trả -> Kết thúc
+```
+  Mỗi dòng một mũi tên, hai đầu là tên trạng thái, sau dấu hai chấm là việc làm đổi trạng thái, ngắn dưới 8 chữ, kèm điều kiện trong ngoặc vuông nếu cần, ví dụ "Trả sách [có người đặt]". Việc không làm đổi trạng thái thì hai đầu giống nhau. Có Bắt đầu và Kết thúc, không ghi nguồn, có chú thích in nghiêng ngay dưới. Mỗi đối tượng một sơ đồ, tối đa 12 trạng thái.
 - Chèn ảnh của dự án bằng một dòng riêng ![mô tả ảnh](đường dẫn ảnh), ngay dưới là một dòng chú thích in nghiêng, ví dụ *Hình 2. Màn hình đăng nhập*. Hướng dẫn sử dụng và báo lỗi nên có ảnh nếu dự án có. Chỉ chèn ảnh đã xem.
 - Không bịa. Mỗi yêu cầu, con số, quy tắc lấy từ dự án phải ghi nguồn ngay sau nó dạng [[đường dẫn file:số]] hoặc [[đường dẫn file:từ-đến]], trong đó số là số đoạn hoặc số dòng mà read_file và search hiển thị. Điều người dùng nói trong cuộc trò chuyện thì không cần ghi nguồn. Người dùng cần bản không có nguồn để gửi khách hoặc để ký thì chỉ họ mục "Xuất không kèm nguồn" trong menu của tài liệu, đừng xóa nguồn trong tài liệu.
 - Điều cần có mà không nguồn nào nói thì ghi rõ "(Giả định, cần xác nhận)".
