@@ -14,7 +14,7 @@ The owner is the author of every commit, so that GitHub counts it for them. Agen
 
 ```bash
 git config user.name "Phuc TranHuwu"
-git config user.email "142735617+PhucHuwu@users.noreply.github.com"
+git config user.email "$(git log -1 --author="Phuc TranHuwu" --format=%ae)"
 ```
 
 ## Safety
