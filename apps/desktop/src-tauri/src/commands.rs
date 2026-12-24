@@ -9,6 +9,7 @@ use std::{
 
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
+use fuku_extensions::{Added, Item, ServiceError};
 use fuku_workspace::{
     Change, Comment, Conversation, Deleted, Diagram, Document, Found, Heading, Hit, Kind, Message,
     Outdated, Reading, Skill,
@@ -18,7 +19,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
-    connection::{self, Connection, SERVICES, Service, save_key},
+    connection::{self, Connection, SERVICES, Service, save_key, vault},
     desk::{Desk, Outcome, last_event, title},
     preferences::{self, Preferences, Taken},
 };
@@ -733,21 +734,146 @@ pub async fn save_diagram(kind: String, text: String, file: PathBuf) -> Answer {
     blocking(move || write(&file, &Diagram::parse(&kind, &text)?.draw().png(3.0)?)).await
 }
 
+/// The skills that a project uses.
 #[tauri::command]
-pub fn skills(desk: OnDesk) -> Vec<Skill> {
-    desk.skills.list()
-}
-
-/// Adds the skills of a folder or a zip file. Returns their titles.
-#[tauri::command]
-pub async fn install_skills(desk: OnDesk<'_>, from: PathBuf) -> Answer<Vec<String>> {
-    let skills = Arc::clone(&desk.skills);
-    blocking(move || skills.install(&from)).await
+pub fn skills(desk: OnDesk, folder: Option<String>) -> Vec<Skill> {
+    desk.extensions.skills(folder.as_deref()).list()
 }
 
 #[tauri::command]
 pub fn delete_skill(desk: OnDesk, id: String) -> Answer {
-    desk.skills.delete(&id)
+    desk.forget();
+    desk.extensions.remove(&format!("skill/{id}"), &vault)
+}
+
+/// What is installed and what can be, as it is for a project.
+#[tauri::command]
+pub fn extensions(desk: OnDesk, folder: Option<String>) -> Vec<Item> {
+    desk.extensions.list(folder.as_deref())
+}
+
+/// Installs something from the catalogue, for one project or for all of them.
+#[tauri::command]
+pub async fn add_extension(desk: OnDesk<'_>, key: String, folder: Option<String>) -> Answer {
+    desk.extensions.add(&key, folder.as_deref()).await?;
+    desk.forget();
+    Ok(())
+}
+
+/// Installs what is in a folder or a zip file.
+#[tauri::command]
+pub async fn add_files(desk: OnDesk<'_>, from: PathBuf, folder: Option<String>) -> Answer<Added> {
+    let own = Arc::clone(&desk);
+    blocking(move || {
+        let added = own.extensions.add_files(&from, folder.as_deref());
+        own.forget();
+        added
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn add_from_github(
+    desk: OnDesk<'_>,
+    address: String,
+    folder: Option<String>,
+) -> Answer<Added> {
+    let adding = desk.extensions.add_from_github(&address, folder.as_deref());
+    let added = adding.await?;
+    desk.forget();
+    Ok(added)
+}
+
+/// Adds a service by its address. Returns its key.
+#[tauri::command]
+pub fn add_service(
+    desk: OnDesk,
+    title: String,
+    url: String,
+    folder: Option<String>,
+) -> Answer<String> {
+    desk.forget();
+    desk.extensions.add_service(&title, &url, folder.as_deref())
+}
+
+/// Lets the agent read a folder that several projects share. Returns its key.
+#[tauri::command]
+pub fn add_library(desk: OnDesk, from: PathBuf, folder: Option<String>) -> Answer<String> {
+    desk.forget();
+    desk.extensions.add_library(&from, folder.as_deref())
+}
+
+#[tauri::command]
+pub fn switch_extension(desk: OnDesk, key: String, folder: Option<String>, on: bool) -> Answer {
+    desk.forget();
+    desk.extensions.switch(&key, folder.as_deref(), on)
+}
+
+#[tauri::command]
+pub async fn remove_extension(desk: OnDesk<'_>, key: String) -> Answer {
+    let own = Arc::clone(&desk);
+    blocking(move || {
+        own.forget();
+        own.extensions.remove(&key, &vault)
+    })
+    .await
+}
+
+/// What a service needs before it works.
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reached {
+    Ready,
+    /// The user has to sign in or give a key.
+    Locked,
+}
+
+/// Checks that a service works and asks what it can do.
+#[tauri::command]
+pub async fn connect_service(desk: OnDesk<'_>, id: String, key: Option<String>) -> Answer<Reached> {
+    let result = desk.extensions.connect(&id, key.as_deref(), &vault).await;
+    desk.forget();
+    match result {
+        Ok(()) => Ok(Reached::Ready),
+        Err(ServiceError::NotSignedIn) => Ok(Reached::Locked),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Opens the page of a service where the user signs in, and waits. Returns false when the user cancelled.
+#[tauri::command]
+pub async fn sign_in_service(app: AppHandle, desk: OnDesk<'_>, id: String) -> Answer<bool> {
+    let own = Arc::clone(&desk);
+    let work = async move {
+        let sign_in = own.extensions.sign_in(&id, &vault).await.map_err(text)?;
+        app.opener()
+            .open_url(&sign_in.url, None::<&str>)
+            .map_err(|error| format!("Không mở được trình duyệt: {error}"))?;
+        sign_in.finish().await.map_err(text)?;
+        own.extensions.signed_in(&id)?;
+        let connected = own.extensions.connect(&id, None, &vault).await;
+        own.forget();
+        connected.map_err(text)
+    };
+    Ok(desk.run(None, work).await? != Outcome::Cancelled)
+}
+
+/// Whether the agent may use an ability of a service.
+#[tauri::command]
+pub fn allow_ability(desk: OnDesk, id: String, ability: String, allowed: bool) -> Answer {
+    desk.forget();
+    desk.extensions.allow(&id, &ability, allowed)
+}
+
+/// Opens the page about something that is offered.
+#[tauri::command]
+pub fn open_extension(app: AppHandle, desk: OnDesk, key: String) -> Answer {
+    let items = desk.extensions.list(None);
+    let item = items.into_iter().find(|item| item.key == key);
+    let page = item.and_then(|item| item.page);
+    app.opener()
+        .open_url(page.ok_or("Không có trang giới thiệu.")?, None::<&str>)
+        .map_err(|error| format!("Không mở được trình duyệt: {error}"))
 }
 
 /// Saves a skill as a zip file for a colleague.

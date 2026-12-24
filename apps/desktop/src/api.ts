@@ -93,7 +93,29 @@ export type Preview = { pdf: string | null; sources: string[]; problems: string[
 
 export type Role = "ba" | "tester" | "common";
 
-export type Skill = { id: string; title: string; description: string; role: Role; example: string; instructions: string; own: boolean };
+export type Skill = { id: string; title: string; description: string; role: Role; example: string; instructions: string; own: boolean; source: string | null };
+
+/** Something that is or can be installed. */
+export type Extension = {
+  key: string;
+  kind: "skill" | "service" | "plugin";
+  origin: "built-in" | "fuku" | "community" | "own";
+  title: string;
+  description: string;
+  category: string;
+  author: string;
+  licence: string;
+  page: string | null;
+  installed: boolean;
+  /** Whether projects use it that have no choice of their own. */
+  everywhere: boolean;
+  /** Whether the open project uses it. */
+  on: boolean;
+  members: string[];
+  service: { place: string; way: "open" | "key" | "account" | "library"; ready: boolean; abilities: Ability[]; allowed: string[] } | null;
+};
+export type Ability = { name: string; title: string; description: string; reads: boolean };
+export type Added = { keys: string[]; titles: string[]; left_out: string[] };
 
 /** `description` says in words what `svg` shows. */
 export type Drawing = { svg: string; description: string };
@@ -217,10 +239,26 @@ export const api = {
   exportDocument: (folder: string, name: string, version: number | null, sources: boolean, file: string) =>
     invoke<void>("export_document", { folder, name, version, sources, file }),
   exportLatex: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_latex", { folder, name, version, file }),
-  skills: () => invoke<Skill[]>("skills"),
-  installSkills: (from: string) => invoke<string[]>("install_skills", { from }),
+  /** The skills that a project uses. */
+  skills: (folder: string | null) => invoke<Skill[]>("skills", { folder }),
   deleteSkill: (id: string) => invoke<void>("delete_skill", { id }),
   exportSkill: (id: string, file: string) => invoke<void>("export_skill", { id, file }),
+  /** What is installed and what can be, as it is for a project. */
+  extensions: (folder: string | null) => invoke<Extension[]>("extensions", { folder }),
+  /** These are for one project, or for all of them without a folder. */
+  addExtension: (key: string, folder: string | null) => invoke<void>("add_extension", { key, folder }),
+  addFiles: (from: string, folder: string | null) => invoke<Added>("add_files", { from, folder }),
+  addFromGithub: (address: string, folder: string | null) => invoke<Added>("add_from_github", { address, folder }),
+  /** Both return the key of what is new. */
+  addService: (title: string, url: string, folder: string | null) => invoke<string>("add_service", { title, url, folder }),
+  addLibrary: (from: string, folder: string | null) => invoke<string>("add_library", { from, folder }),
+  switchExtension: (key: string, folder: string | null, on: boolean) => invoke<void>("switch_extension", { key, folder, on }),
+  removeExtension: (key: string) => invoke<void>("remove_extension", { key }),
+  connectService: (id: string, key: string | null) => invoke<"ready" | "locked">("connect_service", { id, key }),
+  /** Waits for the user in the browser. False when they cancelled. */
+  signInService: (id: string) => invoke<boolean>("sign_in_service", { id }),
+  allowAbility: (id: string, ability: string, allowed: boolean) => invoke<void>("allow_ability", { id, ability, allowed }),
+  openExtension: (key: string) => invoke<void>("open_extension", { key }),
   preferences: () => invoke<Preferences>("preferences"),
   savePreferences: (preferences: Preferences) => invoke<void>("save_preferences", { preferences }),
   usage: () => invoke<Usage>("usage"),

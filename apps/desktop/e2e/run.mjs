@@ -7,11 +7,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { openApp } from "./driver.mjs";
 import { KEY, startFakeModel } from "./fake-model.mjs";
+import { startFakeService, TOKEN } from "./fake-service.mjs";
 
 const [app, driver, pictures] = process.argv.slice(2);
 const folder = mkdtempSync(join(tmpdir(), "Fuku thử nghiệm "));
 const data = join(folder, "data");
 const model = await startFakeModel(pictures ? 400 : 100);
+const service = await startFakeService();
 const profile = join(folder, "web view");
 const env = { ...process.env, FUKU_DATA: data, TAURI_WEBVIEW_AUTOMATION: "true", XDG_DATA_HOME: profile, WEBVIEW2_USER_DATA_FOLDER: profile };
 const page = await openApp(resolve(app), driver, env);
@@ -568,6 +570,60 @@ try {
   await page.clickOn('//nav//button[@title="Viết SRS cho dự án này"]');
   await page.see("Bệnh nhân có được đổi lịch");
 
+  step("add something from the shop, for this project only");
+  const offer = (name) => `//article[@aria-label="${name}"]`;
+  await page.clickOn('//nav//button[contains(., "Kho tiện ích")]');
+  await page.find(offer("Jira và Confluence"));
+  await picture("market");
+  await page.type('//input[@aria-label="Tìm trong kho"]', "viet brd");
+  await page.gone("Jira và Confluence");
+  await page.clickOn(`${offer("Viết BRD")}//button[text()="Thêm"]`);
+  await picture("market-where");
+  await page.clickOn('//*[@role="menuitem"][contains(., "Chỉ dự án này")]');
+  await page.find(`${offer("Viết BRD")}//input[@role="switch"]`);
+  const has = async (where, id) => (await page.command("skills", { folder: where })).some((skill) => skill.id === id);
+  assert((await has(project, "brd")) && !(await has(null, "brd")), "the skill is only there for this project");
+  await page.clickOn(`${offer("Viết BRD")}//button[contains(@class, "open")]`);
+  await page.find('//*[@role="dialog"][@aria-label="Viết BRD"]//input[@role="switch"]');
+  await picture("market-skill");
+  await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
+  await page.clickOn('//button[@role="radio"][starts-with(., "Đã cài")]');
+  await page.find(offer("Viết BRD"));
+
+  step("connect a service");
+  await page.clickOn('//button[@aria-label="Thêm từ nguồn khác"]');
+  await picture("market-other");
+  await page.clickOn('//*[@role="menuitem"][contains(., "Kết nối bằng địa chỉ")]');
+  await page.type('//*[@role="dialog"]//input[starts-with(@placeholder, "Ví dụ")]', "Việc của đội");
+  await page.type('//*[@role="dialog"]//input[starts-with(@placeholder, "https")]', service.url);
+  await picture("market-address");
+  await page.clickOn('//*[@role="dialog"]//button[text()="Thêm"]');
+  await page.type('//input[@aria-label="Khóa truy cập"]', TOKEN);
+  await picture("service-locked");
+  await page.click("Dùng khóa");
+  const ability = (name) => `//section[@aria-label="AI được làm gì"]//li[contains(., "${name}")]//input`;
+  await page.find(ability("Tìm việc"));
+  await picture("service");
+  const checked = (xpath) =>
+    page.script(`return document.evaluate(${JSON.stringify(xpath)}, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue.checked`);
+  assert((await checked(ability("Tìm việc"))) && !(await checked(ability("Tạo việc"))), "what changes something waits for the user");
+  await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
+  await page.click("Cuộc trò chuyện mới");
+  await page.type(message, "Tra việc của đội");
+  await page.clickOn(send);
+  await page.see("AT-12 đang mở.");
+  await page.see("Tra cứu Việc của đội");
+  await picture("service-used");
+  assert.deepEqual(service.calls, [{ name: "search_issues", arguments: { text: "đặt lịch" } }]);
+  const offered = JSON.stringify(model.requests.at(-1).tools);
+  assert(offered.includes("search_issues") && !offered.includes("create_issue"), "the AI only sees what the user allows");
+  await page.command("switch_extension", { key: "service/viec-cua-doi", folder: project, on: false });
+  await page.click("Cuộc trò chuyện mới");
+  await page.type(message, "Việc kế tiếp");
+  await page.clickOn(send);
+  await page.see("Đã làm việc kế tiếp.");
+  assert(!JSON.stringify(model.requests.at(-1).tools).includes("search_issues"), "a service that is off is gone");
+
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {
     const file = join(folder, name);
@@ -585,11 +641,11 @@ try {
   const { conversations } = await page.command("overview", { folder: project });
   const talkFile = join(folder, "talk.docx");
   await page.command("export_conversation", { folder: project, id: conversations.at(-1).id, file: talkFile });
-  const own = (await page.command("skills")).find((skill) => skill.own);
+  const own = (await page.command("skills", { folder: project })).find((skill) => skill.own);
   const skill = join(folder, "skill.zip");
   await page.command("export_skill", { id: own.id, file: skill });
   for (const file of [all, talkFile, skill]) assert.equal(readFileSync(file).subarray(0, 2).toString(), "PK");
-  assert.deepEqual(await page.command("install_skills", { from: skill }), [own.title]);
+  assert.deepEqual((await page.command("add_files", { from: skill, folder: null })).titles, [own.title]);
   console.log("Documents were written in a conversation.");
 } catch (error) {
   await page.screenshot(join(pictures ?? ".", "failure.png")).catch(() => undefined);
@@ -599,6 +655,7 @@ try {
 } finally {
   await page.close();
   model.stop();
+  service.stop();
   try {
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   } catch (error) {

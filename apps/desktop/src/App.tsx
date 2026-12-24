@@ -7,6 +7,7 @@ import { Chat, EMPTY, type Draft, type Waiting } from "./screens/Chat";
 import { ConnectionScreen } from "./screens/Connection";
 import { Instructions } from "./screens/Instructions";
 import { Library } from "./screens/Library";
+import { Market } from "./screens/Market";
 import { Palette } from "./screens/Palette";
 import { Preview, type Shown } from "./screens/Preview";
 import { Projects } from "./screens/Projects";
@@ -69,7 +70,7 @@ export function App() {
       setProblem(String(error));
     }
   }, []);
-  const loadSkills = useCallback(() => attempt(async () => setSkills(await api.skills())), [attempt]);
+  const loadSkills = useCallback(() => attempt(async () => setSkills(await api.skills(folder))), [attempt, folder]);
   const loadConnections = useCallback(() => attempt(async () => setConnections(await api.connections())), [attempt]);
   const refresh = useCallback(() => attempt(async () => folder && setOverview(await api.overview(folder))), [attempt, folder]);
 
@@ -114,7 +115,6 @@ export function App() {
 
   useEffect(() => {
     applySettings(loadSettings());
-    void loadSkills();
     api.preferences().then(setPreferences, () => undefined);
     // Go on where the user was.
     void attempt(async () => {
@@ -126,7 +126,10 @@ export function App() {
       const [last] = loadSettings().reopen ? await api.recentProjects() : [];
       if (last) await enter(last, found.length > 0);
     });
-  }, [attempt, enter, loadSkills]);
+  }, [attempt, enter]);
+
+  // Each project has its own.
+  useEffect(() => void loadSkills(), [loadSkills]);
 
   useEffect(() => {
     if (!folder) return;
@@ -355,7 +358,16 @@ export function App() {
                   onDone={active ? () => setPage(folder ? "chat" : "projects") : undefined}
                 />
               ) : page === "skills" ? (
-                <Skills skills={skills} canUse={Boolean(folder)} onUse={use} onStart={(text) => start({ text })} onChange={loadSkills} />
+                <Skills
+                  skills={skills}
+                  canUse={Boolean(folder)}
+                  onUse={use}
+                  onStart={(text) => start({ text })}
+                  onMarket={() => setPage("market")}
+                  onChange={loadSkills}
+                />
+              ) : page === "market" ? (
+                <Market key={folder} folder={folder} onChange={loadSkills} />
               ) : page === "projects" || !folder ? (
                 <Projects current={folder} onOpen={(next) => void enter(next)} onChoose={choose} />
               ) : page === "instructions" ? (

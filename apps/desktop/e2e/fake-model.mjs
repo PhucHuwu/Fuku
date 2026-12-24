@@ -223,6 +223,7 @@ const SCRIPTS = [
     ["edit_document", { name: "Hướng dẫn.docx", old: "1. Chọn ca khám.", new: "1. Chọn ca khám còn trống." }],
     "Đã sửa theo nhận xét.",
   ],
+  ["Tra việc của đội", ["service_viec_cua_doi_search_issues", { text: "đặt lịch" }], "Theo Việc của đội, AT-12 đang mở."],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],
   ["Đọc rất nhiều", "Đã đọc rất nhiều."],
   ["Kể chuyện ngắn", "Ngày xưa có một bản mẫu. ".repeat(40)],

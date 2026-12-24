@@ -27,7 +27,7 @@ use std::{
 
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-pub use agent::{Chat, Message, User};
+pub use agent::{Chat, Message, Services, User};
 pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
     Step, Undone,
@@ -39,7 +39,7 @@ pub use fuku_latex::{Latex, Problem};
 pub use mind::{Memory, Mind, Part, Portion};
 pub use reading::{Passage, Reading, ReadingError};
 pub use revert::Change;
-pub use skills::{Skill, Skills};
+pub use skills::{Loaded, Skill, Skills, id_of, read_bundle, unzip};
 pub use sources::{Now, Outdated, Source};
 pub use trash::{Deleted, Kind, Trash};
 pub use word::{Look, Margins};

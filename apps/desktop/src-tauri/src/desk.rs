@@ -11,14 +11,17 @@ use std::{
 };
 
 use fuku_engine::{Engine, Limit, News, Options, Usage};
-use fuku_workspace::{Chat, Conversation, Entry, Event, Latex, Message, Project, Skills, Spent};
+use fuku_extensions::Extensions;
+use fuku_workspace::{
+    Chat, Conversation, Entry, Event, Latex, Message, Project, Services, Skills, Spent,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::task::AbortHandle;
 
 use crate::{
     awake::Awake,
-    connection,
+    connection::{self, vault},
     preferences::{self, Preferences},
 };
 
@@ -26,6 +29,7 @@ pub struct Desk {
     pub data: PathBuf,
     pub engines: PathBuf,
     pub skills: Arc<Skills>,
+    pub extensions: Extensions,
     latex: Arc<Latex>,
     projects: Mutex<HashMap<PathBuf, Arc<Project>>>,
     /// The one thing the AI is doing. Two at once would only use up the account faster.
@@ -51,8 +55,10 @@ struct Live {
 
 impl Desk {
     pub fn new(data: PathBuf, engines: PathBuf) -> Self {
+        let skills = Arc::new(Skills::new(data.join("skills")));
         Self {
-            skills: Arc::new(Skills::new(data.join("skills"))),
+            extensions: Extensions::new(&data, Arc::clone(&skills)),
+            skills,
             latex: Arc::new(Latex::new(&engines, data.join("latex"))),
             data,
             engines,
@@ -299,6 +305,22 @@ impl Desk {
         Ok(())
     }
 
+    /// What the services that the project uses let the agent do.
+    async fn connect(&self, record: &Arc<Record>, preferences: &Preferences) -> Services {
+        let record = Arc::clone(record);
+        let folder = record.folder.clone();
+        let tell = move |target: &str, ok| {
+            let (action, target) = ("service".into(), target.into());
+            record.add(Event::Entry {
+                entry: Entry::Tool { action, target, ok },
+            });
+        };
+        let services = self
+            .extensions
+            .services(&folder, &preferences.private, &vault, tell);
+        services.await
+    }
+
     /// Without a message, the agent only sums up what was said.
     fn answer(
         self: &Arc<Self>,
@@ -310,7 +332,7 @@ impl Desk {
     ) {
         let forgotten = self.forgotten.load(Ordering::SeqCst);
         let desk = Arc::clone(self);
-        let skills = Arc::clone(&self.skills);
+        let skills = self.extensions.skills(Some(&record.folder));
         let preferences = Preferences::load(&self.data);
         let (kept, writing) = (Arc::clone(&record), record);
         let data = self.data.clone();
@@ -351,6 +373,7 @@ impl Desk {
             });
         };
         let noting = note.clone();
+        let connecting = Arc::clone(self);
         *lock(&kept.usage) = Usage::default();
         let work = async move {
             let _awake = preferences.awake.then(Awake::start);
@@ -361,8 +384,10 @@ impl Desk {
                     let report = move |event| reporting.add(event);
                     let project = Arc::clone(&writing.project);
                     let user = preferences.user();
+                    let services = connecting.connect(&writing, &preferences).await;
                     let opened =
-                        Chat::open(options, project, skills, &earlier, &user, report).await;
+                        Chat::open(options, project, skills, services, &earlier, &user, report)
+                            .await;
                     opened.map_err(|error| error.to_string())?
                 }
             };
