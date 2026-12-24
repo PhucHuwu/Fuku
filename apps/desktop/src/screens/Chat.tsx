@@ -607,6 +607,8 @@ const ACTIONS: Record<string, [string, IconName]> = {
   edit: ["Sửa", "write"],
   check: ["Kiểm tra", "check"],
   trace: ["Đối chiếu", "check"],
+  boundary: ["Tính giá trị biên của", "check"],
+  combine: ["Lập tổ hợp của", "check"],
   confirm: ["Xác nhận nguồn của", "check"],
   skill: ["Dùng kỹ năng", "skill"],
   learn: ["Lưu kỹ năng", "skill"],

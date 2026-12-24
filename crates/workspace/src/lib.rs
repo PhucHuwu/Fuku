@@ -14,6 +14,7 @@ mod reading;
 mod revert;
 mod skills;
 mod sources;
+mod test_data;
 mod trash;
 mod word;
 

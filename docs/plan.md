@@ -88,7 +88,7 @@ Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI
 | Xuất file | Word có mục lục, đánh số chương, danh sách nguồn (có thể bỏ nguồn khi gửi khách); Excel mỗi mục một sheet; PDF dựng từ LaTeX |
 | Dựng thử PDF | Ở chế độ chuyên nghiệp, mỗi lần lưu là một lần dựng thử. AI nhận lỗi kèm số dòng để tự sửa, kể cả chữ tràn lề và ký tự thiếu |
 
-**Sẽ làm thêm:** sơ đồ quy trình và trạng thái, bản mẫu giao diện đơn giản, sinh dữ liệu test theo biên và tổ hợp.
+**Sẽ làm thêm:** sơ đồ trạng thái, bản mẫu giao diện đơn giản.
 
 **Để sau, vì gửi hoặc lấy dữ liệu ngoài máy nên cần quyết định riêng:** đọc trang web, kết nối Jira và Confluence, chạy theo lịch.
 
