@@ -15,6 +15,7 @@ import type {
   Progress,
   Question,
   Service,
+  Skill,
   Spent,
   Taken,
   ToolEntry,
@@ -446,6 +447,23 @@ export function fold(text: string): string {
 export function mention(text: string, caret: number): { start: number; words: string } | null {
   const found = /(?:^|\s)@([^@\n]{0,40})$/.exec(text.slice(0, caret));
   return found && { start: caret - found[1]!.length - 1, words: found[1]! };
+}
+
+/** Chooses a skill. Its example takes the place of nothing, a search or another example, but not of what the user wrote. */
+export function withSkill<T extends { text: string; skill: string | null }>(draft: T, skill: Skill, skills: Skill[]): T {
+  const own = draft.text.trim() && !draft.text.startsWith("/") && !skills.some(({ example }) => example === draft.text);
+  return { ...draft, skill: skill.id, text: own ? draft.text : skill.example };
+}
+
+/** The sizes of letters to choose from. */
+export const ZOOMS = [0.9, 1, 1.15, 1.3];
+
+/** What Ctrl with +, - and 0 makes of the size of the letters. Nothing for other keys. */
+export function zoomed(zoom: number, event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">): number | null {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+  if (event.key === "0") return 1;
+  if (event.key === "+" || event.key === "=") return ZOOMS.find((one) => one > zoom) ?? zoom;
+  return event.key === "-" ? (ZOOMS.findLast((one) => one < zoom) ?? zoom) : null;
 }
 
 export type Piece = { text: string; mark: "added" | "removed" | null };

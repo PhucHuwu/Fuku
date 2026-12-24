@@ -1,13 +1,16 @@
 import { askWhere, loadSettings } from "../settings";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { api, type Comment, type Document, type Reading } from "../api";
 import { Ask } from "../Diagram";
+import { REVEAL } from "../find";
 import { exportName, fileName, isPicture, sheets, splitName } from "../logic";
 import { FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, type Item } from "../ui";
+import { Finding } from "./Find";
 import { Comments, Sources, useMarks } from "./Notices";
 import { Pdf } from "./Pdf";
 import { Region } from "./Region";
-import { Check, Compare, Editor, moveUnsaved, placeOf, unsaved } from "./Review";
+import { Check, Compare, editOf, Editor, keepEdit, moveEdit, placeOf } from "./Review";
 
 export type Shown = { kind: "document"; name: string; version: number | null } | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
 
@@ -21,6 +24,8 @@ type Props = {
   onChange: () => Promise<unknown>;
   onShow: (shown: Shown | null) => void;
   onQuote: (text: string) => void;
+  /** Looks for words in what is shown. */
+  onFind: () => void;
   /** Puts a request to the AI in the message box, and changes whether documents are written in LaTeX. */
   onAsk: (text: string, professional?: boolean) => void;
   /** Sends a request to the AI right away. */
@@ -77,6 +82,7 @@ function DocumentView({
   onQuote,
   onAsk,
   onSend,
+  onFind,
   onRegion,
 }: ViewProps & { shown: Extract<Shown, { kind: "document" }> }) {
   const { name, version } = shown;
@@ -89,7 +95,7 @@ function DocumentView({
   const pdf = end === ".pdf";
   const [outline, setOutline] = useState<Item[]>([]);
   const place = placeOf(folder, name);
-  const [mode, setMode] = useState<"read" | "edit" | "compare" | "check">(unsaved.has(place) ? "edit" : "read");
+  const [mode, setMode] = useState<"read" | "edit" | "compare" | "check">(editOf(place) ? "edit" : "read");
   const [naming, setNaming] = useState(false);
   const paper = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -147,7 +153,7 @@ function DocumentView({
   const newest = { kind: "document" as const, name, version: null };
   const edit = () => {
     if (!document) return;
-    if (!unsaved.has(place)) unsaved.set(place, { version: document.version, before: document.text, text: document.text });
+    if (!editOf(place)) keepEdit(place, { version: document.version, before: document.text, text: document.text });
     setMode("edit");
   };
   const rename = (stem: string | null) => {
@@ -156,7 +162,7 @@ function DocumentView({
     void attempt(async () => {
       const next = stem + end;
       await api.renameDocument(folder, name, next);
-      moveUnsaved(folder, name, next);
+      moveEdit(folder, name, next);
       onShow({ kind: "document", name: next, version: null });
       await onChange();
     });
@@ -191,6 +197,7 @@ function DocumentView({
         }),
     },
   ];
+  if (mode === "read") items.unshift({ text: "Tìm trong tài liệu", icon: "search", act: onFind });
   if (document && document.latest > 1) items.unshift({ text: "So sánh các bản", icon: "compare", act: () => setMode("compare") });
   if (document && !old) items.unshift({ text: "Tự sửa", icon: "write", act: edit });
   const headings = (): Item[] =>
@@ -262,7 +269,7 @@ function DocumentView({
           onSave={(text, version) =>
             void attempt(async () => {
               await api.saveDocument(folder, name, version, text);
-              unsaved.delete(place);
+              keepEdit(place, null);
               setMode("read");
               setAgain((count) => count + 1);
               onShow(newest);
@@ -270,7 +277,7 @@ function DocumentView({
             })
           }
           onCancel={() => {
-            unsaved.delete(place);
+            keepEdit(place, null);
             setProblem("");
             setMode("read");
           }}
@@ -334,9 +341,27 @@ function Workbook({ text, onCite }: { text: string; onCite: Parameters<typeof Ri
   const all = sheets(text);
   const [chosen, setChosen] = useState(0);
   const sheet = all[Math.min(chosen, all.length - 1)];
+  const finding = useContext(Finding);
+  const book = useRef<HTMLDivElement>(null);
+  // The user may be brought to another sheet.
+  useEffect(() => {
+    const grid = book.current!.querySelector(".grid")!;
+    const show = ({ target }: Event) => {
+      const at = [...grid.children].findIndex((one) => one.contains(target as Node));
+      if (at >= 0) flushSync(() => setChosen(at));
+    };
+    grid.addEventListener(REVEAL, show);
+    return () => grid.removeEventListener(REVEAL, show);
+  }, []);
   return (
-    <div className="workbook">
-      <div className="rich grid">{sheet && <Rich text={sheet.text} onCite={onCite} />}</div>
+    <div className="workbook" ref={book}>
+      <div className="grid">
+        {all.map((one, index) => (
+          <div key={index} className="rich" hidden={one !== sheet}>
+            {(finding || one === sheet) && <Rich text={one.text} onCite={onCite} />}
+          </div>
+        ))}
+      </div>
       {all.length > 1 && (
         <div className="sheets" role="tablist">
           {all.map(({ name }, index) => (
@@ -454,8 +479,11 @@ function Quotable({ body: box, children, onQuote, onNote, onRegion }: QuotablePr
 
 /** Rows drawn at once. Source files can have thousands of lines. */
 const MOST_ROWS = 1500;
+const MOST_SEARCHED = 20_000;
 
-function FileView({ folder, shown, onShow, onRegion }: Pick<ViewProps, "folder" | "onShow" | "onRegion"> & { shown: Extract<Shown, { kind: "file" }> }) {
+type FileProps = Pick<ViewProps, "folder" | "onShow" | "onFind" | "onRegion"> & { shown: Extract<Shown, { kind: "file" }> };
+
+function FileView({ folder, shown, onShow, onFind, onRegion }: FileProps) {
   const { path, first, last = first, from } = shown;
   const [reading, setReading] = useState<Reading | null>(null);
   const [problem, setProblem] = useState("");
@@ -467,8 +495,9 @@ function FileView({ folder, shown, onShow, onRegion }: Pick<ViewProps, "folder" 
   useEffect(() => {
     cited.current?.scrollIntoView({ block: "center" });
   }, [reading, first]);
-  const start = Math.max(0, (first ?? 1) - 1 - MOST_ROWS / 2);
-  const rows = reading?.passages.slice(start, start + MOST_ROWS) ?? [];
+  const most = useContext(Finding) ? MOST_SEARCHED : MOST_ROWS;
+  const start = Math.max(0, (first ?? 1) - 1 - most / 2);
+  const rows = reading?.passages.slice(start, start + most) ?? [];
   return (
     <>
       <header>
@@ -479,6 +508,11 @@ function FileView({ folder, shown, onShow, onRegion }: Pick<ViewProps, "folder" 
         )}
         <FileIcon path={path} />
         <strong title={path}>{fileName(path)}</strong>
+        {!picture && (
+          <button className="icon" aria-label="Tìm trong file" title="Tìm trong file (Ctrl + F)" onClick={onFind}>
+            <Icon name="search" />
+          </button>
+        )}
         <DrawRegion onRegion={onRegion} />
         <Close onShow={onShow} />
       </header>
@@ -505,7 +539,7 @@ function FileView({ folder, shown, onShow, onRegion }: Pick<ViewProps, "folder" 
                 </li>
               );
             })}
-            {reading && start + MOST_ROWS < reading.passages.length && <li>…</li>}
+            {reading && start + most < reading.passages.length && <li>…</li>}
           </ol>
         </div>
       )}

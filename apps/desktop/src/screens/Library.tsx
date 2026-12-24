@@ -6,7 +6,7 @@ import { askWhere } from "../settings";
 import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type IconName, type Item } from "../ui";
 import { Shelf, Tabs } from "../shelf";
 import type { Shown } from "./Preview";
-import { moveUnsaved } from "./Review";
+import { moveEdit } from "./Review";
 
 type Part = "documents" | "files" | "references" | "trash";
 /** All of them are as high, so that the page fits the window. */
@@ -41,18 +41,24 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   const [exported, setExported] = useState<{ file: string; problems: string[] } | null>(null);
   const loadFiles = () => api.files(folder).then(setFiles, (error) => setProblem(String(error)));
   const loadReferences = () => api.references(folder).then(setReferences, (error) => setProblem(String(error)));
-  useEffect(() => {
-    void loadFiles();
-    void loadReferences();
-    setWithin(null);
-  }, [folder]);
-  // These follow the documents.
-  useEffect(() => {
-    api.documents(folder).then(setListed, (error) => setProblem(String(error)));
+  const loadOutdated = () =>
     api.outdated(folder).then(
       (found) => setOutdated(Object.fromEntries(found)),
       () => undefined,
     );
+  useEffect(() => {
+    void loadFiles();
+    void loadReferences();
+    setWithin(null);
+    // The user comes back from another program, where files may have changed.
+    const again = () => void Promise.all([loadFiles(), loadReferences(), loadOutdated()]);
+    addEventListener("focus", again);
+    return () => removeEventListener("focus", again);
+  }, [folder]);
+  // These follow the documents.
+  useEffect(() => {
+    api.documents(folder).then(setListed, (error) => setProblem(String(error)));
+    void loadOutdated();
     api.trash(folder).then(setTrash, () => undefined);
   }, [folder, documents]);
   // Someone who has written nothing yet sees what there is to start from. An emptied trash goes away.
@@ -83,7 +89,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
     try {
       setProblem("");
       const next = await work();
-      if (next !== name) moveUnsaved(folder, name, next);
+      if (next !== name) moveEdit(folder, name, next);
       if (shown?.kind === "document" && shown.name === name) onShow(next === null ? null : { kind: "document", name: next, version: null });
       await onChange();
     } catch (error) {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { fileName } from "../logic";
+import { forgetPlace } from "../place";
 import { Icon } from "../ui";
 
 export function Projects({ current, onOpen, onChoose }: { current: string | null; onOpen: (folder: string) => void; onChoose: () => void }) {
@@ -39,7 +40,10 @@ export function Projects({ current, onOpen, onChoose }: { current: string | null
                     className="icon"
                     aria-label={`Bỏ ${fileName(folder)} khỏi danh sách`}
                     title="Bỏ khỏi danh sách. Thư mục vẫn còn nguyên."
-                    onClick={() => void api.forgetProject(folder).then(load)}
+                    onClick={() => {
+                      forgetPlace(folder);
+                      void api.forgetProject(folder).then(load);
+                    }}
                   >
                     <Icon name="close" />
                   </button>

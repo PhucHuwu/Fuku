@@ -242,6 +242,7 @@ const SCRIPTS = [
   ["Ảnh ở vùng này", "Đã xem vùng bạn khoanh."],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],
   ["Đọc rất nhiều", "Đã đọc rất nhiều."],
+  ["Quy định về thanh toán", "Không có file nào nói về thanh toán."],
   ["Kể chuyện ngắn", "Ngày xưa có một bản mẫu. ".repeat(40)],
   ["Việc kế tiếp", "Đã làm việc kế tiếp."],
   [

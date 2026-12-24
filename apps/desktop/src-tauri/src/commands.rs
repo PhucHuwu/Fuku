@@ -15,7 +15,7 @@ use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, 
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
     Change, Comment, Conversation, Deleted, Diagram, Document, Found, Heading, Hit, Kind, Listed,
-    Message, Outdated, Reading, Skill,
+    Mention, Message, Outdated, Reading, Skill,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, WebviewWindow};
@@ -364,6 +364,22 @@ pub async fn search_conversations(
 }
 
 #[tauri::command]
+pub async fn search_documents(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    text: String,
+) -> Answer<Vec<Mention>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.search_documents(&text))).await
+}
+
+#[tauri::command]
+pub async fn search_files(desk: OnDesk<'_>, folder: PathBuf, text: String) -> Answer<Vec<Mention>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.files.mentions(&text))).await
+}
+
+#[tauri::command]
 pub fn instructions(desk: OnDesk, folder: PathBuf) -> Answer<String> {
     Ok(desk.project(folder)?.instructions())
 }
@@ -470,6 +486,13 @@ pub async fn paste_picture(
         project.files.paste(&name, &data)
     })
     .await
+}
+
+/// Returns the path of a file with the text in the project.
+#[tauri::command]
+pub async fn paste_text(desk: OnDesk<'_>, folder: PathBuf, text: String) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || project.files.paste_text(&text)).await
 }
 
 async fn blocking<T: Send + 'static>(

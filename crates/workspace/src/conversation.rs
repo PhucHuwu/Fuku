@@ -9,9 +9,12 @@ use regex::Regex;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use unicode_normalization::UnicodeNormalization;
 
-use crate::{Deleted, Kind, Memory, Result, Trash, files::fold, pictures::is_picture};
+use crate::{
+    Deleted, Kind, Memory, Result, Trash,
+    pictures::is_picture,
+    search::{Words, search},
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Conversation {
@@ -323,18 +326,18 @@ impl Conversation {
         names
     }
 
-    /// The first place with the words, which are folded already.
-    fn find(&self, wanted: &str) -> Option<Option<String>> {
+    /// The first place with the words. Nothing around them when only the title has them.
+    fn find(&self, words: &Words) -> Option<Option<String>> {
         let texts = self.entries.iter().filter_map(|entry| match entry {
             Entry::User { text, .. } | Entry::Agent { text } => Some(text),
             _ => None,
         });
         let line = texts
             .flat_map(|text| text.lines())
-            .find(|line| fold(line).contains(wanted));
+            .find(|line| words.are_in(line));
         match line {
-            Some(line) => Some(Some(excerpt(line, wanted))),
-            None => fold(&self.title).contains(wanted).then_some(None),
+            Some(line) => Some(Some(words.excerpt(line))),
+            None => words.are_in(&self.title).then_some(None),
         }
     }
 }
@@ -360,26 +363,6 @@ fn quoted(text: &str) -> String {
     lines.join("  \n> ")
 }
 
-const BEFORE: usize = 30;
-const EXCERPT: usize = 120;
-
-fn excerpt(line: &str, wanted: &str) -> String {
-    // Folding keeps the number of letters, apart from rare ones where the excerpt starts a little off.
-    let folded = fold(line);
-    let at = folded
-        .find(wanted)
-        .map_or(0, |at| folded[..at].chars().count());
-    let start = at.saturating_sub(BEFORE);
-    let mut text: String = line.nfc().skip(start).take(EXCERPT).collect();
-    if start > 0 {
-        text.insert(0, '…');
-    }
-    if line.nfc().count() > start + EXCERPT {
-        text.push('…');
-    }
-    text
-}
-
 /// Seconds since 1970.
 pub(crate) fn now() -> u64 {
     UNIX_EPOCH.elapsed().map_or(0, |time| time.as_secs())
@@ -400,19 +383,20 @@ impl Conversations {
         ids.filter_map(|id| self.load(&id).ok())
     }
 
-    /// Conversations with the words in their title or text, newest first. Accents may be left out.
+    /// Conversations with the words in their title or text, newest first.
     pub fn search(&self, wanted: &str) -> Vec<Hit> {
-        let wanted = fold(wanted.trim());
-        if wanted.is_empty() {
-            return Vec::new();
-        }
-        let mut found: Vec<_> = self
-            .all()
-            .filter_map(|conversation| Some((conversation.find(&wanted)?, conversation)))
-            .collect();
-        found.sort_by_key(|(_, conversation)| Reverse(conversation.changed));
-        let hit = |(excerpt, Conversation { id, title, .. })| Hit { id, title, excerpt };
-        found.into_iter().map(hit).collect()
+        let mut all: Vec<_> = self.all().collect();
+        all.sort_by_key(|conversation| Reverse(conversation.changed));
+        search(wanted, |words| {
+            let hit = |one: &Conversation| {
+                Some(Hit {
+                    excerpt: one.find(words)?,
+                    id: one.id.clone(),
+                    title: one.title.clone(),
+                })
+            };
+            all.iter().filter_map(hit).collect()
+        })
     }
 
     /// Pinned ones first, then newest first.
@@ -537,13 +521,6 @@ mod tests {
         assert_eq!(excerpt, Some("Bệnh nhân được ĐỔI lịch khám."));
         assert!(conversations.search("doi mat khau").is_empty());
         assert!(conversations.search(" ").is_empty());
-    }
-
-    #[test]
-    fn excerpts_show_the_words() {
-        let line = format!("{} Đăng nhập {}", "ă".repeat(200), "b".repeat(200));
-        let text = excerpt(&line, "dang nhap");
-        assert!(text.starts_with('…') && text.contains("Đăng nhập") && text.ends_with('…'));
     }
 
     #[test]

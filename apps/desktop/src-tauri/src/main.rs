@@ -7,6 +7,7 @@ mod commands;
 mod connection;
 mod desk;
 mod preferences;
+mod window;
 
 use tauri::Manager;
 
@@ -47,7 +48,8 @@ fn main() {
             if cfg!(debug_assertions) {
                 engines = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../engines").into();
             }
-            app.manage(std::sync::Arc::new(desk::Desk::new(data, engines)));
+            app.manage(std::sync::Arc::new(desk::Desk::new(data.clone(), engines)));
+            window::open(app, &data)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -73,6 +75,8 @@ fn main() {
             commands::rename_conversation,
             commands::pin_conversation,
             commands::search_conversations,
+            commands::search_documents,
+            commands::search_files,
             commands::instructions,
             commands::save_instructions,
             commands::send,
@@ -121,6 +125,7 @@ fn main() {
             commands::picture,
             commands::capture,
             commands::paste_picture,
+            commands::paste_text,
             commands::comments,
             commands::save_comments,
             commands::documents,

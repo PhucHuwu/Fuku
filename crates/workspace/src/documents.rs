@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Deleted, Files, Kind, Problem, Result, Trash, excel,
-    files::{changed, unit},
+    files::{changed, not_in_names, unit},
     latex::{self, Printer},
     markdown::{self, Figures},
     sources::{self, Now, Outdated, Source},
@@ -656,10 +656,9 @@ fn told(problems: Vec<Problem>) -> String {
 fn check_name(name: &str) -> Result<()> {
     let stem = KINDS.iter().find_map(|end| name.strip_suffix(end));
     let stem = stem.ok_or("Tên tài liệu phải kết thúc bằng .docx, .xlsx hoặc .pdf.")?;
-    let bad = |char: char| char.is_control() || "\\/:*?\"<>|".contains(char);
     if stem.trim().is_empty()
         || stem.starts_with('.')
-        || name.contains(bad)
+        || name.contains(not_in_names)
         || name.chars().count() > 120
     {
         return Err("Tên tài liệu không hợp lệ. Không dùng các ký tự \\ / : * ? \" < > |".into());

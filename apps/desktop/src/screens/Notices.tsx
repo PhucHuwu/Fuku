@@ -15,7 +15,6 @@ type SourcesProps = {
   onAsk: (text: string) => void;
   onShow: (shown: Extract<Shown, { kind: "file" }>) => void;
   /** The document has a new version. */
-  /** The document has a new version. */
   onChange: () => void;
   /** The document is still right. */
   onConfirm: () => Promise<unknown>;

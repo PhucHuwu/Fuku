@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ClipboardList,
   Copy,
   CopyPlus,
@@ -228,6 +229,7 @@ const ICONS = {
   unpin: PinOff,
   document: Files,
   down: ChevronDown,
+  up: ChevronUp,
   folder: Folder,
   picture: Image,
   forward: ChevronRight,
@@ -461,13 +463,26 @@ function beside({ top, bottom, left, right }: Box, room = 5): React.CSSPropertie
   };
 }
 
-type PopupProps = { label: string; role: "menu" | "dialog"; className: string; place?: React.CSSProperties; onClose: () => void; children: ReactNode };
+type PopupProps = {
+  label: string;
+  role: "menu" | "dialog";
+  className: string;
+  place?: React.CSSProperties;
+  steady?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+};
 
 /** Lies above everything else until the user clicks beside it. */
-function Popup({ label, role, className, place, onClose, children }: PopupProps) {
+function Popup({ label, role, className, place, steady, onClose, children }: PopupProps) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>("input, .primary, button")?.focus();
+    const before = document.activeElement;
+    box.current?.querySelector<HTMLElement>("input, textarea, select, .primary, button")?.focus();
+    return () => {
+      // What was done here may have put it somewhere else.
+      if (role === "dialog" && document.activeElement === document.body && before instanceof HTMLElement) before.focus();
+    };
   }, []);
   const press = (event: React.KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -483,8 +498,10 @@ function Popup({ label, role, className, place, onClose, children }: PopupProps)
   return createPortal(
     <div
       className={place ? "veil" : "veil dim"}
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-      onContextMenu={(event) => event.preventDefault()}
+      onMouseDown={(event) => event.target === event.currentTarget && !steady && onClose()}
+      onContextMenu={(event) => {
+        if (!(event.target as Element).closest("input, textarea")) event.preventDefault();
+      }}
       onKeyDown={press}
     >
       <div className={className} role={role} aria-label={label} style={place} ref={box}>
@@ -626,10 +643,18 @@ export function Panel({ label, className, face, children }: { label: string; cla
   );
 }
 
+type DialogProps = {
+  title: string;
+  /** A click beside it does not close it, as the user has typed something there. */
+  steady?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+};
+
 /** Asks something in the middle of the window. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, steady, onClose, children }: DialogProps) {
   return (
-    <Popup label={title} role="dialog" className="question" onClose={onClose}>
+    <Popup label={title} role="dialog" className="question" steady={steady} onClose={onClose}>
       <h2>{title}</h2>
       {children}
     </Popup>

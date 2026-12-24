@@ -101,6 +101,7 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .stage > main > .page { overflow: auto; flex: 1; }
 .divider { cursor: col-resize; touch-action: none; border-radius: 4px; margin: 40px 2px; }
 .divider:hover { background: var(--line); }
+.divider:focus-visible { outline: none; background: var(--blue); }
 .bar { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 18px; }
 .bar > .icon:first-child { margin-left: -10px; }
 .bar strong { flex: 1; min-width: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -115,6 +116,7 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .link > .glyph { color: var(--soft); }
 .link > span:not(.spinner, .dot) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .link small { color: var(--soft); font-size: 12.5px; }
+.link .unsent { color: var(--blue); font-weight: 450; }
 :is(.link, .project):hover:not(:disabled) { background: var(--hover); }
 :is(.link, .project):is([aria-current], [aria-selected="true"]) { background: var(--hover); font-weight: 550; }
 .history { flex: 1; min-height: 0; overflow: auto; margin: 10px -4px 6px 0; padding-right: 4px; }
@@ -210,6 +212,8 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .composer textarea { border: 0; outline: 0; resize: none; background: none; max-height: 38vh; min-height: 52px; padding: 5px 9px; font-size: 15px; }
 .drop { position: absolute; inset: -1px; z-index: 4; display: grid; place-items: center; border: 2px dashed var(--blue); border-radius: 16px; background: var(--blue-pale); color: var(--blue); font-weight: 550; }
 .attached { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 7px; }
+.pasted { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 0 0 4px 9px; font-size: 13px; color: var(--soft); }
+.pasted button { min-height: 24px; padding: 0 4px; margin-left: -4px; color: var(--blue); }
 .tray { display: flex; align-items: center; gap: 3px; }
 .composer { container: composer / inline-size; }
 @container composer (max-width: 400px) { .tray > .toggle > span { display: none; } }
@@ -263,6 +267,8 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .roles { display: inline-flex; background: var(--fill); border-radius: 11px; padding: 3px; }
 [role="tab"] { min-height: 30px; border-color: transparent; background: none; color: var(--soft); border-radius: 8px; }
 .roles [aria-selected="true"] { background: light-dark(#ffffff, #505058); color: var(--ink); box-shadow: 0 1px 3px #0000001f; }
+.prompts { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.prompts button { min-width: 0; min-height: 34px; border-radius: 10px; font-weight: 450; }
 .starts { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; }
 .starts button { justify-content: flex-start; gap: 12px; min-width: 0; text-align: left; padding: 10px 14px 10px 10px; border-radius: 13px; font-weight: 400; }
 .starts button > span:last-child { min-width: 0; display: grid; line-height: 1.4; }
@@ -289,7 +295,10 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .ask:not(.noting) { flex-wrap: wrap; max-width: calc(100% - 16px); }
 .ask > button { box-shadow: var(--shadow); }
 .ask.noting { display: grid; width: 280px; padding: 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--raised); box-shadow: var(--shadow); }
-::highlight(comments) { background: #ffd85c80; }
+/* Some web views mark other words while a dialog is open, so only these places can have marks. */
+.preview ::highlight(comments) { background: #ffd85c80; }
+:is(.preview, .messages) ::highlight(find) { background: #ffe680; color: #18181b; }
+:is(.preview, .messages) ::highlight(found) { background: #ff9f43; color: #18181b; }
 .note-list { display: block; font-size: 13.5px; }
 .note-list summary { display: flex; align-items: center; gap: 9px; cursor: pointer; list-style: none; font-weight: 500; }
 .note-list summary::-webkit-details-marker { display: none; }
@@ -307,10 +316,10 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .rich p:has(> img), .rich p:has(> img) + p:has(> em:only-child) { text-align: center; }
 .workbook { height: 100%; display: flex; flex-direction: column; }
 .grid { flex: 1; min-height: 0; overflow: auto; font-size: 13.5px; }
-.rich.grid table { width: max-content; min-width: 100%; margin: -1px; }
-.rich.grid .scroll { overflow: visible; }
-.grid > p { padding: 10px; }
-.rich.grid th { position: sticky; top: 0; }
+.grid .rich table { width: max-content; min-width: 100%; margin: -1px; }
+.grid .rich .scroll { overflow: visible; }
+.grid p { padding: 10px; }
+.grid .rich th { position: sticky; top: 0; }
 .grid :is(td, th) { max-width: 320px; min-width: 90px; }
 .grid :is(td, th):first-child { white-space: nowrap; }
 .pdf-pages { display: flex; flex-direction: column; align-items: safe center; gap: 14px; min-height: 100%; margin: 0 20px; padding: 20px 0 12px; }
@@ -368,8 +377,10 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .menu { position: fixed; min-width: 200px; max-width: 360px; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: var(--shadow); }
 .menu button { justify-content: flex-start; gap: 10px; border: 0; background: none; font-weight: 450; padding: 5px 10px; text-align: left; border-radius: 8px; }
 .menu button:is(:hover, :focus-visible) { background: var(--hover); outline: 0; }
-.menu button > span:not(.brand) { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.menu button > span:not(.brand, .tile) { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .menu .glyph { width: 16px; height: 16px; color: var(--soft); }
+.menu .tile { width: 24px; height: 24px; border-radius: 7px; overflow: visible; }
+.menu .tile b { font-size: 11px; }
 .menu h2 { font-size: 12px; font-weight: 500; color: var(--soft); padding: 7px 10px 3px; }
 input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .past > [aria-expanded="true"] { opacity: 1; }
@@ -385,9 +396,10 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .palette h2 { font-size: 12.5px; font-weight: 500; color: var(--soft); padding: 9px 10px 4px; }
 .palette [role="option"] { display: flex; align-items: center; gap: 11px; padding: 7px 10px; border-radius: 9px; cursor: pointer; }
 .palette [aria-selected="true"] { background: var(--hover); }
-.palette [role="option"] > span:last-child { min-width: 0; display: grid; line-height: 1.4; }
+.palette [role="option"] > span:not(.file, .tile) { min-width: 0; display: grid; line-height: 1.4; }
 .palette :is(strong, .muted) { font-weight: 450; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette .muted { font-size: 13px; }
+.palette [role="option"] > small { flex: none; margin-left: auto; color: var(--soft); font-size: 12.5px; }
 .palette li.muted { padding: 14px 10px; }
 .palette [role="option"] > .glyph { color: var(--soft); }
 .palette .tile { width: 26px; height: 26px; }
@@ -421,6 +433,14 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .band { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--soft); }
 .band > span { flex: 1; min-width: 0; }
 .band button { min-height: 30px; padding: 3px 12px; }
+/* Under the name of what is searched, before everything else. */
+.stage > main > .bar, .preview > header { order: -2; }
+.find { order: -1; flex-wrap: wrap; gap: 5px; padding: 7px 10px; background: var(--paper); }
+.find > input:not([type="radio"], [type="checkbox"]) { flex: 1; min-width: 130px; width: auto; padding: 5px 10px; color: var(--ink); }
+.find > small { min-width: 62px; padding-inline: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+.find .icon { width: 28px; padding: 0; }
+.find .roles { border-radius: 9px; padding: 2px; }
+.find .roles button { min-height: 26px; padding: 1px 10px; font-size: 13px; }
 .band .pair { display: flex; align-items: center; gap: 6px; }
 .band select { width: auto; padding-block: 4px; color: var(--ink); }
 .editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -472,6 +492,7 @@ kbd { font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1;
 .answer .tools-row .glyph { width: 15px; height: 15px; }
 .toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 8px; max-width: min(520px, calc(100vw - 40px)); padding: 7px 8px 7px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--raised); box-shadow: var(--shadow); }
 .toast > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brief { padding-right: 16px; pointer-events: none; }
 
 .menu small { display: block; font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
 .menu input { position: sticky; top: 0; z-index: 1; margin-bottom: 4px; }
@@ -637,7 +658,7 @@ progress::-webkit-progress-value { background: var(--blue); }
   .fit .filters .roles > button { padding-inline: 8px; }
   .fit .filters .roles small { display: none; }
   .fit .filters > input { flex-basis: 130px; min-width: 0; }
-  .fit .filters select { padding-inline: 9px 4px; max-width: 130px; }
+  .fit .filters select { padding-inline: 9px; max-width: 130px; background-image: none; }
 }
 .pages { display: flex; align-items: center; justify-content: flex-end; gap: 3px; min-height: 32px; font-size: 13px; }
 .pages > [role="status"] { margin-right: auto; }
@@ -705,6 +726,16 @@ progress::-webkit-progress-value { background: var(--blue); }
 .question .end { margin-left: auto; }
 .question .loading { display: flex; align-items: center; gap: 10px; }
 .question form input { flex: 1; min-width: 0; }
+
+/* A prompt that is written or filled in */
+.question:has(> .fields) { width: min(540px, 100%); }
+.fields { display: grid; gap: 15px; }
+.fields .field > span { font-weight: 550; }
+.fields .roles { justify-self: start; flex-wrap: wrap; }
+.fields textarea { resize: none; max-height: 34vh; }
+.outlined { max-height: 7.8em; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; color: var(--soft); }
+.blanks { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 13px; }
+.blanks button { min-height: 28px; padding: 2px 11px; font-size: 13px; }
 .members { max-height: 300px; overflow: auto; }
 .abilities { max-height: 280px; overflow: auto; }
 .bring { display: grid; gap: 14px; }

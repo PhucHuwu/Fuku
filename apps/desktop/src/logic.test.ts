@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Connection, ConversationView, Entry, Event, Extension, Step } from "./api";
+import type { Connection, ConversationView, Entry, Event, Extension, Skill, Step } from "./api";
 import {
   accountName,
   addEvent,
@@ -49,8 +49,10 @@ import {
   warning,
   withModel,
   withPictures,
+  withSkill,
   written,
   spanned,
+  zoomed,
 } from "./logic";
 
 const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [], context: null }, number: 5, running: true };
@@ -378,4 +380,25 @@ test("a region is the same from whichever corner it is drawn", () => {
   const box = { left: 10, top: 20, width: 30, height: 40 };
   expect(spanned({ x: 10, y: 20 }, { x: 40, y: 60 })).toEqual(box);
   expect(spanned({ x: 40, y: 20 }, { x: 10, y: 60 })).toEqual(box);
+});
+
+test("choosing a skill leaves what the user has typed", () => {
+  const [srs, plan] = [
+    { id: "srs", example: "Viết SRS cho dự án." },
+    { id: "plan", example: "Viết test plan." },
+  ] as Skill[];
+  const draft = (text: string, skill: string | null = null) => ({ text, files: ["a.docx"], quote: null, skill });
+  for (const text of ["", " ", "/vi", srs!.example]) expect(withSkill(draft(text), plan!, [srs!, plan!])).toEqual(draft(plan!.example, "plan"));
+  expect(withSkill(draft("Cho phần thanh toán"), plan!, [srs!, plan!])).toEqual(draft("Cho phần thanh toán", "plan"));
+});
+
+test("letters become larger and smaller by keys", () => {
+  const press = (key: string, more = {}) => ({ key, ctrlKey: true, metaKey: false, altKey: false, ...more });
+  expect(zoomed(1, press("="))).toBe(1.15);
+  expect(zoomed(1.3, press("+"))).toBe(1.3);
+  expect(zoomed(1.15, press("-"))).toBe(1);
+  expect(zoomed(0.9, press("-"))).toBe(0.9);
+  expect(zoomed(1.3, press("0"))).toBe(1);
+  expect(zoomed(1, press("0", { ctrlKey: false }))).toBe(null);
+  expect(zoomed(1, press("a"))).toBe(null);
 });

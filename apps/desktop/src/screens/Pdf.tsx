@@ -1,10 +1,11 @@
 // A document in LaTeX as the reader sees it, page by page.
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import worker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { citedPlace, type Citation } from "../logic";
 import { Icon, Spinner, type Item } from "../ui";
+import { Finding } from "./Find";
 
 const load = async () => {
   // The legacy build also works in older web views.
@@ -169,7 +170,7 @@ export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepai
 
 type PageProps = { pdf: PDFDocumentProxy; number: number; size: Size; width: number; onFollow: (target: unknown) => void };
 
-/** Drawn when it comes near, and again when its size changes. */
+/** Drawn when it comes near, and again when its size changes. The text comes earlier when the user looks for something. */
 const Page = memo(function Page({ pdf, number, size, width, onFollow }: PageProps) {
   const sheet = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -178,15 +179,19 @@ const Page = memo(function Page({ pdf, number, size, width, onFollow }: PageProp
     observer.observe(sheet.current!);
     return () => observer.disconnect();
   }, []);
+  const needed = useContext(Finding) || near;
   const drawn = useRef<PDFDocumentProxy | null>(null);
+  const read = useRef<PDFDocumentProxy | null>(null);
   useEffect(() => {
-    if (!near) return;
+    if (!needed || (!near && read.current === pdf)) return;
     let stop = () => {};
     const draw = async () => {
       const page = await pdf.getPage(number);
-      const parts = await paint(page, width / size.width, onFollow, (cancel) => (stop = cancel));
-      if (parts) sheet.current?.replaceChildren(...parts);
-      drawn.current = pdf;
+      const parts = await paint(page, near ? width / size.width : null, onFollow, (cancel) => (stop = cancel));
+      if (!parts) return;
+      sheet.current?.replaceChildren(...parts);
+      read.current = pdf;
+      if (near) drawn.current = pdf;
     };
     // While the user moves the edge of the preview, the old picture is stretched.
     const timer = setTimeout(() => void draw().catch(() => undefined), drawn.current === pdf ? 200 : 0);
@@ -194,24 +199,37 @@ const Page = memo(function Page({ pdf, number, size, width, onFollow }: PageProp
       clearTimeout(timer);
       stop();
     };
-  }, [near, pdf, number, size.width, width, onFollow]);
+  }, [near, needed, pdf, number, size.width, width, onFollow]);
   const scale = { "--total-scale-factor": width / size.width, "--scale-round-x": "1px", "--scale-round-y": "1px" } as React.CSSProperties;
   return <div className="page-sheet" ref={sheet} style={{ width, height: (width * size.height) / size.width, ...scale }} />;
 });
 
-/** The picture, the text that can be selected above it, and the links. Nothing when it was cancelled. */
-async function paint(page: PDFPageProxy, scale: number, onFollow: (target: unknown) => void, onStart: (cancel: () => void) => void): Promise<HTMLElement[] | null> {
+/** The picture, the text that can be selected above it, and the links. Without a scale, only the text. Nothing when it was cancelled. */
+async function paint(
+  page: PDFPageProxy,
+  scale: number | null,
+  onFollow: (target: unknown) => void,
+  onStart: (cancel: () => void) => void,
+): Promise<HTMLElement[] | null> {
   const { TextLayer } = await load();
+  const text = document.createElement("div");
+  text.className = "textLayer";
+  const plain = page.getViewport({ scale: 1 });
+  const layer = new TextLayer({ textContentSource: page.streamTextContent({ includeMarkedContent: true }), container: text, viewport: plain });
+  let cancelled = false;
+  if (scale === null) {
+    onStart(() => {
+      cancelled = true;
+      layer.cancel();
+    });
+    await layer.render();
+    return cancelled ? null : [text];
+  }
   const viewport = page.getViewport({ scale: scale * devicePixelRatio });
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(viewport.width);
   canvas.height = Math.round(viewport.height);
-  const text = document.createElement("div");
-  text.className = "textLayer";
-  const plain = page.getViewport({ scale: 1 });
   const picture = page.render({ canvas, viewport });
-  const layer = new TextLayer({ textContentSource: page.streamTextContent({ includeMarkedContent: true }), container: text, viewport: plain });
-  let cancelled = false;
   onStart(() => {
     cancelled = true;
     picture.cancel();

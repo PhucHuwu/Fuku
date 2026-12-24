@@ -16,9 +16,11 @@ import {
   type Usage,
   type Offered,
 } from "../api";
-import { blocks, fileName, follow, isPicture, lasted, recent, spentIn, summary, tokens, total, warning, written, type Block } from "../logic";
+import { blocks, fileName, follow, isPicture, lasted, recent, spentIn, summary, tokens, total, warning, withSkill, written, type Block } from "../logic";
 import { keepRules } from "../rules";
-import { keepRequest, loadRequests, loadSettings } from "../settings";
+import { keepTyped } from "../place";
+import { keepPrompt, loadPrompts, outlined, READY, type Prompt } from "../prompts";
+import { loadSettings } from "../settings";
 import { copy, copyRich, Dialog, FileIcon, Icon, Picture, Problem, ProjectFolder, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
 import { Offer, Plan, Questions } from "./Cards";
 import { Composer } from "./Composer";
@@ -59,6 +61,10 @@ export type Props = {
   onModels: () => void;
   onUsage: () => void;
   onDraft: (change: (draft: Draft) => Draft) => void;
+  /** Puts a prompt into the field, after asking for what belongs into it. */
+  onPrompt: (prompt: Prompt) => void;
+  /** Goes to the page with all prompts. */
+  onPrompts: () => void;
   /** `rewind` is the entry of an earlier message to replace. While the AI is busy the message waits. */
   onSend: (message: Sent, rewind: number | null) => Promise<void>;
   /** Takes a message out of the queue, to send it now, to change it or to drop it. */
@@ -135,7 +141,10 @@ export function Chat(props: Props) {
     atEnd.current = true;
     try {
       await onSend({ ...message, document, professional }, rewind);
-      if (message === draft) onDraft(() => EMPTY);
+      if (message === draft) {
+        keepTyped(folder, draft.text);
+        onDraft(() => EMPTY);
+      }
       if (rewind !== null) setTurn((turn) => turn + 1);
     } catch (error) {
       setProblem(String(error));
@@ -183,7 +192,7 @@ export function Chat(props: Props) {
       setTurn((turn) => turn + 1);
       onReverted();
     });
-  const pick = (skill: Skill) => onDraft((draft) => ({ ...draft, skill: skill.id, text: skill.example }));
+  const pick = (skill: Skill) => onDraft((draft) => withSkill(draft, skill, skills));
   const elsewhere = answering && answering !== id;
 
   return (
@@ -282,7 +291,7 @@ export function Chat(props: Props) {
               ? "AI có thể sai. Hãy đọc lại tài liệu trước khi dùng."
               : "Gõ / để chọn skill, @ để nhắc tới một file"}
       </p>
-      {!id && <Starts skills={skills} onPick={pick} />}
+      {!id && <Starts skills={skills} onPick={pick} onPrompt={props.onPrompt} onPrompts={props.onPrompts} />}
     </div>
   );
 }
@@ -294,8 +303,13 @@ function overBudget({ answers }: Usage): string | null {
   return budget > 0 && input + output >= budget ? `Hôm nay đã dùng ${tokens(input + output)} token, quá mức ${tokens(budget)} bạn đặt.` : null;
 }
 
-function Starts({ skills, onPick }: { skills: Skill[]; onPick: (skill: Skill) => void }) {
-  const [role, setRole] = useState<Role>("ba");
+/** As many fit without scrolling. */
+const MOST_PROMPTS = 24;
+
+type StartsProps = Pick<Props, "skills" | "onPrompt" | "onPrompts"> & { onPick: (skill: Skill) => void };
+
+function Starts({ skills, onPick, onPrompt, onPrompts }: StartsProps) {
+  const [role, setRole] = useState<Role | "prompt">("ba");
   const own = skills.filter((skill) => skill.own);
   return (
     <div className="offers">
@@ -305,7 +319,22 @@ function Starts({ skills, onPick }: { skills: Skill[]; onPick: (skill: Skill) =>
             {one.name}
           </button>
         ))}
+        <button role="tab" aria-selected={role === "prompt"} onClick={() => setRole("prompt")}>
+          Prompt
+        </button>
       </div>
+      {role === "prompt" && (
+        <div className="prompts">
+          {[...loadPrompts(), ...READY].slice(0, MOST_PROMPTS).map((prompt, index) => (
+            <button key={index} title={outlined(prompt.text)} onClick={() => onPrompt(prompt)}>
+              {prompt.title}
+            </button>
+          ))}
+          <button className="quiet" onClick={onPrompts}>
+            Xem và tạo prompt <Icon name="forward" />
+          </button>
+        </div>
+      )}
       <div className="starts">
         {[...own, ...skills.filter((skill) => !skill.own)]
           .filter((skill) => skill.role === role)
@@ -440,7 +469,7 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
         ]
       : []),
     { text: "Rẽ nhánh từ đây", icon: "branch", act: onFork },
-    { text: "Lưu yêu cầu để dùng lại", icon: "remember", act: () => keepRequest(block.text) },
+    { text: "Lưu thành prompt", icon: "remember", act: () => keepPrompt({ title: "", text: block.text }) },
   ]);
   if (text !== null && onAgain) {
     const send = () => {
@@ -515,7 +544,7 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
             </button>
           </>
         )}
-        <KeepRequest text={block.text} />
+        <Keep text={block.text} />
         <Copy label="Chép tin nhắn" onCopy={() => copy(block.text)} />
       </div>
     </div>
@@ -523,16 +552,16 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
 }
 
 /** Keeps a message to send it again later. */
-function KeepRequest({ text }: { text: string }) {
-  const [kept, setKept] = useState(() => loadRequests().includes(text.trim()));
-  const label = kept ? "Đã lưu yêu cầu, gõ / để dùng lại" : "Lưu yêu cầu để dùng lại";
+function Keep({ text }: { text: string }) {
+  const [kept, setKept] = useState(() => loadPrompts().some((one) => one.text === text.trim()));
+  const label = kept ? "Đã lưu thành prompt, gõ / để dùng lại" : "Lưu thành prompt để dùng lại";
   return (
     <button
       className="icon"
       aria-label={label}
       title={label}
       onClick={() => {
-        keepRequest(text);
+        keepPrompt({ title: "", text });
         setKept(true);
       }}
     >

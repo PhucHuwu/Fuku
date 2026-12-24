@@ -2,23 +2,27 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Connection, type Message, type Overview, type Preferences, type Service, type Skill, type Offered } from "./api";
-import { accountName, fileName, isSameAccount, keysOf, modelName } from "./logic";
+import { accountName, fileName, isSameAccount, keysOf, modelName, withSkill, zoomed } from "./logic";
+import { HALF, isDraft, loadLayout, loadPlace, NEW, saveLayout, savePlace, withinStage } from "./place";
+import { blanksOf, type Prompt } from "./prompts";
 import { Chat, EMPTY, type Draft, type Waiting } from "./screens/Chat";
 import { ConnectionScreen } from "./screens/Connection";
+import { Find, Finding, type Wanted, type Where } from "./screens/Find";
 import { Instructions } from "./screens/Instructions";
 import { Library } from "./screens/Library";
 import { Market } from "./screens/Market";
 import { Palette } from "./screens/Palette";
 import { Preview, type Shown } from "./screens/Preview";
 import { Projects } from "./screens/Projects";
+import { FillIn } from "./screens/Prompts";
 import { Sidebar, type Page } from "./screens/Sidebar";
 import { SettingsScreen, type Tab } from "./screens/Settings";
-import { Skills } from "./screens/Skills";
-import { applySettings, askWhere, callUser, isProfessional, loadSettings, setProfessional, type Act } from "./settings";
+import { Skills, type Part } from "./screens/Skills";
+import { applySettings, askWhere, callUser, changeSettings, isProfessional, loadSettings, setProfessional, type Act } from "./settings";
 import { copy, Icon, Problem, ProjectFolder, useContextMenu } from "./ui";
 
-/** Stands for a conversation that has no id yet. */
-const NEW = "new";
+/** More than this is no longer something to look for. */
+const LONGEST_SEARCH = 100;
 const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
@@ -30,6 +34,8 @@ export function App() {
   const [tab, setTab] = useState<Tab>("general");
   /** Where the settings were opened from. */
   const [before, setBefore] = useState<Page>("projects");
+  /** What is chosen among the skills and prompts. */
+  const [part, setPart] = useState<Part>("all");
   /** What the shop is to open with. */
   const [offered, setOffered] = useState<Offered | null>(null);
   const clearOffered = useCallback(() => setOffered(null), []);
@@ -42,12 +48,20 @@ export function App() {
   /** Counts the changes of documents, so that the preview loads them again. */
   const [change, setChange] = useState(0);
   const [problem, setProblem] = useState("");
-  const [width, setWidth] = useState(50);
-  const [wide, setWide] = useState(false);
-  const [searching, setSearching] = useState(false);
+  const [{ width, wide }, setLayout] = useState(loadLayout);
+  const setWide = (wide: boolean) => setLayout((layout) => ({ ...layout, wide }));
+  /** The palette is open, with something to begin with. */
+  const [searching, setSearching] = useState<string | null>(null);
+  const [finding, setFinding] = useState<Wanted | null>(null);
+  /** The prompt that the user is filling in. */
+  const [filling, setFilling] = useState<Prompt | null>(null);
+  /** The side that the user has last clicked on. */
+  const looked = useRef<Where>("document");
   const [professional, showProfessional] = useState(false);
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [deleted, setDeleted] = useState<{ id: string; name: string } | null>(null);
+  /** Something to know for a moment. */
+  const [brief, setBrief] = useState("");
   const [waiting, showWaiting] = useState<Waiting[]>([]);
   /** The same, for what happens before the next drawing. */
   const queue = useRef<Waiting[]>([]);
@@ -59,6 +73,8 @@ export function App() {
   const ended = useRef({ badly: false, number: 0 });
   /** Whether the answer was stopped for the sake of the next message. */
   const interrupted = useRef(false);
+  /** What was last put into a field. Something else may take its place, unless the user has changed it. */
+  const put = useRef("");
   const setDraft = (change: (draft: Draft) => Draft) => {
     const key = chat ?? NEW;
     setDrafts((drafts) => ({ ...drafts, [key]: change(drafts[key] ?? EMPTY) }));
@@ -81,12 +97,15 @@ export function App() {
     (next: string, go = true) =>
       attempt(async () => {
         await api.openProject(next);
+        const found = await api.overview(next);
+        const place = loadPlace(next, found);
+        // All at once, as what is shown is kept as the place in this project.
         setFolder(next);
         showProfessional(isProfessional(next));
-        setOverview(await api.overview(next));
-        setChat(null);
-        setShown(null);
-        setDrafts({});
+        setOverview(found);
+        setChat(place.chat);
+        setShown(place.document === null ? null : { kind: "document", name: place.document, version: null });
+        setDrafts(place.drafts);
         setWaiting([]);
         setDeleted(null);
         if (go) setPage("chat");
@@ -109,10 +128,16 @@ export function App() {
     [attempt, folder, setWaiting],
   );
 
+  const paper = shown?.kind === "document" ? shown.name : null;
+  useEffect(() => {
+    if (folder) savePlace(folder, { chat, document: paper, drafts }, waiting);
+  }, [folder, chat, paper, drafts, waiting]);
+  useEffect(() => saveLayout({ width, wide }), [width, wide]);
+
   /** What was typed before stays, unless there is something else to begin with. */
-  const start = (next?: Partial<Draft>) => {
+  const start = (change?: (draft: Draft) => Draft) => {
     setChat(null);
-    if (next) setDrafts((drafts) => ({ ...drafts, [NEW]: { ...EMPTY, ...next } }));
+    if (change) setDrafts((drafts) => ({ ...drafts, [NEW]: change(drafts[NEW] ?? EMPTY) }));
     setPage("chat");
   };
 
@@ -162,12 +187,15 @@ export function App() {
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
-      const { keys } = loadSettings();
+      const { keys, zoom } = loadSettings();
       const pressed = keysOf(event);
       const act = (Object.keys(keys) as Act[]).find((act) => keys[act] === pressed);
-      if (!act) return;
+      const size = act ? null : zoomed(zoom, event);
+      if (!act && size === null) return;
       event.preventDefault();
-      acts.current[act]?.();
+      if (act) return acts.current[act]?.();
+      changeSettings({ zoom: size! });
+      setBrief(`Cỡ chữ ${Math.round(size! * 100)}%`);
     };
     addEventListener("keydown", press);
     return () => removeEventListener("keydown", press);
@@ -196,7 +224,21 @@ export function App() {
     return () => clearTimeout(wait);
   }, [deleted]);
 
-  const [openMenu, menu] = useContextMenu("Việc với phần đã chọn", () => [{ text: "Sao chép", icon: "copy", act: () => void copy(getSelection()!.toString()) }]);
+  useEffect(() => {
+    if (!brief) return;
+    const wait = setTimeout(() => setBrief(""), 1500);
+    return () => clearTimeout(wait);
+  }, [brief]);
+
+  const [openMenu, menu] = useContextMenu("Việc với phần đã chọn", () => {
+    const text = getSelection()!.toString();
+    const words = text.trim();
+    const some = folder && !words.includes("\n") && words.length <= LONGEST_SEARCH;
+    return [
+      { text: "Sao chép", icon: "copy", act: () => void copy(text) },
+      ...(some ? [{ text: "Tìm trong cả dự án", icon: "search" as const, act: () => setSearching(words) }] : []),
+    ];
+  });
 
   if (!connections) return problem ? <Problem>{problem}</Problem> : null;
   // Nothing works without an account.
@@ -212,7 +254,7 @@ export function App() {
     if (folder) setProfessional(folder, on);
     showProfessional(on);
   };
-  const enterChat = (id: string) => {
+  const enterChat = (id: string | null) => {
     setChat(id);
     setPage("chat");
   };
@@ -237,294 +279,380 @@ export function App() {
     });
     return done;
   };
-  const use = (skill: Skill) => start({ skill: skill.id, text: skill.example });
+  const use = (skill: Skill) => start((draft) => withSkill(draft, skill, skills));
+  /** Puts a text into the field of a conversation. It goes below what the user has typed there. */
+  const write = (id: string | null, text: string) => {
+    const key = id ?? NEW;
+    const draft = drafts[key] ?? EMPTY;
+    const own = draft.text.trim() && !draft.text.startsWith("/") && draft.text !== put.current;
+    put.current = own ? `${draft.text.trimEnd()}\n\n${text}` : text;
+    setDrafts({ ...drafts, [key]: { ...draft, text: put.current } });
+    enterChat(id);
+  };
+  /** Another page begins a new conversation. */
+  const writePrompt = (text: string) => write(page === "chat" ? chat : null, text);
+  const usePrompt = (prompt: Prompt) => (blanksOf(prompt.text).length > 0 ? setFilling(prompt) : writePrompt(prompt.text));
   const title = page === "chat" ? overview.conversations.find((one) => one.id === chat)?.title : undefined;
   const latest = shown ?? (overview.documents[0] ? { kind: "document" as const, name: overview.documents[0], version: null } : null);
   const show = (shown: Shown) => {
     setShown(shown);
+    looked.current = "document";
     if (page !== "library") setPage("chat");
   };
   const preview = folder && shown && (page === "chat" || page === "library");
+  const places: Where[] = [...(preview ? ["document" as const] : []), ...(page === "chat" && chat ? ["chat" as const] : [])];
+  const find = (words: string, where: Where = looked.current) => setFinding({ words, where });
   const openSettings = (tab: Tab = "general") => {
     if (page !== "settings") setBefore(page);
     setTab(tab);
     setPage("settings");
   };
-  const goTo = (next: Page) => (next === "settings" ? openSettings() : setPage(next));
+  const goTo = (next: Page) => {
+    if (next === "settings") return openSettings();
+    if (next === "skills") setPart("all");
+    setPage(next);
+  };
   acts.current = {
-    search: () => setSearching(true),
+    search: () => setSearching(""),
+    find: () => {
+      const search = page !== "chat" && !(preview && looked.current === "document") && document.querySelector<HTMLInputElement>('input[type="search"]');
+      if (search) return search.select();
+      const words = getSelection()?.toString().trim() ?? "";
+      if (places.length > 0) find(words.includes("\n") || words.length > LONGEST_SEARCH ? "" : words);
+    },
     new: () => folder && start(),
-    sidebar: () => setWide((wide) => !wide),
+    sidebar: () => setWide(!wide),
     settings: () => openSettings(),
     preview: () => page === "chat" && setShown(shown ? null : latest),
   };
   const notice = problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>;
 
   return (
-    <ProjectFolder.Provider value={folder ?? ""}>
-      <div
-        className="shell"
-        onContextMenu={(event) => {
-          // What was clicked has its own list. The one of the web view would only offer to load the page again.
-          if (event.defaultPrevented || (event.target as Element).closest("input, textarea")) return;
-          if (getSelection()?.toString().trim()) openMenu(event);
-          else event.preventDefault();
-        }}
-      >
-        {menu}
-        {searching && (
-          <Palette
-            folder={folder}
-            overview={overview}
-            skills={skills}
-            onClose={() => setSearching(false)}
-            onNew={() => start()}
-            onPage={goTo}
-            onChat={enterChat}
-            onShow={show}
-            onUse={use}
-          />
-        )}
-        {!wide && page !== "settings" && (
-          <Sidebar
-            onHide={() => setWide(true)}
-            project={folder && fileName(folder)}
-            page={page}
-            chat={chat}
-            overview={overview}
-            connection={active ? [accountName(active, services), modelName(active)] : null}
-            onPage={goTo}
-            onSearch={() => setSearching(true)}
-            onNew={() => start()}
-            onChat={enterChat}
-            onRename={(id, name) => void attempt(() => api.renameConversation(folder!, id, name).then(refresh))}
-            onPin={(id, pinned) => void attempt(() => api.pinConversation(folder!, id, pinned).then(refresh))}
-            onExport={(id, title) =>
-              void attempt(async () => {
-                const file = await askWhere(`${title.replace(/[\\/:*?"<>|.…]+/g, " ").trim()}.docx`, "Word");
-                if (!file) return;
-                await api.exportConversation(folder!, id, file);
-                await api.openFile(file);
-              })
-            }
-            onDelete={(id) =>
-              void attempt(async () => {
-                const name = overview.conversations.find((one) => one.id === id)?.title ?? "";
-                setDeleted({ id: await api.deleteConversation(folder!, id), name });
-                setWaiting(queue.current.filter((one) => one.id !== id));
-                if (id === chat) setChat(null);
-                await refresh();
-              })
-            }
-          />
-        )}
-        {page === "settings" && (
-          <SettingsScreen
-            key={String(Boolean(preferences))}
-            tab={tab}
-            folder={folder}
-            preferences={preferences}
-            connections={connections}
-            services={services}
-            onTab={setTab}
-            onSave={savePreferences}
-            onConnections={loadConnections}
-            onBack={() => setPage(before)}
-          >
-            {notice}
-          </SettingsScreen>
-        )}
-        {page !== "settings" && (
-          <div className="stage" style={preview ? { gridTemplateColumns: `minmax(360px, ${100 - width}fr) 8px minmax(340px, ${width}fr)` } : undefined}>
-            <main>
-              {(wide || page === "chat") && (
-                <div className="bar">
-                  {wide && (
-                    <button className="icon" aria-label="Hiện thanh bên" title="Hiện thanh bên (Ctrl + B)" onClick={() => setWide(false)}>
-                      <Icon name="panel" />
-                    </button>
-                  )}
-                  <strong title={title}>{title}</strong>
-                  {page === "chat" && !preview && latest && (
-                    <button className="quiet" onClick={() => setShown(latest)}>
-                      <Icon name="preview" /> Xem tài liệu
-                    </button>
-                  )}
-                </div>
-              )}
-              {notice}
-              {page === "connection" ? (
-                <ConnectionScreen
-                  connections={connections}
-                  services={services}
-                  onChange={loadConnections}
-                  onDone={active ? () => setPage(folder ? "chat" : "projects") : undefined}
-                />
-              ) : page === "skills" ? (
-                <Skills
-                  skills={skills}
-                  canUse={Boolean(folder)}
-                  onUse={use}
-                  onStart={(text) => start({ text })}
-                  onMarket={() => setPage("market")}
-                  onChange={loadSkills}
-                />
-              ) : page === "market" ? (
-                <Market key={folder} folder={folder} offered={offered} onOffered={clearOffered} onChange={loadSkills} />
-              ) : page === "projects" || !folder ? (
-                <Projects current={folder} onOpen={(next) => void enter(next)} onChoose={choose} />
-              ) : page === "instructions" ? (
-                <Instructions key={folder} folder={folder} onStart={(text) => start({ text })} />
-              ) : page === "library" ? (
-                <Library
-                  folder={folder}
-                  documents={overview.documents}
-                  shown={shown}
-                  onShow={setShown}
-                  onChange={refresh}
-                  onDelete={async (name) => setDeleted({ id: await api.deleteDocument(folder, name), name })}
-                  onForget={() => setDeleted(null)}
-                  onChat={enterChat}
-                />
-              ) : (
-                <Chat
-                  onConnect={({ title, address }) => {
-                    setOffered({ title, address });
-                    setPage("market");
-                  }}
-                  folder={folder}
-                  id={chat}
-                  draft={drafts[chat ?? NEW] ?? EMPTY}
-                  documents={overview.documents}
-                  connections={connections}
-                  services={services}
-                  onConnection={(next) =>
-                    void attempt(async () => {
-                      // At once, because the next message may be sent before the app has answered.
-                      setConnections([next, ...connections.filter((one) => !isSameAccount(one, next))]);
-                      await api.switchConnection(next).finally(loadConnections);
-                    })
-                  }
-                  professional={professional}
-                  onProfessional={changeProfessional}
-                  skills={skills}
-                  document={shown?.kind === "document" ? shown.name : null}
-                  answering={overview.answering}
-                  onEngine={() => setPage("connection")}
-                  onModels={() => openSettings("models")}
-                  onUsage={() => openSettings("usage")}
-                  onDraft={setDraft}
-                  effort={preferences?.effort ?? null}
-                  onEffort={(effort) => void (preferences && savePreferences({ ...preferences, effort }))}
-                  waiting={waiting.filter((one) => one.id === chat)}
-                  onWaiting={(one, act) => {
-                    if (act === "send") return void sendWaiting(one);
-                    setWaiting(queue.current.filter((other) => other !== one));
-                    const { text, files, quote, skill } = one.message;
-                    if (act === "edit") setDraft(() => ({ text, files, quote, skill }));
-                  }}
-                  onSend={send}
-                  onFork={(entry, draft) =>
-                    void attempt(async () => {
-                      if (entry < 0) return start(draft);
-                      const id = await api.forkConversation(folder, chat!, entry);
-                      if (draft) setDrafts((drafts) => ({ ...drafts, [id]: draft }));
-                      enterChat(id);
-                      await refresh();
-                    })
-                  }
-                  onReverted={() =>
-                    void attempt(async () => {
-                      const next = await api.overview(folder);
-                      setOverview(next);
-                      // The document on the right may be another one now, or gone.
-                      setChange((count) => count + 1);
-                      if (shown?.kind === "document") setShown(next.documents.includes(shown.name) ? { ...shown, version: null } : null);
-                    })
-                  }
-                  onKeep={(text) =>
-                    void attempt(async () => {
-                      const heading = /^#{1,3} +(.+)$/m.exec(text)?.[1];
-                      const name = await api.keepAnswer(folder, heading ?? title ?? "", text);
-                      setShown({ kind: "document", name, version: null });
-                      await refresh();
-                    })
-                  }
-                  onShow={setShown}
-                />
-              )}
-            </main>
-            {preview && (
-              <>
-                <Divider onMove={setWidth} />
-                <Preview
-                  key={folder}
-                  folder={folder}
-                  shown={shown}
-                  documents={overview.documents}
-                  change={change}
-                  onChange={refresh}
-                  onAsk={(text, professional) => {
-                    if (professional !== undefined) changeProfessional(professional);
-                    setDraft((draft) => ({ ...draft, text }));
-                    setPage("chat");
-                  }}
-                  onSend={async (text) => {
-                    await send({ ...EMPTY, text, document: shown.kind === "document" ? shown.name : null, professional });
-                    setPage("chat");
-                  }}
-                  onPicture={async (picture, quote, text) => {
-                    if (text) await send({ ...EMPTY, text, quote, files: [picture], document: shown.kind === "document" ? shown.name : null, professional });
-                    else setDraft((draft) => ({ ...draft, quote, files: [...draft.files, picture] }));
-                    setPage("chat");
-                  }}
-                  onShow={setShown}
-                  onQuote={(quote) => {
-                    setDraft((draft) => ({ ...draft, quote }));
-                    setPage("chat");
-                  }}
-                />
-              </>
-            )}
-          </div>
-        )}
-        {deleted && (
-          <div className="toast" role="status">
-            <span>Đã xóa “{deleted.name}”</span>
-            <button
-              onClick={() =>
+    <Finding.Provider value={finding !== null}>
+      <ProjectFolder.Provider value={folder ?? ""}>
+        <div
+          className="shell"
+          onContextMenu={(event) => {
+            // What was clicked has its own list. The one of the web view would only offer to load the page again.
+            if (event.defaultPrevented || (event.target as Element).closest("input, textarea")) return;
+            if (getSelection()?.toString().trim()) openMenu(event);
+            else event.preventDefault();
+          }}
+        >
+          {menu}
+          {searching !== null && (
+            <Palette
+              folder={folder}
+              overview={overview}
+              skills={skills}
+              words={searching}
+              onClose={() => setSearching(null)}
+              onNew={() => start()}
+              onPage={goTo}
+              onChat={(id, words) => {
+                enterChat(id);
+                if (words) find(words, "chat");
+              }}
+              onShow={(shown, words) => {
+                show(shown);
+                if (words) find(words, "document");
+              }}
+              onUse={use}
+              onPrompt={usePrompt}
+            />
+          )}
+          {folder && filling && (
+            <FillIn
+              prompt={filling}
+              folder={folder}
+              documents={[...new Set([...(paper ? [paper] : []), ...overview.documents])]}
+              onClose={() => setFilling(null)}
+              onDone={(text) => {
+                setFilling(null);
+                writePrompt(text);
+              }}
+            />
+          )}
+          {!wide && page !== "settings" && (
+            <Sidebar
+              onHide={() => setWide(true)}
+              project={folder && fileName(folder)}
+              page={page}
+              chat={chat}
+              overview={overview}
+              drafted={new Set(Object.keys(drafts).filter((id) => isDraft(drafts[id])))}
+              connection={active ? [accountName(active, services), modelName(active)] : null}
+              onPage={goTo}
+              onSearch={() => setSearching("")}
+              onNew={() => start()}
+              onChat={enterChat}
+              onRename={(id, name) => void attempt(() => api.renameConversation(folder!, id, name).then(refresh))}
+              onPin={(id, pinned) => void attempt(() => api.pinConversation(folder!, id, pinned).then(refresh))}
+              onExport={(id, title) =>
                 void attempt(async () => {
-                  setDeleted(null);
-                  const [kind, name] = await api.bringBack(folder!, deleted.id);
-                  await refresh();
-                  if (kind === "document") show({ kind, name, version: null });
-                  else enterChat(name);
+                  const file = await askWhere(`${title.replace(/[\\/:*?"<>|.…]+/g, " ").trim()}.docx`, "Word");
+                  if (!file) return;
+                  await api.exportConversation(folder!, id, file);
+                  await api.openFile(file);
                 })
               }
+              onDelete={(id) =>
+                void attempt(async () => {
+                  const name = overview.conversations.find((one) => one.id === id)?.title ?? "";
+                  setDeleted({ id: await api.deleteConversation(folder!, id), name });
+                  setWaiting(queue.current.filter((one) => one.id !== id));
+                  if (id === chat) setChat(null);
+                  await refresh();
+                })
+              }
+            />
+          )}
+          {page === "settings" && (
+            <SettingsScreen
+              key={String(Boolean(preferences))}
+              tab={tab}
+              folder={folder}
+              preferences={preferences}
+              connections={connections}
+              services={services}
+              onTab={setTab}
+              onSave={savePreferences}
+              onConnections={loadConnections}
+              onBack={() => setPage(before)}
             >
-              Hoàn tác
-            </button>
-            <button className="icon" aria-label="Đóng thông báo" onClick={() => setDeleted(null)}>
-              <Icon name="close" />
-            </button>
-          </div>
-        )}
-      </div>
-    </ProjectFolder.Provider>
+              {notice}
+            </SettingsScreen>
+          )}
+          {page !== "settings" && (
+            <div
+              className="stage"
+              style={preview ? { gridTemplateColumns: `minmax(360px, ${100 - width}fr) 8px minmax(340px, ${width}fr)` } : undefined}
+              onPointerDown={({ target }) => {
+                if (!(target instanceof Element)) return;
+                if (target.closest(".preview")) looked.current = "document";
+                else if (target.closest(".messages, .page")) looked.current = "chat";
+              }}
+            >
+              <main>
+                {(wide || page === "chat") && (
+                  <div className="bar">
+                    {wide && (
+                      <button className="icon" aria-label="Hiện thanh bên" title="Hiện thanh bên (Ctrl + B)" onClick={() => setWide(false)}>
+                        <Icon name="panel" />
+                      </button>
+                    )}
+                    <strong title={title}>{title}</strong>
+                    {page === "chat" && chat && (
+                      <button className="icon" aria-label="Tìm trong cuộc trò chuyện" title="Tìm trong cuộc trò chuyện (Ctrl + F)" onClick={() => find("", "chat")}>
+                        <Icon name="search" />
+                      </button>
+                    )}
+                    {page === "chat" && !preview && latest && (
+                      <button className="quiet" onClick={() => setShown(latest)}>
+                        <Icon name="preview" /> Xem tài liệu
+                      </button>
+                    )}
+                  </div>
+                )}
+                {notice}
+                {page === "connection" ? (
+                  <ConnectionScreen
+                    connections={connections}
+                    services={services}
+                    onChange={loadConnections}
+                    onDone={active ? () => setPage(folder ? "chat" : "projects") : undefined}
+                  />
+                ) : page === "skills" ? (
+                  <Skills
+                    part={part}
+                    onPart={setPart}
+                    skills={skills}
+                    canUse={Boolean(folder)}
+                    onUse={use}
+                    onPrompt={usePrompt}
+                    onMarket={() => setPage("market")}
+                    onChange={loadSkills}
+                  />
+                ) : page === "market" ? (
+                  <Market key={folder} folder={folder} offered={offered} onOffered={clearOffered} onChange={loadSkills} />
+                ) : page === "projects" || !folder ? (
+                  <Projects current={folder} onOpen={(next) => void enter(next)} onChoose={choose} />
+                ) : page === "instructions" ? (
+                  <Instructions key={folder} folder={folder} onStart={(text) => write(null, text)} />
+                ) : page === "library" ? (
+                  <Library
+                    folder={folder}
+                    documents={overview.documents}
+                    shown={shown}
+                    onShow={setShown}
+                    onChange={refresh}
+                    onDelete={async (name) => setDeleted({ id: await api.deleteDocument(folder, name), name })}
+                    onForget={() => setDeleted(null)}
+                    onChat={enterChat}
+                  />
+                ) : (
+                  <Chat
+                    onConnect={({ title, address }) => {
+                      setOffered({ title, address });
+                      setPage("market");
+                    }}
+                    folder={folder}
+                    id={chat}
+                    draft={drafts[chat ?? NEW] ?? EMPTY}
+                    documents={overview.documents}
+                    connections={connections}
+                    services={services}
+                    onConnection={(next) =>
+                      void attempt(async () => {
+                        // At once, because the next message may be sent before the app has answered.
+                        setConnections([next, ...connections.filter((one) => !isSameAccount(one, next))]);
+                        await api.switchConnection(next).finally(loadConnections);
+                      })
+                    }
+                    professional={professional}
+                    onProfessional={changeProfessional}
+                    skills={skills}
+                    document={paper}
+                    answering={overview.answering}
+                    onEngine={() => setPage("connection")}
+                    onModels={() => openSettings("models")}
+                    onUsage={() => openSettings("usage")}
+                    onDraft={setDraft}
+                    onPrompt={usePrompt}
+                    onPrompts={() => {
+                      setPart("prompts");
+                      setPage("skills");
+                    }}
+                    effort={preferences?.effort ?? null}
+                    onEffort={(effort) => void (preferences && savePreferences({ ...preferences, effort }))}
+                    waiting={waiting.filter((one) => one.id === chat)}
+                    onWaiting={(one, act) => {
+                      if (act === "send") return void sendWaiting(one);
+                      setWaiting(queue.current.filter((other) => other !== one));
+                      const { text, files, quote, skill } = one.message;
+                      if (act === "edit") setDraft(() => ({ text, files, quote, skill }));
+                    }}
+                    onSend={send}
+                    onFork={(entry, draft) =>
+                      void attempt(async () => {
+                        if (entry < 0) return start(draft && (() => draft));
+                        const id = await api.forkConversation(folder, chat!, entry);
+                        if (draft) setDrafts((drafts) => ({ ...drafts, [id]: draft }));
+                        enterChat(id);
+                        await refresh();
+                      })
+                    }
+                    onReverted={() =>
+                      void attempt(async () => {
+                        const next = await api.overview(folder);
+                        setOverview(next);
+                        // The document on the right may be another one now, or gone.
+                        setChange((count) => count + 1);
+                        if (shown?.kind === "document") setShown(next.documents.includes(shown.name) ? { ...shown, version: null } : null);
+                      })
+                    }
+                    onKeep={(text) =>
+                      void attempt(async () => {
+                        const heading = /^#{1,3} +(.+)$/m.exec(text)?.[1];
+                        const name = await api.keepAnswer(folder, heading ?? title ?? "", text);
+                        setShown({ kind: "document", name, version: null });
+                        await refresh();
+                      })
+                    }
+                    onShow={setShown}
+                  />
+                )}
+              </main>
+              {preview && (
+                <>
+                  <Divider width={width} onMove={(width) => setLayout((layout) => ({ ...layout, width }))} />
+                  <Preview
+                    key={folder}
+                    folder={folder}
+                    shown={shown}
+                    documents={overview.documents}
+                    change={change}
+                    onChange={refresh}
+                    onFind={() => find("", "document")}
+                    onAsk={(text, professional) => {
+                      if (professional !== undefined) changeProfessional(professional);
+                      write(chat, text);
+                    }}
+                    onSend={async (text) => {
+                      await send({ ...EMPTY, text, document: paper, professional });
+                      setPage("chat");
+                    }}
+                    onPicture={async (picture, quote, text) => {
+                      if (text) await send({ ...EMPTY, text, quote, files: [picture], document: paper, professional });
+                      else setDraft((draft) => ({ ...draft, quote, files: [...draft.files, picture] }));
+                      setPage("chat");
+                    }}
+                    onShow={setShown}
+                    onQuote={(quote) => {
+                      setDraft((draft) => ({ ...draft, quote }));
+                      setPage("chat");
+                    }}
+                  />
+                </>
+              )}
+            </div>
+          )}
+          {finding && places.length > 0 && (
+            <Find wanted={finding} places={places} onWhere={(where) => setFinding({ words: "", where })} onClose={() => setFinding(null)} />
+          )}
+          {brief && (
+            <div className="toast brief" role="status">
+              {brief}
+            </div>
+          )}
+          {deleted && (
+            <div className="toast" role="status">
+              <span>Đã xóa “{deleted.name}”</span>
+              <button
+                onClick={() =>
+                  void attempt(async () => {
+                    setDeleted(null);
+                    const [kind, name] = await api.bringBack(folder!, deleted.id);
+                    await refresh();
+                    if (kind === "document") show({ kind, name, version: null });
+                    else enterChat(name);
+                  })
+                }
+              >
+                Hoàn tác
+              </button>
+              <button className="icon" aria-label="Đóng thông báo" onClick={() => setDeleted(null)}>
+                <Icon name="close" />
+              </button>
+            </div>
+          )}
+        </div>
+      </ProjectFolder.Provider>
+    </Finding.Provider>
   );
 }
 
 /** Changes how much room the preview gets, in percent. */
-function Divider({ onMove }: { onMove: (width: number) => void }) {
+function Divider({ width, onMove }: { width: number; onMove: (width: number) => void }) {
   return (
     <div
       className="divider"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Chiều rộng khung xem tài liệu"
+      aria-valuenow={Math.round(width)}
+      title="Kéo để đổi chiều rộng, bấm đúp để chia đôi"
+      tabIndex={0}
+      onDoubleClick={() => onMove(HALF)}
+      onKeyDown={(event) => {
+        const step = { ArrowLeft: 2, ArrowRight: -2 }[event.key];
+        if (step) onMove(withinStage(width + step));
+      }}
       onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
       onPointerMove={(event) => {
         if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
         const stage = event.currentTarget.parentElement!.getBoundingClientRect();
-        const share = ((stage.right - event.clientX) / stage.width) * 100;
-        onMove(Math.min(75, Math.max(25, share)));
+        onMove(withinStage(((stage.right - event.clientX) / stage.width) * 100));
       }}
     />
   );
