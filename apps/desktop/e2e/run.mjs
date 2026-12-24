@@ -110,8 +110,11 @@ try {
   await page.see("Đoạn đã chọn: “Hệ thống: Đặt lịch khám An Tâm");
   await page.clickOn('//div[@class="attached"]//button');
   await page.find('//aside//img[contains(@alt, "Hệ thống: B2 Ca còn trống? → Không thì B1, Có thì B3")]');
-  await page.script('[...document.querySelectorAll("aside .diagram")].at(-1).scrollIntoView({ block: "center" });');
+  await page.script('[...document.querySelectorAll("aside .diagram")].at(1).scrollIntoView({ block: "center" });');
   await picture("flowchart");
+  await page.find('//aside//img[contains(@alt, "Đã đặt → Đã hủy khi Bệnh nhân hủy [trước 24 giờ]")]');
+  await page.script('[...document.querySelectorAll("aside .diagram")].at(-1).scrollIntoView({ block: "center" });');
+  await picture("states");
 
   step("look at a source");
   await page.clickOn('//aside//button[contains(@class, "cite")][contains(., "booking.ts")]');

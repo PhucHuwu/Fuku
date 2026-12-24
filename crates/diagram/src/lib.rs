@@ -3,6 +3,7 @@
 
 mod canvas;
 mod flowchart;
+mod states;
 mod text;
 mod use_case;
 
@@ -12,6 +13,7 @@ use resvg::{
 };
 
 pub use flowchart::{Flowchart, Step};
+pub use states::{States, same};
 pub use use_case::{Actor, Case, Relation, UseCases};
 
 /// Messages for the user or the agent, in Vietnamese.
@@ -22,16 +24,18 @@ pub type Result<T, E = String> = std::result::Result<T, E>;
 pub enum Diagram {
     UseCases(UseCases),
     Flowchart(Flowchart),
+    States(States),
 }
 
 /// The names under which diagrams are written in a document.
-pub const KINDS: [&str; 2] = ["usecase", "flowchart"];
+pub const KINDS: [&str; 3] = ["usecase", "flowchart", "states"];
 
 impl Diagram {
     /// What people call a diagram of this kind.
     pub fn title(kind: &str) -> &'static str {
         match kind {
             "flowchart" => "Lưu đồ",
+            "states" => "Sơ đồ trạng thái",
             _ => "Sơ đồ use case",
         }
     }
@@ -41,6 +45,7 @@ impl Diagram {
         let found = match kind {
             "usecase" => UseCases::parse(text).map(Self::UseCases),
             "flowchart" => Flowchart::parse(text).map(Self::Flowchart),
+            "states" => States::parse(text).map(Self::States),
             _ => return Err(format!("Fuku không vẽ được loại sơ đồ \"{kind}\".")),
         };
         found.map_err(|problem| format!("{} chưa vẽ được. {problem}", Self::title(kind)))
@@ -51,6 +56,7 @@ impl Diagram {
         match self {
             Self::UseCases(diagram) => diagram.problems(),
             Self::Flowchart(diagram) => diagram.problems(),
+            Self::States(diagram) => diagram.problems(),
         }
     }
 
@@ -59,6 +65,7 @@ impl Diagram {
         match self {
             Self::UseCases(diagram) => diagram.describe(),
             Self::Flowchart(diagram) => diagram.describe(),
+            Self::States(diagram) => diagram.describe(),
         }
     }
 
@@ -66,6 +73,7 @@ impl Diagram {
         match self {
             Self::UseCases(diagram) => diagram.draw(),
             Self::Flowchart(diagram) => diagram.draw(),
+            Self::States(diagram) => diagram.draw(),
         }
     }
 }

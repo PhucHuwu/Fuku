@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeSet, fmt::Write as _, sync::LazyLock};
 
-use fuku_diagram::{Diagram, Flowchart, UseCases};
+use fuku_diagram::{Diagram, Flowchart, States, UseCases, same};
 use regex::Regex;
 
 use crate::{
@@ -40,6 +40,8 @@ pub(crate) struct Line {
     pub heading: bool,
     /// Number of the table it belongs to.
     pub table: Option<usize>,
+    /// The first row of that table, when it is known.
+    pub head: String,
 }
 
 fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
@@ -49,6 +51,7 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
                 text,
                 heading,
                 table,
+                head: String::new(),
             })
         };
         match block {
@@ -56,10 +59,17 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
             Block::Paragraph(spans) => add(plain(spans), false, None),
             Block::Table(rows) => {
                 *tables += 1;
-                for row in rows.iter().skip(1) {
+                let mut rows = rows.iter().map(|row| {
                     let cells: Vec<_> = row.iter().map(|cell| plain(cell)).collect();
-                    add(cells.join(" | "), false, Some(*tables));
-                }
+                    cells.join(" | ")
+                });
+                let head = rows.next().unwrap_or_default();
+                found.extend(rows.map(|text| Line {
+                    text,
+                    heading: false,
+                    table: Some(*tables),
+                    head: head.clone(),
+                }));
             }
             Block::List { items, .. } => {
                 for item in items {
@@ -85,6 +95,7 @@ fn from_reading(reading: &Reading) -> Vec<Line> {
         text: passage.text.clone(),
         heading: passage.heading,
         table: passage.text.contains(" | ").then_some(0),
+        head: String::new(),
     };
     reading.passages.iter().map(line).collect()
 }
@@ -282,7 +293,8 @@ fn undefined(lines: &[Line]) -> Vec<String> {
 /// What is wrong in the diagrams, and where they differ from the text around them.
 fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     let mut problems = Vec::new();
-    let (mut use_cases, mut flowcharts, mut whole) = (Vec::new(), Vec::new(), true);
+    let (mut use_cases, mut flowcharts, mut states) = (Vec::new(), Vec::new(), Vec::new());
+    let mut whole = true;
     for (kind, text) in drawings {
         let diagram = Diagram::parse(kind, text);
         problems.extend(match &diagram {
@@ -292,11 +304,111 @@ fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
         match diagram {
             Ok(Diagram::UseCases(diagram)) => use_cases.push(diagram),
             Ok(Diagram::Flowchart(diagram)) => flowcharts.push(diagram),
+            Ok(Diagram::States(diagram)) => states.push(diagram),
             Err(_) => whole = false,
         }
     }
     problems.extend(compare_use_cases(&use_cases, whole, lines));
     problems.extend(compare_steps(&flowcharts, whole, lines));
+    if !states.is_empty() {
+        problems.extend(compare_states(&states, whole, lines));
+    }
+    problems
+}
+
+/// Which columns of a table tell from where to where, by its first row.
+fn change_columns(head: &str) -> Option<(usize, usize)> {
+    let cells: Vec<String> = head.split(" | ").map(same).collect();
+    let find = |names: &[&str]| cells.iter().position(|cell| names.contains(&&cell[..]));
+    let from = find(&[
+        "từ",
+        "từ trạng thái",
+        "trạng thái đầu",
+        "trạng thái trước",
+        "trạng thái hiện tại",
+    ])?;
+    let to = find(&[
+        "tới",
+        "đến",
+        "sang",
+        "tới trạng thái",
+        "đến trạng thái",
+        "sang trạng thái",
+        "trạng thái sau",
+        "trạng thái mới",
+        "trạng thái tiếp theo",
+    ])?;
+    Some((from, to))
+}
+
+/// Every change of a state stands in a table too. Without such a table the states have to be mentioned at least.
+fn compare_states(diagrams: &[States], whole: bool, lines: &[Line]) -> Vec<String> {
+    let names = || diagrams.iter().flat_map(States::names);
+    let known: BTreeSet<String> = names().map(|name| same(name)).collect();
+    let mut written = BTreeSet::new();
+    let mut strange = BTreeSet::new();
+    for line in lines {
+        let Some((from, to)) = change_columns(&line.head) else {
+            continue;
+        };
+        let cells: Vec<&str> = line.text.split(" | ").collect();
+        let places = |index: usize| -> Vec<String> {
+            // Sources and remarks come after the name.
+            static REMARK: LazyLock<Regex> =
+                LazyLock::new(|| Regex::new(r"\([^()]*\)|\[.*").unwrap());
+            let cell = cells.get(index).copied().unwrap_or_default();
+            let cell = REMARK.replace_all(cell, "");
+            cell.split([',', ';', '\n']).map(same).collect()
+        };
+        for from in places(from) {
+            for to in places(to) {
+                for name in [&from, &to] {
+                    let place = name.starts_with(char::is_alphabetic)
+                        && !["bắt đầu", "kết thúc"].contains(&&name[..]);
+                    if place && !known.contains(name) {
+                        strange.insert(name.clone());
+                    }
+                }
+                written.insert((from.clone(), to));
+            }
+        }
+    }
+    let mut problems = Vec::new();
+    if written.is_empty() {
+        // A document may hold nothing but the diagram.
+        if lines.iter().any(|line| line.table.is_some()) {
+            for name in unknown(names(), lines) {
+                problems.push(format!(
+                    "Trạng thái \"{name}\" trong sơ đồ không được nhắc tới trong tài liệu"
+                ));
+            }
+        }
+        return problems;
+    }
+    let mut drawn = BTreeSet::new();
+    for (from, to) in diagrams.iter().flat_map(States::pairs) {
+        let pair = (same(from), same(to));
+        if !written.contains(&pair) {
+            problems.push(format!(
+                "\"{from} -> {to}\" có trong sơ đồ nhưng không có trong bảng chuyển trạng thái"
+            ));
+        }
+        drawn.insert(pair);
+    }
+    if whole {
+        for name in strange {
+            problems.push(format!(
+                "Trạng thái \"{name}\" có trong bảng chuyển trạng thái nhưng không có trong sơ đồ"
+            ));
+        }
+        for (from, to) in written.difference(&drawn) {
+            if known.contains(from) && known.contains(to) {
+                problems.push(format!(
+                    "\"{from} -> {to}\" có trong bảng chuyển trạng thái nhưng không có trong sơ đồ"
+                ));
+            }
+        }
+    }
     problems
 }
 
@@ -528,6 +640,44 @@ mod tests {
         ] {
             assert!(report.contains(expected), "{expected}: {report}");
         }
+    }
+
+    #[test]
+    fn states_are_compared_with_the_table_of_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        std::fs::write(folder.path().join("a.txt"), "x").unwrap();
+        let check = |rows: &str| {
+            let text = format!(
+                "# Phiếu mượn\n\n```states\nBắt đầu -> Đang mượn\nĐang mượn -> Quá hạn: Hết hạn\nĐang mượn, Quá hạn -> Đã trả: Trả sách\nĐã trả -> Kết thúc\n```\n\n{rows}"
+            );
+            let problems = project.documents.save("A.docx", &text, &project.files);
+            assert_eq!(problems.unwrap(), [""; 0]);
+            project.check("A.docx").unwrap()
+        };
+        let head = "| Từ | Sự kiện | Tới |\n|---|---|---|\n";
+        let report = check(&format!(
+            "{head}| Bắt đầu | Mượn | Đang mượn |\n| **Đang mượn** | Hết hạn | quá hạn (Giả định, cần xác nhận) [[a.txt:1]] |\n| Đang mượn, Quá hạn | Trả sách | Đã trả |\n"
+        ));
+        assert!(!report.contains("Sơ đồ cần xem lại"), "{report}");
+        let report = check(&format!(
+            "{head}| Đang mượn | Hết hạn | Quá hạn |\n| Quá hạn | Trả sách | Đã trả |\n| Đã trả | Mượn lại | Đang mượn |\n| Quá hạn | Mất | Đã mất |\n"
+        ));
+        for expected in [
+            "Sơ đồ cần xem lại (3):",
+            "\"Đang mượn -> Đã trả\" có trong sơ đồ nhưng",
+            "\"đã trả -> đang mượn\" có trong bảng",
+            "\"đã mất\" có trong bảng",
+        ] {
+            assert!(report.contains(expected), "{expected}: {report}");
+        }
+        let report =
+            check("| Trạng thái | Ý nghĩa |\n|---|---|\n| Đang mượn | x |\n| Đã trả | y |\n");
+        assert!(
+            report.contains("Trạng thái \"Quá hạn\" trong sơ đồ không"),
+            "{report}"
+        );
+        assert_eq!(check(""), check("Chữ"));
     }
 
     #[test]

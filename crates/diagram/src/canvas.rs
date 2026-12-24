@@ -139,6 +139,32 @@ impl Canvas {
         self.rectangle(middle, size, 4.0, &look);
     }
 
+    /// A state around its middle, with a line under its name when more follows.
+    pub fn state(&mut self, middle: Point, size: (f32, f32), line: Option<f32>) {
+        let look = format!(r##"fill="#eef2f8" stroke="{LINE}" stroke-width="1.2""##);
+        self.rectangle(middle, size, 12.0, &look);
+        if let Some(y) = line {
+            let half = size.0 / 2.0;
+            self.line(&[(middle.0 - half, y), (middle.0 + half, y)], false);
+        }
+    }
+
+    /// Where a life starts, or with a ring around it, where it ends.
+    pub fn dot(&mut self, (x, y): Point, size: f32, ring: bool) {
+        let half = size / 2.0;
+        let inner = if ring { half - 5.0 } else { half };
+        if ring {
+            let _ = write!(
+                self.body,
+                r##"<circle cx="{x:.1}" cy="{y:.1}" r="{half:.1}" fill="#ffffff" stroke="{INK}" stroke-width="1.6"/>"##
+            );
+        }
+        let _ = write!(
+            self.body,
+            r##"<circle cx="{x:.1}" cy="{y:.1}" r="{inner:.1}" fill="{INK}"/>"##
+        );
+    }
+
     /// Where a process starts or ends.
     pub fn pill(&mut self, middle: Point, size: (f32, f32)) {
         let look = format!(r##"fill="#ffffff" stroke="{INK}" stroke-width="1.6""##);

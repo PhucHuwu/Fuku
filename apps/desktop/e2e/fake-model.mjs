@@ -56,7 +56,18 @@ B2 -> B3: Có
 B3 -> Kết thúc
 \`\`\`
 
-*Hình 2. Lưu đồ đặt lịch*`;
+*Hình 2. Lưu đồ đặt lịch*
+
+## Vòng đời lịch khám
+
+\`\`\`states
+Bắt đầu -> Đã đặt: Bệnh nhân đặt lịch
+Đã đặt -> Đã khám: Bác sĩ khám xong
+Đã đặt -> Đã hủy: Bệnh nhân hủy [trước 24 giờ]
+Đã khám, Đã hủy -> Kết thúc
+\`\`\`
+
+*Hình 3. Trạng thái của lịch khám*`;
 const TESTS = `# Đặt lịch
 
 | Mã | Yêu cầu | Tiêu đề | Các bước | Kết quả mong đợi | Ưu tiên |

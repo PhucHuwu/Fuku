@@ -270,11 +270,13 @@ pub fn lines(text: &str) -> Vec<Line> {
         let begin = start + format!("\\begin{{{name}}}").len();
         let stop = end_of(&rest[begin..], name);
         tables += 1;
-        for text in rows(&rest[begin..begin + stop], name) {
+        let (head, rows) = rows(&rest[begin..begin + stop], name);
+        for text in rows {
             found.push(Line {
                 text,
                 heading: false,
                 table: Some(tables),
+                head: head.clone(),
             });
         }
         let after = begin + stop + format!("\\end{{{name}}}").len();
@@ -331,7 +333,7 @@ fn level(text: &str, mut found: impl FnMut(usize, &str)) {
 }
 
 /// The rows below the header, with `|` between the cells.
-fn rows(text: &str, name: &str) -> Vec<String> {
+fn rows(text: &str, name: &str) -> (String, Vec<String>) {
     let mut text = text;
     // Position, width and columns.
     let groups = match name {
@@ -371,10 +373,12 @@ fn rows(text: &str, name: &str) -> Vec<String> {
             }
         }
     }
-    if header && !rows.is_empty() {
-        rows.remove(0);
-    }
-    rows
+    let head = if header && !rows.is_empty() {
+        rows.remove(0)
+    } else {
+        String::new()
+    };
+    (head, rows)
 }
 
 fn paragraphs(text: &str, found: &mut Vec<Line>) {
@@ -391,6 +395,7 @@ fn paragraphs(text: &str, found: &mut Vec<Line>) {
                 text,
                 heading,
                 table: None,
+                head: String::new(),
             });
         }
     };
