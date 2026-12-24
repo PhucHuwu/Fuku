@@ -2,6 +2,7 @@
   "name": "fuku-desktop",
   "private": true,
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +10,7 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "test:e2e": "node e2e/run.mjs",
-    "bundle": "tauri build --config src-tauri/tauri.bundle.json",
+    "bundle": "node licenses.mjs && tauri build --config src-tauri/tauri.bundle.json",
     "tauri": "tauri"
   },
   "dependencies": {

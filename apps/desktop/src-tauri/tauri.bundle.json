@@ -3,7 +3,9 @@
     "resources": {
       "../../../engines/opencode/": "engines/opencode/",
       "../../../engines/tectonic/": "engines/tectonic/",
-      "../../../engines/latex/": "engines/latex/"
+      "../../../engines/latex/": "engines/latex/",
+      "../../../LICENSE": "LICENSE.txt",
+      "../../../target/third-party-licenses.txt": "third-party-licenses.txt"
     }
   }
 }

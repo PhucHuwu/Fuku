@@ -9,6 +9,8 @@ Its core is a set of skills and tools made for these documents:
 - The tools read Word, Excel, PDF, pictures and source files, keep every version of a document, check citations and ids, notice when a cited source has changed, and compare requirements with test cases.
 - Documents become Word and Excel files, or, in professional mode, PDF files written in LaTeX. The compiler ([Tectonic](https://github.com/tectonic-typesetting/tectonic)) and its packages come with the app, and only commands on an allow-list reach it.
 
+Installers for Windows are on the [releases page](https://github.com/PhucHuwu/Fuku/releases).
+
 Early development. The plan is in [docs/plan.md](docs/plan.md) (Vietnamese).
 
 ## Development
@@ -62,3 +64,27 @@ To label a sample with a real account, which sends its content to the AI service
 ```bash
 cargo run -p fuku-cli -- template fixtures/srs-plain.docx
 ```
+
+## Releasing
+
+Set the version, commit and push:
+
+```bash
+npm --prefix apps/desktop version 0.2.0 --no-git-tag-version
+```
+
+Then run the **Release** workflow on the Actions page, or push a tag such as `v0.2.0`. It builds the installer from that commit without any cache, installs it, writes documents with it, and leaves a draft on the releases page. Read the draft and press **Publish release**.
+
+The installer is signed once a SignPath project has been set up, see [docs/release.md](docs/release.md) (Vietnamese).
+
+## Code signing policy
+
+See [CODE_SIGNING.md](CODE_SIGNING.md).
+
+## Privacy
+
+Fuku has no server and collects nothing. See [PRIVACY.md](PRIVACY.md).
+
+## License
+
+[Apache-2.0](LICENSE). The licences of the libraries and programs that come with the app are in `third-party-licenses.txt` in its folder. `node apps/desktop/licenses.mjs` writes that file and refuses licences that are not on its list.
