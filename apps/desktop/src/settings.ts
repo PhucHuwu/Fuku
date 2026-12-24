@@ -6,7 +6,7 @@ import { load, save } from "./kept";
 import type { Price } from "./logic";
 
 /** What a shortcut does. */
-export type Act = "search" | "find" | "new" | "sidebar" | "settings" | "preview";
+export type Act = "search" | "find" | "new" | "sidebar" | "settings" | "preview" | "expand";
 
 export type Settings = {
   theme: "system" | "light" | "dark";
@@ -89,7 +89,7 @@ export const USUAL: Settings = {
   budget: 0,
   prices: {},
   hidden: {},
-  keys: { search: "ctrl+k", find: "ctrl+f", new: "ctrl+n", sidebar: "ctrl+b", settings: "ctrl+,", preview: "ctrl+j" },
+  keys: { search: "ctrl+k", find: "ctrl+f", new: "ctrl+n", sidebar: "ctrl+b", settings: "ctrl+,", preview: "ctrl+j", expand: "ctrl+shift+j" },
 };
 
 export function loadSettings(): Settings {

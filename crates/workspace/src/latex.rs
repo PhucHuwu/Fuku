@@ -275,6 +275,7 @@ pub fn lines(text: &str) -> Vec<Line> {
             found.push(Line {
                 text,
                 heading: false,
+                item: false,
                 table: Some(tables),
                 head: head.clone(),
             });
@@ -389,11 +390,13 @@ fn paragraphs(text: &str, found: &mut Vec<Line>) {
     static BREAK: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\n\s*\n|\\item\b|\\(?:begin|end)\{").unwrap());
     let mut add = |text: &str, heading: bool| {
+        let item = text.trim_start().starts_with("\\item");
         let text = plain(text);
         if !text.is_empty() {
             found.push(Line {
                 text,
                 heading,
+                item,
                 table: None,
                 head: String::new(),
             });

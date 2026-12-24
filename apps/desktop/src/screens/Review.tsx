@@ -1,40 +1,9 @@
 // What the user does with a document by themselves: change, compare and check it.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type Document } from "../api";
-import { load, save } from "../kept";
 import { compare, splitName } from "../logic";
-import { loadSettings } from "../settings";
 import { Icon, Problem, Rich } from "../ui";
-
-type Edit = { version: number; before: string; text: string };
-
-const EDITS = "edits";
-/** What the user has changed and not saved yet. It survives closing the preview, and Fuku too. */
-const edits = new Map(Object.entries(load<Record<string, Edit>>(EDITS, {})));
-let writing: ReturnType<typeof setTimeout> | undefined;
-
-export const placeOf = (folder: string, name: string) => `${folder}\n${name}`;
-
-export const editOf = (place: string) => edits.get(place);
-
-export function keepEdit(place: string, edit: Edit | null) {
-  if (edit) edits.set(place, edit);
-  else edits.delete(place);
-  // Documents are long, and the user types fast.
-  clearTimeout(writing);
-  writing = setTimeout(() => {
-    const changed = loadSettings().drafts ? [...edits].filter(([, { before, text }]) => text !== before) : [];
-    save(EDITS, Object.fromEntries(changed));
-  }, 300);
-}
-
-/** The document has another name now, or none when it is gone. */
-export function moveEdit(folder: string, name: string, next: string | null) {
-  const edit = editOf(placeOf(folder, name));
-  if (!edit) return;
-  keepEdit(placeOf(folder, name), null);
-  if (next !== null) keepEdit(placeOf(folder, next), edit);
-}
+import { edits } from "../unfinished";
 
 /** What the user has to know about the text of a document. */
 const HINTS: Record<string, string> = {
@@ -43,30 +12,60 @@ const HINTS: Record<string, string> = {
   ".pdf": "Đây là mã LaTeX của tài liệu. Lưu xong, Fuku dựng lại PDF.",
 };
 
-type EditorProps = { place: string; onSave: (text: string, version: number) => void; onCancel: () => void };
+type EditorProps = {
+  place: string;
+  /** Where the user goes on, in the text. */
+  start: number | null;
+  onSave: (text: string, version: number) => void;
+  onCancel: () => void;
+};
 
-export function Editor({ place, onSave, onCancel }: EditorProps) {
-  const [{ version, before, text }, setText] = useState(editOf(place)!);
+/** Puts the caret at a place, and brings it into sight. The web view only does that while the user types. */
+function goTo(field: HTMLTextAreaElement, at: number) {
+  field.setSelectionRange(at, at);
+  const above = field.cloneNode() as HTMLTextAreaElement;
+  above.value = field.value.slice(0, at);
+  above.style.cssText = `position: absolute; visibility: hidden; overflow: hidden; height: 0; width: ${field.clientWidth}px`;
+  field.after(above);
+  field.scrollTop = above.scrollHeight - field.clientHeight / 3;
+  above.remove();
+}
+
+export function Editor({ place, start, onSave, onCancel }: EditorProps) {
+  const [{ version, before, text }, setText] = useState(edits.of(place)!);
   const [asked, setAsked] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    if (start !== null) goTo(field.current!, start);
+  }, []);
+  const changed = text.trim() && text !== before;
   return (
-    <div className="editor">
+    <div
+      className="editor"
+      onKeyDown={(event) => {
+        if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+        event.preventDefault();
+        if (changed) onSave(text, version);
+      }}
+    >
       <div className="band">
         <span>{HINTS[splitName(place)[1]]}</span>
         <button className={asked ? "danger" : undefined} onBlur={() => setAsked(false)} onClick={() => (asked || text === before ? onCancel() : setAsked(true))}>
           {asked ? "Bỏ hẳn?" : "Bỏ thay đổi"}
         </button>
-        <button className="primary" disabled={!text.trim() || text === before} onClick={() => onSave(text, version)}>
+        <button className="primary" title="Lưu bản mới (Ctrl + S)" disabled={!changed} onClick={() => onSave(text, version)}>
           Lưu bản mới
         </button>
       </div>
       <textarea
+        ref={field}
         aria-label="Nội dung tài liệu"
         autoFocus
         spellCheck={false}
         value={text}
         onChange={(event) => {
           const next = { version, before, text: event.target.value };
-          keepEdit(place, next);
+          edits.keep(place, next);
           setText(next);
         }}
       />
@@ -78,10 +77,18 @@ function Close({ onClose }: { onClose: () => void }) {
   return <button onClick={onClose}>Xong</button>;
 }
 
-export function Compare({ folder, document, onClose }: { folder: string; document: Document; onClose: () => void }) {
+type CompareProps = {
+  folder: string;
+  document: Document;
+  /** Compares this version with the newest one, instead of the version in sight with the one before. */
+  since: number | null;
+  onClose: () => void;
+};
+
+export function Compare({ folder, document, since, onClose }: CompareProps) {
   const { name, latest } = document;
-  const [from, setFrom] = useState(Math.max(1, document.version - 1));
-  const [to, setTo] = useState(Math.max(2, document.version));
+  const [from, setFrom] = useState(since ?? Math.max(1, document.version - 1));
+  const [to, setTo] = useState(since ? latest : Math.max(2, document.version));
   const [texts, setTexts] = useState<[string, string] | null>(null);
   const [problem, setProblem] = useState("");
   useEffect(() => {

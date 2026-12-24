@@ -14,8 +14,8 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
-    Change, Comment, Conversation, Deleted, Diagram, Document, Found, Heading, Hit, Kind, Listed,
-    Mention, Message, Outdated, Reading, Skill,
+    Change, Comment, Conversation, Deleted, Diagram, Document, Facts, Found, Heading, Hit, Kind,
+    Listed, Mention, Message, Outdated, Point, Reading, Skill, Stage,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, WebviewWindow};
@@ -591,6 +591,25 @@ pub async fn documents(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Listed>>
     blocking(move || Ok(project.documents.entries())).await
 }
 
+/// What the user still has to decide in a document.
+#[tauri::command]
+pub async fn open_points(desk: OnDesk<'_>, folder: PathBuf, name: String) -> Answer<Vec<Point>> {
+    let project = desk.project(folder)?;
+    blocking(move || project.open_points(&name)).await
+}
+
+#[tauri::command]
+pub async fn facts(desk: OnDesk<'_>, folder: PathBuf, name: String) -> Answer<Facts> {
+    let project = desk.project(folder)?;
+    blocking(move || project.facts(&name)).await
+}
+
+/// Says how far a document has come. Without a stage it is a draft again.
+#[tauri::command]
+pub fn set_stage(desk: OnDesk, folder: PathBuf, name: String, stage: Option<Stage>) -> Answer {
+    desk.project(folder)?.documents.set_stage(&name, stage)
+}
+
 /// Documents with sources that have changed since, and how many.
 #[tauri::command]
 pub async fn outdated(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<(String, usize)>> {
@@ -1093,6 +1112,18 @@ pub fn open_file(app: AppHandle, file: PathBuf) -> Answer {
     app.opener()
         .open_path(file.to_string_lossy(), None::<&str>)
         .map_err(|error| format!("Không mở được file: {error}"))
+}
+
+/// Shows an exported file in the file manager.
+#[tauri::command]
+pub async fn show_file(app: AppHandle, file: PathBuf) -> Answer {
+    if !file.is_file() {
+        return Err("Không tìm thấy file.".into());
+    }
+    // Some systems take their time to answer.
+    let show = move || app.opener().reveal_item_in_dir(&file).map_err(text);
+    let shown = blocking(show).await;
+    shown.map_err(|error| format!("Không mở được thư mục: {error}"))
 }
 
 /// What the user interface keeps about its looks, for another computer. There are no keys in it.

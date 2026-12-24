@@ -7,6 +7,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use fuku_diagram::Diagram;
@@ -37,6 +38,7 @@ const PDF: &str = ".pdf";
 /// Lies next to the version `0001.md` as `0001.json`.
 const SOURCES: &str = "json";
 const COMMENTS: &str = "comments.json";
+const STANDING: &str = "standing.json";
 const LONGEST_TITLE: usize = 80;
 /// Bytes of a document the agent gets at once. More would be cut off on the way.
 const PAGE: usize = 36_000;
@@ -49,6 +51,33 @@ pub struct Document {
     pub version: u32,
     /// The newest version.
     pub latest: u32,
+    /// Nothing for a draft.
+    pub standing: Option<Standing>,
+}
+
+/// How far a document has come. The user decides that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+    /// Somebody has to read it.
+    Review,
+    Approved,
+}
+
+/// What was said about a version. Newer ones are drafts again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Standing {
+    pub stage: Stage,
+    pub version: u32,
+    /// Seconds since 1970.
+    pub since: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Version {
+    pub version: u32,
+    /// Seconds since 1970, or 0 when the system does not tell.
+    pub changed: u64,
 }
 
 /// A document in a list.
@@ -61,6 +90,8 @@ pub struct Listed {
     pub changed: u64,
     /// Titles of the first chapters, which tell what it is about.
     pub chapters: Vec<String>,
+    /// Nothing for a draft.
+    pub standing: Option<Standing>,
 }
 
 const CHAPTERS: usize = 8;
@@ -171,6 +202,10 @@ pub(crate) static CITATION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[\[([^\[\]\n]+?):(\d+)(?:\s*[-–]\s*(\d+))?\]\]").unwrap());
 
 impl Citation {
+    pub(crate) fn all(text: &str) -> impl Iterator<Item = Self> {
+        CITATION.captures_iter(text).map(|found| Self::from(&found))
+    }
+
     pub(crate) fn from(found: &regex::Captures) -> Self {
         let number = |index| {
             found
@@ -241,6 +276,7 @@ impl Documents {
             let text = fs::read_to_string(&file).unwrap_or_default();
             let chapters = chapters(&text, language(&name) != "md");
             Listed {
+                standing: self.standing(&name, version),
                 name,
                 version,
                 changed,
@@ -248,6 +284,25 @@ impl Documents {
             }
         };
         self.newest().into_iter().map(entry).collect()
+    }
+
+    /// All documents for the agent, with how far they have come, and what that means for its work.
+    pub(crate) fn describe(&self) -> String {
+        let mut approved = false;
+        let one = |(name, latest): (String, u32)| {
+            let Some(Standing { stage, version, .. }) = self.standing(&name, latest) else {
+                return name;
+            };
+            approved |= stage == Stage::Approved;
+            match stage {
+                Stage::Review => format!("{name} (chờ duyệt)"),
+                Stage::Approved if version == latest => format!("{name} (đã duyệt)"),
+                Stage::Approved => format!("{name} (đã sửa sau khi duyệt bản {version})"),
+            }
+        };
+        let names: Vec<String> = self.newest().into_iter().map(one).collect();
+        let rule = "\nTài liệu đã duyệt thì chỉ sửa khi người dùng yêu cầu sửa chính nó. Sửa xong thì nhắc họ duyệt lại bản mới.";
+        names.join(", ") + if approved { rule } else { "" }
     }
 
     /// The newest version of every document.
@@ -269,7 +324,50 @@ impl Documents {
             text,
             version,
             latest,
+            standing: self.standing(name, latest),
         })
+    }
+
+    /// All versions, with the oldest one first.
+    pub fn history(&self, name: &str) -> Vec<Version> {
+        let version = |version| Version {
+            version,
+            changed: fs::metadata(self.file(name, version)).map_or(0, |data| changed(&data)),
+        };
+        self.versions(name).into_iter().map(version).collect()
+    }
+
+    fn standing(&self, name: &str, latest: u32) -> Option<Standing> {
+        let data = fs::read(self.folder.join(name).join(STANDING)).ok()?;
+        let standing: Standing = serde_json::from_slice(&data).ok()?;
+        // Whoever brings the approved text back gets a new version of it.
+        let text = |version| fs::read(self.file(name, version)).ok();
+        let same = text(standing.version) == text(latest);
+        let version = if same { latest } else { standing.version };
+        Some(Standing {
+            version,
+            ..standing
+        })
+    }
+
+    /// Says how far the newest version has come. Without a stage it is a draft again.
+    pub fn set_stage(&self, name: &str, stage: Option<Stage>) -> Result<()> {
+        let version = self.load(name, None)?.version;
+        let file = self.folder.join(name).join(STANDING);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let standing = stage.map(|stage| Standing {
+            stage,
+            version,
+            since: now.map_or(0, |time| time.as_secs()),
+        });
+        let done = match standing {
+            Some(standing) => serde_json::to_vec(&standing)
+                .map_err(Into::into)
+                .and_then(|data| fs::write(&file, data)),
+            None if file.exists() => fs::remove_file(&file),
+            None => Ok(()),
+        };
+        done.map_err(|error| format!("Không lưu được trạng thái: {error}"))
     }
 
     fn file(&self, name: &str, version: u32) -> PathBuf {
@@ -739,6 +837,52 @@ mod tests {
     }
 
     #[test]
+    fn the_user_approves_a_version() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let documents = open(&folder);
+        let name = "SRS.docx";
+        let save = |text: &str| {
+            documents.next_turn();
+            documents.save(name, text, &files).unwrap();
+        };
+        let standing = || {
+            let standing = documents.load(name, None).unwrap().standing;
+            standing.map(|one| (one.stage, one.version))
+        };
+        save("một");
+        documents.save("b.xlsx", "# a", &files).unwrap();
+        assert_eq!(
+            (standing(), &documents.describe()[..]),
+            (None, "SRS.docx, b.xlsx")
+        );
+
+        documents.set_stage(name, Some(Stage::Review)).unwrap();
+        save("hai");
+        assert!(documents.describe().starts_with("SRS.docx (chờ duyệt), b"));
+        documents.set_stage(name, Some(Stage::Approved)).unwrap();
+        assert_eq!(standing(), Some((Stage::Approved, 2)));
+        assert!(documents.describe().starts_with("SRS.docx (đã duyệt), b"));
+
+        // It holds for the text, not for what is written later.
+        save("ba");
+        assert_eq!(standing(), Some((Stage::Approved, 2)));
+        assert!(documents.describe().contains("sau khi duyệt bản 2"));
+        documents.restore(name, 2, &files).unwrap();
+        assert_eq!(standing(), Some((Stage::Approved, 4)));
+
+        // A copy is a document of its own.
+        let copy = documents.duplicate(name, &files).unwrap();
+        assert_eq!(documents.load(&copy, None).unwrap().standing, None);
+        documents.rename(name, "b.docx").unwrap();
+        assert!(documents.load("b.docx", None).unwrap().standing.is_some());
+        documents.set_stage("b.docx", None).unwrap();
+        documents.set_stage("b.docx", None).unwrap();
+        assert_eq!(documents.load("b.docx", None).unwrap().standing, None);
+        assert!(documents.set_stage(name, None).is_err());
+    }
+
+    #[test]
     fn latex_documents_are_kept_like_the_others() {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("a_b.txt"), "một\n").unwrap();
@@ -788,6 +932,7 @@ mod tests {
                 name: name.into(),
                 version: 1,
                 latest: 1,
+                standing: None,
                 text: text.into(),
             };
             document.page(start)

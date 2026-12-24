@@ -94,11 +94,29 @@ export type Message = { text: string; files: string[]; document: string | null; 
 
 /** `changed` is in seconds since 1970, or 0. */
 export type Found = { path: string; size: number; changed: number };
-export type Listed = { name: string; version: number; changed: number; chapters: string[] };
+export type Listed = { name: string; version: number; changed: number; chapters: string[]; standing: Standing | null };
+
+export type Stage = "review" | "approved";
+/** How far a document has come, and the version that this was said about. Nothing for a draft. */
+export type Standing = { stage: Stage; version: number; since: number };
+
+/** Something that the user has to decide. A `remark` only stands somewhere in the text, and not in a list that was made for them. */
+export type Point = { place: string; text: string; options: string[]; proposal: string | null; remark: boolean };
+
+/** What a document consists of. `sources` are the files that it cites, and how often. */
+export type Facts = {
+  words: number;
+  chapters: number;
+  tables: number;
+  rows: number;
+  diagrams: number;
+  sources: [string, number][];
+  versions: { version: number; changed: number }[];
+};
 
 export type Reading = { lines: boolean; passages: { text: string; heading: boolean; place: string | null }[] };
 
-export type Document = { name: string; text: string; version: number; latest: number };
+export type Document = { name: string; text: string; version: number; latest: number; standing: Standing | null };
 
 /** `pdf` is in Base64, and missing when there are problems. */
 export type Preview = { pdf: string | null; sources: string[]; problems: string[] };
@@ -261,8 +279,12 @@ export const api = {
   traceCoverage: (folder: string, requirements: string, tests: string) => invoke<string>("trace_coverage", { folder, requirements, tests }),
   comments: (folder: string, name: string) => invoke<Comment[]>("comments", { folder, name }),
   saveComments: (folder: string, name: string, comments: Comment[]) => invoke<void>("save_comments", { folder, name, comments }),
-  /** Names of documents with the number of their sources that have changed. */
   documents: (folder: string) => invoke<Listed[]>("documents", { folder }),
+  openPoints: (folder: string, name: string) => invoke<Point[]>("open_points", { folder, name }),
+  facts: (folder: string, name: string) => invoke<Facts>("facts", { folder, name }),
+  /** Says how far the newest version has come. */
+  setStage: (folder: string, name: string, stage: Stage | null) => invoke<void>("set_stage", { folder, name, stage }),
+  /** Names of documents with the number of their sources that have changed. */
   outdated: (folder: string) => invoke<[string, number][]>("outdated", { folder }),
   outdatedSources: (folder: string, name: string) => invoke<Outdated[]>("outdated_sources", { folder, name }),
   confirmSources: (folder: string, name: string) => invoke<void>("confirm_sources", { folder, name }),
@@ -316,6 +338,8 @@ export const api = {
   exportSettings: (file: string, settings: unknown) => invoke<void>("export_settings", { file, settings }),
   importSettings: (file: string) => invoke<unknown>("import_settings", { file }),
   openFile: (file: string) => invoke<void>("open_file", { file }),
+  /** Shows a file in the file manager. */
+  showFile: (file: string) => invoke<void>("show_file", { file }),
   onProgress: (handle: (progress: Progress) => void) => listen<Progress>("chat", ({ payload }) => handle(payload)),
 };
 

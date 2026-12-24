@@ -124,6 +124,26 @@ export function reveal(range: Range) {
   if (place.top < frame.top || place.bottom > frame.bottom) box.scrollBy({ top: place.top - frame.top - frame.height / 2 });
 }
 
+/** The first place in a chapter with these words, or with as many of them as stand there without something in between. */
+export function seek(root: Element, chapter: string, words: string): Range | null {
+  const sight = read(root);
+  const [title, all] = [fold(chapter), words.split(/\s+/).filter(Boolean)];
+  const heading = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((one) => title && fold(one.textContent).startsWith(title));
+  const below = (range: Range) => !heading || Boolean(heading.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING);
+  for (let count = all.length; count > 0; count = Math.min(count - 1, Math.floor(count * 0.8))) {
+    const found = rangesOf(sight, all.slice(0, count).join(" "));
+    if (found.length > 0) return found.find(below) ?? found[0]!;
+  }
+  return heading ? (rangesOf(sight, chapter)[0] ?? null) : null;
+}
+
+/** Shows for a moment where the user has been brought. */
+export function flash(range: Range) {
+  const at = range.startContainer.parentElement!;
+  const line = at.closest("tr, li, p, h1, h2, h3, h4, h5, h6") ?? at;
+  line.animate([{ backgroundColor: "#ffd85c99" }, { backgroundColor: "#ffd85c00" }], { duration: 2500, easing: "ease-in" });
+}
+
 /** The place closest to what the user is reading. */
 export function nearest(ranges: Range[], root: Element): number {
   const frame = root.getBoundingClientRect();

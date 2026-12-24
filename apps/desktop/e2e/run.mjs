@@ -28,6 +28,8 @@ const picture = async (name) => {
   `);
   assert(beyond <= 1, `${name}: the window scrolls by ${beyond} px`);
   if (!pictures) return;
+  // What has just come may still be fading in.
+  await until("return document.getAnimations().every((one) => one.playState !== 'running' || one.effect.getComputedTiming().endTime === Infinity);");
   mkdirSync(pictures, { recursive: true });
   await page.screenshot(join(pictures, `${++count}-${name}.png`));
 };
@@ -40,6 +42,15 @@ const rightClick = async (xpath) => {
     const { left, top } = at.getBoundingClientRect();
     at.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left + 20, clientY: top + 10 }));
   `);
+};
+/** Waits until a script returns something. */
+const until = async (script) => {
+  for (let tries = 0; tries < 100; tries++) {
+    const value = await page.script(script);
+    if (value) return value;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  throw new Error(`nothing comes from: ${script}`);
 };
 /** Opens a page of the settings. */
 const tab = async (name) => {
@@ -721,6 +732,92 @@ try {
   await page.click("Xóa hẳn?");
   await page.gone("Thùng rác");
   await page.gone("Hoàn tác");
+
+  step("answer the open points of a document");
+  await page.click("Cuộc trò chuyện mới");
+  await page.type(message, "Viết yêu cầu đổi lịch");
+  await page.clickOn(send);
+  await page.find('//aside//*[contains(@class, "notice")][contains(., "3 điểm cần bạn xác nhận")]');
+  await page.find('//main//button[@aria-label="Gửi"]');
+  await picture("open-points");
+  await page.clickOn('//aside//button[text()="Trả lời"]');
+  const point = (words) => `//aside//li[contains(., "${words}")]`;
+  await page.clickOn(`${point("mất phí")}//button[text()="Không"]`);
+  await page.clickOn(`${point("ai duyệt")}//button[contains(., "Lễ tân duyệt")]`);
+  await picture("points");
+  await page.clickOn('//aside//summary[contains(., "2 chỗ AI tự giả định")]');
+  await page.clickOn(`${point("đổi được 2 lần")}//button[text()="Đồng ý"]`);
+  await page.see("Đã trả lời 3/5");
+  // To the place in the document, and back to the answers.
+  await page.clickOn(`${point("đổi được 2 lần")}//button[@title="Xem trong tài liệu"]`);
+  await page.see("Đã trả lời 3/5 điểm, chưa gửi AI");
+  await until('return document.getAnimations().some((one) => one.effect.target?.textContent.startsWith("BR02"));');
+  await page.click("Trả lời tiếp");
+  await page.type(`${point("bằng cách nào")}//textarea`, "Qua Zalo");
+  await page.see("Đã trả lời 4/5");
+  await page.click("Gửi AI cập nhật");
+  await page.see("Đã cập nhật theo câu trả lời.");
+  const decided = JSON.stringify(model.requests.at(-1).messages);
+  for (const words of ["“Đổi lịch có mất phí không?” → Không", "→ Lễ tân duyệt", "Quy tắc · BR02: “Mỗi lịch đổi được 2 lần” → Đồng ý", "→ Qua Zalo"])
+    assert(decided.includes(words), words);
+  await page.see("1 điểm cần bạn xác nhận");
+  await page.find('//main//button[@aria-label="Gửi"]');
+  await page.gone("Có phần mới");
+  await picture("answered-points");
+  await page.clickOn('//aside//button[@aria-label="Để sau"]');
+  await page.gone("1 điểm cần bạn xác nhận");
+
+  step("approve a document");
+  await page.clickOn(document);
+  await page.find('//*[@role="menuitem"][contains(., "Chờ duyệt")]');
+  await picture("document-menu");
+  await item("Đã duyệt");
+  const standing = (text) => `//aside//header//button[@aria-label="Trạng thái"][contains(., "${text}")]`;
+  await page.find(standing("Đã duyệt"));
+  // The editor opens where the user is.
+  await page.script(
+    'const row = [...document.querySelectorAll("aside td")].find((one) => one.textContent.startsWith("Mỗi lịch")); getSelection().selectAllChildren(row);',
+  );
+  await page.clickOn(document);
+  await item("Tự sửa");
+  await page.find(editor);
+  const place = await page.script("const field = document.activeElement; return field.value.slice(field.selectionStart, field.selectionStart + 9);");
+  assert.equal(place, "Mỗi lịch ");
+  await page.type(editor, "Hai bên đồng ý. ");
+  await page.type(editor, "\uE009s\uE000");
+  await page.see("Bản 3/3");
+  await page.clickOn(standing("Đã sửa sau khi duyệt"));
+  await item("Xem phần đã sửa từ khi duyệt");
+  // Drivers do not agree where the words are typed.
+  await page.find('//*[contains(@class, "changes")]//*[self::ins or @class="added"][contains(., "Hai bên đồng ý.")]');
+  await picture("since-approval");
+  await page.click("Xong");
+  await page.clickOn('//button[@aria-label="Chọn bản"]');
+  await page.find('//*[@role="menuitem"][contains(., "Bản 2")][contains(., "đã duyệt")]');
+  await picture("versions");
+  await item("Bản 1");
+  await page.see("Đây là bản cũ");
+  await page.clickOn('//button[@aria-label="Chọn bản"]');
+  await item("Bản 3");
+  await page.clickOn(document);
+  await item("Thông tin");
+  await page.find('//*[@role="dialog"][contains(., "booking.ts")][contains(., "2 bảng")]');
+  await picture("facts");
+  await page.click("Đóng");
+  // Tables arrive in Word with their lines, and diagrams as pictures.
+  await page.script("navigator.clipboard.write = async ([item]) => { window.copied = await (await item.getType('text/html')).text(); };");
+  await page.clickOn(document);
+  await item("Chép cả tài liệu");
+  const copied = await until("return window.copied;");
+  assert(/<table[^]*<td[^>]*border[^]*Mỗi lịch/.test(copied) && !copied.includes("<button"), copied);
+  const talking = 'return document.querySelector("main").checkVisibility({ visibilityProperty: true });';
+  await page.clickOn('//button[@aria-label="Mở rộng khung xem"]');
+  await until(talking.replace("return ", "return !"));
+  await picture("expanded");
+  await page.clickOn('//button[@aria-label="Thu khung xem lại"]');
+  await until(talking);
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.find('//main//li[contains(., "Đổi lịch.docx")][contains(., "đã sửa sau khi duyệt")]');
 
   step("tell the AI about yourself");
   await page.clickOn('//nav//button[@aria-label="Cài đặt"]');

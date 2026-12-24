@@ -10,6 +10,7 @@ mod files;
 mod latex;
 mod markdown;
 mod mind;
+mod open;
 mod pictures;
 mod reading;
 mod revert;
@@ -33,11 +34,14 @@ pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
     Step, Undone,
 };
-pub use documents::{Citation, Comment, Document, Documents, Listed, Preview};
+pub use documents::{
+    Citation, Comment, Document, Documents, Listed, Preview, Stage, Standing, Version,
+};
 pub use files::{Files, Found};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
 pub use mind::{Memory, Mind, Part, Portion};
+pub use open::{Facts, Point};
 pub use reading::{Passage, Reading, ReadingError};
 pub use revert::Change;
 pub use search::Mention;

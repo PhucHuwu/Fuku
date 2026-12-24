@@ -161,6 +161,28 @@ Máy bệnh nhân -> Máy chủ web: HTTPS
 \caption{Triển khai}
 \end{figure}`;
 
+const OPEN = `# Yêu cầu đổi lịch
+
+## Phạm vi
+
+Bệnh nhân đổi được lịch của mình. Lễ tân đổi hộ khi bệnh nhân gọi điện (Giả định, cần xác nhận).
+
+## Quy tắc
+
+| Mã | Quy tắc |
+|---|---|
+| BR01 | Đổi trước giờ khám 24 giờ [[src/booking.ts:2]] |
+| BR02 | Mỗi lịch đổi được 2 lần (Giả định, cần xác nhận) |
+
+## Điểm cần xác nhận
+
+| STT | Nội dung | Phương án đề xuất |
+|---|---|---|
+| 1 | Đổi lịch có mất phí không? | |
+| 2 | Đổi sang bác sĩ khác thì ai duyệt? | Lễ tân duyệt |
+| 3 | Báo cho bệnh nhân bằng cách nào? | |
+`;
+
 const step = (text, state) => ({ text, state });
 
 /** What the AI does for each request of the test: calls of tools, then an answer. */
@@ -239,11 +261,22 @@ const SCRIPTS = [
     ["read_file", { path: "@Quy định chung/luu-tru.txt" }],
     "Hồ sơ phải giữ 10 năm [[@Quy định chung/luu-tru.txt:3]].",
   ],
+  ["Viết yêu cầu đổi lịch", ["write_document", { name: "Đổi lịch.docx", content: OPEN }], "Đã viết **Đổi lịch.docx**."],
+  [
+    "Tôi trả lời các điểm cần xác nhận trong Đổi lịch.docx",
+    ["edit_document", { name: "Đổi lịch.docx", old: "đổi được 2 lần (Giả định, cần xác nhận)", new: "đổi được 2 lần, không mất phí" }],
+    [
+      "edit_document",
+      { name: "Đổi lịch.docx", old: "| 1 | Đổi lịch có mất phí không? | |\n| 2 | Đổi sang bác sĩ khác thì ai duyệt? | Lễ tân duyệt |\n| 3 |", new: "| 1 |" },
+    ],
+    "Đã cập nhật theo câu trả lời.",
+  ],
   ["Ảnh ở vùng này", "Đã xem vùng bạn khoanh."],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],
   ["Đọc rất nhiều", "Đã đọc rất nhiều."],
   ["Quy định về thanh toán", "Không có file nào nói về thanh toán."],
-  ["Kể chuyện ngắn", "Ngày xưa có một bản mẫu. ".repeat(40)],
+  // Long enough to do something else meanwhile.
+  ["Kể chuyện ngắn", "Ngày xưa có một bản mẫu. ".repeat(120)],
   ["Việc kế tiếp", "Đã làm việc kế tiếp."],
   [
     "Lưu mẫu",

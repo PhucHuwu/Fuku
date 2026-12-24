@@ -94,11 +94,14 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .good { background: var(--green-pale); }
 
 .shell { height: 100vh; display: flex; }
-.stage { flex: 1; min-width: 0; min-height: 0; padding: 8px 8px 8px 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.stage:first-child { padding-left: 8px; }
+.stage { --side: 0px; position: relative; flex: 1; min-width: 0; min-height: 0; padding: 8px 8px 8px var(--side); display: grid; grid-template-columns: minmax(0, 1fr); }
+.stage:first-child { --side: 8px; }
 .stage > main, .preview { min-width: 0; min-height: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
 .stage > main > .notice { margin: 12px 16px 0; }
 .stage > main > .page { overflow: auto; flex: 1; }
+/* The conversation keeps its size below the document, and with it its place. */
+.stage.covered > :is(main, .divider) { visibility: hidden; }
+.stage.covered > .preview { position: absolute; inset: 8px 8px 8px var(--side); }
 .divider { cursor: col-resize; touch-action: none; border-radius: 4px; margin: 40px 2px; }
 .divider:hover { background: var(--line); }
 .divider:focus-visible { outline: none; background: var(--blue); }
@@ -119,7 +122,10 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .link .unsent { color: var(--blue); font-weight: 450; }
 :is(.link, .project):hover:not(:disabled) { background: var(--hover); }
 :is(.link, .project):is([aria-current], [aria-selected="true"]) { background: var(--hover); font-weight: 550; }
-.history { flex: 1; min-height: 0; overflow: auto; margin: 10px -4px 6px 0; padding-right: 4px; }
+/* The scrollbar has a lane of its own beside the rows. On some systems it would lie on their buttons, on others push them aside. */
+.history { flex: 1; min-height: 0; overflow: hidden scroll; margin: 10px -10px 6px 0; scrollbar-width: auto; scrollbar-color: auto; }
+.history::-webkit-scrollbar { width: 10px; }
+.history::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 5px; background: light-dark(#c9c9ce, #4a4a50) padding-box; }
 .history section + section { margin-top: 12px; }
 .history h2 { font-size: 12.5px; font-weight: 500; color: var(--soft); padding: 6px 10px 4px; }
 .past { position: relative; }
@@ -303,6 +309,10 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .preview > .notice { margin: 10px 12px; }
 .versions { display: inline-flex; align-items: center; color: var(--soft); font-size: 13px; white-space: nowrap; }
 .versions .icon { width: 26px; }
+.versions .quiet { min-height: 28px; padding: 2px 3px; font-size: inherit; font-weight: inherit; }
+.corner { flex: none; display: flex; }
+button.tag { flex: none; min-height: 24px; border: 0; }
+.tag.approved { color: var(--green); background: var(--green-pale); }
 .body { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--frame); container-type: inline-size; }
 /* Documents look as they will on paper, also in the dark. */
 .paper, .grid { color-scheme: light; color: #18181b; background: #ffffff; }
@@ -446,10 +456,12 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .region .hint { position: absolute; top: 10px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 20px); padding: 6px 14px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 13.5px; pointer-events: none; }
 .region .ask.noting { width: 300px; }
 /* The buttons move below the name when both do not fit side by side. */
-@container (max-width: 460px) {
+@container (max-width: 680px) {
   .preview > header.wide { height: auto; flex-wrap: wrap; padding-block: 7px; row-gap: 5px; }
-  .wide > :is(strong, .name) { flex: 1 1 calc(100% - 90px); }
-  .wide > :not(.file, strong, .name, [aria-label="Đóng xem trước"]) { order: 1; }
+  /* Ends the first line. */
+  .wide::after { content: ""; flex: 0 0 100%; margin-top: -5px; }
+  .wide > :is(strong, .name) { flex: 1 1 0; }
+  .wide > :not(.file, strong, .name, .tag, .corner) { order: 1; }
   .wide > .versions { margin-left: -6px; }
   .wide > .primary { margin-left: auto; }
 }
@@ -464,6 +476,39 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .find .icon { width: 28px; padding: 0; }
 .find .roles { border-radius: 9px; padding: 2px; }
 .find .roles button { min-height: 26px; padding: 1px 10px; font-size: 13px; }
+.notice.asks { padding-block: 5px; background: var(--blue-pale); font-size: 13.5px; }
+.asks > .glyph { color: var(--blue); }
+.points { background: var(--paper); padding: 16px 18px 28px; }
+.points > :is(section, details) { display: grid; gap: 12px; }
+.points > section + details { margin-top: 22px; }
+.points h2, .points summary { font-size: 15px; font-weight: 600; }
+.points summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
+.points summary::-webkit-details-marker { display: none; }
+.points summary .glyph { width: 15px; height: 15px; transition: transform 0.15s; }
+.points [open] > summary .glyph { transform: rotate(90deg); }
+.points header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 10px; }
+.points header > :is(h2, .muted) { flex: 1; }
+.points header > h2 ~ .muted { flex-basis: 100%; }
+.points header button { min-height: 28px; padding: 2px 11px; font-size: 13px; }
+.points .muted { font-size: 13px; }
+.points ol { display: grid; gap: 10px; }
+.points li { border: 1px solid var(--line); border-radius: 11px; padding: 11px 13px 13px; }
+.points li:has([aria-checked="true"], textarea:not(:placeholder-shown)) { border-color: var(--blue); }
+.points fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.points legend { padding: 0; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+.points li .quiet { justify-self: start; max-width: 100%; min-height: 22px; margin: 2px 0 0 -6px; padding: 0 6px; gap: 3px; font-size: 13px; text-align: left; white-space: normal; }
+.points li .quiet .glyph { width: 13px; height: 13px; }
+.points .answers { margin-bottom: 0; }
+.points .answers button { min-height: 28px; padding: 3px 11px; border-radius: 14px; font-size: 13.5px; }
+.points .answers small { color: var(--soft); }
+.points textarea { min-height: 34px; padding: 6px 10px; font-size: 13.5px; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 9px 18px; }
+.facts dt { color: var(--soft); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.question .facts ul { gap: 1px; max-height: 30vh; overflow: auto; }
+.facts .quiet { max-width: 100%; min-height: 26px; margin-left: -7px; padding: 1px 7px; color: var(--ink); font-weight: 400; }
+.facts .quiet > span:not(.file) { overflow: hidden; text-overflow: ellipsis; }
+.facts small { color: var(--soft); }
 .band .pair { display: flex; align-items: center; gap: 6px; }
 .band select { width: auto; padding-block: 4px; color: var(--ink); }
 .editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }

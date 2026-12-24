@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   api,
@@ -57,6 +57,9 @@ export type Waiting = { id: string; message: Sent };
 /** So much is out of sight, in pixels, when the user is offered a way to the end. */
 const FAR = 200;
 
+/** Milliseconds between two drawings of an answer that is being written. */
+const PAUSE = 40;
+
 export type Props = {
   folder: string;
   /** Nothing for a new conversation. */
@@ -75,6 +78,8 @@ export type Props = {
   /** How long the AI may think. */
   effort: Effort | null;
   waiting: Waiting[];
+  /** Counts the messages that were sent from somewhere else, such as the preview. */
+  sent: number;
   onProfessional: (on: boolean) => void;
   onConnection: (connection: Connection) => void;
   onEffort: (effort: Effort | null) => void;
@@ -104,7 +109,7 @@ export type Props = {
 };
 
 export function Chat(props: Props) {
-  const { folder, id, draft, skills, document, answering, professional, waiting, onDraft, onSend, onWaiting, onFork, onReverted, onKeep, onShow } = props;
+  const { folder, id, draft, skills, document, answering, professional, waiting, sent, onDraft, onSend, onWaiting, onFork, onReverted, onKeep, onShow } = props;
   const [view, setView] = useState<ConversationView | null>(null);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
@@ -113,8 +118,8 @@ export function Chat(props: Props) {
   const scroll = useRef<HTMLDivElement>(null);
   /** Whether the user is reading the end, which then stays in sight. */
   const atEnd = useRef(true);
-  /** Where the messages were the last time. The browser tells later than it happens that the user has moved them. */
-  const top = useRef(0);
+  /** The place and the size of the messages the last time. The browser tells later than it happens that the user has moved them. */
+  const last = useRef({ top: 0, whole: 0, seen: 0 });
   /** Whether there is more below, or even something new since the user has left the end. */
   const [below, setBelow] = useState<"more" | "new" | null>(null);
 
@@ -125,49 +130,75 @@ export function Chat(props: Props) {
     let current = true;
     atEnd.current = true;
     setBelow(null);
-    // Events can arrive before the conversation is loaded.
-    let early: Progress[] | null = [];
+    // Events can arrive before the conversation is loaded, and words arrive faster than they can be drawn.
+    let loaded = false;
+    let coming: Progress[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const draw = () => {
+      const events = coming;
+      coming = [];
+      timer = undefined;
+      setView((view) => view && events.reduce(follow, view));
+    };
     const load = async () => {
-      const loaded = await api.conversation(folder, id);
+      const found = await api.conversation(folder, id);
       if (!current) return;
-      setView((early ?? []).reduce(follow, loaded));
-      early = null;
+      loaded = true;
+      setView(found);
+      draw();
     };
     const stop = api.onProgress((progress) => {
       if (progress.conversation !== id) return;
-      if (early) early.push(progress);
-      else setView((view) => view && follow(view, progress));
+      coming.push(progress);
+      if (loaded) timer ??= setTimeout(draw, PAUSE);
     });
     stop.then(load).catch((error) => current && setProblem(String(error)));
     return () => {
       current = false;
+      clearTimeout(timer);
       void stop.then((stop) => stop());
     };
   }, [folder, id, turn]);
 
-  const goToEnd = () => {
-    const box = scroll.current!;
-    atEnd.current = true;
-    box.scrollTo({ top: box.scrollHeight });
-    top.current = box.scrollTop;
+  const measure = () => {
+    const { scrollTop: top, scrollHeight: whole, clientHeight: seen } = scroll.current!;
+    return { top, whole, seen };
   };
-  const look = () => {
-    const box = scroll.current!;
-    const rest = box.scrollHeight - box.scrollTop - box.clientHeight;
-    const way = box.scrollTop - top.current;
-    // Whoever goes up wants to read, however short the way is.
-    if (way !== 0) atEnd.current = rest < (way < 0 ? 2 : 60);
-    top.current = box.scrollTop;
+  const goToEnd = () => {
+    atEnd.current = true;
+    scroll.current!.scrollTo({ top: scroll.current!.scrollHeight });
+    last.current = measure();
+  };
+  /** `drawn` tells that something has changed in the messages, not only their place. */
+  const look = (drawn: boolean) => {
+    const now = measure();
+    const rest = now.whole - now.top - now.seen;
+    const way = now.top - last.current.top;
+    // Whoever goes up wants to read, however short the way is. But when messages get shorter and then longer,
+    // the browser moves them up a little by itself.
+    if (way !== 0) atEnd.current = rest < (way < 0 && !drawn ? 2 : 60);
+    last.current = now;
     setBelow((below) => (atEnd.current ? null : (below ?? (rest > FAR ? "more" : null))));
   };
+  /** The user goes up, before the next words bring the end back. */
+  const leaveEnd = () => {
+    if (scroll.current!.scrollTop > 0) atEnd.current = false;
+  };
   const stay = () => {
-    look();
+    const { top, whole, seen } = measure();
+    // Whoever has come near the end by themselves is not pulled the rest of the way.
+    if (top === last.current.top && whole === last.current.whole && seen === last.current.seen) return;
+    look(true);
     if (atEnd.current) goToEnd();
   };
+  // After each change by itself. Two of them at once could look as if the user had gone up.
+  useLayoutEffect(stay);
   useEffect(() => {
-    stay();
     if (!atEnd.current) setBelow("new");
   }, [view]);
+  useEffect(() => {
+    if (sent > 0) goToEnd();
+  }, [sent]);
   // The preview takes room from the chat when it opens, and pictures come later than the words.
   useEffect(() => {
     const box = scroll.current!;
@@ -250,11 +281,9 @@ export function Chat(props: Props) {
       <div
         className="messages"
         ref={scroll}
-        onScroll={look}
-        onWheel={({ deltaY }) => {
-          // Before the next words bring the end back.
-          if (deltaY < 0 && scroll.current!.scrollTop > 0) atEnd.current = false;
-        }}
+        onScroll={() => look(false)}
+        onWheel={({ deltaY }) => deltaY < 0 && leaveEnd()}
+        onKeyDown={({ key }) => ["ArrowUp", "PageUp", "Home"].includes(key) && leaveEnd()}
       >
         <div>
           {id ? (

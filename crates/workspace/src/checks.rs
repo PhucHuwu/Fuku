@@ -65,6 +65,8 @@ const PARTS: [(&str, &[&str]); 14] = [
 pub(crate) struct Line {
     pub text: String,
     pub heading: bool,
+    /// It stands in a list.
+    pub item: bool,
     /// Number of the table it belongs to.
     pub table: Option<usize>,
     /// The first row of that table, when it is known.
@@ -77,6 +79,7 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
             found.push(Line {
                 text,
                 heading,
+                item: false,
                 table,
                 head: String::new(),
             })
@@ -94,14 +97,17 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
                 found.extend(rows.map(|text| Line {
                     text,
                     heading: false,
+                    item: false,
                     table: Some(*tables),
                     head: head.clone(),
                 }));
             }
             Block::List { items, .. } => {
+                let start = found.len();
                 for item in items {
                     lines(item, tables, found);
                 }
+                found[start..].iter_mut().for_each(|line| line.item = true);
             }
             Block::Quote(blocks) => lines(blocks, tables, found),
             Block::Picture { text, .. } => add(text.clone(), false, None),
@@ -129,6 +135,7 @@ fn from_reading(reading: &Reading) -> Vec<Line> {
     let line = |passage: &crate::Passage| Line {
         text: passage.text.clone(),
         heading: passage.heading,
+        item: false,
         table: passage.text.contains(" | ").then_some(0),
         head: String::new(),
     };

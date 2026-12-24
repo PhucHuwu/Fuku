@@ -346,13 +346,9 @@ fn introduce(
     note(Part::Rules, &text);
     let files = project.files.describe("", FILES_SHOWN);
     let _ = write!(text, "\nCác file của dự án:\n{files}");
-    let documents = project.documents.list();
+    let documents = project.documents.describe();
     if !documents.is_empty() {
-        let _ = writeln!(
-            text,
-            "\nTài liệu đã viết trong Fuku: {}",
-            documents.join(", ")
-        );
+        let _ = writeln!(text, "\nTài liệu đã viết trong Fuku: {documents}");
     }
     note(Part::Project, &text);
     // A summary stands for everything before it.

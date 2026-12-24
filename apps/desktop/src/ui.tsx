@@ -136,6 +136,12 @@ import {
   Cog,
   Brush,
   Headset,
+  BadgeCheck,
+  FilePen,
+  Hourglass,
+  Info,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { Diagram, DIAGRAMS } from "./Diagram";
 import { api } from "./api";
@@ -203,6 +209,7 @@ export function Delete({ label, text, sure = "Xóa hẳn?", onDelete }: { label:
 }
 
 const ICONS = {
+  approved: BadgeCheck,
   archive: Archive,
   unarchive: ArchiveRestore,
   asked: MessagesSquare,
@@ -226,6 +233,7 @@ const ICONS = {
   duplicate: CopyPlus,
   edit: Pencil,
   export: FileDown,
+  info: Info,
   inspect: ListChecks,
   keep: FilePlus,
   mention: AtSign,
@@ -238,8 +246,11 @@ const ICONS = {
   share: Share2,
   unpin: PinOff,
   document: Files,
+  draft: FilePen,
   down: ChevronDown,
   up: ChevronUp,
+  expand: Maximize2,
+  reduce: Minimize2,
   folder: Folder,
   picture: Image,
   forward: ChevronRight,
@@ -266,9 +277,11 @@ const ICONS = {
   data: Database,
   computer: Laptop,
   key: KeyRound,
+  question: MessageCircleQuestionMark,
   quote: TextQuote,
   undo: Undo2,
   shrink: FoldVertical,
+  wait: Hourglass,
   warning: TriangleAlert,
   word: FileText,
   write: PenLine,
@@ -679,11 +692,32 @@ export function selected(within: Element): string {
 
 export const copy = (text: string) => navigator.clipboard.writeText(text).catch(() => undefined);
 
-/** Copies what is on the screen, so that tables and headings arrive in Word or an email. */
+/** Word and most programs for email do not take pictures as SVG. */
+function asPng(picture: HTMLImageElement): string | null {
+  const { offsetWidth: width, offsetHeight: height } = picture;
+  if (!picture.complete || width === 0) return null;
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [width * 2, height * 2];
+  canvas.getContext("2d")!.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/png");
+}
+
+/** Copies what is on the screen, so that tables, headings and diagrams arrive in Word or an email. */
 export async function copyRich(shown: Element) {
   const page = shown.cloneNode(true) as Element;
-  // Sources are buttons, which mean nothing elsewhere.
-  page.querySelectorAll("button").forEach((button) => button.remove());
+  const pictures = [...shown.querySelectorAll("img")];
+  page.querySelectorAll("img").forEach((copy, at) => {
+    const picture = pictures[at]!;
+    const drawn = picture.src.startsWith("data:image/svg") ? asPng(picture) : null;
+    if (!drawn) return;
+    copy.src = drawn;
+    [copy.width, copy.height] = [picture.offsetWidth, picture.offsetHeight];
+  });
+  // Diagrams are buttons too. The others, such as sources, mean nothing elsewhere.
+  page.querySelectorAll("button").forEach((button) => button.replaceWith(...button.querySelectorAll("img")));
+  // The lines of tables only come from the style of the app.
+  page.querySelectorAll("table").forEach((table) => (table.style.borderCollapse = "collapse"));
+  page.querySelectorAll<HTMLElement>("th, td").forEach((cell) => (cell.style.cssText = "border: 1px solid #a1a1aa; padding: 4px 8px; vertical-align: top"));
   const blob = (type: string, text: string) => new Blob([text], { type });
   const text = (shown as HTMLElement).innerText;
   const item = () => new ClipboardItem({ "text/html": blob("text/html", page.innerHTML), "text/plain": blob("text/plain", text) });
