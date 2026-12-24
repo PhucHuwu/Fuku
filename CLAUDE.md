@@ -6,6 +6,7 @@ Desktop app in which BAs and testers chat with an AI about a project folder to p
 
 - **English** for everything developers see: commit messages, branch names, workflows, file names, identifiers, comments, test names, script output.
 - **Vietnamese** only for text shown to people using the app (UI, error messages, prompts, skills, template tags), for Vietnamese test data, and for the planning documents in `docs/`.
+- Terms of art stay in English inside Vietnamese text: skill, MCP, plugin, marketplace, model, provider, prompt, context, effort, token, API key, base URL, client ID. The same goes for the terms of BAs and testers: actor, acceptance criteria, boundary value, wireframe, sequence diagram, ERD, test plan, stakeholder. Never force a Vietnamese translation; use Vietnamese where people really say it (yêu cầu, quy trình, tài liệu).
 
 ## Safety
 

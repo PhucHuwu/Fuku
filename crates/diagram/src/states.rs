@@ -188,8 +188,7 @@ impl States {
     pub fn problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
         if !self.changes.iter().any(|change| change.from == FIRST) {
-            problems
-                .push("Sơ đồ trạng thái chưa có \"Bắt đầu -> …\" chỉ trạng thái đầu tiên".into());
+            problems.push("State diagram chưa có \"Bắt đầu -> …\" chỉ trạng thái đầu tiên".into());
         } else {
             let mut reached = vec![FIRST];
             let mut next = 0;
@@ -256,7 +255,7 @@ impl States {
 
     /// The diagram in words, for people who cannot see it.
     pub fn describe(&self) -> String {
-        let mut text = String::from("Sơ đồ trạng thái");
+        let mut text = String::from("State diagram");
         for change in &self.changes {
             text.push_str(&format!(
                 ". {} → {}",

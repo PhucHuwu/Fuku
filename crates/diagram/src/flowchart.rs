@@ -130,7 +130,8 @@ impl Flowchart {
             }
             if line.contains("[[") {
                 return wrong(
-                    "không ghi nguồn trong lưu đồ. Hãy ghi nguồn ở bảng các bước bên dưới.".into(),
+                    "không ghi nguồn trong flowchart. Hãy ghi nguồn ở bảng các bước bên dưới."
+                        .into(),
                 );
             }
             if let Some(found) = LANE.captures(line) {
@@ -165,10 +166,10 @@ impl Flowchart {
             }
         }
         if steps.iter().all(|(id, ..)| kind(id) != Kind::Step) {
-            return Err(format!("Lưu đồ chưa có bước nào. {FORMS}."));
+            return Err(format!("Flowchart chưa có bước nào. {FORMS}."));
         }
         if arrows.is_empty() {
-            return Err(format!("Lưu đồ chưa có mũi tên nào. {FORMS}."));
+            return Err(format!("Flowchart chưa có mũi tên nào. {FORMS}."));
         }
         let mut missing: Vec<&str> = Vec::new();
         for id in arrows.iter().flat_map(|arrow| [&arrow.from, &arrow.to]) {
@@ -193,7 +194,7 @@ impl Flowchart {
         }
         if steps.len() > MOST_STEPS || lanes.len() > MOST_LANES {
             return Err(format!(
-                "Lưu đồ có {} bước và {} làn, quá nhiều để đọc được trên một trang. Hãy tách thành nhiều lưu đồ theo giai đoạn, mỗi lưu đồ tối đa {MANY_STEPS} bước và {MOST_LANES} làn.",
+                "Flowchart có {} bước và {} làn, quá nhiều để đọc được trên một trang. Hãy tách thành nhiều flowchart theo giai đoạn, mỗi flowchart tối đa {MANY_STEPS} bước và {MOST_LANES} làn.",
                 steps.len(),
                 lanes.len()
             ));
@@ -206,7 +207,7 @@ impl Flowchart {
         let mut problems = Vec::new();
         for (kind, name) in [(Kind::Start, START), (Kind::End, END)] {
             if !self.steps.iter().any(|step| step.kind == kind) {
-                problems.push(format!("Lưu đồ chưa có \"{name}\""));
+                problems.push(format!("Flowchart chưa có \"{name}\""));
             }
         }
         for (index, step) in self.steps.iter().enumerate() {
@@ -233,7 +234,7 @@ impl Flowchart {
             let length = step.text.chars().count();
             if length > LONG_TEXT {
                 problems.push(format!(
-                    "{} dài {length} chữ cái. Trong lưu đồ chỉ ghi ngắn gọn việc cần làm, chi tiết để ở bảng các bước",
+                    "{} dài {length} chữ cái. Trong flowchart chỉ ghi ngắn gọn việc cần làm, chi tiết để ở bảng các bước",
                     step.name()
                 ));
             }
@@ -246,7 +247,7 @@ impl Flowchart {
         let count = self.ids().count();
         if count > MANY_STEPS {
             problems.push(format!(
-                "Lưu đồ có {count} bước, khó đọc. Nên tách theo giai đoạn, mỗi lưu đồ tối đa {MANY_STEPS} bước"
+                "Flowchart có {count} bước, khó đọc. Nên tách theo giai đoạn, mỗi flowchart tối đa {MANY_STEPS} bước"
             ));
         }
         problems
@@ -260,7 +261,7 @@ impl Flowchart {
 
     /// The chart in words, for people who cannot see it.
     pub fn describe(&self) -> String {
-        let mut text = String::from("Lưu đồ");
+        let mut text = String::from("Flowchart");
         for (index, step) in self.steps.iter().enumerate() {
             let mut next = Vec::new();
             for arrow in self.arrows.iter().filter(|arrow| arrow.from == index) {

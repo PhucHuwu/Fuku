@@ -1,14 +1,14 @@
 ---
 name: traceability
-title: Ma trận truy vết
+title: Traceability matrix
 description: Đối chiếu yêu cầu với test case, chỉ ra yêu cầu chưa có test và test không thuộc yêu cầu nào.
 role: tester
 example: Đối chiếu yêu cầu với test case
 ---
 
-# Ma trận truy vết
+# Traceability matrix
 
-Kết quả: `Ma trận truy vết.xlsx`.
+Kết quả: `Traceability matrix.xlsx`.
 
 1. Xác định tài liệu yêu cầu và tài liệu test case, là tài liệu trong Fuku hoặc file của dự án. Có nhiều bản thì hỏi dùng bản nào.
 2. Chạy `trace_coverage`. Dùng đúng kết quả của công cụ, không tự đếm.

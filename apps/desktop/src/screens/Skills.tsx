@@ -6,8 +6,8 @@ import { Delete, Dialog, Icon, Problem, Rich, SkillIcon } from "../ui";
 import { Shelf, Tabs } from "../shelf";
 
 export const ROLES: { role: Role; name: string }[] = [
-  { role: "ba", name: "Phân tích nghiệp vụ" },
-  { role: "tester", name: "Kiểm thử" },
+  { role: "ba", name: "BA" },
+  { role: "tester", name: "Tester" },
   { role: "common", name: "Dùng chung" },
 ];
 
@@ -40,10 +40,10 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
   };
   const share = (skill: Skill) =>
     attempt(async () => {
-      const file = await askWhere(`${skill.title}.zip`, "Bộ kỹ năng");
+      const file = await askWhere(`${skill.title}.zip`, "Bộ skill");
       if (!file) return;
       await api.exportSkill(skill.id, file);
-      setDone(`Đã lưu ${fileName(file)}. Người nhận thêm vào ở Kho tiện ích, mục Từ file .zip.`);
+      setDone(`Đã lưu ${fileName(file)}. Người nhận thêm vào ở Marketplace, mục Từ file .zip.`);
     });
   const [part, setPart] = useState<Part>("all");
   const [wanted, setWanted] = useState("");
@@ -62,12 +62,12 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
     <div className="page fit">
       <header className="top">
         <div>
-          <h1>Kỹ năng</h1>
-          <p className="muted">Mỗi kỹ năng dạy AI cách làm một loại tài liệu. AI tự chọn kỹ năng hợp với yêu cầu, hoặc bạn gõ / trong khung chat để chọn.</p>
+          <h1>Skill</h1>
+          <p className="muted">Mỗi skill dạy AI cách làm một loại tài liệu. AI tự chọn skill hợp với yêu cầu, hoặc bạn gõ / trong khung chat để chọn.</p>
         </div>
         <div className="actions">
           <button onClick={onMarket}>
-            <Icon name="market" /> Thêm từ Kho tiện ích
+            <Icon name="market" /> Thêm từ Marketplace
           </button>
           {sample && (
             <button className="primary" disabled={!canUse} title={use} onClick={() => onUse(sample)}>
@@ -78,27 +78,27 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
       </header>
       <div className="filters">
         <Tabs
-          label="Nhóm kỹ năng"
+          label="Nhóm skill"
           chosen={part}
           onChoose={setPart}
           tabs={[
             { id: "all", name: "Tất cả", count: found.length },
             ...(skills.some((skill) => skill.own) ? [{ id: "own" as const, name: "Đã thêm", count: within("own").length }] : []),
             ...ROLES.map(({ role, name }) => ({ id: role, name, count: within(role).length })),
-            ...(requests.length > 0 ? [{ id: "requests" as const, name: "Yêu cầu đã lưu", count: kept.length }] : []),
+            ...(requests.length > 0 ? [{ id: "requests" as const, name: "Prompt đã lưu", count: kept.length }] : []),
           ]}
         />
-        <input type="search" aria-label="Tìm kỹ năng" placeholder="Tìm kỹ năng" value={wanted} onChange={(event) => setWanted(event.target.value)} />
+        <input type="search" aria-label="Tìm skill" placeholder="Tìm skill" value={wanted} onChange={(event) => setWanted(event.target.value)} />
       </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {done && <div className="notice good">{done}</div>}
       {part === "requests" ? (
-        <Shelf key={`requests ${wanted}`} label="Yêu cầu đã lưu" items={kept} keyOf={(text) => text} width={290} height={112}>
+        <Shelf key={`requests ${wanted}`} label="Prompt đã lưu" items={kept} keyOf={(text) => text} width={290} height={112}>
           {(text) => (
             <article className="ware" aria-label={text}>
               <header>
                 <span className="gone">
-                  <Icon name="remember" /> <span className="muted">Yêu cầu đã lưu</span>
+                  <Icon name="remember" /> <span className="muted">Prompt đã lưu</span>
                 </span>
                 <Delete
                   label={`Xóa yêu cầu ${text}`}
@@ -116,9 +116,9 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
           )}
         </Shelf>
       ) : within(part).length === 0 ? (
-        <p className="muted">Không tìm thấy kỹ năng nào. Thử từ khác, hoặc xem trong Kho tiện ích.</p>
+        <p className="muted">Không tìm thấy skill nào. Thử từ khác, hoặc xem trong Marketplace.</p>
       ) : (
-        <Shelf key={`${part} ${wanted}`} label="Kỹ năng" items={within(part)} keyOf={(skill) => skill.id} width={290} height={112}>
+        <Shelf key={`${part} ${wanted}`} label="Skill" items={within(part)} keyOf={(skill) => skill.id} width={290} height={112}>
           {(skill) => (
             <article className="ware" aria-label={skill.title}>
               <header>
@@ -155,7 +155,7 @@ export function Skills({ skills, canUse, onUse, onStart, onMarket, onChange }: P
                 <button title="Lưu thành file .zip để gửi cho người khác" onClick={() => void share(shown).then(() => setShown(null))}>
                   <Icon name="share" /> Chia sẻ
                 </button>
-                <Delete label={`Xóa kỹ năng ${shown.title}`} text="Xóa" onDelete={() => void attempt(() => api.deleteSkill(shown.id)).then(() => setShown(null))} />
+                <Delete label={`Xóa skill ${shown.title}`} text="Xóa" onDelete={() => void attempt(() => api.deleteSkill(shown.id)).then(() => setShown(null))} />
               </>
             )}
             <button className="quiet end" onClick={() => setShown(null)}>

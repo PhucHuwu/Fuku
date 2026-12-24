@@ -25,9 +25,9 @@ UC01: Đặt lịch khám
 UC02: Hủy lịch khám
 \`\`\`
 
-*Hình 1. Sơ đồ use case*
+*Hình 1. Use case diagram*
 
-| Mã | Tên | Tác nhân |
+| Mã | Tên | Actor |
 |---|---|---|
 | UC01 | Đặt lịch khám | Bệnh nhân |
 | UC02 | Hủy lịch khám | Bệnh nhân |
@@ -56,7 +56,7 @@ B2 -> B3: Có
 B3 -> Kết thúc
 \`\`\`
 
-*Hình 2. Lưu đồ đặt lịch*
+*Hình 2. Flowchart đặt lịch*
 
 ## Vòng đời lịch khám
 
@@ -72,7 +72,7 @@ Bắt đầu -> Đã đặt: Bệnh nhân đặt lịch
 ## Đặt lịch qua mạng
 
 \`\`\`sequence
-Tác nhân: Bệnh nhân
+Actor: Bệnh nhân
 Bệnh nhân -> Trang web: Chọn ca khám
 Trang web -> Máy chủ: Gửi yêu cầu
 Nếu ca còn trống
@@ -139,7 +139,7 @@ BR02 & Hệ thống chạy $\ge 99{,}5\%$ thời gian (Giả định, cần xác
 Bệnh nhân -> UC01
 UC01: Đặt lịch khám
 \end{usecase}
-\caption{Sơ đồ use case}
+\caption{Use case diagram}
 \end{figure}
 
 \begin{figure}[H]\centering
@@ -148,7 +148,7 @@ B1: Chọn ca khám
 B2: Nhận email xác nhận
 Bắt đầu -> B1 -> B2 -> Kết thúc
 \end{flowchart}
-\caption{Lưu đồ đặt lịch}
+\caption{Flowchart đặt lịch}
 \end{figure}
 
 \begin{figure}[H]\centering
@@ -184,7 +184,10 @@ const SCRIPTS = [
   [
     "Viết test case",
     ["write_document", { name: "Test case.xlsx", content: TESTS }],
-    ["boundary_values", { fields: [{ name: "Số điện thoại", kind: "digits", min: "10", max: "10", required: true }], document: "Test case.xlsx", sheet: "Giá trị biên" }],
+    [
+      "boundary_values",
+      { fields: [{ name: "Số điện thoại", kind: "digits", min: "10", max: "10", required: true }], document: "Test case.xlsx", sheet: "Boundary value" },
+    ],
     ["trace_coverage", { requirements: "SRS.docx", tests: "Test case.xlsx" }],
     "Đã viết 3 test case. Mọi yêu cầu đều có test.",
   ],
@@ -244,7 +247,7 @@ const SCRIPTS = [
   [
     "Lưu mẫu",
     ["save_skill", { title: "SRS mẫu An Tâm", description: "Viết SRS theo mẫu của An Tâm", instructions: "# SRS mẫu An Tâm\n\n1. Đọc biên bản." }],
-    "Đã lưu kỹ năng.",
+    "Đã lưu skill.",
   ],
 ];
 

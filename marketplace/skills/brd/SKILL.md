@@ -13,7 +13,7 @@ Kết quả: `BRD.docx`. BRD nói **vì sao** và **cần gì** ở mức nghi�
 3. **Mục tiêu nghiệp vụ**: bảng Mã (MT01), Mục tiêu, Chỉ số đo, Hiện tại, Cần đạt, Thời hạn.
 4. **Phạm vi**: trong phạm vi, ngoài phạm vi, để giai đoạn sau.
 5. **Các bên liên quan**: bảng Bên, Vai trò, Mong muốn, Mức ảnh hưởng.
-6. **Quy trình**: hiện tại và tương lai, mỗi quy trình một lưu đồ, rồi nêu khác biệt.
+6. **Quy trình**: hiện tại và tương lai, mỗi quy trình một flowchart, rồi nêu khác biệt.
 7. **Yêu cầu nghiệp vụ**: bảng Mã (YC01), Yêu cầu, Mục tiêu liên quan, Ưu tiên (MoSCoW), Nguồn.
 8. **Quy tắc nghiệp vụ**: mã QT01.
 9. **Giả định, ràng buộc, phụ thuộc**.

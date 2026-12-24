@@ -1,8 +1,8 @@
 # Fuku – Kế hoạch phát triển
 
-Ứng dụng desktop để BA và Tester **trò chuyện với AI và tạo ra tài liệu**: SRS, user story, kế hoạch kiểm thử, test case… Người dùng mở thư mục dự án (tài liệu liên quan, mã nguồn), nói mình cần gì, và xem tài liệu hiện ra bên cạnh cuộc trò chuyện. Phần AI do các CLI có sẵn đảm nhiệm: OpenCode, Claude Code, Codex, Antigravity.
+Ứng dụng desktop để BA và Tester **trò chuyện với AI và tạo ra tài liệu**: SRS, user story, test plan, test case… Người dùng mở thư mục dự án (tài liệu liên quan, mã nguồn), nói mình cần gì, và xem tài liệu hiện ra bên cạnh cuộc trò chuyện. Phần AI do các CLI có sẵn đảm nhiệm: OpenCode, Claude Code, Codex, Antigravity.
 
-**Giá trị riêng của Fuku là bộ kỹ năng và công cụ chuyên cho việc viết tài liệu của người không lập trình.** Khung chat, xem trước, quản lý phiên làm việc thì học theo cách làm tốt đã có ở các dự án mở.
+**Giá trị riêng của Fuku là bộ skill và công cụ chuyên cho việc viết tài liệu của người không lập trình.** Khung chat, xem trước, quản lý phiên làm việc thì học theo cách làm tốt đã có ở các dự án mở.
 
 Cập nhật: 23/12/2026
 
@@ -10,7 +10,7 @@ Cập nhật: 23/12/2026
 
 | Vấn đề | Quyết định | Hệ quả |
 |---|---|---|
-| Người dùng đầu tiên | BA và Tester | Kỹ năng có sẵn tập trung vào BA và Tester. PM để sau |
+| Người dùng đầu tiên | BA và Tester | Skill có sẵn tập trung vào BA và Tester. PM để sau |
 | Phân phối | Mã nguồn mở, giấy phép Apache-2.0 | Chỉ dùng thư viện có giấy phép mở, không dùng AGPL |
 | Tài khoản AI | Người dùng tự có | Đăng nhập phải làm được trong giao diện, không cần terminal |
 | Mạng | Không bắt buộc nội bộ | Được dùng model trên cloud |
@@ -45,12 +45,12 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 
 | Trái: thanh bên | Giữa: trò chuyện | Phải: xem trước |
 |---|---|---|
-| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Kỹ năng, Kho tiện ích, Dự án, Kết nối AI, Cài đặt | Nhắn tin, dán ảnh, đính kèm hoặc nhắc file bằng `@`, chọn kỹ năng, model và mức suy nghĩ, trả lời câu hỏi của AI bằng nút, xem các bước AI đang làm, nhắn tiếp trong lúc chờ, dừng, thử lại, sửa tin nhắn cũ, rẽ nhánh, quay lại cùng với tài liệu. Theo dõi ngữ cảnh đã dùng, tự thu gọn khi gần đầy | Tài liệu Word, Excel hoặc PDF đang viết, mục lục, tự sửa, nhận xét nhiều chỗ, so sánh các bản, kiểm tra không cần AI, cảnh báo nguồn đã đổi, file nguồn được trích dẫn, nút xuất |
+| Lịch sử trò chuyện (ghim, đổi tên, tìm theo nội dung); liên kết tới Tài liệu, Quy ước dự án, Skill, Marketplace, Dự án, Kết nối AI, Cài đặt | Nhắn tin, dán ảnh, đính kèm hoặc nhắc file bằng `@`, chọn skill, model và effort, trả lời câu hỏi của AI bằng nút, xem các bước AI đang làm, nhắn tiếp trong lúc chờ, dừng, thử lại, sửa tin nhắn cũ, rẽ nhánh, quay lại cùng với tài liệu. Theo dõi ngữ cảnh đã dùng, tự thu gọn khi gần đầy | Tài liệu Word, Excel hoặc PDF đang viết, mục lục, tự sửa, nhận xét nhiều chỗ, so sánh các bản, kiểm tra không cần AI, cảnh báo nguồn đã đổi, file nguồn được trích dẫn, nút xuất |
 
 **Một buổi làm việc**
 
-1. Kết nối AI một lần: bấm vào gói Claude hoặc ChatGPT đang có, hay dán khóa API. Rồi mở thư mục dự án.
-2. Nhắn "Viết SRS cho phần đặt lịch", hoặc bấm vào một kỹ năng, hoặc gõ `/` để chọn.
+1. Kết nối AI một lần: bấm vào gói Claude hoặc ChatGPT đang có, hay dán API key. Rồi mở thư mục dự án.
+2. Nhắn "Viết SRS cho phần đặt lịch", hoặc bấm vào một skill, hoặc gõ `/` để chọn.
 3. AI đọc tài liệu và mã nguồn, hỏi lại điều chưa rõ, rồi viết. Tài liệu hiện dần ở khung bên phải.
 4. Bấm vào nguồn trích dẫn để xem đúng đoạn gốc. Bôi đen một đoạn để yêu cầu sửa riêng đoạn đó.
 5. Xem lại bản cũ khi cần, rồi xuất Word, Excel hoặc PDF.
@@ -59,19 +59,19 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 
 Bật nút **Chuyên nghiệp** trong khung soạn tin thì AI viết tài liệu bằng LaTeX và xuất ra PDF: có bìa, mục lục, công thức, sơ đồ quy trình, biểu đồ, đánh số hình và bảng. Fuku nhớ lựa chọn này cho từng dự án. Người dùng không cần biết LaTeX hay cài thêm gì. Người biết LaTeX có thể sửa thẳng mã hoặc xuất mã ra để dùng tiếp trong Overleaf. Test case vẫn là Excel. Tài liệu Word đã có chuyển sang được, và ngược lại.
 
-## 4. Kỹ năng và công cụ
+## 4. Skill và công cụ
 
 Đây là phần được đầu tư nhiều nhất.
 
-**Kỹ năng** dạy AI cách làm một loại tài liệu: đọc gì, hỏi gì, cấu trúc ra sao, tự kiểm tra thế nào. Mỗi kỹ năng là một thư mục có file `SKILL.md`, định dạng phổ biến nên dùng lại được kỹ năng viết cho công cụ khác. Kỹ năng chỉ là hướng dẫn: Fuku không chạy script đi kèm.
+**Skill** dạy AI cách làm một loại tài liệu: đọc gì, hỏi gì, cấu trúc ra sao, tự kiểm tra thế nào. Mỗi skill là một thư mục có file `SKILL.md`, định dạng phổ biến nên dùng lại được skill viết cho công cụ khác. Skill chỉ là hướng dẫn: Fuku không chạy script đi kèm.
 
 | Vai trò | Có sẵn |
 |---|---|
 | BA | SRS, 12 loại biểu đồ, user story, làm rõ yêu cầu, mô tả quy trình, phân tích thay đổi, mô tả chức năng từ mã nguồn |
-| Tester | Rà soát yêu cầu, kế hoạch kiểm thử, test case, ma trận truy vết, báo cáo lỗi, báo cáo kiểm thử |
+| Tester | Rà soát yêu cầu, test plan, test case, traceability matrix, bug report, test report |
 | Dùng chung | Biên bản họp, hướng dẫn sử dụng, học mẫu tài liệu |
 
-Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI **học từ tài liệu mẫu** rồi lưu lại thành kỹ năng riêng.
+Người dùng thêm skill từ thư mục, từ file .zip, hoặc nhờ AI **học từ tài liệu mẫu** rồi lưu lại thành skill riêng.
 
 **Công cụ** làm những việc cần chính xác, không giao cho AI đoán:
 
@@ -82,7 +82,7 @@ Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI
 | Báo các bước | Danh sách việc của lượt trả lời, tích dần khi xong |
 | Viết và sửa | Tạo, viết tiếp, thay đúng một đoạn; mỗi lượt sửa là một phiên bản |
 | Kiểm tra nguồn | Báo ngay khi trích dẫn tới file hoặc dòng không có thật. Fuku giữ nội dung của từng nguồn lúc viết, nên về sau biết nguồn nào đã đổi và đổi thành gì |
-| Vẽ 12 loại biểu đồ của SRS | Use case, lưu đồ, trạng thái, ngữ cảnh, phân rã chức năng, luồng dữ liệu, tuần tự, thực thể quan hệ, lớp, luồng màn hình, triển khai, khung màn hình. AI chỉ khai báo bằng vài dòng chữ. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
+| Vẽ 12 loại biểu đồ của SRS | Use case, flowchart, state, context, functional decomposition, DFD, sequence, ERD, class, screen flow, deployment, wireframe. AI chỉ khai báo bằng vài dòng chữ. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
 | Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, sơ đồ lệch với tài liệu, chương và biểu đồ SRS còn thiếu, từ mơ hồ, ô trống, điểm cần xác nhận |
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
 | Xuất file | Word có mục lục, đánh số chương, danh sách nguồn (có thể bỏ nguồn khi gửi khách); Excel mỗi mục một sheet; PDF dựng từ LaTeX |
@@ -94,7 +94,7 @@ Người dùng thêm kỹ năng từ thư mục, từ file .zip, hoặc nhờ AI
 
 ## 5. Trích xuất template
 
-Kỹ năng "Học mẫu tài liệu" đã giữ được cấu trúc, tên cột và cách viết của mẫu. Phần dưới đây để giữ luôn **định dạng** của file mẫu: logo, đầu trang, kiểu chữ. Lõi đã có, chưa nối vào ứng dụng.
+Skill "Học mẫu tài liệu" đã giữ được cấu trúc, tên cột và cách viết của mẫu. Phần dưới đây để giữ luôn **định dạng** của file mẫu: logo, đầu trang, kiểu chữ. Lõi đã có, chưa nối vào ứng dụng.
 
 Nguyên tắc: **agent chỉ gán nhãn, code dựng file.** Agent không bao giờ tự viết file Word hay Excel, nên định dạng không bị hỏng.
 
@@ -123,12 +123,12 @@ Giao diện (Tauri 2 + React + TypeScript)
         │
 Lõi ứng dụng (Rust)
    ├─ Dự án          file của dự án, tài liệu và phiên bản, cuộc trò chuyện
-   ├─ Kỹ năng        có sẵn và của người dùng
-   ├─ Kho tiện ích   kỹ năng, kết nối và bộ tiện ích, theo từng dự án
+   ├─ Skill        có sẵn và của người dùng
+   ├─ Marketplace  skill, MCP và plugin, theo từng dự án
    ├─ Công cụ (MCP)  đọc, tìm, viết, sửa, kiểm tra, đối chiếu
    ├─ Xuất file      Word, Excel, PDF
    ├─ Template       tách, gán nhãn, dựng, tự kiểm, điền
-   └─ Khóa API       lưu bằng kho khóa của hệ điều hành
+   └─ API key       lưu bằng kho khóa của hệ điều hành
         │
 Lớp engine → Claude Code │ Codex │ OpenCode (ACP) │ Antigravity (ACP)
 ```
@@ -137,23 +137,23 @@ Lớp engine → Claude Code │ Codex │ OpenCode (ACP) │ Antigravity (ACP)
 
 ```
 apps/desktop          ứng dụng Tauri
-apps/cli              bản dòng lệnh để thử engine, kỹ năng và template
+apps/cli              bản dòng lệnh để thử engine, skill và template
 crates/engine         chạy từng engine và đưa công cụ của Fuku cho agent
-crates/workspace      dự án, công cụ, kỹ năng, cuộc trò chuyện, xuất Word và Excel
+crates/workspace      dự án, công cụ, skill, cuộc trò chuyện, xuất Word và Excel
 crates/latex          kiểm tra mã LaTeX và dựng PDF
 crates/diagram        vẽ sơ đồ từ vài dòng chữ
 crates/capture        chụp cửa sổ của Fuku cho chức năng khoanh vùng
 crates/template       tách, dựng, tự kiểm và điền file mẫu
 crates/labelling      cho agent gán nhãn file mẫu
-crates/extensions     kho tiện ích: danh mục, bật tắt theo dự án, kết nối MCP
-skills/               kỹ năng có sẵn
-marketplace/          danh mục của kho và kỹ năng cài thêm
+crates/extensions     Marketplace: danh mục, bật tắt theo dự án, kết nối MCP
+skills/               skill có sẵn
+marketplace/          danh mục của kho và skill cài thêm
 evals/                dữ liệu giả để chấm chất lượng
 ```
 
 **Bốn quy tắc thiết kế**
 
-- **Agent chỉ làm được những gì công cụ của Fuku cho phép.** Không có terminal, không sửa file gốc, không đọc ra ngoài thư mục dự án (trừ thư viện dùng chung và dịch vụ mà người dùng đã bật), không đọc file mật khẩu như `.env`. Nhờ vậy mọi engine hoạt động như nhau.
+- **Agent chỉ làm được những gì công cụ của Fuku cho phép.** Không có terminal, không sửa file gốc, không đọc ra ngoài thư mục dự án (trừ thư mục tham khảo và MCP mà người dùng đã bật), không đọc file mật khẩu như `.env`. Nhờ vậy mọi engine hoạt động như nhau.
 - **Trích dẫn kiểm tra được.** Ý lấy từ dự án phải ghi file và số dòng, app kiểm tra số đó có thật. Ý không có nguồn được ghi "Giả định, cần xác nhận".
 - **Không mất việc.** Cuộc trò chuyện và mọi phiên bản tài liệu được lưu ngay trong thư mục `.fuku` của dự án. Đổi engine giữa chừng vẫn tiếp tục được.
 - **Việc cần đếm thì để code đếm.** AI viết, còn đối chiếu và kiểm tra mã là việc của công cụ.
@@ -162,7 +162,7 @@ evals/                dữ liệu giả để chấm chất lượng
 
 **Thư viện chính:** quick-xml, zip, calamine, pdf-extract, rmcp, axum, tokio, pulldown-cmark, rust_xlsxwriter ở phần lõi; react-markdown ở giao diện. Phần dựng và điền template là code của Fuku, sửa trực tiếp XML bên trong file nên không làm mất định dạng. Không dùng SuperDoc vì là AGPL.
 
-**Vì sao không fork ứng dụng có sẵn:** [AionUi](https://github.com/iOfficeAI/AionUi) (Apache-2.0) và [OpenWork](https://github.com/different-ai/openwork) (MIT, trừ thư mục `ee/`) đã làm tốt phần chat với agent, nhưng codebase lớn và phục vụ người dùng rộng hơn. Fuku cần lõi nhỏ xoay quanh kỹ năng và công cụ tài liệu, nên xây mới và tham khảo tính năng của họ.
+**Vì sao không fork ứng dụng có sẵn:** [AionUi](https://github.com/iOfficeAI/AionUi) (Apache-2.0) và [OpenWork](https://github.com/different-ai/openwork) (MIT, trừ thư mục `ee/`) đã làm tốt phần chat với agent, nhưng codebase lớn và phục vụ người dùng rộng hơn. Fuku cần lõi nhỏ xoay quanh skill và công cụ tài liệu, nên xây mới và tham khảo tính năng của họ.
 
 ## 7. Engine và tài khoản
 
@@ -173,7 +173,7 @@ evals/                dữ liệu giả để chấm chất lượng
 | **Codex** | ChatGPT, API key | Chuẩn OpenAI Responses | Tải khi cần | Giai đoạn 4 |
 | **Antigravity** | Google, Gemini API key | Không thấy | Người dùng tự cài | Giai đoạn 4 |
 
-Bản đầu có hai engine vì như vậy đã phủ được tài khoản ChatGPT, Claude, API key và máy chủ riêng.
+Bản đầu có hai engine vì như vậy đã phủ được tài khoản ChatGPT, Claude, API key và custom provider.
 
 **Quy định của từng hãng**
 
@@ -189,15 +189,15 @@ Mỗi giai đoạn có điều kiện nghiệm thu, không có thời hạn.
 | Giai đoạn | Nội dung | Đạt khi |
 |---|---|---|
 | 0. Loại bỏ rủi ro | Thử engine, template, bộ cài. Còn thiếu: đăng nhập tài khoản thật trên Windows, gán nhãn tài liệu thật | Hai engine chạy trên Windows; 4/5 file mẫu mỗi loại vượt bước tự kiểm |
-| **1. Trò chuyện để tạo tài liệu** (phần mềm đã xong, xem [phase-1.md](phase-1.md)) | Mở dự án, trò chuyện, xem trước, kỹ năng và công cụ cho BA/Tester, xuất Word/Excel | Một BA chưa từng dùng tự cài được và làm ra tài liệu mà không cần trợ giúp |
+| **1. Trò chuyện để tạo tài liệu** (phần mềm đã xong, xem [phase-1.md](phase-1.md)) | Mở dự án, trò chuyện, xem trước, skill và công cụ cho BA/Tester, xuất Word/Excel | Một BA chưa từng dùng tự cài được và làm ra tài liệu mà không cần trợ giúp |
 | 2. Theo đúng mẫu công ty | Xuất theo file Word/Excel mẫu, giữ nguyên định dạng; màn hình duyệt mẫu | File xuất ra được đội chấp nhận mà không phải chỉnh định dạng |
-| 3. Kỹ năng sâu hơn | Các mục "Sẽ làm thêm" ở mục 4, bộ chấm chất lượng cho từng kỹ năng | 3–5 BA/Tester dùng cho một dự án thật và muốn dùng tiếp |
-| 4. Phát hành mã nguồn mở | Codex, Antigravity; tự cập nhật; ký số qua [SignPath Foundation](https://signpath.org/terms.html); hướng dẫn viết kỹ năng | Người ngoài cài được và đóng góp được kỹ năng |
-| 5. Mở rộng | macOS, kỹ năng cho PM, kết nối Jira và Confluence | |
+| 3. Skill sâu hơn | Các mục "Sẽ làm thêm" ở mục 4, bộ chấm chất lượng cho từng skill | 3–5 BA/Tester dùng cho một dự án thật và muốn dùng tiếp |
+| 4. Phát hành mã nguồn mở | Codex, Antigravity; tự cập nhật; ký số qua [SignPath Foundation](https://signpath.org/terms.html); hướng dẫn viết skill | Người ngoài cài được và đóng góp được skill |
+| 5. Mở rộng | macOS, skill cho PM, kết nối Jira và Confluence | |
 
 ## 9. Đo chất lượng
 
-Chạy lại mỗi khi đổi kỹ năng, model hoặc phiên bản engine:
+Chạy lại mỗi khi đổi skill, model hoặc phiên bản engine:
 
 | Chỉ số | Cách đo |
 |---|---|
@@ -214,11 +214,11 @@ Chạy lại mỗi khi đổi kỹ năng, model hoặc phiên bản engine:
 | **Lộ tài liệu công ty:** repo Fuku đang công khai | Không đưa tài liệu thật vào repo. `evals/` chỉ chứa dữ liệu giả, dữ liệu thật để ngoài và chặn bằng `.gitignore` |
 | Agent gán nhãn template sai | So nhiều file mẫu, tự kiểm bằng code, người dùng duyệt |
 | CLI cập nhật làm hỏng kết nối | Cố định phiên bản đã thử; chạy bộ kiểm tra trước khi nâng |
-| Engine tự chuyển sang model miễn phí của bên thứ ba khi chưa đăng nhập (gặp ở OpenCode), làm lộ tài liệu | Tắt model miễn phí, từ chối chạy nếu thấy model ngoài máy chủ đã chọn |
+| Engine tự chuyển sang model miễn phí của bên thứ ba khi chưa đăng nhập (gặp ở OpenCode), làm lộ tài liệu | Tắt model miễn phí, từ chối chạy nếu thấy model ngoài provider đã chọn |
 | Engine giữ lại nội dung hội thoại trong thư mục riêng của nó | OpenCode đã được dọn sau mỗi phiên. Codex cần làm trước khi đưa vào ứng dụng |
 | Hãng đổi quy định tài khoản | Luôn có đường API key và custom provider |
 | Hết hạn mức gói cá nhân | Phần đã viết được lưu ngay, nhắn tiếp hoặc đổi engine |
-| Kỹ năng tải từ nơi khác chứa chỉ dẫn xấu | Kỹ năng không chạy được script và chỉ dùng được công cụ của Fuku |
+| Skill tải từ nơi khác chứa chỉ dẫn xấu | Skill không chạy được script và chỉ dùng được công cụ của Fuku |
 | Model yếu qua custom provider | Bài kiểm tra ngắn khi kết nối, cảnh báo nếu không đạt |
 | Tài liệu nguồn chứa chỉ dẫn độc hại | Agent không có lệnh hệ thống hay truy cập web, chỉ dùng công cụ của app |
 | Word đang mở file nên không ghi được | Xuất sang tên mới và báo cho người dùng |

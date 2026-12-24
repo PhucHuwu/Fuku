@@ -1,14 +1,14 @@
 ---
 name: state-diagram
-title: Vẽ sơ đồ trạng thái
+title: Vẽ state diagram
 description: Mô tả vòng đời của một đối tượng như đơn hàng, lịch hẹn, phiếu mượn: các trạng thái, việc làm đổi trạng thái, điều kiện. Thành tài liệu riêng hoặc thêm vào SRS có sẵn.
 role: ba
-example: Vẽ sơ đồ trạng thái của 
+example: Vẽ state diagram của 
 ---
 
-# Vẽ sơ đồ trạng thái
+# Vẽ state diagram
 
-Đã có SRS thì thêm vào sau chương Quy tắc nghiệp vụ của nó. Chưa có thì viết `Sơ đồ trạng thái ….docx`.
+Đã có SRS thì thêm vào sau chương Quy tắc nghiệp vụ của nó. Chưa có thì viết `State diagram ….docx`.
 
 ## Trình tự
 1. Tìm đối tượng có vòng đời. Người dùng chưa nói đối tượng nào mà có nhiều thì hỏi bằng `ask_user`.

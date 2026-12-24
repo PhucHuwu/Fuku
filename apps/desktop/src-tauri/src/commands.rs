@@ -160,7 +160,7 @@ pub fn open_page(app: AppHandle, service: Option<String>) -> Answer {
     let page = match service {
         Some(name) => {
             let service = SERVICES.iter().find(|service| service.name == name);
-            service.ok_or("Không có dịch vụ này.")?.page
+            service.ok_or("Không có provider này.")?.page
         }
         None => RELEASES,
     };

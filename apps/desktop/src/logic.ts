@@ -165,7 +165,7 @@ export function summary(tools: ToolEntry[]): string {
   const some = (verb: string, names: string[]) => names.length > 0 && `${verb} ${names.length > 1 ? `${names.length} file` : names[0]}`;
   const has = (...actions: string[]) => done.some((tool) => actions.includes(tool.action));
   const parts = [
-    has("skill") && `dùng kỹ năng ${named("skill").join(", ")}`,
+    has("skill") && `dùng skill ${named("skill").join(", ")}`,
     some("đọc", named("read", "reread")),
     !has("read", "reread") && has("search", "list") && "xem qua dự án",
     some("viết", named("write")),
@@ -173,7 +173,7 @@ export function summary(tools: ToolEntry[]): string {
     has("service") && `tra cứu ${[...new Set(done.filter((tool) => tool.action === "service").map((tool) => tool.target.split(": ")[0]))].join(", ")}`,
     has("boundary", "combine") && "tính dữ liệu test",
     has("check", "trace", "confirm") && "kiểm tra lại",
-    has("learn") && `lưu kỹ năng ${named("learn").join(", ")}`,
+    has("learn") && `lưu skill ${named("learn").join(", ")}`,
   ].filter((part) => part !== false);
   const text = parts.join(", ") || "làm xong";
   return text[0]!.toUpperCase() + text.slice(1);
@@ -382,7 +382,7 @@ export function costs(answers: Taken[], prices: Record<string, Price>) {
 export function usageTable(answers: Taken[]): string {
   const cell = (value: string | number) => (typeof value === "number" ? String(value) : `"${value.replaceAll('"', '""').replace(/^[=+@-]/, "'$&")}"`);
   const rows = answers.map((one) => [`${day(one.time)} ${clock(one.time)}`, one.project, one.model, one.input, one.cached, one.output, one.calls, one.seconds]);
-  const head = ["Thời điểm", "Dự án", "Model", "Token đọc", "Trong đó đọc lại", "Token viết", "Lượt gọi model", "Giây"];
+  const head = ["Thời điểm", "Dự án", "Model", "Token input", "Trong đó cache", "Token output", "Lượt gọi model", "Giây"];
   return [head, ...rows].map((row) => row.map(cell).join(";")).join("\r\n");
 }
 
@@ -393,16 +393,16 @@ export function lasted(seconds: number): string {
 }
 
 export const PARTS: Record<Part, string> = {
-  guide: "Hướng dẫn của Fuku",
-  tools: "Mô tả công cụ",
-  skills: "Kỹ năng",
+  guide: "System prompt của Fuku",
+  tools: "Mô tả tool",
+  skills: "Skill",
   rules: "Quy ước và cài đặt của bạn",
   project: "Danh sách file, tài liệu",
   files: "File đã đọc",
   documents: "Tài liệu viết và đọc lại",
   messages: "Tin nhắn của bạn",
   answers: "Câu trả lời của AI",
-  other: "AI suy nghĩ và phần riêng của chương trình AI",
+  other: "Thinking và phần riêng của engine",
 };
 
 const INVALID = '\\/:*?"<>|';

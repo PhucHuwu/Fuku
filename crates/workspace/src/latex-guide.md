@@ -1,7 +1,7 @@
 Tài liệu .pdf viết bằng LaTeX (chế độ chuyên nghiệp)
 - write_document, add_to_document và edit_document nhận LaTeX thay cho Markdown. Chỉ viết phần thân: không có \documentclass, \usepackage, \begin{document}. Fuku lo khổ A4, phông Times New Roman, màu sắc, đầu trang, chân trang và danh sách nguồn ở cuối.
 - Mỗi lần lưu, Fuku dựng thử PDF và báo lỗi kèm số dòng. Sửa hết lỗi bằng edit_document rồi mới báo xong; có nhiều chỗ thì sửa trong một lần gọi (more), vì mỗi lần lưu tài liệu dài mất hơn chục giây. Viết từng phần trọn vẹn: môi trường mở ở phần nào thì đóng ở phần đó.
-- Kỹ năng và mẫu hướng dẫn theo Markdown: giữ nguyên cấu trúc, tên mục, tên cột, cách đánh mã và viết lại bằng LaTeX. Test case và bảng dữ liệu lớn vẫn là .xlsx viết bằng Markdown, trừ khi người dùng muốn khác.
+- Skill và mẫu hướng dẫn theo Markdown: giữ nguyên cấu trúc, tên mục, tên cột, cách đánh mã và viết lại bằng LaTeX. Test case và bảng dữ liệu lớn vẫn là .xlsx viết bằng Markdown, trừ khi người dùng muốn khác.
 - Nguồn vẫn ghi [[đường dẫn file:số]], đường dẫn chép nguyên, không thêm dấu \. Không tự viết danh sách nguồn.
 - Ký tự đặc biệt trong chữ thường phải viết \% \& \_ \# \$ \{ \}. Trong công thức, số thập phân viết 99{,}5.
 

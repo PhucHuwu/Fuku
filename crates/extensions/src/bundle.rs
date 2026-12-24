@@ -48,7 +48,7 @@ pub(crate) fn read(files: Loaded, name: &str) -> Result<Bundle> {
         names.sort();
         names.truncate(12);
         return Err(format!(
-            "Ở đây có {} bộ tiện ích. Hãy chọn thư mục của một bộ: {}.",
+            "Ở đây có {} plugin. Hãy chọn thư mục của một bộ: {}.",
             roots.len(),
             names.join(", ")
         ));
@@ -84,8 +84,8 @@ pub(crate) fn read(files: Loaded, name: &str) -> Result<Bundle> {
                 }
                 // Some plugins leave the address for the user to fill in.
                 Some("") => {}
-                Some(_) => left_out.push(format!("kết nối {name} (địa chỉ không dùng được)")),
-                None => left_out.push(format!("kết nối {name} (cần chạy chương trình trên máy)")),
+                Some(_) => left_out.push(format!("MCP {name} (địa chỉ không dùng được)")),
+                None => left_out.push(format!("MCP {name} (cần chạy chương trình trên máy)")),
             }
         }
     }
@@ -102,7 +102,7 @@ pub(crate) fn read(files: Loaded, name: &str) -> Result<Bundle> {
     let skills = files.iter().any(|(path, _)| path.ends_with("SKILL.md"));
     if !skills && services.is_empty() {
         return Err(if left_out.is_empty() {
-            "Không tìm thấy kỹ năng (SKILL.md) hay kết nối nào ở đây.".into()
+            "Không tìm thấy skill (SKILL.md) hay MCP nào ở đây.".into()
         } else {
             format!(
                 "Không có gì Fuku dùng được ở đây. Fuku không nhận: {}.",

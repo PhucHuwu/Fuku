@@ -144,7 +144,7 @@ impl Wireframe {
         })?;
         if found.title.is_empty() || found.rows.is_empty() {
             return Err(format!(
-                "Khung màn hình chưa có tên hoặc chưa có thành phần nào. {FORMS}."
+                "Wireframe chưa có tên hoặc chưa có thành phần nào. {FORMS}."
             ));
         }
         if found.rows.iter().flatten().count() > MOST {
@@ -480,7 +480,7 @@ impl Drawn for Wireframe {
     }
 
     fn describe(&self) -> String {
-        let mut text = format!("Khung màn hình {}", self.title);
+        let mut text = format!("Wireframe {}", self.title);
         for part in self.rows.iter().flatten() {
             let number = if part.number.is_empty() {
                 String::new()

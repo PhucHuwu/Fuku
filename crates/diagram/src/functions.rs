@@ -129,7 +129,7 @@ impl Drawn for Functions {
         });
         let groups: Vec<_> = groups.collect();
         format!(
-            "Sơ đồ phân rã chức năng của {}. {}",
+            "Functional decomposition diagram của {}. {}",
             self.system,
             groups.join(". ")
         )

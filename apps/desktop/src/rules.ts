@@ -45,7 +45,7 @@ export const GROUPS: Group[] = [
     examples: [
       "Mọi màn hình nhập liệu đều phải có bảng mô tả trường.",
       "Mỗi use case có ít nhất một luồng ngoại lệ.",
-      "Mỗi yêu cầu có tiêu chí chấp nhận đo được.",
+      "Mỗi yêu cầu có acceptance criteria đo được.",
       "Cuối tài liệu có danh sách câu hỏi còn mở.",
     ],
   },

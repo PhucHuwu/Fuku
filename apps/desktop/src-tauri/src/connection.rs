@@ -310,10 +310,10 @@ fn is_local(address: &tauri::Url) -> bool {
 
 /// Documents and the key must not travel in the clear, except on this machine.
 fn check_address(url: &str) -> Result<(), String> {
-    let address = tauri::Url::parse(url)
-        .map_err(|_| "Địa chỉ máy chủ chưa đúng. Ví dụ: https://ai.congty.vn/v1")?;
+    let address =
+        tauri::Url::parse(url).map_err(|_| "Base URL chưa đúng. Ví dụ: https://ai.congty.vn/v1")?;
     if address.scheme() != "https" && !(address.scheme() == "http" && is_local(&address)) {
-        return Err("Địa chỉ máy chủ phải bắt đầu bằng https://.".into());
+        return Err("Base URL phải bắt đầu bằng https://.".into());
     }
     Ok(())
 }
@@ -338,7 +338,7 @@ fn key_for(url: &str, new: Option<&str>) -> Result<String, String> {
     match key(url) {
         Ok(Some(key)) => Ok(key),
         _ if local => Ok(NO_KEY.into()),
-        Ok(None) => Err("Chưa có khóa API cho máy chủ này.".into()),
+        Ok(None) => Err("Chưa có API key cho provider này.".into()),
         Err(error) => Err(error),
     }
 }

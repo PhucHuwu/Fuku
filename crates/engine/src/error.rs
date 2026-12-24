@@ -11,19 +11,19 @@ pub enum EngineError {
     NotInstalled(Engine),
     #[error("Bạn chưa đăng nhập {0}. Hãy vào Kết nối AI để đăng nhập.")]
     NotSignedIn(Engine),
-    #[error("{engine} không dùng được máy chủ kiểu {protocol}, chỉ dùng được {usable}.")]
+    #[error("{engine} không dùng được provider kiểu {protocol}, chỉ dùng được {usable}.")]
     WrongProtocol {
         engine: Engine,
         protocol: &'static str,
         usable: String,
     },
-    #[error("Máy chủ AI không chấp nhận tài khoản hoặc khóa API này.")]
+    #[error("Provider không chấp nhận tài khoản hoặc API key này.")]
     Rejected,
     #[error("Tài khoản AI đã hết lượt dùng hoặc đang bị giới hạn. Hãy thử lại sau.")]
     LimitReached,
-    #[error("Máy chủ AI đang quá tải hoặc gặp sự cố. Hãy thử lại sau.")]
+    #[error("Provider đang quá tải hoặc gặp sự cố. Hãy thử lại sau.")]
     Unavailable,
-    #[error("Không kết nối được tới máy chủ AI. Hãy kiểm tra mạng và địa chỉ máy chủ.")]
+    #[error("Không kết nối được tới provider. Hãy kiểm tra mạng và base URL.")]
     Unreachable,
     #[error(
         "Đã kết nối, nhưng model này không dùng được công cụ của Fuku. Hãy chọn model khác mạnh hơn."

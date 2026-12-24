@@ -280,7 +280,7 @@ export function Chat(props: Props) {
             ? near
             : id
               ? "AI có thể sai. Hãy đọc lại tài liệu trước khi dùng."
-              : "Gõ / để chọn kỹ năng, @ để nhắc tới một file"}
+              : "Gõ / để chọn skill, @ để nhắc tới một file"}
       </p>
       {!id && <Starts skills={skills} onPick={pick} />}
     </div>
@@ -547,13 +547,14 @@ function Took({ spent }: { spent: Spent }) {
   const { model, input, cached, output, calls, seconds } = spent;
   const more = [
     model && `Model: ${model}`,
-    `Đọc vào: ${tokens(input)} token${cached ? `, trong đó ${tokens(cached)} là đọc lại (rẻ hơn)` : ""}`,
-    `Viết ra: ${tokens(output)} token, gồm phần suy nghĩ`,
-    calls > 0 && `Số lượt gọi model: ${calls}. Mỗi lượt AI đọc lại toàn bộ ngữ cảnh.`,
+    `Input: ${tokens(input)} token${cached ? `, trong đó ${tokens(cached)} từ cache (rẻ hơn)` : ""}`,
+    `Output: ${tokens(output)} token, gồm cả thinking`,
+    calls > 0 && `Số lượt gọi model: ${calls}. Mỗi lượt AI đọc lại toàn bộ context.`,
   ];
   return (
     <small className="took" title={more.filter(Boolean).join("\n")}>
-      Đọc {tokens(input)}, viết {tokens(output)} token{seconds > 0 && ` trong ${lasted(seconds)}`}
+      Input {tokens(input)}, output {tokens(output)}
+      {seconds > 0 && `, ${lasted(seconds)}`}
     </small>
   );
 }
@@ -657,11 +658,11 @@ const ACTIONS: Record<string, [string, IconName]> = {
   edit: ["Sửa", "write"],
   check: ["Kiểm tra", "check"],
   trace: ["Đối chiếu", "check"],
-  boundary: ["Tính giá trị biên của", "check"],
+  boundary: ["Tính boundary value của", "check"],
   combine: ["Lập tổ hợp của", "check"],
   confirm: ["Xác nhận nguồn của", "check"],
-  skill: ["Dùng kỹ năng", "skill"],
-  learn: ["Lưu kỹ năng", "skill"],
+  skill: ["Dùng skill", "skill"],
+  learn: ["Lưu skill", "skill"],
   service: ["Tra cứu", "connect"],
 };
 

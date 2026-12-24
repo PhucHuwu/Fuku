@@ -43,14 +43,14 @@ const NAMES: [string, string][] = [
   ["{project} - {name} v{version}", "Dự án, tên và số bản"],
 ];
 const ACTS: [Act, string][] = [
-  ["search", "Tìm cuộc trò chuyện, tài liệu, file, kỹ năng"],
+  ["search", "Tìm cuộc trò chuyện, tài liệu, file, skill"],
   ["new", "Cuộc trò chuyện mới"],
   ["sidebar", "Ẩn hoặc hiện thanh bên"],
   ["preview", "Ẩn hoặc hiện tài liệu bên phải"],
   ["settings", "Cài đặt"],
 ];
 const KEYS: [string, string][] = [
-  ["/", "Chọn kỹ năng hoặc yêu cầu đã lưu, khi ô nhập đang trống"],
+  ["/", "Chọn skill hoặc prompt đã lưu, khi ô nhập đang trống"],
   ["@", "Nhắc tới một file hoặc tài liệu"],
   ["Shift + Enter", "Xuống dòng"],
   ["Ctrl + V", "Dán ảnh chụp màn hình vào tin nhắn"],
@@ -260,7 +260,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       ),
       toggle("Tự mở tài liệu AI đang viết", "Tài liệu hiện ở bên phải ngay khi AI bắt đầu viết.", settings.follow, (follow) => change({ follow })),
       toggle("Hiện sẵn từng bước AI làm", "Thấy ngay AI đọc file nào, tìm gì, không cần bấm mở.", settings.steps, (steps) => change({ steps })),
-      toggle("Hiện số token dưới câu trả lời", "Mỗi câu trả lời đọc và viết bao nhiêu, mất bao lâu.", settings.spent, (spent) => change({ spent })),
+      toggle("Hiện số token dưới câu trả lời", "Input, output của mỗi câu trả lời và mất bao lâu.", settings.spent, (spent) => change({ spent })),
       toggle("Kiểm tra chính tả khi gõ", "Gạch chân từ lạ. Chỉ có ích khi máy đã cài từ điển tiếng Việt.", settings.spelling, (spelling) => change({ spelling })),
     ],
     keys: [
@@ -297,7 +297,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
     models: [],
     work: preferences
       ? [
-          choice("Mức suy nghĩ", EFFORTS, preferences.effort, (effort) => prefer({ effort }), "Model không có mức này thì dùng mức thấp hơn gần nhất."),
+          choice("Effort", EFFORTS, preferences.effort, (effort) => prefer({ effort }), "Model không có mức này thì dùng mức thấp hơn gần nhất."),
           choice<Preferences["length"]>(
             "Độ dài câu trả lời",
             [
@@ -325,7 +325,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
           ...(preferences.compact
             ? [
                 choice(
-                  "Thu gọn khi ngữ cảnh đầy",
+                  "Thu gọn khi context đầy",
                   [60, 70, 80, 90].map((one): [number, string] => [one, `${one}%`]),
                   preferences.compact_at,
                   (compact_at) => prefer({ compact_at }),
@@ -375,7 +375,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       ...(app ? [row("Dữ liệu của Fuku", app.data, <button onClick={() => void attempt(() => api.openFolder(null))}>Mở</button>)] : []),
       row(
         "Chuyển cài đặt sang máy khác",
-        "Gồm cài đặt, yêu cầu đã lưu và phần Về bạn. Không có khóa API.",
+        "Gồm cài đặt, prompt đã lưu và phần Về bạn. Không có API key.",
         <>
           <button onClick={() => void importAll()}>Nhập</button>
           <button onClick={() => void exportAll()}>Xuất</button>
@@ -398,7 +398,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
   const words: Row[] = word
     ? [
         select(
-          "Phông chữ",
+          "Font chữ",
           "Có sẵn trong mọi máy cài Word và đủ dấu tiếng Việt.",
           ["Times New Roman", "Arial", "Calibri"].map((one): [string, string] => [one, one]),
           word.font,
@@ -434,9 +434,9 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
         ),
         toggle("Đánh số trang", "Số trang ở giữa, cuối mỗi trang.", word.numbers, (numbers) => style({ numbers })),
         row(
-          "Dòng đầu trang",
+          "Header",
           "Lặp lại trên mọi trang, ví dụ tên công ty.",
-          <Typed label="Dòng đầu trang" value={word.header} placeholder="Để trống nếu không cần" onDone={(header) => style({ header })} />,
+          <Typed label="Header" value={word.header} placeholder="Để trống nếu không cần" onDone={(header) => style({ header })} />,
         ),
       ]
     : [];
@@ -543,7 +543,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
 
 /** What pages without rows are about. */
 const HINTS: Partial<Record<Tab, string>> = {
-  connection: "tài khoản provider khóa API đăng nhập Claude ChatGPT miễn phí",
+  connection: "tài khoản provider API key đăng nhập Claude ChatGPT miễn phí",
   models: "bật tắt ẩn hiện model danh sách",
   about: "tên vai trò tổ chức mong muốn",
   usage: "token chi phí giá hạn mức thống kê ngân sách cảnh báo",
