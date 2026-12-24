@@ -2,7 +2,10 @@
 
 use std::{collections::BTreeSet, fmt::Write as _, sync::LazyLock};
 
-use fuku_diagram::{Diagram, Flowchart, States, UseCases, same};
+use fuku_diagram::{
+    Context, Diagram, Flowchart, Flows, KINDS, Moving, States, Tables, UseCases, Wireframe, same,
+    title,
+};
 use regex::Regex;
 
 use crate::{
@@ -33,6 +36,27 @@ const VAGUE: [&str; 14] = [
     "càng sớm càng tốt",
 ];
 const MOST_SHOWN: usize = 15;
+
+/// What a specification of requirements has besides diagrams, and the words that its headings may use.
+const PARTS: [(&str, &[&str]); 14] = [
+    ("Lịch sử thay đổi", &["lịch sử", "phiên bản"]),
+    ("Phạm vi", &["phạm vi"]),
+    ("Thuật ngữ", &["thuật ngữ", "viết tắt", "định nghĩa"]),
+    ("Bảng phân quyền", &["quyền"]),
+    ("Giả định và phụ thuộc", &["giả định", "phụ thuộc"]),
+    ("Quy tắc nghiệp vụ", &["quy tắc"]),
+    ("Yêu cầu dữ liệu", &["dữ liệu"]),
+    (
+        "Giao diện với bên ngoài",
+        &["bên ngoài", "tích hợp", "kết nối"],
+    ),
+    ("Báo cáo và thông báo", &["thông báo", "báo cáo"]),
+    ("Yêu cầu phi chức năng", &["phi chức năng"]),
+    ("Môi trường và triển khai", &["môi trường", "triển khai"]),
+    ("Tiêu chí nghiệm thu", &["nghiệm thu", "kiểm chứng"]),
+    ("Bảng truy vết", &["truy vết"]),
+    ("Điểm cần xác nhận", &["xác nhận"]),
+];
 
 /// One heading, table row or paragraph.
 pub(crate) struct Line {
@@ -135,10 +159,14 @@ impl Project {
         );
         let text = self.documents.load(name, None);
         let drawings = text.map(|document| document.diagrams());
-        section(
-            "Sơ đồ cần xem lại",
-            compare(&drawings.unwrap_or_default(), &lines),
-        );
+        let drawings = drawings.unwrap_or_default();
+        section("Sơ đồ cần xem lại", compare(&drawings, &lines));
+        if specification(name) {
+            section(
+                "SRS còn thiếu, hãy bổ sung hoặc ghi \"Không áp dụng vì …\"",
+                absent(&drawings, &lines),
+            );
+        }
         section("Từ mơ hồ, khó kiểm thử", vague(&lines));
         let empty = lines.iter().filter(|line| line.table.is_some());
         let empty = empty.filter(|line| line.text.split(" | ").any(|cell| cell.trim().is_empty()));
@@ -294,6 +322,7 @@ fn undefined(lines: &[Line]) -> Vec<String> {
 fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     let mut problems = Vec::new();
     let (mut use_cases, mut flowcharts, mut states) = (Vec::new(), Vec::new(), Vec::new());
+    let mut others = Others::default();
     let mut whole = true;
     for (kind, text) in drawings {
         let diagram = Diagram::parse(kind, text);
@@ -305,6 +334,11 @@ fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
             Ok(Diagram::UseCases(diagram)) => use_cases.push(diagram),
             Ok(Diagram::Flowchart(diagram)) => flowcharts.push(diagram),
             Ok(Diagram::States(diagram)) => states.push(diagram),
+            Ok(Diagram::Context(diagram)) => others.contexts.push(diagram),
+            Ok(Diagram::Flows(diagram)) => others.flows.push(diagram),
+            Ok(Diagram::Tables(diagram)) => others.tables.push(diagram),
+            Ok(Diagram::Wireframe(diagram)) => others.wireframes.push(diagram),
+            Ok(Diagram::Functions(_) | Diagram::Sequence(_)) => {}
             Err(_) => whole = false,
         }
     }
@@ -313,7 +347,111 @@ fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     if !states.is_empty() {
         problems.extend(compare_states(&states, whole, lines));
     }
+    // A document may hold nothing but the diagram.
+    if lines.iter().any(|line| line.table.is_some()) {
+        problems.extend(others.compare(whole, lines));
+    }
     problems
+}
+
+/// Whether a document is a specification of requirements, by its name.
+fn specification(name: &str) -> bool {
+    let name = same(name);
+    name.contains("srs") || name.contains("đặc tả yêu cầu")
+}
+
+/// What a specification should have and has not, unless it says that there is no need for it.
+fn absent(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
+    let texts: Vec<String> = lines.iter().map(|line| same(&line.text)).collect();
+    let excused = |words: &[&str]| {
+        texts.iter().any(|text| {
+            text.contains("không áp dụng") && words.iter().any(|word| text.contains(word))
+        })
+    };
+    let kinds = KINDS.iter().filter(|kind| {
+        let drawn = drawings.iter().any(|(drawn, _)| drawn == *kind);
+        !drawn && !excused(&[&title(kind).to_lowercase()])
+    });
+    let mut missing: Vec<String> = kinds
+        .map(|kind| format!("{} (khối {kind})", title(kind)))
+        .collect();
+    for (part, words) in PARTS {
+        let heading = lines.iter().zip(&texts).any(|(line, text)| {
+            (line.heading || line.table.is_none() && text.chars().count() < 60)
+                && words.iter().any(|word| text.contains(word))
+        });
+        if !heading && !excused(words) {
+            missing.push(format!("Mục {part}"));
+        }
+    }
+    missing
+}
+
+/// Diagrams that only have to agree in names with the text and with each other.
+#[derive(Default)]
+struct Others {
+    contexts: Vec<Context>,
+    flows: Vec<Flows>,
+    tables: Vec<Tables>,
+    wireframes: Vec<Wireframe>,
+}
+
+impl Others {
+    fn compare(&self, whole: bool, lines: &[Line]) -> Vec<String> {
+        let mut problems = Vec::new();
+        // Names of columns are often written with underscores in one place only.
+        let plain = |text: &str| same(text).replace('_', " ");
+        let text: Vec<String> = lines.iter().map(|line| plain(&line.text)).collect();
+        let text = text.join("\n");
+        let mut seen = BTreeSet::new();
+        let mut mentioned = |what: &str, name: &str| {
+            if !text.contains(&plain(name)) && seen.insert(plain(name)) {
+                problems.push(format!(
+                    "{what} \"{name}\" trong sơ đồ không được nhắc tới trong tài liệu"
+                ));
+            }
+        };
+        for name in self.contexts.iter().flat_map(Context::names) {
+            mentioned("Đối tượng", name);
+        }
+        for tables in &self.tables {
+            for name in tables.names() {
+                mentioned(&format!("Ô của {}", tables.sort().thing()), name);
+            }
+        }
+        for (id, name) in self.flows.iter().flat_map(Flows::screens) {
+            mentioned("Màn hình", id);
+            mentioned("Màn hình", name);
+        }
+        for screen in &self.wireframes {
+            mentioned("Màn hình", screen.title());
+        }
+        // Whoever gives or gets data is in both diagrams.
+        let data = self
+            .flows
+            .iter()
+            .filter(|flows| flows.moving() == Moving::Data);
+        let outside: Vec<&str> = data.flat_map(Flows::outside).collect();
+        let around: Vec<&str> = self.contexts.iter().flat_map(Context::names).collect();
+        if whole && !outside.is_empty() && !around.is_empty() {
+            let pairs = [
+                (&around, &outside, "sơ đồ ngữ cảnh", "sơ đồ luồng dữ liệu"),
+                (&outside, &around, "sơ đồ luồng dữ liệu", "sơ đồ ngữ cảnh"),
+            ];
+            let mut seen = BTreeSet::new();
+            for (these, those, here, there) in pairs {
+                for name in these {
+                    let known = those.iter().any(|other| same(other) == same(name));
+                    if !known && seen.insert(*name) {
+                        problems.push(format!(
+                            "\"{name}\" có trong {here} nhưng không có trong {there}"
+                        ));
+                    }
+                }
+            }
+        }
+        problems
+    }
 }
 
 /// Which columns of a table tell from where to where, by its first row.
@@ -583,8 +721,10 @@ mod tests {
         let project = Project::open(folder.path(), None).unwrap();
         let check = |diagram: &str, rest: &str| {
             let text = format!("# SRS\n\n```usecase\n{diagram}\n```\n\n{rest}");
-            let problems = project.documents.save("SRS.docx", &text, &project.files);
-            (problems.unwrap(), project.check("SRS.docx").unwrap())
+            let problems = project
+                .documents
+                .save("Yêu cầu.docx", &text, &project.files);
+            (problems.unwrap(), project.check("Yêu cầu.docx").unwrap())
         };
         let rest =
             "Bệnh nhân đặt lịch.\n\n### UC01 – Đặt lịch\n\nx\n\n### UC02. Hủy lịch (mới)\n\nx";
@@ -678,6 +818,52 @@ mod tests {
             "{report}"
         );
         assert_eq!(check(""), check("Chữ"));
+    }
+
+    #[test]
+    fn what_a_specification_has_not_is_told() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        let check = |name: &str, text: &str| {
+            let problems = project.documents.save(name, text, &project.files).unwrap();
+            assert!(problems.is_empty(), "{problems:?}");
+            project.check(name).unwrap()
+        };
+        let text = "# Đặc tả\n\n## Phạm vi\n\nSơ đồ lớp: không áp dụng vì không có kế thừa.\n\nBảng truy vết không áp dụng.\n\n```context\nHệ thống: X\nKhách -> Hệ thống: Đơn\n```\n";
+        let report = check("SRS bán hàng.docx", text);
+        assert!(report.contains("SRS còn thiếu"), "{report}");
+        assert!(report.contains("Sơ đồ use case (khối usecase)"), "{report}");
+        for kind in ["khối context", "khối classes", "Phạm vi", "truy vết"] {
+            assert!(!report.contains(kind), "{kind}: {report}");
+        }
+        assert!(!check("Báo cáo.docx", text).contains("còn thiếu"));
+    }
+
+    #[test]
+    fn diagrams_agree_in_names() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        let context =
+            "```context\nHệ thống: X\nKhách -> Hệ thống: Đơn\nHệ thống -> Kho: Phiếu\n```\n";
+        let data = "```dataflow\nP1: Bán\nKhách -> P1: Đơn\nP1 -> Kế toán: Hóa đơn\n```\n";
+        let tables = "```entities\n[Đơn_hàng]\nPK mã: int\n[Khách]\nPK mã: int\nKhách 1 - n Đơn_hàng: đặt\n```\n";
+        let screens = "```screens\nBắt đầu -> MH01\nMH01: Đăng nhập\n```\n";
+        let table =
+            "| Tên | Vai trò |\n|---|---|\n| Khách | mua |\n| Kho | giao |\n| Đơn hàng | MH01 |\n";
+        let text = format!("# Bán hàng\n\n{context}\n{data}\n{tables}\n{screens}\n{table}");
+        project
+            .documents
+            .save("Yêu cầu.docx", &text, &project.files)
+            .unwrap();
+        let report = project.check("Yêu cầu.docx").unwrap();
+        for expected in [
+            "Sơ đồ cần xem lại (3):",
+            "\"Kho\" có trong sơ đồ ngữ cảnh nhưng không có trong sơ đồ luồng dữ liệu",
+            "\"Kế toán\" có trong sơ đồ luồng dữ liệu nhưng",
+            "Màn hình \"Đăng nhập\" trong sơ đồ không",
+        ] {
+            assert!(report.contains(expected), "{expected}: {report}");
+        }
     }
 
     #[test]

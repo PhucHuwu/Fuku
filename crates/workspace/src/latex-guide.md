@@ -1,6 +1,6 @@
 Tài liệu .pdf viết bằng LaTeX (chế độ chuyên nghiệp)
 - write_document, add_to_document và edit_document nhận LaTeX thay cho Markdown. Chỉ viết phần thân: không có \documentclass, \usepackage, \begin{document}. Fuku lo khổ A4, phông Times New Roman, màu sắc, đầu trang, chân trang và danh sách nguồn ở cuối.
-- Mỗi lần lưu, Fuku dựng thử PDF và báo lỗi kèm số dòng. Sửa hết lỗi bằng edit_document rồi mới báo xong. Viết từng phần trọn vẹn: môi trường mở ở phần nào thì đóng ở phần đó.
+- Mỗi lần lưu, Fuku dựng thử PDF và báo lỗi kèm số dòng. Sửa hết lỗi bằng edit_document rồi mới báo xong; có nhiều chỗ thì sửa trong một lần gọi (more), vì mỗi lần lưu tài liệu dài mất hơn chục giây. Viết từng phần trọn vẹn: môi trường mở ở phần nào thì đóng ở phần đó.
 - Kỹ năng và mẫu hướng dẫn theo Markdown: giữ nguyên cấu trúc, tên mục, tên cột, cách đánh mã và viết lại bằng LaTeX. Test case và bảng dữ liệu lớn vẫn là .xlsx viết bằng Markdown, trừ khi người dùng muốn khác.
 - Nguồn vẫn ghi [[đường dẫn file:số]], đường dẫn chép nguyên, không thêm dấu \. Không tự viết danh sách nguồn.
 - Ký tự đặc biệt trong chữ thường phải viết \% \& \_ \# \$ \{ \}. Trong công thức, số thập phân viết 99{,}5.
@@ -26,7 +26,7 @@ UC01 & Cho mượn sách & Quét mã trên thẻ và trên sách \\\hline
 - Nhắc tới mục, bảng, hình bằng \label và \autoref: chữ "mục", "Bảng", "Hình" có sẵn, không gõ thêm.
 
 Hình vẽ, đặt trong \begin{figure}[H]\centering … \caption{…}\end{figure}
-- Sơ đồ use case, lưu đồ quy trình và sơ đồ trạng thái: Fuku tự vẽ từ khối \begin{usecase} … \end{usecase}, \begin{flowchart} … \end{flowchart} và \begin{states} … \end{states}, bên trong viết giống khối ```usecase, ```flowchart và ```states, không ghi nguồn. Đừng vẽ các loại này bằng tikz.
-- Kiến trúc, tuần tự: tikzpicture. Thư viện có sẵn: positioning, arrows.meta, shapes.geometric, shapes.multipart, shapes.misc, fit, calc, chains, matrix, backgrounds, automata, trees, decorations.pathreplacing. Đặt nút bằng right=of, below=of với node distance và text width để chữ không đè nhau; hình rộng tối đa 15 cm. Màu có sẵn: accent (xanh đậm), soft (nền xanh nhạt), faint (xám).
-- Cây chức năng: forest. Tiến độ: ganttchart. Biểu đồ số liệu: axis (pgfplots), số viết thẳng trong coordinates.
+- Fuku tự vẽ 12 loại sơ đồ: usecase, flowchart, states, context, functions, dataflow, sequence, entities, classes, screens, deployment, wireframe. Viết \begin{usecase} … \end{usecase}, bên trong giống hệt khối ```usecase của Markdown, ký tự đặc biệt không cần thêm dấu \, không ghi nguồn. Đừng vẽ các loại này bằng tikz hay forest.
+- Hình khác: tikzpicture. Thư viện có sẵn: positioning, arrows.meta, shapes.geometric, shapes.multipart, shapes.misc, fit, calc, chains, matrix, backgrounds, automata, trees, decorations.pathreplacing. Đặt nút bằng right=of, below=of với node distance và text width để chữ không đè nhau; hình rộng tối đa 15 cm. Màu có sẵn: accent (xanh đậm), soft (nền xanh nhạt), faint (xám).
+- Cây khác, như sơ đồ tổ chức: forest. Tiến độ: ganttchart. Biểu đồ số liệu: axis (pgfplots), số viết thẳng trong coordinates.
 - Có thể tự tạo lệnh bằng \newcommand. Không đọc hay ghi file, không dùng gói khác: lệnh nào Fuku không cho dùng sẽ được báo khi lưu.

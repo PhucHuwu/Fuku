@@ -26,9 +26,11 @@ Cập nhật: 23/12/2026
 | Sơ đồ use case | Vẽ từ tài liệu và mã nguồn, thành file riêng hoặc trong SRS. Phóng to, lưu ảnh, bấm để yêu cầu sửa. Dùng Times New Roman của máy; máy không có thì dùng Tinos, phông mở có chữ rộng bằng nhau |
 | Lưu đồ quy trình | Có làn cho từng vai trò, bước, quyết định và nhánh quay lại. Dùng được trong Word, Excel, PDF và xem trước. AI chỉ khai báo bước và mũi tên; Fuku tự xếp chỗ, đi dây để các đường không đè lên nhau. Mã bước trong hình và trong bảng được đối chiếu tự động |
 | Sơ đồ trạng thái | Vòng đời của đơn hàng, lịch hẹn, phiếu mượn…: AI khai báo trạng thái và việc làm đổi trạng thái, Fuku xếp chỗ và vẽ. Fuku báo khi có trạng thái không tới được, không có lối ra, một việc dẫn tới hai nơi mà không ghi điều kiện, hoặc sơ đồ lệch với bảng chuyển trạng thái |
+| Biểu đồ khác của SRS | Ngữ cảnh, phân rã chức năng, luồng dữ liệu (DFD), tuần tự, thực thể quan hệ (ERD), lớp, luồng màn hình, triển khai và khung màn hình có đánh số. Cùng cách làm: AI khai báo, Fuku xếp chỗ và vẽ, dùng được trong Word, Excel, PDF và xem trước |
+| SRS đầy đủ | Kỹ năng "Viết SRS" có 14 chương theo ISO/IEC/IEEE 29148 và 12 loại biểu đồ. Fuku tự đối chiếu và báo chương hoặc biểu đồ nào còn thiếu; không cần thì tài liệu phải ghi lý do |
 | Dữ liệu test | Giá trị quanh giới hạn của từng trường (số, chữ, dãy số, ngày, giờ) và tổ hợp điều kiện: mọi tổ hợp cho bảng quyết định, hoặc phủ mọi cặp với ít dòng. Fuku tính bằng code rồi ghi thẳng vào Excel, AI chỉ khai báo giới hạn và điều kiện |
-| Kỹ năng | 18 kỹ năng có sẵn cho BA và Tester; thêm từ thư mục, file .zip hoặc từ tài liệu mẫu; gửi kỹ năng của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
-| Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ use case lệch với tài liệu, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
+| Kỹ năng | 19 kỹ năng có sẵn cho BA và Tester; thêm từ thư mục, file .zip hoặc từ tài liệu mẫu; gửi kỹ năng của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
+| Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ lệch với tài liệu hoặc lệch nhau, SRS còn thiếu mục nào, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
 | Cài đặt | Màu nền, cỡ chữ, mở lại dự án gần nhất, báo khi AI làm xong (nhấp nháy, phát tiếng), phím gửi, tự mở tài liệu AI đang viết, hiện sẵn từng bước, mức suy nghĩ, tự thu gọn hội thoại, mức sử dụng AI, chế độ chuyên nghiệp cho dự án mới, xuất kèm nguồn, thư mục xuất, mở file sau khi xuất, thông tin về bạn, mở thư mục dữ liệu, chuyển cài đặt sang máy khác, đặt lại, phiên bản, phím tắt |
 
 ## Đã thử
@@ -53,6 +55,8 @@ Dữ liệu tự tạo, có cài sẵn lỗi để chấm: `evals/library` (thư
 | "Viết tài liệu cho dự án này", cố ý mơ hồ | Hỏi 3 câu có phương án để chọn, trong đó có chỗ biên bản và mã nguồn nói khác nhau, rồi dừng chờ |
 | Đổi mã nguồn từ 24 thành 12 giờ, rồi "cập nhật SRS.docx" (nút có sẵn trong app) | Sửa đúng các chỗ ghi 24 giờ và số dòng của nguồn, giữ nguyên phần khác. Nhắc rằng con số này chưa có trong biên bản họp. 10 giây |
 | "Sinh dữ liệu test cho việc mượn và gia hạn sách" | Hơn 1 phút: 58 dòng giá trị biên và 2 bảng quyết định có 14 và 12 tổ hợp. Ngày hạn trả tính đúng, bỏ đúng tổ hợp không thể xảy ra, ghi lại cả hai chỗ nguồn nói khác nhau và hỏi độ dài mã thẻ thay vì tự đặt |
+| "Viết SRS đầy đủ cho dự án này" (thư viện), sau khi có đủ 12 loại biểu đồ | 5 phút: Word 45 trang, đủ 14 chương, 20 hình của 11 loại, 13 use case, 18 quy tắc, 21 điểm cần xác nhận. Fuku báo chỗ thiếu, AI tự bổ sung |
+| "Viết SRS đầy đủ cho dự án này" (đặt phòng họp), chế độ chuyên nghiệp | Gần 10 phút: PDF 40 trang, 14 chương, 17 hình. Tự chỉ ra ba lỗi của bản thử. Gần nửa thời gian là sửa từng chỗ rồi dựng lại, nên nay AI sửa được nhiều chỗ trong một lần |
 | "Vẽ sơ đồ trạng thái của một cuốn sách" | 37 giây: 6 trạng thái, đủ bảng trạng thái và bảng chuyển. Ghi lại hai chỗ nguồn mâu thuẫn, hỏi 4 điều nguồn chưa nói thay vì tự vẽ thêm |
 | "Vẽ sơ đồ trạng thái của một lượt đặt phòng", chế độ chuyên nghiệp | 48 giây: 7 trạng thái, sơ đồ khớp với bảng chuyển. Chỉ ra SRS, biên bản và mã nguồn ghi ba hạn hủy khác nhau |
 | Hỏi một câu, bấm "Thu gọn hội thoại", rồi hỏi "Tôi vừa hỏi gì?" | Bản tóm tắt giữ đúng yêu cầu, con số, nguồn và chỗ hai nguồn nói khác nhau. AI trả lời đúng mà không đọc lại file. Vài giây |
