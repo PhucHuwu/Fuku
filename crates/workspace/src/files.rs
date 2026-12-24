@@ -1,7 +1,9 @@
-//! The files of a project. The agent can see nothing outside the folder the user opened.
+//! The files of a project. The agent can see nothing outside the folder the user opened, except in folders for reference
+//! that the user has added. Nothing here changes any of these files.
 
 use std::{
     collections::HashMap,
+    ffi::OsStr,
     fmt::Write as _,
     fs::{self, Metadata},
     path::{Path, PathBuf},
@@ -54,7 +56,22 @@ pub struct Files {
     read: Mutex<Known>,
     /// Files and folders that the user keeps from the agent, folded. A `*` stands for anything.
     private: Mutex<Vec<String>>,
+    references: Mutex<Vec<Reference>>,
 }
+
+/// A folder outside of the project. Its files have paths such as `@Quy định/a.docx`.
+#[derive(Clone, Debug, PartialEq)]
+struct Reference {
+    /// Begins with [`MARK`].
+    name: String,
+    /// As the user gave it. It can be on a drive that is not always there.
+    place: PathBuf,
+}
+
+/// Begins the paths of files in folders for reference.
+const MARK: char = '@';
+const ABOUT_REFERENCES: &str = "\nThư mục tham khảo nằm ngoài dự án, người dùng cho đọc. Đọc, tìm và ghi nguồn như file của dự án, đường dẫn có cả tên thư mục, ví dụ @Tên/a.docx:\n";
+const NOT_THERE: &str = "Không mở được thư mục tham khảo";
 
 type Known = HashMap<PathBuf, (Stamp, Result<Arc<Reading>>)>;
 type Stamp = (u64, Option<SystemTime>);
@@ -85,6 +102,7 @@ impl Files {
             root,
             read: Mutex::default(),
             private: Mutex::default(),
+            references: Mutex::default(),
         })
     }
 
@@ -99,6 +117,45 @@ impl Files {
         });
         let patterns = patterns.filter(|pattern| !pattern.is_empty()).collect();
         *self.private.lock().unwrap_or_else(PoisonError::into_inner) = patterns;
+    }
+
+    /// Folders outside of the project that the agent may read as well, with their names.
+    pub fn set_references(&self, folders: &[(String, PathBuf)]) {
+        let mut references: Vec<Reference> = Vec::new();
+        for (title, place) in folders {
+            // These signs have a meaning in paths and where a source is cited.
+            let clean = title.replace(['/', '\\', ':', '[', ']', '|', '\n'], " ");
+            let clean = format!("{MARK}{}", clean.trim().trim_matches('.'));
+            let mut name = clean.clone();
+            let mut number = 2;
+            while references.iter().any(|one| fold(&one.name) == fold(&name))
+                || self.root.join(&name).exists()
+            {
+                name = format!("{clean} {number}");
+                number += 1;
+            }
+            let place = place.clone();
+            references.push(Reference { name, place });
+        }
+        *self
+            .references
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = references;
+    }
+
+    fn references(&self) -> Vec<Reference> {
+        let references = self.references.lock();
+        references.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// The folder for reference that a path lies in, and the rest of the path.
+    fn referred<'a>(&self, path: &'a str) -> Option<(Reference, &'a str)> {
+        if !path.starts_with(MARK) {
+            return None;
+        }
+        let (name, rest) = path.split_once(['/', '\\']).unwrap_or((path, ""));
+        let same = |one: &Reference| one.name.nfc().eq(name.nfc());
+        Some((self.references().into_iter().find(same)?, rest))
     }
 
     /// Whether the user keeps this file, or a folder it lies in, from the agent.
@@ -118,11 +175,46 @@ impl Files {
         })
     }
 
+    /// The files of the project itself.
     pub fn list(&self) -> Vec<Found> {
-        let visible = |entry: &DirEntry| {
-            entry.depth() == 0 || !(hidden(entry) || self.is_private(&self.relative(entry.path())))
+        self.list_in(&self.root, "")
+    }
+
+    /// The files of each folder for reference, by the place the user gave. `None` if it cannot be opened now.
+    pub fn list_references(&self) -> Vec<(PathBuf, Option<Vec<Found>>)> {
+        let list = |one: Reference| {
+            let files = self.list_reference(&one);
+            (one.place, files)
         };
-        let entries = WalkDir::new(&self.root)
+        self.references().into_iter().map(list).collect()
+    }
+
+    fn list_reference(&self, Reference { name, place }: &Reference) -> Option<Vec<Found>> {
+        let root = place.canonicalize().ok().filter(|root| root.is_dir())?;
+        // Those are files of the project already.
+        if root.starts_with(&self.root) {
+            return Some(Vec::new());
+        }
+        Some(self.list_in(&root, name))
+    }
+
+    fn list_in(&self, root: &Path, name: &str) -> Vec<Found> {
+        let named = |path: &Path| {
+            let path = relative(root, path);
+            if name.is_empty() {
+                path
+            } else {
+                format!("{name}/{path}")
+            }
+        };
+        let visible = |entry: &DirEntry| {
+            entry.depth() == 0
+                || !(hidden(entry)
+                    || self.is_private(&relative(root, entry.path()))
+                    || self.is_private(named(entry.path()).trim_start_matches(MARK))
+                    || entry.path() == self.root)
+        };
+        let entries = WalkDir::new(root)
             .sort_by_file_name()
             .into_iter()
             .filter_entry(visible)
@@ -133,7 +225,7 @@ impl Files {
             .map(|entry| {
                 let data = entry.metadata().ok();
                 Found {
-                    path: self.relative(entry.path()),
+                    path: named(entry.path()),
                     size: data.as_ref().map_or(0, Metadata::len),
                     changed: data.as_ref().map_or(0, changed),
                 }
@@ -141,29 +233,37 @@ impl Files {
             .collect()
     }
 
-    fn relative(&self, path: &Path) -> String {
-        let path = path.strip_prefix(&self.root).unwrap_or(path);
-        let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
-        parts.join("/")
-    }
-
-    /// Finds a file of the project. Anything else, also through links, is refused.
+    /// Finds a file of the project or of a folder for reference. Anything else, also through links, is refused.
     fn resolve(&self, path: &str) -> Result<PathBuf> {
         let missing = || format!("Không có file \"{path}\" trong dự án.");
-        let direct = self.root.join(path.trim_start_matches("./"));
-        let found = match direct.canonicalize() {
+        let referred = self.referred(path);
+        let (root, rest) = match &referred {
+            Some((one, rest)) => {
+                let root = one.place.canonicalize();
+                let root = root.map_err(|_| format!("{NOT_THERE} {}.", one.name))?;
+                (root, *rest)
+            }
+            None => (self.root.clone(), path.trim_start_matches("./")),
+        };
+        let found = match root.join(rest).canonicalize() {
             Ok(found) => found,
             // Letters with accents can be written in two ways, and files from a Mac use the other one.
             Err(_) => {
-                let wanted: String = path.replace('\\', "/").nfc().collect();
+                let wanted: String = rest.replace('\\', "/").nfc().collect();
                 let same = |found: &Found| found.path.nfc().eq(wanted.chars());
-                let found = self.list().into_iter().find(same).ok_or_else(missing)?;
-                self.root.join(found.path)
+                let found = self.list_in(&root, "").into_iter().find(same);
+                root.join(found.ok_or_else(missing)?.path)
             }
         };
-        let inside = found.strip_prefix(&self.root).map_err(|_| missing())?;
-        let attached = Path::new(OWN).join(ATTACHED);
-        if !found.is_file() || (inside.starts_with(OWN) && !inside.starts_with(attached)) {
+        let inside = found.strip_prefix(&root).map_err(|_| missing())?;
+        let refused = if referred.is_some() {
+            // The user does not see hidden files, so they are not what the user meant to show.
+            let hidden = |part: &OsStr| part.to_string_lossy().starts_with('.');
+            inside.iter().any(hidden)
+        } else {
+            inside.starts_with(OWN) && !inside.starts_with(Path::new(OWN).join(ATTACHED))
+        };
+        if !found.is_file() || refused {
             return Err(missing());
         }
         let name = found.file_name().unwrap_or_default().to_string_lossy();
@@ -172,7 +272,10 @@ impl Files {
                 "\"{path}\" thường chứa mật khẩu hoặc khóa nên Fuku không đọc."
             ));
         }
-        if self.is_private(&self.relative(&found)) {
+        let inside = relative(&root, &found);
+        let named = referred
+            .is_some_and(|(one, _)| self.is_private(&format!("{}/{inside}", &one.name[1..])));
+        if named || self.is_private(&inside) {
             return Err(format!(
                 "\"{path}\" nằm trong danh sách file riêng tư nên AI không được đọc."
             ));
@@ -276,8 +379,18 @@ impl Files {
     pub fn attach(&self, file: &Path) -> Result<String> {
         let file = file.canonicalize().map_err(|_| "Không tìm thấy file.")?;
         if file.starts_with(&self.root) {
-            let path = self.relative(&file);
+            let path = relative(&self.root, &file);
             return self.resolve(&path).map(|_| path);
+        }
+        if file.is_dir() {
+            return Err("Đây là một thư mục. Hãy thêm nó ở Tài liệu, phần Tham khảo.".into());
+        }
+        for one in self.references() {
+            let root = one.place.canonicalize().ok();
+            if let Some(root) = root.filter(|root| file.starts_with(root)) {
+                let path = format!("{}/{}", one.name, relative(&root, &file));
+                return self.resolve(&path).map(|_| path);
+            }
         }
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         if self.is_private(&name) {
@@ -301,44 +414,30 @@ impl Files {
                     .strip_prefix(folder)
                     .is_some_and(|rest| rest.starts_with('/'))
         };
-        let files: Vec<_> = self
-            .list()
+        let referred = self.referred(folder).map(|(one, _)| one);
+        let listed = match &referred {
+            Some(one) => match self.list_reference(one) {
+                Some(files) => files,
+                None => return format!("{NOT_THERE} {} lúc này.", one.name),
+            },
+            None => self.list(),
+        };
+        // The folder itself has no slash behind its name.
+        let files: Vec<_> = listed
             .into_iter()
             .filter(|file| inside(&file.path))
             .collect();
-        if files.is_empty() {
-            return "Không có file nào.".into();
-        }
-        let mut text = String::new();
-        if files.len() <= most {
-            for file in &files {
-                let _ = writeln!(text, "{} ({})", file.path, size(file.size));
+        let mut text = overview(&files, folder, most);
+        let references = self.references();
+        if folder.is_empty() && !references.is_empty() {
+            text.push_str(ABOUT_REFERENCES);
+            for one in references {
+                let count = match self.list_reference(&one) {
+                    Some(files) => format!("{} file", files.len()),
+                    None => "không mở được lúc này".into(),
+                };
+                let _ = writeln!(text, "{}/ ({count})", one.name);
             }
-            return text;
-        }
-        // Too many to name: show what lies directly in this folder.
-        let start = if folder.is_empty() {
-            0
-        } else {
-            folder.len() + 1
-        };
-        let mut folders: Vec<(&str, usize)> = Vec::new();
-        for file in &files {
-            match file.path[start..].split_once('/') {
-                None => {
-                    let _ = writeln!(text, "{} ({})", file.path, size(file.size));
-                }
-                Some((name, _)) => {
-                    let name = &file.path[..start + name.len()];
-                    match folders.last_mut().filter(|(last, _)| *last == name) {
-                        Some((_, count)) => *count += 1,
-                        None => folders.push((name, 1)),
-                    }
-                }
-            }
-        }
-        for (name, count) in folders {
-            let _ = writeln!(text, "{name}/ ({count} file)");
         }
         text
     }
@@ -388,7 +487,9 @@ impl Files {
             return Err("Hãy cho biết cần tìm gì.".into());
         }
         let (mut text, mut matches) = (String::new(), 0);
-        for file in self.list() {
+        let references = self.list_references().into_iter();
+        let references = references.filter_map(|(_, files)| files).flatten();
+        for file in self.list().into_iter().chain(references) {
             let office = ["docx", "xlsx", "xls", "pdf"]
                 .iter()
                 .any(|end| file.path.ends_with(end));
@@ -426,6 +527,51 @@ impl Files {
         }
         Ok((text, matches))
     }
+}
+
+/// The files in a folder, or what lies directly in it when they are too many.
+fn overview(files: &[Found], folder: &str, most: usize) -> String {
+    if files.is_empty() {
+        return "Không có file nào.\n".into();
+    }
+    let mut text = String::new();
+    if files.len() <= most {
+        for file in files {
+            let _ = writeln!(text, "{} ({})", file.path, size(file.size));
+        }
+        return text;
+    }
+    // Too many to name: show what lies directly in this folder.
+    let start = if folder.is_empty() {
+        0
+    } else {
+        folder.len() + 1
+    };
+    let mut folders: Vec<(&str, usize)> = Vec::new();
+    for file in files {
+        match file.path[start..].split_once('/') {
+            None => {
+                let _ = writeln!(text, "{} ({})", file.path, size(file.size));
+            }
+            Some((name, _)) => {
+                let name = &file.path[..start + name.len()];
+                match folders.last_mut().filter(|(last, _)| *last == name) {
+                    Some((_, count)) => *count += 1,
+                    None => folders.push((name, 1)),
+                }
+            }
+        }
+    }
+    for (name, count) in folders {
+        let _ = writeln!(text, "{name}/ ({count} file)");
+    }
+    text
+}
+
+fn relative(root: &Path, path: &Path) -> String {
+    let path = path.strip_prefix(root).unwrap_or(path);
+    let parts: Vec<_> = path.iter().map(|part| part.to_string_lossy()).collect();
+    parts.join("/")
 }
 
 /// Without case and accents, so that "dat lich" finds "Đặt lịch".
@@ -675,6 +821,63 @@ mod tests {
         // Unless the user attaches it.
         let path = files.attach(&outside).unwrap();
         assert!(files.page(&path, 1).unwrap().contains("bí mật"));
+    }
+
+    #[test]
+    fn folders_for_reference_are_read_like_the_project() {
+        let (folder, files) = project();
+        let shared = folder.path().join("Quy định");
+        for path in ["a/luat.txt", "luong.txt", ".git/config", ".env"] {
+            let file = shared.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "Giữ hồ sơ 10 năm").unwrap();
+        }
+        files.set_private(&["luong.txt".into()]);
+        let gone = folder.path().join("ổ mạng");
+        files.set_references(&[
+            ("Quy định".into(), shared.clone()),
+            ("quy định".into(), gone.clone()),
+            ("src".into(), files.root().join("src")),
+        ]);
+        let listed = files.list_references();
+        let paths = |at: usize| {
+            let files: &Option<Vec<Found>> = &listed[at].1;
+            let files = files.as_ref().map(|files| files.iter());
+            files.map(|files| files.map(|file| &file.path[..]).collect::<Vec<_>>())
+        };
+        assert_eq!(paths(0), Some(vec!["@Quy định/a/luat.txt"]));
+        assert_eq!((&listed[1].0, paths(1)), (&gone, None));
+        assert_eq!(paths(2), Some(vec![]));
+        assert_eq!(files.list().len(), 3);
+        assert_eq!(
+            files.search("hồ sơ").unwrap().0,
+            "@Quy định/a/luat.txt:1| Giữ hồ sơ 10 năm\n"
+        );
+        let page = files.page("@Quy định/a/luat.txt", 1).unwrap();
+        assert!(page.contains("1| Giữ hồ sơ"));
+        let other: String = "@Quy định/a/luat.txt".nfd().collect();
+        assert!(files.page(&other, 1).is_ok());
+        let text = files.describe("", 99);
+        assert!(text.contains("\n@Quy định/ (1 file)\n"), "{text}");
+        assert!(text.contains("\n@quy định 2/ (không mở được lúc này)\n"));
+        assert!(files.describe("@Quy định/", 9).contains("a/luat.txt"));
+        for path in [
+            "@Quy định/../ngoài.txt",
+            "@Quy định/luong.txt",
+            "@Quy định/.git/config",
+            "@Quy định/.env",
+            "@Quy định",
+            "@quy định 2/a.txt",
+            "@Không có/a.txt",
+        ] {
+            assert!(files.page(path, 1).is_err(), "{path}");
+        }
+        // It stays where it is instead of being copied.
+        let path = files.attach(&shared.join("a/luat.txt")).unwrap();
+        assert_eq!(path, "@Quy định/a/luat.txt");
+        assert!(files.attach(&gone).is_err() && files.attach(&shared).is_err());
+        files.set_references(&[]);
+        assert!(files.page(&path, 1).is_err());
     }
 
     #[test]

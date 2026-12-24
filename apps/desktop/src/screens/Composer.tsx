@@ -1,7 +1,7 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { api, type Memory, type Part, type Skill, type Spent, type Usage } from "../api";
+import { api, sourceFiles, type Memory, type Part, type Skill, type Spent, type Usage } from "../api";
 import { accountName, clock, day, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens } from "../logic";
 import { EFFORT_NAMES, modelItems } from "../models";
 import { loadRequests, loadSettings } from "../settings";
@@ -105,7 +105,7 @@ export function Composer(props: ComposerProps) {
   const mentioning = named !== null;
   useEffect(() => {
     if (mentioning)
-      api.files(folder).then(
+      sourceFiles(folder).then(
         (found) => setFiles(found.map((file) => file.path)),
         () => undefined,
       );

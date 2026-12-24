@@ -50,7 +50,7 @@ async fn borrow(with: &[String], skills: Arc<Skills>) -> Outcome<(Services, Arc<
             if ok { "" } else { " (không được)" }
         );
     };
-    let services = extensions.services("", &[], &vaults, tell).await;
+    let services = extensions.services("", &vaults, tell).await;
     for missing in &services.missing {
         println!("Không kết nối được {missing}");
     }

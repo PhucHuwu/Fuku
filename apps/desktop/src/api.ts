@@ -97,6 +97,14 @@ export type Preview = { pdf: string | null; sources: string[]; problems: string[
 
 export type Role = "ba" | "tester" | "common";
 
+export type Reference = {
+  key: string;
+  place: string;
+  /** Whether all projects use it. */
+  everywhere: boolean;
+  /** Nothing when the folder cannot be opened now. */
+  files: Found[] | null;
+};
 export type Skill = { id: string; title: string; description: string; role: Role; example: string; instructions: string; own: boolean; source: string | null };
 
 /** Something that is or can be installed. */
@@ -271,6 +279,9 @@ export const api = {
   addFromGithub: (address: string, folder: string | null) => invoke<Added>("add_from_github", { address, folder }),
   /** Both return the key of what is new. */
   addService: (title: string, url: string, folder: string | null) => invoke<string>("add_service", { title, url, folder }),
+  /** Folders outside of the project that the AI may read. */
+  references: (folder: string) => invoke<Reference[]>("references", { folder }),
+  dropReference: (key: string, folder: string) => invoke<void>("drop_reference", { key, folder }),
   addLibrary: (from: string, folder: string | null) => invoke<string>("add_library", { from, folder }),
   switchExtension: (key: string, folder: string | null, on: boolean) => invoke<void>("switch_extension", { key, folder, on }),
   removeExtension: (key: string) => invoke<void>("remove_extension", { key }),
@@ -295,3 +306,9 @@ export const api = {
   openFile: (file: string) => invoke<void>("open_file", { file }),
   onProgress: (handle: (progress: Progress) => void) => listen<Progress>("chat", ({ payload }) => handle(payload)),
 };
+
+/** The files of a project and those in its folders for reference. */
+export async function sourceFiles(folder: string): Promise<Found[]> {
+  const [own, references] = await Promise.all([api.files(folder), api.references(folder).catch(() => [])]);
+  return [...own, ...references.flatMap(({ files }) => files ?? [])];
+}

@@ -99,6 +99,8 @@ fn main() {
             commands::add_from_github,
             commands::add_service,
             commands::add_library,
+            commands::references,
+            commands::drop_reference,
             commands::switch_extension,
             commands::remove_extension,
             commands::connect_service,

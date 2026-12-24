@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type Found, type Hit, type Overview, type Skill } from "../api";
+import { api, sourceFiles, type Found, type Hit, type Overview, type Skill } from "../api";
 import { fold } from "../logic";
 import { FileIcon, Icon, SkillIcon, type IconName } from "../ui";
 import type { Shown } from "./Preview";
@@ -50,7 +50,7 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
     };
   }, []);
   useEffect(() => {
-    if (folder) api.files(folder).then(setFiles, () => undefined);
+    if (folder) sourceFiles(folder).then(setFiles, () => undefined);
   }, [folder]);
   useEffect(() => {
     setMarked(0);
@@ -80,11 +80,17 @@ export function Palette({ folder, overview, skills, onClose, onNew, onPage, onCh
       text: name,
       act: () => onShow({ kind: "document", name, version: null }),
     })),
-    wanted
-      ? files
-          .filter(({ path }) => fits(path))
-          .map(({ path }) => ({ group: "File của dự án", key: path, icon: <FileIcon path={path} />, text: path, act: () => onShow({ kind: "file", path }) }))
-      : [],
+    ...[false, true].map((outside) =>
+      (wanted ? files : [])
+        .filter(({ path }) => path.startsWith("@") === outside && fits(path))
+        .map(({ path }) => ({
+          group: outside ? "File tham khảo" : "File của dự án",
+          key: path,
+          icon: <FileIcon path={path} />,
+          text: path,
+          act: () => onShow({ kind: "file", path }),
+        })),
+    ),
     wanted && folder
       ? skills
           .filter((skill) => fits(`${skill.title} ${skill.id}`))

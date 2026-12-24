@@ -2,7 +2,7 @@
 // node e2e/run.mjs <app> <web driver> [folder for screenshots]
 // Set WINDOW to something like 1000x680 to use a window of that size.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { openApp } from "./driver.mjs";
@@ -54,7 +54,10 @@ const step = (name) => console.log(`- ${name} (${Math.round((Date.now() - start)
 try {
   /** Pages with many things show them on several pages instead of scrolling. */
   const fits = async () =>
-    assert(await page.script('const at = document.querySelector("main > .page"); return at.scrollHeight <= at.clientHeight + 1;'), "the page fits the window");
+    assert(
+      await page.script('const at = document.querySelector("main > .page"); return at.scrollHeight <= at.clientHeight + 1 && at.scrollWidth <= at.clientWidth + 1;'),
+      "the page fits the window",
+    );
   step("connect an account");
   await page.see("Kết nối AI");
   await picture("connection");
@@ -506,6 +509,7 @@ try {
   await options("Tóm tắt hướng dẫn.docx");
   await item("Xóa");
   await page.see("Đã xóa “Tóm tắt hướng dẫn.docx”");
+  await fits();
   const trash = '//*[@role="radio"][contains(., "Thùng rác")]';
   await page.clickOn(trash);
   await page.find('//section[@aria-label="Thùng rác"][contains(., "Tóm tắt hướng dẫn.docx")]');
@@ -713,6 +717,41 @@ try {
   await picture("client-kept");
   assert(!readFileSync(join(data, "extensions.json"), "utf8").includes("client-secret"), "the secret must not be in a file");
   await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
+
+  step("let the AI read a folder outside of the project");
+  const rules = join(folder, "Quy định chung");
+  mkdirSync(join(rules, "Nội bộ"), { recursive: true });
+  writeFileSync(join(rules, "luu-tru.txt"), "Quy định lưu trữ\n\nHồ sơ bệnh án giữ 10 năm.\n");
+  writeFileSync(join(rules, "Nội bộ", "van-phong.txt"), "Viết ngắn gọn.\n");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//*[@role="radio"][starts-with(., "Tham khảo")]');
+  await page.see("AI chỉ đọc được thư mục dự án");
+  await picture("references-none");
+  const added = await page.command("add_library", { from: rules, folder: project });
+  assert(added === "service/quy-dinh-chung", added);
+  await page.clickOn('//*[@role="radio"][contains(., "File của dự án")]');
+  await page.clickOn('//nav//button[contains(., "Kỹ năng")]');
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//*[@role="radio"][starts-with(., "Tham khảo")]');
+  await page.find('//button[@title="@Quy định chung/luu-tru.txt"]');
+  await fits();
+  await picture("references");
+  await page.clickOn('//nav//button[contains(., "Cuộc trò chuyện mới")]');
+  await page.type(message, "Tra quy định chung cho @luu-tru");
+  await page.clickOn('//*[@role="option"][contains(., "@Quy định chung/luu-tru.txt")]');
+  await page.clickOn(send);
+  await page.clickOn('//main//button[contains(@class, "cite")][contains(., "luu-tru.txt")]');
+  await page.find('//aside//li[@class="chosen"][contains(., "giữ 10 năm")]');
+  await page.find(send);
+  assert(JSON.stringify(model.requests.at(-1)).includes("@Quy định chung/luu-tru.txt:3| Hồ sơ bệnh án"), "the agent finds text in the folder");
+  await picture("references-cited");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//*[@role="radio"][starts-with(., "Tham khảo")]');
+  await page.clickOn('//button[@aria-label="Tùy chọn cho Quy định chung"]');
+  await picture("references-menu");
+  await page.clickOn('//*[@role="menuitem"][contains(., "Bỏ khỏi dự án này")]');
+  await page.see("AI chỉ đọc được thư mục dự án");
+  assert(existsSync(join(rules, "luu-tru.txt")), "the folder itself stays");
 
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {
