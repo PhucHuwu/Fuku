@@ -328,6 +328,14 @@ struct ReadFile {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct ReadDocument {
+    name: String,
+    /// Bắt đầu từ dòng số mấy
+    #[serde(default)]
+    start: usize,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct Name {
     name: String,
 }
@@ -555,11 +563,12 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
         ),
         tool!(
             "read_document",
-            "Đọc nội dung mới nhất của một tài liệu đã viết",
-            |input: Name, project, report| {
+            "Đọc nội dung mới nhất của một tài liệu đã viết. Tài liệu dài thì đọc từng phần: lần đầu có mục lục kèm số dòng, sau đó dùng start để tới đúng mục cần",
+            |input: ReadDocument, project, report| {
                 let result = project.documents.load(&input.name, None);
+                let result = result.and_then(|document| document.page(input.start));
                 tell(&report, "reread", &input.name, result.is_ok());
-                result.map(|document| document.text)
+                result
             }
         ),
         tool!(
