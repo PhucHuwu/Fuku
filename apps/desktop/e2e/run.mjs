@@ -19,6 +19,12 @@ const size = process.env.WINDOW?.split("x").map(Number);
 if (size) await page.resize(...size);
 let count = 0;
 const picture = async (name) => {
+  // Only parts of the window scroll, never all of it.
+  const beyond = await page.script(`
+    const { documentElement: whole, body } = document;
+    return Math.max(whole.scrollHeight - whole.clientHeight, body.scrollHeight - body.clientHeight, whole.scrollTop, body.scrollTop);
+  `);
+  assert(beyond <= 1, `${name}: the window scrolls by ${beyond} px`);
   if (!pictures) return;
   mkdirSync(pictures, { recursive: true });
   await page.screenshot(join(pictures, `${++count}-${name}.png`));
