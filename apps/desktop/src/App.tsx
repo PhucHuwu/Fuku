@@ -10,11 +10,12 @@ import {
   type Overview,
   type Place,
   type Preferences,
+  type Progress,
   type Release,
   type Service,
   type Skill,
 } from "./api";
-import { accountName, fileName, isLetter, isSameAccount, keysOf, modelName, withSkill, zoomed } from "./logic";
+import { accountName, answersInOrder, fileName, isLetter, isSameAccount, keysOf, modelName, withSkill, zoomed } from "./logic";
 import type { Next } from "./next";
 import { HALF, isDraft, keepUnread, loadLayout, loadPlace, NEW, saveLayout, savePlace, withinStage } from "./place";
 import { blanksOf, type Prompt } from "./prompts";
@@ -120,20 +121,41 @@ export function App() {
       setProblem(String(error));
     }
   }, []);
-  const loadSkills = useCallback(() => attempt(async () => setSkills(await api.skills(folder))), [attempt, folder]);
+  const [order] = useState(answersInOrder);
+  const loadSkills = useCallback(
+    () =>
+      attempt(async () => {
+        const found = await api.skills(folder);
+        if (order.open() === (folder ?? "")) setSkills(found);
+      }),
+    [attempt, folder, order],
+  );
   const loadConnections = useCallback(() => attempt(async () => setConnections(await api.connections())), [attempt]);
-  const refresh = useCallback(() => attempt(async () => folder && setOverview(await api.overview(folder))), [attempt, folder]);
+  /** Loads the lists of the project again. A problem that the user is reading stays, as this happens all the time. */
+  const refresh = useCallback(async (): Promise<Overview | null> => {
+    const [open, number] = [order.open(), order.ask()];
+    if (!open) return null;
+    try {
+      const found = await api.overview(open);
+      if (order.take(open, number)) setOverview(found);
+      return found;
+    } catch (error) {
+      setProblem(String(error));
+      return null;
+    }
+  }, [order]);
 
   const enter = useCallback(
     (next: string, go = true, conversation?: string) =>
       attempt(async () => {
         await api.openProject(next);
+        const number = order.ask();
         const found = await api.overview(next);
         const place = loadPlace(next, found);
         // All at once, as what is shown is kept as the place in this project.
         setFolder(next);
         showProfessional(isProfessional(next));
-        setOverview(found);
+        if (order.take(next, number, true)) setOverview(found);
         setChat(conversation ?? place.chat);
         setShown(place.document === null ? null : { kind: "document", name: place.document, version: null });
         setDrafts(place.drafts);
@@ -142,7 +164,7 @@ export function App() {
         setUndo(null);
         if (go) setPage("chat");
       }),
-    [attempt, setWaiting],
+    [attempt, order, setWaiting],
   );
 
   /** Sends a message that has waited. When that fails, it waits again. */
@@ -222,37 +244,40 @@ export function App() {
   seen.current = wanted === "chat" ? chat : null;
   useEffect(() => setUnread((unread) => (seen.current && unread.includes(seen.current) ? unread.filter((id) => id !== seen.current) : unread)), [wanted, chat]);
 
+  /** Follows what the agent does, in every conversation. */
+  const hear = useRef<(progress: Progress) => void>(() => undefined);
+  hear.current = ({ folder: where, conversation, number, event }) => {
+    const call = () => void callUser({ folder: where, conversation }).catch(console.warn);
+    if (where !== folder) {
+      if (event) return;
+      keepUnread(where, conversation);
+      return call();
+    }
+    if (event?.kind === "document") {
+      setChange((count) => count + 1);
+      if ((conversation === chat || chat === null) && loadSettings().follow) setShown({ kind: "document", name: event.name, version: null });
+    }
+    if (event?.kind === "entry" && event.entry.kind === "tool" && event.entry.action === "learn") void loadSkills();
+    if (event?.kind !== "text") void refresh();
+    if (event?.kind === "entry") {
+      const { kind } = event.entry;
+      if (kind === "user" || kind === "error" || kind === "stopped") ended.current.badly = kind !== "user";
+    }
+    if (event || number <= ended.current.number) return;
+    ended.current.number = number;
+    if (conversation !== seen.current) setUnread((unread) => [...new Set([...unread, conversation])]);
+    // After a problem the user decides what happens with the messages of this conversation.
+    const ready = queue.current.filter((one) => one.id !== conversation || !ended.current.badly || interrupted.current);
+    interrupted.current = false;
+    const next = ready.find((one) => one.id === conversation) ?? ready[0];
+    if (next) void sendWaiting(next);
+    else call();
+  };
+  // Once and for all. While Fuku begins to listen again, it would miss something, such as the end of an answer.
   useEffect(() => {
-    if (!folder) return;
-    const stop = api.onProgress(({ folder: where, conversation, number, event }) => {
-      const call = () => void callUser({ folder: where, conversation }).catch(console.warn);
-      if (where !== folder) {
-        if (event) return;
-        keepUnread(where, conversation);
-        return call();
-      }
-      if (event?.kind === "document") {
-        setChange((count) => count + 1);
-        if ((conversation === chat || chat === null) && loadSettings().follow) setShown({ kind: "document", name: event.name, version: null });
-      }
-      if (event?.kind === "entry" && event.entry.kind === "tool" && event.entry.action === "learn") void loadSkills();
-      if (event?.kind !== "text") void refresh();
-      if (event?.kind === "entry") {
-        const { kind } = event.entry;
-        if (kind === "user" || kind === "error" || kind === "stopped") ended.current.badly = kind !== "user";
-      }
-      if (event || number <= ended.current.number) return;
-      ended.current.number = number;
-      if (conversation !== seen.current) setUnread((unread) => [...new Set([...unread, conversation])]);
-      // After a problem the user decides what happens with the messages of this conversation.
-      const ready = queue.current.filter((one) => one.id !== conversation || !ended.current.badly || interrupted.current);
-      interrupted.current = false;
-      const next = ready.find((one) => one.id === conversation) ?? ready[0];
-      if (next) void sendWaiting(next);
-      else call();
-    });
+    const stop = api.onProgress((progress) => hear.current(progress));
     return () => void stop.then((stop) => stop());
-  }, [folder, chat, refresh, loadSkills, sendWaiting]);
+  }, []);
 
   /** Leads to the conversation of a notification. */
   const goThere = useRef<(place: Place) => void>(() => undefined);
@@ -703,15 +728,13 @@ export function App() {
                         await refresh();
                       })
                     }
-                    onReverted={() =>
-                      void attempt(async () => {
-                        const next = await api.overview(folder);
-                        setOverview(next);
-                        // The document on the right may be another one now, or gone.
-                        setChange((count) => count + 1);
-                        if (shown?.kind === "document") setShown(next.documents.includes(shown.name) ? { ...shown, version: null } : null);
-                      })
-                    }
+                    onReverted={async () => {
+                      const next = await refresh();
+                      if (!next) return;
+                      // The document on the right may be another one now, or gone.
+                      setChange((count) => count + 1);
+                      if (shown?.kind === "document") setShown(next.documents.includes(shown.name) ? { ...shown, version: null } : null);
+                    }}
                     onKeep={(text) =>
                       void attempt(async () => {
                         const heading = /^#{1,3} +(.+)$/m.exec(text)?.[1];

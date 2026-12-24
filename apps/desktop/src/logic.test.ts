@@ -53,6 +53,7 @@ import {
   written,
   spanned,
   zoomed,
+  answersInOrder,
   choicesOf,
   decidedText,
   placeIn,
@@ -433,6 +434,25 @@ test("open points can be answered with a click", () => {
     .slice(1);
   expect(first).toBe("1. “Ai duyệt?” → Lễ tân");
   expect(second).toBe("2. Quy tắc · BR01: “Khóa sau 5 lần sai” → Đồng ý");
+});
+
+test("only the newest answer about the open project counts", () => {
+  const order = answersInOrder();
+  const [first, second] = [order.ask(), order.ask()];
+  expect(order.take("a", first)).toBe(false);
+  expect(order.take("a", second, true)).toBe(true);
+  expect(order.open()).toBe("a");
+  const [third, fourth, fifth] = [order.ask(), order.ask(), order.ask()];
+  expect(order.take("a", fourth)).toBe(true);
+  expect(order.take("a", third)).toBe(false);
+  // The user has asked for another project before, and what is still said about this one comes too late.
+  expect(order.take("b", third, true)).toBe(true);
+  expect(order.take("a", fifth)).toBe(false);
+  expect(order.open()).toBe("b");
+  // Nothing older when the same project is opened again.
+  const [sixth, seventh] = [order.ask(), order.ask()];
+  expect(order.take("b", seventh)).toBe(true);
+  expect(order.take("b", sixth, true)).toBe(false);
 });
 
 test("the text of a document is found again without its signs", () => {
