@@ -346,7 +346,7 @@ export type Item = {
   text: string;
   /** A second line that says more. */
   note?: string;
-  icon?: IconName;
+  icon?: IconName | React.JSX.Element;
   act: () => void;
   chosen?: boolean;
   level?: number;
@@ -439,7 +439,7 @@ function List({ items, onClose }: { items: Item[] | null; onClose: () => void })
         <Fragment key={index}>
           {item.group && item.group !== found[index - 1]?.group && <h2>{item.group}</h2>}
           <button role="menuitem" style={item.level ? { paddingLeft: 10 + item.level * 14 } : undefined} onClick={() => choose(item)}>
-            {item.icon && <Icon name={item.icon} />}
+            {typeof item.icon === "string" ? <Icon name={item.icon} /> : item.icon}
             <span>
               {item.text}
               {item.note && <small>{item.note}</small>}

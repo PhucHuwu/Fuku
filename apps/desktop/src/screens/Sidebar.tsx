@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Heading, Overview } from "../api";
 import { ago } from "../logic";
+import { Brand } from "../brands";
 import { Icon, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
 
 export type Page = "chat" | "library" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
@@ -72,7 +73,7 @@ export function Sidebar(props: Props) {
       </div>
       <div className="foot">
         <button className="link account" aria-current={page === "connection" ? "page" : undefined} onClick={() => onPage("connection")}>
-          <span className={connection ? "dot on" : "dot"} />
+          {connection ? <Brand name={connection[0]} /> : <span className="dot" />}
           <span>
             {connection?.[0] ?? "Chưa kết nối"}
             <small>{connection ? (connection[1] ?? "Tự chọn model") : "Kết nối AI"}</small>

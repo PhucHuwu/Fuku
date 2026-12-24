@@ -5,6 +5,7 @@ import { api, type Memory, type Part, type Skill, type Spent, type Usage } from 
 import { accountName, clock, day, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens } from "../logic";
 import { EFFORT_NAMES, modelItems } from "../models";
 import { loadRequests, loadSettings } from "../settings";
+import { Brand } from "../brands";
 import { FileIcon, Icon, Menu, Panel, SkillIcon, type Item } from "../ui";
 import type { Draft, Props } from "./Chat";
 
@@ -63,7 +64,7 @@ export function Composer(props: ComposerProps) {
       group: "Đổi sang AI khác",
       text: accountName(one, services),
       note: modelName(one) ?? "",
-      icon: "talk" as const,
+      icon: <Brand name={accountName(one, services)} />,
       act: () => onConnection(one),
     })),
     { group: "Đổi sang AI khác", text: "Kết nối AI khác", icon: "connect" as const, act: onEngine },
@@ -271,6 +272,7 @@ export function Composer(props: ComposerProps) {
           </Menu>
         )}
         <Menu label="Đổi AI" className="quiet engine" items={engines}>
+          <Brand name={accountName(connection, services)} />
           <span>{connection.kind === "claude" ? ["Claude", model].filter(Boolean).join(" ") : (model ?? accountName(connection, services))}</span> <Icon name="down" />
         </Menu>
         {running && (

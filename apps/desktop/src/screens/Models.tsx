@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Connection, Model, Service } from "../api";
 import { accountName, fold } from "../logic";
 import { loadModels, noteOf, place } from "../models";
+import { Brand } from "../brands";
 import { Icon, Spinner } from "../ui";
 
 type Props = {
@@ -39,7 +40,9 @@ export function ModelsPage({ connections, services, hidden, onHide, onConnect }:
         return (
           <section key={at} className="group" aria-label={name}>
             <div className="title">
-              <h2>{name}</h2>
+              <h2>
+                <Brand name={name} /> {name}
+              </h2>
               {all && all.length > 0 && (
                 <span className="muted">
                   {on}/{all.length} đang bật
