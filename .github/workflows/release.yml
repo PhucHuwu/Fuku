@@ -3,9 +3,8 @@ name: Release
 # Builds the version in apps/desktop/package.json and leaves it as a draft on the releases page.
 # People only see it once someone presses "Publish release" there.
 on:
+  # Not on tags: publishing a draft makes one, which would start this again.
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: read
@@ -29,9 +28,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$(jq -r .version apps/desktop/package.json)"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but apps/desktop/package.json says $tag."; exit 1
-          fi
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent 2>/dev/null; then
             echo "::error::$tag has been published. Raise the version first: npm --prefix apps/desktop version patch --no-git-tag-version"; exit 1
           fi
