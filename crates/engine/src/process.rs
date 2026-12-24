@@ -187,9 +187,14 @@ impl Process {
     pub async fn close(mut self) {
         self.end_input();
         if timeout(EXIT_TIMEOUT, self.child.wait()).await.is_err() {
-            let _ = self.child.start_kill();
-            let _ = timeout(EXIT_TIMEOUT, self.child.wait()).await;
+            self.stop().await;
         }
+    }
+
+    /// Stops the engine at once, and waits until it is gone.
+    pub async fn stop(mut self) {
+        let _ = self.child.start_kill();
+        let _ = timeout(EXIT_TIMEOUT, self.child.wait()).await;
     }
 }
 
