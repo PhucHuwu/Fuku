@@ -78,6 +78,13 @@ export type Mention = {
   excerpt: string;
 };
 
+/** What is running here. `news` tells in Markdown what this version has brought. */
+export type AboutApp = { version: string; news: string; system: string; web_view: string; data: string };
+/** A version of Fuku, and what it has brought. */
+export type Release = { version: string; news: string };
+/** Where a notification leads. */
+export type Place = { folder: string; conversation: string };
+
 export type Overview = { conversations: Heading[]; documents: string[]; answering: string | null };
 
 export type Event =
@@ -230,8 +237,10 @@ export const api = {
   installClaude: () => invoke<boolean>("install_claude"),
   openClaude: () => invoke<void>("open_claude"),
   signIn: () => invoke<boolean>("sign_in"),
-  /** Opens the page where a service gives out keys, or Fuku's own page. */
-  openPage: (service: string | null) => invoke<void>("open_page", { service }),
+  /** Opens the page where a service gives out keys. */
+  openPage: (service: string) => invoke<void>("open_page", { service }),
+  /** Opens a page about Fuku itself. A report of a problem can begin with a text. */
+  openOwnPage: (page: "home" | "releases" | "privacy" | "issues", text?: string) => invoke<void>("open_own_page", { page, text }),
   cancel: () => invoke<void>("cancel"),
   recentProjects: () => invoke<string[]>("recent_projects"),
   openProject: (folder: string) => invoke<void>("open_project", { folder }),
@@ -332,7 +341,15 @@ export const api = {
   /** Saves text for Excel. */
   saveTable: (file: string, text: string) => invoke<void>("save_table", { file, text }),
   forgetUsage: () => invoke<void>("forget_usage"),
-  aboutApp: () => invoke<{ version: string; data: string }>("about_app"),
+  aboutApp: () => invoke<AboutApp>("about_app"),
+  /** Asks GitHub whether there is a version that is newer than this one. */
+  newerVersion: () => invoke<Release | null>("newer_version"),
+  /** Makes a small made-up project, and returns its folder. */
+  sampleProject: () => invoke<string>("sample_project"),
+  /** Shows a notification of the system. */
+  notify: (title: string, text: string, place: Place) => invoke<void>("notify", { title, text, place }),
+  /** The user has clicked on a notification. */
+  onGo: (handle: (place: Place) => void) => listen<Place>("go", ({ payload }) => handle(payload)),
   /** Shows a project, or Fuku's own files, in the file manager. */
   openFolder: (project: string | null) => invoke<void>("open_folder", { project }),
   exportSettings: (file: string, settings: unknown) => invoke<void>("export_settings", { file, settings }),

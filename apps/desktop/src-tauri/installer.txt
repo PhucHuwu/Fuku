@@ -4,7 +4,7 @@ Fuku miễn phí, phát hành theo giấy phép Apache 2.0. Bạn được dùng
 
 THÔNG TIN CỦA BẠN
 
-Fuku không có máy chủ riêng và không thu thập thông tin về bạn.
+Fuku không có máy chủ riêng và không thu thập thông tin về bạn. Mỗi ngày một lần, Fuku hỏi GitHub xem có bản mới không; bạn tắt được trong Cài đặt, mục Về Fuku.
 
 Khi bạn trò chuyện, tin nhắn và nội dung các file mà AI đọc trong dự án được gửi tới AI provider do bạn chọn. Nếu bạn bật MCP trong Marketplace, điều AI tra cứu được gửi tới dịch vụ đó. Hãy đọc chính sách của các dịch vụ này trước khi mở tài liệu nhạy cảm.
 

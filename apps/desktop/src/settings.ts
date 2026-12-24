@@ -2,8 +2,9 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { save as askFile } from "@tauri-apps/plugin-dialog";
+import { api, type Place } from "./api";
 import { load, save } from "./kept";
-import type { Price } from "./logic";
+import { lastWords, type Price } from "./logic";
 
 /** What a shortcut does. */
 export type Act = "search" | "find" | "new" | "sidebar" | "settings" | "preview" | "expand";
@@ -17,10 +18,14 @@ export type Settings = {
   resume: boolean;
   /** Keeps what was typed and not sent or saved. */
   drafts: boolean;
+  /** Shows a notification of the system when the agent is done. */
+  toast: boolean;
   /** Lets the icon in the taskbar blink when the agent is done. */
   notify: boolean;
   /** Plays a sound when the agent is done. */
   sound: boolean;
+  /** Asks GitHub once a day whether there is a newer version of Fuku. */
+  updates: boolean;
   /** Whether Enter sends a message. Otherwise it takes Ctrl as well. */
   enter: boolean;
   /** Opens a document as soon as the agent writes in it. */
@@ -68,8 +73,10 @@ export const USUAL: Settings = {
   reopen: true,
   resume: true,
   drafts: true,
+  toast: true,
   notify: true,
   sound: false,
+  updates: true,
   enter: true,
   follow: true,
   steps: false,
@@ -163,11 +170,16 @@ export function ring() {
   });
 }
 
-/** The agent is done. The user may be somewhere else. */
-export function callUser() {
-  const { notify, sound } = loadSettings();
+/** The agent is done with a conversation. The user may be somewhere else. */
+export async function callUser(place: Place) {
+  const { toast, notify, sound } = loadSettings();
   if (sound) ring();
-  if (notify && !document.hasFocus()) getCurrentWindow().requestUserAttention(UserAttentionType.Informational).catch(console.warn);
+  if (document.hasFocus()) return;
+  if (notify) getCurrentWindow().requestUserAttention(UserAttentionType.Informational).catch(console.warn);
+  if (!toast) return;
+  const { conversation } = await api.conversation(place.folder, place.conversation);
+  const words = lastWords(conversation.entries);
+  if (words) await api.notify(conversation.title, words, place);
 }
 
 /** Asks where to save a file, beginning in the folder that the user has chosen for that. */

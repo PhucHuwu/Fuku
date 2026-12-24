@@ -6,7 +6,9 @@ mod awake;
 mod commands;
 mod connection;
 mod desk;
+mod notice;
 mod preferences;
+mod release;
 mod window;
 
 use tauri::Manager;
@@ -31,12 +33,10 @@ fn main() {
     tauri::Builder::default()
         // Two windows of Fuku would work on the same files.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            notice::front(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             // Tests use a folder of their own.
@@ -49,6 +49,7 @@ fn main() {
                 engines = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../engines").into();
             }
             app.manage(std::sync::Arc::new(desk::Desk::new(data.clone(), engines)));
+            notice::listen(app.handle())?;
             window::open(app, &data)?;
             Ok(())
         })
@@ -65,9 +66,11 @@ fn main() {
             commands::open_claude,
             commands::sign_in,
             commands::open_page,
+            commands::open_own_page,
             commands::cancel,
             commands::recent_projects,
             commands::open_project,
+            commands::sample_project,
             commands::forget_project,
             commands::overview,
             commands::conversation,
@@ -149,6 +152,8 @@ fn main() {
             commands::forget_usage,
             commands::save_table,
             commands::about_app,
+            commands::newer_version,
+            commands::notify,
             commands::open_folder,
             commands::show_file,
             commands::export_settings,

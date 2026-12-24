@@ -2,10 +2,13 @@
 
 ## Phát hành một bản mới
 
-1. Tăng số phiên bản: `npm --prefix apps/desktop version 0.2.0 --no-git-tag-version`, rồi commit và đẩy lên `main`. Bản đầu tiên là 0.1.0 thì không cần bước này.
-2. Trên GitHub, mở **Actions**, chọn **Release**, bấm **Run workflow**.
-3. Sau khoảng 25–30 phút, mở **Releases**. Bản nháp đã có bộ cài, mã SHA-256 và hướng dẫn cài.
-4. Đọc lại rồi bấm **Publish release**. Trước lúc đó, người ngoài chưa thấy gì.
+1. Viết lại `apps/desktop/src-tauri/news.md`: bản này có gì mới, cho người dùng đọc. Giữ nguyên dòng đầu và không thêm tiêu đề khác. App hiện phần này ở **Có gì mới**, và bản phát hành mở đầu bằng nó.
+2. Tăng số phiên bản: `npm --prefix apps/desktop version 0.2.0 --no-git-tag-version`, rồi commit và đẩy lên `main`.
+3. Trên GitHub, mở **Actions**, chọn **Release**, bấm **Run workflow**.
+4. Sau khoảng 25–30 phút, mở **Releases**. Bản nháp đã có bộ cài, mã SHA-256 và hướng dẫn cài.
+5. Đọc lại rồi bấm **Publish release**. Trước lúc đó, người ngoài chưa thấy gì.
+
+Trong vòng một ngày sau khi phát hành, app của người dùng hiện "Có Fuku 0.2.0" ở thanh bên, bấm vào thì đọc được có gì mới và tới trang tải. App chỉ thấy bản đã phát hành, không thấy bản nháp hay bản đánh dấu **pre-release**.
 
 ## Chữ ký số làm được gì
 
@@ -29,7 +32,7 @@ Phần này phải do chủ dự án làm, vì đơn cần danh tính, email và
 - [x] Trang chính có chính sách ký số và quyền riêng tư, bộ cài hiện thông tin quyền riêng tư
 - [x] Bộ cài được dựng tự động từ mã nguồn công khai, có gỡ cài đặt
 - [ ] Bật xác thực hai lớp cho tài khoản GitHub
-- [ ] Có ít nhất một bản đã phát hành ở **Releases**
+- [x] Có ít nhất một bản đã phát hành ở **Releases**
 - [ ] Đọc điều khoản hiện hành tại [signpath.org/terms](https://signpath.org/terms)
 
 SignPath còn xét uy tín của dự án (lượt dùng, lịch sử, người nhắc tới). Dự án mới có thể bị từ chối; khi đó cứ phát hành bản chưa ký và nộp lại sau.

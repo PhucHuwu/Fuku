@@ -67,7 +67,7 @@ cargo run -p fuku-cli -- template fixtures/srs-plain.docx
 
 ## Releasing
 
-Set the version, commit and push:
+Say in `apps/desktop/src-tauri/news.md` what is new, for the people who use the app. Then set the version, commit and push:
 
 ```bash
 npm --prefix apps/desktop version 0.2.0 --no-git-tag-version
