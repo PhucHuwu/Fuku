@@ -73,7 +73,7 @@ Set the version, commit and push:
 npm --prefix apps/desktop version 0.2.0 --no-git-tag-version
 ```
 
-Then run the **Release** workflow on the Actions page, or push a tag such as `v0.2.0`. It builds the installer from that commit without any cache, installs it, writes documents with it, and leaves a draft on the releases page. Read the draft and press **Publish release**.
+Then run the **Release** workflow on the Actions page. It builds the installer from that commit without any cache, installs it, writes documents with it, and leaves a draft on the releases page. Read the draft and press **Publish release**.
 
 The installer is signed once a SignPath project has been set up, see [docs/release.md](docs/release.md) (Vietnamese).
 
