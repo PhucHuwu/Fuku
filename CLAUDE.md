@@ -13,8 +13,8 @@ Desktop app in which BAs and testers chat with an AI about a project folder to p
 The owner is the author of every commit, so that GitHub counts it for them. Agents only stand in `Co-Authored-By`. Before the first commit in a fresh clone:
 
 ```bash
-git config user.name "Phuc TranHuwu"
-git config user.email "$(git log -1 --author="Phuc TranHuwu" --format=%ae)"
+git config user.name "PhucHuwu"
+git config user.email "$(git log -1 --author="PhucHuwu" --format=%ae)"
 ```
 
 ## Safety
