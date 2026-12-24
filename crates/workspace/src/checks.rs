@@ -73,6 +73,24 @@ pub(crate) struct Line {
     pub head: String,
 }
 
+/// Columns for others to fill in, or for remarks.
+const OPTIONAL: [&str; 4] = ["trả lời", "đáp án", "đề xuất", "ghi chú"];
+
+impl Line {
+    /// A row with an empty cell that should have something in it.
+    fn lacks_something(&self) -> bool {
+        let optional = |name: &str| {
+            !name.starts_with("người") && OPTIONAL.iter().any(|word| name.contains(word))
+        };
+        let headers = self.headers();
+        let mut cells = self.text.split(" | ").enumerate();
+        self.table.is_some()
+            && cells.any(|(at, cell)| {
+                cell.trim().is_empty() && !headers.get(at).is_some_and(|name| optional(name))
+            })
+    }
+}
+
 fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
     for block in blocks {
         let mut add = |text: String, heading, table| {
@@ -182,8 +200,7 @@ impl Project {
             );
         }
         section("Từ mơ hồ, khó test", vague(&lines));
-        let empty = lines.iter().filter(|line| line.table.is_some());
-        let empty = empty.filter(|line| line.text.split(" | ").any(|cell| cell.trim().is_empty()));
+        let empty = lines.iter().filter(|line| line.lacks_something());
         section(
             "Dòng bảng có ô trống",
             empty.map(|line| short(&line.text)).collect(),
@@ -745,6 +762,18 @@ mod tests {
         ] {
             assert!(report.contains(expected), "{expected}: {report}");
         }
+    }
+
+    #[test]
+    fn only_columns_for_others_may_be_empty() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        let text = "# Câu hỏi\n\n| Mã | Câu hỏi | Phương án đề xuất | Người trả lời | Trả lời |\n|---|---|---|---|---|\n\
+            | Q01 | Ai duyệt? | | Lan | |\n| Q02 | Có đổi lịch không? | Có | | |\n";
+        let saved = project.documents.save("Hỏi.xlsx", text, &project.files);
+        saved.unwrap();
+        let report = project.check("Hỏi.xlsx").unwrap();
+        assert!(report.contains("ô trống (1):\n- Q02"), "{report}");
     }
 
     #[test]

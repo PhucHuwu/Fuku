@@ -29,7 +29,7 @@ Cập nhật: 24/12/2026
 | Quy ước dự án | Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án. Chia nhóm cách gọi tên, đánh mã, văn phong, bắt buộc có, không được làm; có gợi ý bấm để thêm, nhờ AI đề xuất, chép từ dự án khác, thêm từ phần bôi đen trong cuộc trò chuyện |
 | Các trang danh sách | Tài liệu, Skill và Marketplace tự xếp vừa cửa sổ và chia trang nên không phải cuộn. Có tìm kiếm, lọc theo nhóm, và sắp xếp ở trang Tài liệu |
 | Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file. Có thể xuất không kèm nguồn để gửi khách hoặc để ký |
-| Điểm cần xác nhận | Fuku gom các chỗ tài liệu ghi "cần xác nhận" thành danh sách có sẵn ô trả lời, thường kèm phương án để bấm. Trả lời xong thì gửi một lần, AI ghi vào tài liệu và bỏ chỗ đánh dấu |
+| Điểm cần xác nhận | Fuku gom các chỗ tài liệu ghi "cần xác nhận" thành danh sách có sẵn ô trả lời, kèm đề xuất của AI để bấm chọn. Trả lời xong thì gửi một lần, AI ghi vào tài liệu và bỏ chỗ đánh dấu |
 | Trạng thái tài liệu | Bản nháp, chờ duyệt hoặc đã duyệt, gắn với đúng bản lúc duyệt; sửa tiếp thì hiện "Đã sửa sau khi duyệt", bấm vào để so với bản đã duyệt. Trang Tài liệu hiện trạng thái của từng tài liệu |
 | Nhận xét | Ghi nhận xét ở nhiều chỗ trong tài liệu, rồi gửi AI sửa một lần |
 | Khoanh vùng | Kéo chuột khoanh một chỗ trong tài liệu, sơ đồ, PDF hoặc ảnh; Fuku chụp đúng vùng đó và gửi AI kèm yêu cầu |
@@ -78,6 +78,9 @@ Dữ liệu tự tạo, có cài sẵn lỗi để chấm: `evals/library` (thư
 | "Thêm class diagram vào SRS" | Lần đầu AI chỉ đọc được phần đầu của tài liệu dài và phải dò mò. Nay tài liệu dài được đọc theo mục lục từng phần: thêm đúng mục, kèm bảng hành động, 49 giây |
 | "Vẽ state diagram của một cuốn sách" | 37 giây: 6 trạng thái, đủ bảng trạng thái và bảng chuyển. Ghi lại hai chỗ nguồn mâu thuẫn, hỏi 4 điều nguồn chưa nói thay vì tự vẽ thêm |
 | "Vẽ state diagram của một lượt đặt phòng", chế độ chuyên nghiệp | 48 giây: 7 trạng thái, sơ đồ khớp với bảng chuyển. Chỉ ra SRS, biên bản và mã nguồn ghi ba hạn hủy khác nhau |
+| "Viết SRS cho dự án này", dự án mẫu có sẵn trong app | Sau 13 giây hỏi đúng ba chỗ các nguồn nói khác nhau hoặc bỏ ngỏ: hạn hủy 24 hay 12 giờ, nhắc lịch trước 1 ngày hay 2 giờ, bác sĩ báo nghỉ thì ca đã đặt ra sao |
+| "Viết tài liệu yêu cầu cho riêng chức năng hủy và đổi lịch, chỗ nào chưa rõ thì ghi vào phần điểm cần xác nhận", dự án mẫu | 21 giây: 6 yêu cầu, 3 acceptance criteria, 6 điểm cần xác nhận và 2 giả định, Fuku gom đủ cả 8 điểm. Khi đã dặn AI ghi thêm cột Đề xuất thì cả 7 điểm của lần viết sau đều có câu trả lời để bấm chọn |
+| Trả lời 5 trong 8 điểm đó, bằng đúng tin nhắn mà nút "Gửi AI cập nhật" soạn ra | 27 giây: đổi mọi chỗ ghi 24 giờ và giờ trong ví dụ, thêm hai yêu cầu, bỏ ghi chú giả định, điểm chưa trả lời thì giữ lại. Tách thêm một câu hỏi vì câu trả lời mới nói về đổi hộ, chưa nói về hủy hộ |
 | Hỏi một câu, bấm "Thu gọn hội thoại", rồi hỏi "Tôi vừa hỏi gì?" | Bản tóm tắt giữ đúng yêu cầu, con số, nguồn và chỗ hai nguồn nói khác nhau. AI trả lời đúng mà không đọc lại file. Vài giây |
 
 Các skill còn lại, chấm theo lỗi cài sẵn và số đếm bằng code. Mỗi lần mất từ 20 giây tới gần 2 phút:

@@ -176,9 +176,9 @@ Bệnh nhân đổi được lịch của mình. Lễ tân đổi hộ khi bện
 
 ## Điểm cần xác nhận
 
-| STT | Nội dung | Phương án đề xuất |
+| STT | Nội dung | Đề xuất |
 |---|---|---|
-| 1 | Đổi lịch có mất phí không? | |
+| 1 | Đổi lịch có mất phí không? | Không, nếu đổi trước 24 giờ |
 | 2 | Đổi sang bác sĩ khác thì ai duyệt? | Lễ tân duyệt |
 | 3 | Báo cho bệnh nhân bằng cách nào? | |
 `;
@@ -267,7 +267,11 @@ const SCRIPTS = [
     ["edit_document", { name: "Đổi lịch.docx", old: "đổi được 2 lần (Giả định, cần xác nhận)", new: "đổi được 2 lần, không mất phí" }],
     [
       "edit_document",
-      { name: "Đổi lịch.docx", old: "| 1 | Đổi lịch có mất phí không? | |\n| 2 | Đổi sang bác sĩ khác thì ai duyệt? | Lễ tân duyệt |\n| 3 |", new: "| 1 |" },
+      {
+        name: "Đổi lịch.docx",
+        old: "| 1 | Đổi lịch có mất phí không? | Không, nếu đổi trước 24 giờ |\n| 2 | Đổi sang bác sĩ khác thì ai duyệt? | Lễ tân duyệt |\n| 3 |",
+        new: "| 1 |",
+      },
     ],
     "Đã cập nhật theo câu trả lời.",
   ],

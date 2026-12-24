@@ -131,7 +131,7 @@ function Field({ point, answer, onAnswer, onFind }: FieldProps) {
           {place || "Xem trong tài liệu"} <Icon name="forward" />
         </button>
         {options.length > 0 && proposal && !/^[A-H]\W*$/.test(proposal) && <p className="muted">Đề xuất: {proposal}</p>}
-        <div className="answers">
+        <div className="answers" role="radiogroup" aria-label={text}>
           {choices.map((choice) => (
             <button key={choice} role="radio" aria-checked={answer === choice} onClick={() => onAnswer(answer === choice ? "" : choice)}>
               {choice}

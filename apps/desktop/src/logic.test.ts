@@ -419,6 +419,8 @@ test("open points can be answered with a click", () => {
   expect(choices("Có được đổi lịch không?", ["A. Có", "B. Không"], "B, vì khó theo dõi")).toEqual(["A. Có", "B. Không", "B. Không"]);
   expect(choices("Có được đổi lịch không?", ["A. Có", "B. Không"], "Bỏ qua")).toEqual(["A. Có", "B. Không", null]);
   expect(choices("Ai duyệt?", [], "Lễ tân")).toEqual(["Lễ tân", "Lễ tân"]);
+  expect(choices("Có được đổi lịch không?", [], "Có, trước 24 giờ")).toEqual(["Có, trước 24 giờ", "Không", "Có, trước 24 giờ"]);
+  expect(choices("Có thu tiền đặt cọc không?", [], "Không thu")).toEqual(["Không thu", "Có", "Không thu"]);
   expect(choices("Biên bản không nhắc tới. Có cấm không? Mã nguồn đang cấm.")).toEqual(["Có", "Không", null]);
   expect(choices("Giờ làm việc 08:00–17:00 có đúng không?")).toEqual(["Đúng", "Không đúng", null]);
   expect(choices("Khóa sau 5 lần sai")).toEqual(["Đồng ý", null]);

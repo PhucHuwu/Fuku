@@ -769,8 +769,10 @@ try {
   await picture("open-points");
   await page.clickOn('//aside//button[text()="Trả lời"]');
   const point = (words) => `//aside//li[contains(., "${words}")]`;
-  await page.clickOn(`${point("mất phí")}//button[text()="Không"]`);
-  await page.clickOn(`${point("ai duyệt")}//button[contains(., "Lễ tân duyệt")]`);
+  await page.click("Theo mọi đề xuất");
+  await page.find(`${point("mất phí")}//button[@aria-checked="true"][contains(., "Không, nếu đổi trước 24 giờ")]`);
+  await page.see("Đã trả lời 2/5");
+  await page.clickOn(`${point("mất phí")}//button[text()="Có"]`);
   await picture("points");
   await page.clickOn('//aside//summary[contains(., "2 chỗ AI tự giả định")]');
   await page.clickOn(`${point("đổi được 2 lần")}//button[text()="Đồng ý"]`);
@@ -785,7 +787,7 @@ try {
   await page.click("Gửi AI cập nhật");
   await page.see("Đã cập nhật theo câu trả lời.");
   const decided = JSON.stringify(model.requests.at(-1).messages);
-  for (const words of ["“Đổi lịch có mất phí không?” → Không", "→ Lễ tân duyệt", "Quy tắc · BR02: “Mỗi lịch đổi được 2 lần” → Đồng ý", "→ Qua Zalo"])
+  for (const words of ["“Đổi lịch có mất phí không?” → Có", "→ Lễ tân duyệt", "Quy tắc · BR02: “Mỗi lịch đổi được 2 lần” → Đồng ý", "→ Qua Zalo"])
     assert(decided.includes(words), words);
   await page.see("1 điểm cần bạn xác nhận");
   await page.find('//main//button[@aria-label="Gửi"]');
