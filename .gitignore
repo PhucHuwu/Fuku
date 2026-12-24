@@ -20,3 +20,6 @@ output/
 # Written by Tauri when it builds
 apps/desktop/src-tauri/gen/
 apps/desktop/pictures/
+
+# What a failed end-to-end test saw
+failure.png
