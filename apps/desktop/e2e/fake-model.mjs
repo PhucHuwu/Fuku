@@ -124,6 +124,7 @@ const SCRIPTS = [
   [
     "Viết test case",
     ["write_document", { name: "Test case.xlsx", content: TESTS }],
+    ["boundary_values", { fields: [{ name: "Số điện thoại", kind: "digits", min: "10", max: "10", required: true }], document: "Test case.xlsx", sheet: "Giá trị biên" }],
     ["trace_coverage", { requirements: "SRS.docx", tests: "Test case.xlsx" }],
     "Đã viết 3 test case. Mọi yêu cầu đều có test.",
   ],

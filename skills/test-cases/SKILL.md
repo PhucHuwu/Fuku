@@ -13,8 +13,8 @@ Kết quả: `Test case.xlsx`, mỗi chức năng một sheet.
 ## Trình tự
 1. Đọc yêu cầu. Lập danh sách điều kiện cần kiểm tra cho từng yêu cầu trước khi viết bước.
 2. Chọn kỹ thuật:
-   - Trường nhập: phân vùng tương đương và giá trị biên (min-1, min, max, max+1, trống, khoảng trắng, ký tự đặc biệt, tiếng Việt có dấu).
-   - Nhiều điều kiện kết hợp: bảng quyết định.
+   - Trường nhập: gọi `boundary_values` để có giá trị biên, rồi thêm phân vùng tương đương, ký tự đặc biệt, tiếng Việt có dấu.
+   - Nhiều điều kiện kết hợp: gọi `combine_conditions` để có bảng quyết định. Mỗi dòng của bảng là một test.
    - Có trạng thái: chuyển trạng thái, cả bước chuyển không được phép.
    - Phân quyền: mỗi vai trò, và khi chưa đăng nhập.
    - Thao tác thật: bấm hai lần, quay lại, mất mạng, hai người cùng sửa.

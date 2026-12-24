@@ -6,7 +6,11 @@ use fuku_engine::{EngineError, News, Options, Session, Tool, Usage};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::{Entry, Event, Project, Question, Result, Skills, Step, latex::GUIDE};
+use crate::{
+    Entry, Event, Project, Question, Result, Skills, Step,
+    latex::GUIDE,
+    test_data::{self, Choice, Cover, Factor, Field, Table},
+};
 
 /// Files named in the first message. The agent can list the rest itself.
 const FILES_SHOWN: usize = 80;
@@ -72,7 +76,7 @@ B4 -> B3 -> Kết thúc
 
 Kỹ năng
 - Trước khi viết một loại tài liệu, tìm trong danh sách kỹ năng bên dưới. Có kỹ năng hợp thì gọi use_skill rồi làm theo hướng dẫn của nó. Kỹ năng do người dùng thêm được ưu tiên hơn kỹ năng có sẵn.
-- Viết xong một tài liệu có mã yêu cầu hoặc mã test thì chạy check_document và sửa lỗi trước khi báo xong. Nếu nó báo nguồn đã đổi thì đọc lại nguồn và sửa chỗ không còn đúng, rồi gọi confirm_sources. Đối chiếu yêu cầu với test case bằng trace_coverage, không tự đếm.
+- Viết xong một tài liệu có mã yêu cầu hoặc mã test thì chạy check_document và sửa lỗi trước khi báo xong. Nếu nó báo nguồn đã đổi thì đọc lại nguồn và sửa chỗ không còn đúng, rồi gọi confirm_sources. Đối chiếu yêu cầu với test case bằng trace_coverage, không tự đếm. Giá trị biên lấy từ boundary_values, tổ hợp điều kiện lấy từ combine_conditions, không tự liệt kê.
 - Người dùng đưa mẫu và muốn dùng lại về sau thì đề nghị lưu thành kỹ năng."#;
 
 const ON: &str = "(Người dùng bật chế độ chuyên nghiệp: tài liệu mới dạng văn bản viết bằng LaTeX, tên có đuôi .pdf. Tài liệu .docx đang có thì vẫn sửa bình thường, chỉ chuyển sang .pdf khi người dùng muốn.)\n";
@@ -373,6 +377,35 @@ struct Trace {
     tests: String,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct BoundaryValues {
+    fields: Vec<Field>,
+    #[serde(flatten)]
+    target: Target,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct CombineConditions {
+    factors: Vec<Factor>,
+    /// Các nhóm giá trị không thể đi cùng nhau, ví dụ [[{Loại bạn đọc = Khách}, {Có thẻ = Có}]]
+    #[serde(default)]
+    impossible: Vec<Vec<Choice>>,
+    cover: Cover,
+    #[serde(flatten)]
+    target: Target,
+}
+
+/// Where a computed table goes, so that nobody has to copy it.
+#[derive(Deserialize, JsonSchema)]
+struct Target {
+    /// Tên file .xlsx để Fuku ghi thẳng bảng vào cuối, thành một sheet mới. Để trống nếu chỉ cần xem bảng
+    #[serde(default)]
+    document: String,
+    /// Tên sheet mới
+    #[serde(default)]
+    sheet: String,
+}
+
 type Report = Arc<dyn Fn(Event) + Send + Sync>;
 
 fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool> {
@@ -402,6 +435,45 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
                 problems.join("\n")
             )
         })
+    }
+    /// Shows the agent a computed table, and writes it down when it said where.
+    fn computed(
+        project: &Project,
+        report: &Report,
+        target: &Target,
+        action: &str,
+        what: &str,
+        result: Result<Table>,
+    ) -> Result<String> {
+        let (name, sheet) = (target.document.trim(), target.sheet.trim());
+        let result = result.and_then(|table| match name {
+            "" => Ok(table),
+            _ if !name.to_lowercase().ends_with(".xlsx") => {
+                Err("Chỉ ghi thẳng được vào file .xlsx. Để trống document rồi tự chép bảng.".into())
+            }
+            _ if sheet.is_empty() || sheet.contains('\n') => {
+                Err("Hãy cho biết tên sheet, trên một dòng.".into())
+            }
+            _ => Ok(table),
+        });
+        tell(report, action, what, result.is_ok());
+        let Table { table, notes } = result?;
+        let mut answer = format!("{table}\n{}", notes.join("\n"));
+        if !name.is_empty() {
+            let known = project.documents.newest().contains_key(name);
+            let before = if known {
+                project.documents.load(name, None)?.text
+            } else {
+                String::new()
+            };
+            let text = format!("{}\n\n# {sheet}\n\n{table}", before.trim_end());
+            let result = project
+                .documents
+                .save(name, text.trim_start(), &project.files);
+            answer += "\n";
+            answer += &saved(project, report, "write", name, result)?;
+        }
+        Ok(answer)
     }
     macro_rules! tool {
         ($name:literal, $description:literal, |$input:ident: $type:ty, $project:ident, $report:ident| $body:expr) => {{
@@ -536,6 +608,43 @@ fn tools(project: Arc<Project>, skills: Arc<Skills>, report: Report) -> Vec<Tool
                 let target = format!("{} ↔ {}", input.requirements, input.tests);
                 tell(&report, "trace", &target, result.is_ok());
                 result
+            }
+        ),
+        tool!(
+            "boundary_values",
+            "Tính giá trị biên của các trường nhập: ngay dưới, đúng và ngay trên từng giới hạn, để trống, sai kiểu, ngày không có thật",
+            |input: BoundaryValues, project, report| {
+                let names: Vec<_> = input.fields.iter().map(|field| field.name.trim()).collect();
+                let result = test_data::boundaries(&input.fields);
+                computed(
+                    &project,
+                    &report,
+                    &input.target,
+                    "boundary",
+                    &names.join(", "),
+                    result,
+                )
+            }
+        ),
+        tool!(
+            "combine_conditions",
+            "Lập các tổ hợp điều kiện để test: mọi tổ hợp cho bảng quyết định, hoặc phủ mọi cặp khi có quá nhiều. Bỏ các tổ hợp không thể xảy ra",
+            |input: CombineConditions, project, report| {
+                let names: Vec<_> = input
+                    .factors
+                    .iter()
+                    .map(|factor| factor.name.trim())
+                    .collect();
+                let result =
+                    test_data::combinations(&input.factors, &input.impossible, input.cover);
+                computed(
+                    &project,
+                    &report,
+                    &input.target,
+                    "combine",
+                    &names.join(", "),
+                    result,
+                )
             }
         ),
         {

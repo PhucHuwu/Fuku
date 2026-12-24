@@ -175,6 +175,8 @@ try {
   await page.see("Mọi yêu cầu đều có test.");
   await page.clickOn('//*[@role="tab"][contains(., "Hủy lịch")]');
   await page.see("TC_HL_001");
+  await page.clickOn('//*[@role="tab"][contains(., "Giá trị biên")]');
+  await page.see("Ngay trên mức lớn nhất: 11 chữ số");
   await picture("test-cases");
   assert(JSON.stringify(model.requests.at(-1)).includes("Gọi bệnh nhân là khách hàng"), "the agent knows the rules of the project");
   await page.clickOn(document);

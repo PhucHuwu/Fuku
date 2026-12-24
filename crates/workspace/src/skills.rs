@@ -37,6 +37,7 @@ const BUILT_IN: &[(&str, &str)] = &[
     built_in!("review-requirements"),
     built_in!("test-plan"),
     built_in!("test-cases"),
+    built_in!("test-data"),
     built_in!("traceability"),
     built_in!("bug-report"),
     built_in!("test-report"),
