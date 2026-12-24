@@ -3,6 +3,7 @@
 
 use std::{
     collections::BTreeMap,
+    fmt::Write as _,
     fs,
     path::PathBuf,
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
@@ -36,6 +37,8 @@ const PDF: &str = ".pdf";
 const SOURCES: &str = "json";
 const COMMENTS: &str = "comments.json";
 const LONGEST_TITLE: usize = 80;
+/// Bytes of a document the agent gets at once. More would be cut off on the way.
+const PAGE: usize = 36_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Document {
@@ -50,6 +53,51 @@ pub struct Document {
 impl Document {
     pub(crate) fn latex(&self) -> bool {
         self.name.ends_with(PDF)
+    }
+
+    /// A long document in parts, as the agent sees it, from line `start`. The first part comes with an outline.
+    pub(crate) fn page(&self, start: usize) -> Result<String> {
+        if self.text.len() <= PAGE && start <= 1 {
+            return Ok(self.text.clone());
+        }
+        let lines: Vec<&str> = self.text.lines().collect();
+        let count = lines.len();
+        if start > count {
+            return Err(format!("Tài liệu này chỉ có {count} dòng."));
+        }
+        let first = start.max(1);
+        let (mut part, mut last) = (String::new(), first - 1);
+        for line in &lines[first - 1..] {
+            if !part.is_empty() && part.len() + line.len() > PAGE {
+                break;
+            }
+            part.push_str(line);
+            part.push('\n');
+            last += 1;
+        }
+        let mut head = format!("(Dòng {first}–{last} trên {count}.");
+        if last < count {
+            let _ = write!(head, " Còn nữa: đọc tiếp với start = {}.", last + 1);
+        }
+        head.push_str(" Dòng này và mục lục không thuộc tài liệu.)\n");
+        if start <= 1 {
+            head.push_str("Mục lục, số đầu là số dòng:\n");
+            let mut code = false;
+            for (index, line) in lines.iter().enumerate() {
+                code ^= line.trim_start().starts_with("```");
+                let heading = if self.latex() {
+                    line.trim_start_matches('\\')
+                        .trim_start_matches("sub")
+                        .starts_with("section")
+                } else {
+                    line.starts_with('#')
+                };
+                if heading && !code {
+                    let _ = writeln!(head, "{}: {line}", index + 1);
+                }
+            }
+        }
+        Ok(format!("{head}\n{part}"))
     }
 
     pub(crate) fn diagrams(&self) -> Vec<markdown::Drawing> {
@@ -656,6 +704,39 @@ mod tests {
         documents.save("a.docx", "a", &files).unwrap();
         assert!(documents.export_latex("a.docx", None, &files).is_err());
         assert!(documents.proofread("a.docx", &files).is_empty());
+    }
+
+    #[test]
+    fn long_documents_are_read_in_parts() {
+        let page = |name: &str, text: &str, start| {
+            let document = Document {
+                name: name.into(),
+                version: 1,
+                latest: 1,
+                text: text.into(),
+            };
+            document.page(start)
+        };
+        assert_eq!(page("a.docx", "# Một\nhai", 0).unwrap(), "# Một\nhai");
+        let long = format!("# Một\n{}## Cuối\nhết", "chữ\n".repeat(20_000));
+        let first = page("a.docx", &long, 0).unwrap();
+        assert!(first.contains("\n1: # Một\n20002: ## Cuối\n"));
+        let (mut start, mut whole) = (1, String::new());
+        loop {
+            let part = page("a.docx", &long, start.max(2)).unwrap();
+            let (head, text) = part.split_once("\n\n").unwrap();
+            assert!(part.len() < PAGE + 300);
+            whole.push_str(text);
+            let Some((_, next)) = head.split_once("start = ") else {
+                break;
+            };
+            start = next.split('.').next().unwrap().parse().unwrap();
+        }
+        assert_eq!(format!("# Một\n{whole}"), long + "\n");
+        assert!(page("a.docx", "x", 5).is_err());
+        let latex = format!("\\section{{A}}\n{}\\subsection{{B}}", "x\n".repeat(20_000));
+        let first = page("a.pdf", &latex, 1).unwrap();
+        assert!(first.contains("\n20002: \\subsection{B}\n"));
     }
 
     #[test]

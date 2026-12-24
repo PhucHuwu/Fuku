@@ -56,7 +56,8 @@ Dữ liệu tự tạo, có cài sẵn lỗi để chấm: `evals/library` (thư
 | Đổi mã nguồn từ 24 thành 12 giờ, rồi "cập nhật SRS.docx" (nút có sẵn trong app) | Sửa đúng các chỗ ghi 24 giờ và số dòng của nguồn, giữ nguyên phần khác. Nhắc rằng con số này chưa có trong biên bản họp. 10 giây |
 | "Sinh dữ liệu test cho việc mượn và gia hạn sách" | Hơn 1 phút: 58 dòng giá trị biên và 2 bảng quyết định có 14 và 12 tổ hợp. Ngày hạn trả tính đúng, bỏ đúng tổ hợp không thể xảy ra, ghi lại cả hai chỗ nguồn nói khác nhau và hỏi độ dài mã thẻ thay vì tự đặt |
 | "Viết SRS đầy đủ cho dự án này" (thư viện), sau khi có đủ 12 loại biểu đồ | 5 phút: Word 45 trang, đủ 14 chương, 20 hình của 11 loại, 13 use case, 18 quy tắc, 21 điểm cần xác nhận. Fuku báo chỗ thiếu, AI tự bổ sung |
-| "Viết SRS đầy đủ cho dự án này" (đặt phòng họp), chế độ chuyên nghiệp | Gần 10 phút: PDF 40 trang, 14 chương, 17 hình. Tự chỉ ra ba lỗi của bản thử. Gần nửa thời gian là sửa từng chỗ rồi dựng lại, nên nay AI sửa được nhiều chỗ trong một lần |
+| "Viết SRS đầy đủ cho dự án này" (đặt phòng họp), chế độ chuyên nghiệp | Lần đầu gần 10 phút: PDF 40 trang, 14 chương, 17 hình, tự chỉ ra ba lỗi của bản thử. Sau khi AI sửa được nhiều chỗ trong một lần: còn gần 6 phút |
+| "Thêm sơ đồ lớp vào SRS" | Lần đầu AI chỉ đọc được phần đầu của tài liệu dài và phải dò mò. Nay tài liệu dài được đọc theo mục lục từng phần: thêm đúng mục, kèm bảng hành động, 49 giây |
 | "Vẽ sơ đồ trạng thái của một cuốn sách" | 37 giây: 6 trạng thái, đủ bảng trạng thái và bảng chuyển. Ghi lại hai chỗ nguồn mâu thuẫn, hỏi 4 điều nguồn chưa nói thay vì tự vẽ thêm |
 | "Vẽ sơ đồ trạng thái của một lượt đặt phòng", chế độ chuyên nghiệp | 48 giây: 7 trạng thái, sơ đồ khớp với bảng chuyển. Chỉ ra SRS, biên bản và mã nguồn ghi ba hạn hủy khác nhau |
 | Hỏi một câu, bấm "Thu gọn hội thoại", rồi hỏi "Tôi vừa hỏi gì?" | Bản tóm tắt giữ đúng yêu cầu, con số, nguồn và chỗ hai nguồn nói khác nhau. AI trả lời đúng mà không đọc lại file. Vài giây |
