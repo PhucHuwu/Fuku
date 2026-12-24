@@ -286,6 +286,7 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .rich .signed tbody tr:first-child td { font-style: italic; padding-bottom: 72px; }
 /* Above the number of the page, which lies at the bottom. */
 .ask { position: absolute; z-index: 4; display: flex; gap: 6px; }
+.ask:not(.noting) { flex-wrap: wrap; max-width: calc(100% - 16px); }
 .ask > button { box-shadow: var(--shadow); }
 .ask.noting { display: grid; width: 280px; padding: 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--raised); box-shadow: var(--shadow); }
 ::highlight(comments) { background: #ffd85c80; }
@@ -402,7 +403,13 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .bubble.editing .actions { justify-content: flex-end; }
 .again { justify-self: start; align-self: flex-start; }
 
-.preview { container-type: inline-size; }
+.preview { container-type: inline-size; position: relative; }
+.region { position: absolute; z-index: 5; overflow: hidden; }
+.region[data-phase="draw"] { cursor: crosshair; touch-action: none; }
+.region[data-phase="take"] > * { visibility: hidden; }
+.region .marked { position: absolute; border: 2px solid var(--blue); border-radius: 4px; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.28); pointer-events: none; }
+.region .hint { position: absolute; top: 10px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 20px); padding: 6px 14px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 13.5px; pointer-events: none; }
+.region .ask.noting { width: 300px; }
 /* The buttons move below the name when both do not fit side by side. */
 @container (max-width: 460px) {
   .preview > header.wide { height: auto; flex-wrap: wrap; padding-block: 7px; row-gap: 5px; }
@@ -500,6 +507,12 @@ progress::-webkit-progress-value { background: var(--blue); }
 .summary summary { cursor: pointer; text-align: center; }
 .summary .rich { padding: 10px 4px 4px; }
 
+.invite { display: flex; align-items: center; gap: 13px; padding: 13px 16px; }
+.invite > div { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.invite p { margin: 0; }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 9px; }
+.steps li, .card .steps li { display: list-item; list-style: decimal; padding: 0; border: 0; }
+.steps li > strong { display: inline; }
 .state { display: grid; gap: 10px; }
 .state:empty { display: none; }
 .notice.busy { background: var(--fill); }

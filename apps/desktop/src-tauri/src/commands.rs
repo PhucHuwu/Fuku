@@ -4,18 +4,21 @@ use std::{
     fs,
     io::ErrorKind,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
-use fuku_extensions::{Added, Item, ServiceError};
+use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
     Change, Comment, Conversation, Deleted, Diagram, Document, Found, Heading, Hit, Kind, Listed,
     Message, Outdated, Reading, Skill,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
@@ -447,6 +450,12 @@ pub async fn picture(desk: OnDesk<'_>, folder: PathBuf, path: String) -> Answer<
     .await
 }
 
+/// What the window shows, as PNG in Base64.
+#[tauri::command]
+pub async fn capture(window: WebviewWindow) -> Answer<String> {
+    blocking(move || Ok(BASE64_STANDARD.encode(fuku_capture::capture(&window)?))).await
+}
+
 /// `data` is in Base64. Returns the path of the picture in the project.
 #[tauri::command]
 pub async fn paste_picture(
@@ -846,12 +855,47 @@ pub async fn connect_service(desk: OnDesk<'_>, id: String, key: Option<String>) 
     }
 }
 
-/// Opens the page of a service where the user signs in, and waits. Returns false when the user cancelled.
+/// Keeps what a service knows Fuku by, where the user has to get that.
 #[tauri::command]
-pub async fn sign_in_service(app: AppHandle, desk: OnDesk<'_>, id: String) -> Answer<bool> {
+pub async fn bring_client(desk: OnDesk<'_>, id: String, client: String, secret: String) -> Answer {
     let own = Arc::clone(&desk);
+    blocking(move || {
+        let client = Client::read(&client, &secret)?;
+        own.extensions.bring_client(&id, &client, &vault)
+    })
+    .await
+}
+
+/// Whether to ask for the right to change something when the user signs in the next time.
+#[tauri::command]
+pub fn let_service_write(desk: OnDesk, id: String, writes: bool) -> Answer {
+    desk.extensions.let_write(&id, writes)
+}
+
+/// How signing in to a service has ended.
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SignedIn {
+    Done,
+    Cancelled,
+    /// The service does not let Fuku register itself.
+    NeedsClient,
+}
+
+/// Opens the page of a service where the user signs in, and waits.
+#[tauri::command]
+pub async fn sign_in_service(app: AppHandle, desk: OnDesk<'_>, id: String) -> Answer<SignedIn> {
+    let own = Arc::clone(&desk);
+    let lacking = Arc::new(AtomicBool::new(false));
+    let lacks = Arc::clone(&lacking);
     let work = async move {
-        let sign_in = own.extensions.sign_in(&id, &vault).await.map_err(text)?;
+        let sign_in = match own.extensions.sign_in(&id, &vault).await {
+            Err(ServiceError::NeedsClient) => {
+                lacks.store(true, Ordering::Relaxed);
+                return Ok(());
+            }
+            sign_in => sign_in.map_err(text)?,
+        };
         app.opener()
             .open_url(&sign_in.url, None::<&str>)
             .map_err(|error| format!("Không mở được trình duyệt: {error}"))?;
@@ -861,7 +905,14 @@ pub async fn sign_in_service(app: AppHandle, desk: OnDesk<'_>, id: String) -> An
         own.forget();
         connected.map_err(text)
     };
-    Ok(desk.run(None, work).await? != Outcome::Cancelled)
+    let outcome = desk.run(None, work).await?;
+    Ok(if lacking.load(Ordering::Relaxed) {
+        SignedIn::NeedsClient
+    } else if outcome == Outcome::Cancelled {
+        SignedIn::Cancelled
+    } else {
+        SignedIn::Done
+    })
 }
 
 /// Whether the agent may use an ability of a service.

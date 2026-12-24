@@ -1527,6 +1527,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fuku-capture"
+version = "0.0.0"
+dependencies = [
+ "cairo-rs",
+ "tauri",
+ "webkit2gtk",
+ "webview2-com",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "fuku-cli"
 version = "0.0.0"
 dependencies = [
@@ -1548,6 +1559,7 @@ version = "0.0.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "fuku-capture",
  "fuku-engine",
  "fuku-extensions",
  "fuku-workspace",

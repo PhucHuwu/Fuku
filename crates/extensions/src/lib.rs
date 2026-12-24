@@ -21,8 +21,9 @@ use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
 
 pub use catalogue::Catalogue;
+use catalogue::ServiceOffer;
 pub use service::{Ability, Access, Service, ServiceError};
-pub use sign_in::{SignIn, Vault};
+pub use sign_in::{COMES_BACK_TO, Client, SignIn, Vault};
 
 use bundle::Bundle;
 
@@ -59,6 +60,12 @@ struct Connected {
     ready: bool,
     abilities: Vec<Ability>,
     allowed: BTreeSet<String>,
+    /// The user has brought a client. It is in the vault.
+    #[serde(default)]
+    client: bool,
+    /// The user wants to be able to change something there, where that has to be asked for when signing in.
+    #[serde(default)]
+    writes: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,6 +133,14 @@ pub struct Item {
     pub service: Option<Details>,
 }
 
+/// The client that a service needs.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ClientState {
+    pub kept: bool,
+    /// Fuku knows how to get one, and what to ask for with it.
+    pub shared: bool,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Details {
     pub place: String,
@@ -133,6 +148,8 @@ pub struct Details {
     pub ready: bool,
     pub abilities: Vec<Ability>,
     pub allowed: BTreeSet<String>,
+    pub client: Option<ClientState>,
+    pub writes: bool,
 }
 
 /// What came from files or from GitHub.
@@ -219,7 +236,7 @@ impl State {
             free = format!("{id}-{number}");
             number += 1;
         }
-        self.services.push(Connected {
+        let added = Connected {
             id: free.clone(),
             title: offer.map_or(title, |offer| &offer.title).into(),
             description: offer.map_or("", |offer| &offer.description).into(),
@@ -231,7 +248,16 @@ impl State {
             ready: way == Way::Library,
             abilities: Vec::new(),
             allowed: BTreeSet::new(),
-        });
+            client: false,
+            writes: false,
+        };
+        // One of the same maker may have brought the client already.
+        let place = client_place(&added);
+        let client = self
+            .services
+            .iter()
+            .any(|known| known.client && client_place(known) == place);
+        self.services.push(Connected { client, ..added });
         free
     }
 }
@@ -355,6 +381,8 @@ impl Extensions {
                     ready: service.ready,
                     abilities: service.abilities.clone(),
                     allowed: service.allowed.clone(),
+                    client: client_state(offer, service.client),
+                    writes: service.writes,
                 }),
                 ..item(key("service", &service.id), Kind::Service)
             });
@@ -381,6 +409,8 @@ impl Extensions {
                     ready: false,
                     abilities: Vec::new(),
                     allowed: BTreeSet::new(),
+                    client: client_state(Some(offer), false),
+                    writes: false,
                 }),
                 ..item(key("service", &offer.id), Kind::Service)
             });
@@ -677,12 +707,18 @@ impl Extensions {
         self.change(|state| {
             for key in &gone {
                 if let Some(id) = key.strip_prefix("service/") {
-                    if let Ok(service) = state.service(id)
+                    let service = state.service(id).ok().map(|service| service.clone());
+                    state.services.retain(|service| service.id != id);
+                    if let Some(service) = service
                         && service.way != Way::Library
                     {
                         vaults(&service.place).clear()?;
+                        let place = client_place(&service);
+                        let used = |other: &Connected| client_place(other) == place;
+                        if service.client && !state.services.iter().any(used) {
+                            vaults(&place).clear()?;
+                        }
                     }
-                    state.services.retain(|service| service.id != id);
                 }
                 state.forget(key);
             }
@@ -729,7 +765,7 @@ impl Extensions {
         let new_key = new_key.map(str::trim).filter(|key| !key.is_empty());
         let (way, access) = match new_key {
             Some(key) => (Way::Key, Access::Key(key.into())),
-            None => (service.way, access(service.way, &vault)?),
+            None => (service.way, access(&service, vaults)?),
         };
         let connected = Service::connect(&service.place, access).await?;
         if let Some(key) = new_key {
@@ -742,7 +778,41 @@ impl Extensions {
     /// Begins to sign in to a service. `connect` follows when that is done.
     pub async fn sign_in(&self, id: &str, vaults: &Vaults) -> Result<SignIn, ServiceError> {
         let service = self.known(id)?;
-        SignIn::start(&service.place, vaults(&service.place)).await
+        let client = client(&service, vaults)?;
+        let offer = Catalogue::get().service(id);
+        let offer = offer.and_then(|offer| offer.client.as_ref());
+        if offer.is_some() && client.is_none() {
+            return Err(ServiceError::NeedsClient);
+        }
+        let scopes = offer.map_or(&[][..], |offer| {
+            if service.writes {
+                &offer.write_scopes
+            } else {
+                &offer.scopes
+            }
+        });
+        SignIn::start(&service.place, vaults(&service.place), client, scopes).await
+    }
+
+    /// Keeps the client that the user has brought for a service.
+    pub fn bring_client(&self, id: &str, client: &Client, vaults: &Vaults) -> Result<()> {
+        let place = client_place(&self.known(id).map_err(|error| error.to_string())?);
+        let text = serde_json::to_string(client).map_err(|error| error.to_string())?;
+        vaults(&place).save(&text)?;
+        self.change(|state| {
+            for service in &mut state.services {
+                service.client |= client_place(service) == place;
+            }
+            Ok(())
+        })
+    }
+
+    /// Whether the user wants to be able to change something at a service. It counts from the next time they sign in.
+    pub fn let_write(&self, id: &str, writes: bool) -> Result<()> {
+        self.change(|state| {
+            state.service(id)?.writes = writes;
+            Ok(())
+        })
     }
 
     /// The user has signed in.
@@ -759,8 +829,17 @@ impl Extensions {
                 ability.reads |= offer.reads.contains(&ability.name);
             }
         }
+        let asks = Catalogue::get().service(id);
+        let asks = asks.is_some_and(|offer| offer.client.is_some());
         self.change(|state| {
             let service = state.service(id)?;
+            if asks && !service.writes {
+                // Fuku has not asked for the right to do the others.
+                abilities.retain(|ability| ability.reads);
+                service
+                    .allowed
+                    .retain(|name| abilities.iter().any(|ability| ability.name == *name));
+            }
             if !service.ready {
                 // What changes something at the service has to be allowed by the user.
                 let reads = abilities.iter().filter(|ability| ability.reads);
@@ -786,7 +865,13 @@ impl Extensions {
             let on = |one: &&Connected| state.is_on(&key("service", &one.id), Some(project));
             state.services.iter().filter(on).cloned().collect()
         };
-        let mut services = Services::default();
+        let offers = Catalogue::get().services.iter();
+        let mut services = Services {
+            known: offers
+                .map(|offer| (offer.title.clone(), offer.url.clone()))
+                .collect(),
+            ..Services::default()
+        };
         let mut connecting = JoinSet::new();
         for (place, one) in wanted.into_iter().enumerate() {
             let tell = {
@@ -804,7 +889,7 @@ impl Extensions {
             if one.ready && one.allowed.is_empty() {
                 continue;
             }
-            let access = access(one.way, &vaults(&one.place));
+            let access = access(&one, vaults);
             connecting.spawn(async move {
                 let connected = match access {
                     Ok(access) if one.ready => Service::connect(&one.place, access).await.ok(),
@@ -835,10 +920,38 @@ impl Extensions {
     }
 }
 
-fn access(way: Way, vault: &Arc<dyn Vault>) -> Result<Access, ServiceError> {
-    Ok(match way {
+/// Where the client for a service is kept.
+fn client_place(service: &Connected) -> String {
+    let offer = Catalogue::get().service(&service.id);
+    let shared = offer.and_then(|offer| offer.client.as_ref());
+    format!(
+        "client {}",
+        shared.map_or(&service.place, |client| &client.id)
+    )
+}
+
+fn client(service: &Connected, vaults: &Vaults) -> Result<Option<Client>, ServiceError> {
+    if !service.client {
+        return Ok(None);
+    }
+    let kept = vaults(&client_place(service)).load();
+    let kept = kept.map_err(ServiceError::Vault)?;
+    Ok(kept.and_then(|text| serde_json::from_str(&text).ok()))
+}
+
+fn client_state(offer: Option<&ServiceOffer>, kept: bool) -> Option<ClientState> {
+    let offer = offer.and_then(|offer| offer.client.as_ref());
+    (offer.is_some() || kept).then(|| ClientState {
+        kept,
+        shared: offer.is_some(),
+    })
+}
+
+fn access(service: &Connected, vaults: &Vaults) -> Result<Access, ServiceError> {
+    let vault = vaults(&service.place);
+    Ok(match service.way {
         Way::Open | Way::Library => Access::Open,
-        Way::Account => Access::Account(Arc::clone(vault)),
+        Way::Account => Access::Account(vault, client(service, vaults)?),
         Way::Key => {
             let key = vault.load().map_err(ServiceError::Vault)?;
             Access::Key(key.ok_or(ServiceError::Rejected)?)

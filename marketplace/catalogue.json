@@ -493,6 +493,44 @@
       "sign_in": true
     },
     {
+      "id": "google-docs",
+      "title": "Google Docs",
+      "description": "Đọc tài liệu Google Docs làm nguồn, và sửa khi bạn cho phép.",
+      "url": "https://docsmcp.googleapis.com/mcp/v1",
+      "author": "Google",
+      "category": "Tài liệu",
+      "homepage": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+      "sign_in": true,
+      "client": {
+        "id": "google",
+        "scopes": [
+          "https://www.googleapis.com/auth/documents.readonly"
+        ],
+        "write_scopes": [
+          "https://www.googleapis.com/auth/documents"
+        ]
+      }
+    },
+    {
+      "id": "google-drive",
+      "title": "Google Drive",
+      "description": "Tìm file trên Drive, đọc Google Docs, Sheets, Slides và file khác làm nguồn.",
+      "url": "https://drivemcp.googleapis.com/mcp/v1",
+      "author": "Google",
+      "category": "Tài liệu",
+      "homepage": "https://developers.google.com/workspace/guides/configure-mcp-servers",
+      "sign_in": true,
+      "client": {
+        "id": "google",
+        "scopes": [
+          "https://www.googleapis.com/auth/drive.readonly"
+        ],
+        "write_scopes": [
+          "https://www.googleapis.com/auth/drive"
+        ]
+      }
+    },
+    {
       "id": "canva",
       "title": "Canva",
       "description": "Tìm và đọc thiết kế, bài trình bày trên Canva.",
@@ -599,6 +637,16 @@
         "skill/write-spec",
         "skill/sprint-planning",
         "skill/status-report"
+      ]
+    },
+    {
+      "id": "google-kit",
+      "title": "Bộ Google",
+      "description": "Google Drive để tìm file, Google Docs để đọc và sửa tài liệu. Dùng chung một mã ứng dụng.",
+      "category": "Theo việc",
+      "members": [
+        "service/google-drive",
+        "service/google-docs"
       ]
     },
     {

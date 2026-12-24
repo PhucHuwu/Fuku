@@ -15,7 +15,7 @@ use axum::{
     routing::{get, post},
 };
 use fuku_engine::Tool;
-use fuku_extensions::{Extensions, Item, ServiceError, Vault, Way};
+use fuku_extensions::{Client, Extensions, Item, ServiceError, Vault, Way};
 use fuku_workspace::Skills;
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
@@ -130,6 +130,11 @@ async fn guard(State(doors): State<Doors>, request: Request, next: Next) -> Resp
 
 /// Starts the service and returns its address.
 async fn start(secret: Option<&'static str>) -> String {
+    start_with(secret, true).await
+}
+
+/// Without `registers`, only a client with a secret that was made before gets in. Its token has to be renewed at once.
+async fn start_with(secret: Option<&'static str>, registers: bool) -> String {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let doors = Doors {
@@ -144,7 +149,7 @@ async fn start(secret: Option<&'static str>) -> String {
             .with_json_response(true),
     );
     let resource = json!({ "resource": format!("{base}/mcp"), "authorization_servers": [base] });
-    let server = json!({
+    let mut server = json!({
         "issuer": base,
         "authorization_endpoint": format!("{base}/authorize"),
         "token_endpoint": format!("{base}/token"),
@@ -154,15 +159,29 @@ async fn start(secret: Option<&'static str>) -> String {
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["none"],
     });
+    if !registers {
+        server
+            .as_object_mut()
+            .unwrap()
+            .remove("registration_endpoint");
+        server["token_endpoint_auth_methods_supported"] = json!(["client_secret_post"]);
+    }
     let register = |Json(mut wanted): Json<Value>| async move {
         wanted["client_id"] = json!("fuku-client");
         (StatusCode::CREATED, Json(wanted))
     };
-    let token = |Form(form): Form<HashMap<String, String>>| async move {
-        let right = form["grant_type"] == "authorization_code"
-            && form["code"] == "a-code"
-            && form["client_id"] == "fuku-client"
-            && form["code_verifier"].len() >= 43;
+    let token = move |Form(form): Form<HashMap<String, String>>| async move {
+        let known = registers
+            || form
+                .get("client_secret")
+                .is_some_and(|given| given == "hush");
+        let renews = form["grant_type"] == "refresh_token" && form["refresh_token"] == "again";
+        let right = known && renews
+            || known
+                && form["grant_type"] == "authorization_code"
+                && form["code"] == "a-code"
+                && form["client_id"] == "fuku-client"
+                && form["code_verifier"].len() >= 43;
         if !right {
             return (
                 StatusCode::BAD_REQUEST,
@@ -170,7 +189,8 @@ async fn start(secret: Option<&'static str>) -> String {
             );
         }
         let token = json!({
-            "access_token": "from-account", "token_type": "Bearer", "expires_in": 3600,
+            "access_token": "from-account", "token_type": "Bearer",
+            "expires_in": if registers { 3600 } else { 1 },
             "refresh_token": "again",
         });
         (StatusCode::OK, Json(token))
@@ -349,6 +369,101 @@ async fn the_user_signs_in_on_the_page_of_the_service() {
     let answer = reqwest::get(forged).await.unwrap().text().await.unwrap();
     assert!(answer.contains("Chưa kết nối được"));
     assert_eq!(waiting.await.unwrap(), Err(ServiceError::SignInFailed));
+}
+
+#[tokio::test]
+async fn a_service_may_ask_for_a_client_that_the_user_brings() {
+    let desk = desk();
+    let url = start_with(Some("from-account"), false).await;
+    let extensions = &desk.extensions;
+    extensions.add_service("Kho", &url, Some("/a")).unwrap();
+    let vaults = desk.safe.vaults();
+    let refused = extensions.sign_in("kho", &vaults).await.err();
+    assert_eq!(refused, Some(ServiceError::NeedsClient));
+
+    let file = r#"{"installed":{"client_id":"fuku-client","client_secret":"hush","auth_uri":"x"}}"#;
+    let client = Client::read(file, "").unwrap();
+    assert_eq!(client, Client::read(" fuku-client ", "hush").unwrap());
+    assert!(Client::read("", "x").is_err() && Client::read("{}", "").is_err());
+    extensions.bring_client("kho", &client, &vaults).unwrap();
+    let sign_in = extensions.sign_in("kho", &vaults).await.unwrap();
+    let page = reqwest::Url::parse(&sign_in.url).unwrap();
+    let given: HashMap<_, _> = page.query_pairs().into_owned().collect();
+    assert_eq!(given["client_id"], "fuku-client");
+    let waiting = tokio::spawn(sign_in.finish());
+    let back = format!(
+        "{}?code=a-code&state={}",
+        given["redirect_uri"], given["state"]
+    );
+    reqwest::get(back).await.unwrap();
+    waiting.await.unwrap().unwrap();
+    extensions.signed_in("kho").unwrap();
+    // The token is over already, and only the secret gets a new one.
+    extensions.connect("kho", None, &vaults).await.unwrap();
+    assert_eq!(desk.tools("/a").await.0.len(), 1);
+
+    let settings = std::fs::read_to_string(desk._folder.path().join("extensions.json")).unwrap();
+    assert!(!settings.contains("hush"));
+    extensions.remove("service/kho", &vaults).unwrap();
+    assert!(desk.safe.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn services_of_google_share_a_client_and_only_read_at_first() {
+    let desk = desk();
+    let extensions = &desk.extensions;
+    let vaults = desk.safe.vaults();
+    extensions
+        .add("service/google-docs", Some("/a"))
+        .await
+        .unwrap();
+    let refused = extensions.sign_in("google-docs", &vaults).await.err();
+    assert_eq!(refused, Some(ServiceError::NeedsClient));
+    let client = Client::read("some-id", "some-secret").unwrap();
+    extensions
+        .bring_client("google-docs", &client, &vaults)
+        .unwrap();
+    extensions
+        .add("service/google-drive", Some("/a"))
+        .await
+        .unwrap();
+    let kept = |key| desk.item(key).service.unwrap().client.unwrap().kept;
+    assert!(kept("service/google-docs") && kept("service/google-drive"));
+    extensions.remove("service/google-docs", &vaults).unwrap();
+    assert_eq!(desk.safe.0.lock().unwrap().len(), 1);
+    extensions.remove("service/google-drive", &vaults).unwrap();
+    assert!(desk.safe.0.lock().unwrap().is_empty());
+}
+
+/// Uses the network: `cargo test -p fuku-extensions -- --ignored`.
+#[tokio::test]
+#[ignore]
+async fn google_can_be_asked_to_sign_in() {
+    let desk = desk();
+    let extensions = &desk.extensions;
+    let vaults = desk.safe.vaults();
+    let client = Client::read("some-id.apps.googleusercontent.com", "x").unwrap();
+    for (id, writes, scope) in [
+        ("google-docs", false, "documents.readonly"),
+        ("google-drive", true, "drive"),
+    ] {
+        extensions
+            .add(&format!("service/{id}"), Some("/a"))
+            .await
+            .unwrap();
+        extensions.bring_client(id, &client, &vaults).unwrap();
+        extensions.let_write(id, writes).unwrap();
+        let sign_in = extensions.sign_in(id, &vaults).await.unwrap();
+        println!("{}", sign_in.url);
+        let page = reqwest::Url::parse(&sign_in.url).unwrap();
+        let given: HashMap<_, _> = page.query_pairs().into_owned().collect();
+        assert_eq!(page.host_str(), Some("accounts.google.com"));
+        assert_eq!(
+            given["scope"],
+            format!("https://www.googleapis.com/auth/{scope}")
+        );
+        assert_eq!(given["access_type"], "offline");
+    }
 }
 
 #[tokio::test]

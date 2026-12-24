@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Connection, type Message, type Overview, type Preferences, type Service, type Skill } from "./api";
+import { api, type Connection, type Message, type Overview, type Preferences, type Service, type Skill, type Offered } from "./api";
 import { accountName, fileName, isSameAccount, keysOf, modelName } from "./logic";
 import { Chat, EMPTY, type Draft, type Waiting } from "./screens/Chat";
 import { ConnectionScreen } from "./screens/Connection";
@@ -30,6 +30,9 @@ export function App() {
   const [tab, setTab] = useState<Tab>("general");
   /** Where the settings were opened from. */
   const [before, setBefore] = useState<Page>("projects");
+  /** What the shop is to open with. */
+  const [offered, setOffered] = useState<Offered | null>(null);
+  const clearOffered = useCallback(() => setOffered(null), []);
   const [chat, setChat] = useState<string | null>(null);
   /** What the user is typing, for each conversation. */
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -367,7 +370,7 @@ export function App() {
                   onChange={loadSkills}
                 />
               ) : page === "market" ? (
-                <Market key={folder} folder={folder} onChange={loadSkills} />
+                <Market key={folder} folder={folder} offered={offered} onOffered={clearOffered} onChange={loadSkills} />
               ) : page === "projects" || !folder ? (
                 <Projects current={folder} onOpen={(next) => void enter(next)} onChoose={choose} />
               ) : page === "instructions" ? (
@@ -385,6 +388,10 @@ export function App() {
                 />
               ) : (
                 <Chat
+                  onConnect={({ title, address }) => {
+                    setOffered({ title, address });
+                    setPage("market");
+                  }}
                   folder={folder}
                   id={chat}
                   draft={drafts[chat ?? NEW] ?? EMPTY}
@@ -464,6 +471,11 @@ export function App() {
                   }}
                   onSend={async (text) => {
                     await send({ ...EMPTY, text, document: shown.kind === "document" ? shown.name : null, professional });
+                    setPage("chat");
+                  }}
+                  onPicture={async (picture, quote, text) => {
+                    if (text) await send({ ...EMPTY, text, quote, files: [picture], document: shown.kind === "document" ? shown.name : null, professional });
+                    else setDraft((draft) => ({ ...draft, quote, files: [...draft.files, picture] }));
                     setPage("chat");
                   }}
                   onShow={setShown}

@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Face } from "../brands";
-import { api, type Added, type Extension } from "../api";
+import { api, type Added, type Extension, type Offered } from "../api";
 import { fileName, findExtensions, membersOf } from "../logic";
 import { Delete, Dialog, Icon, Menu, Problem, Spinner, type IconName } from "../ui";
 import { Shelf, Tabs } from "../shelf";
@@ -18,12 +18,15 @@ type Way = "folder" | "zip" | "github" | "service" | "library";
 
 type Props = {
   folder: string | null;
+  /** A service to begin with. `onOffered` hears that it was opened. */
+  offered: Offered | null;
+  onOffered: () => void;
   /** Something that has been installed or switched. */
   onChange: () => Promise<unknown>;
 };
 
 /** Everything that can be added to Fuku, for the open project or for all of them. */
-export function Market({ folder, onChange }: Props) {
+export function Market({ folder, offered, onOffered, onChange }: Props) {
   const [all, setAll] = useState<Extension[] | null>(null);
   const [mine, setMine] = useState(false);
   const [kind, setKind] = useState<Kind | null>(null);
@@ -31,12 +34,25 @@ export function Market({ folder, onChange }: Props) {
   const [category, setCategory] = useState("");
   const [shown, setShown] = useState<string | null>(null);
   const [bringing, setBringing] = useState<Way | null>(null);
+  /** What the form for an address begins with. */
+  const [given, setGiven] = useState<Offered | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
 
   const load = useCallback(async () => setAll(await api.extensions(folder)), [folder]);
   useEffect(() => void load().catch((error) => setProblem(String(error))), [load]);
+
+  useEffect(() => {
+    if (!all || !offered) return;
+    const known = all.find(({ service }) => service?.place === offered.address);
+    if (known) setShown(known.key);
+    else {
+      setGiven(offered);
+      setBringing("service");
+    }
+    onOffered();
+  }, [all, offered, onOffered]);
 
   /** Does something with one thing, and shows what has become of it. */
   const act = async (key: string, work: () => Promise<unknown>) => {
@@ -177,9 +193,14 @@ export function Market({ folder, onChange }: Props) {
         <Bring
           way={bringing}
           folder={folder}
-          onClose={() => setBringing(null)}
+          given={given}
+          onClose={() => {
+            setBringing(null);
+            setGiven(null);
+          }}
           onDone={async (result) => {
             setBringing(null);
+            setGiven(null);
             await Promise.all([load(), onChange()]);
             if (typeof result === "string") setShown(result);
             else added(result);
@@ -359,13 +380,15 @@ function Toggle({ title, note, on, busy, onChange }: ToggleProps) {
 
 /** The connection of a service, and what the AI may do with it. */
 function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: DetailProps["onAct"] }) {
-  const { place, way, ready, abilities, allowed } = one.service!;
+  const { place, way, ready, abilities, allowed, client, writes } = one.service!;
   const id = idOf(one.key);
   const [key, setKey] = useState("");
   const [locked, setLocked] = useState(way !== "open");
   /** Whether the service has refused what worked before. */
   const [refused, setRefused] = useState(false);
   const [signing, setSigning] = useState(false);
+  /** Whether the user has to bring a client, or wants to bring another. */
+  const [bringing, setBringing] = useState(client?.kept === false);
   const waiting = useRef(false);
   // The first time it is opened, it may simply work.
   const tried = useRef(false);
@@ -399,7 +422,9 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
     waiting.current = true;
     setSigning(true);
     const work = async () => {
-      if (await api.signInService(id)) setRefused(false);
+      const end = await api.signInService(id);
+      if (end === "done") setRefused(false);
+      if (end === "needs-client") setBringing(true);
     };
     void onAct(work).finally(() => {
       waiting.current = false;
@@ -423,11 +448,28 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
                 Hủy
               </button>
             </p>
+          ) : bringing && locked ? (
+            <ClientForm
+              one={one}
+              busy={busy}
+              onCancel={client?.kept ? () => setBringing(false) : undefined}
+              onDone={(client, secret) =>
+                onAct(async () => {
+                  await api.bringClient(id, client, secret);
+                  setBringing(false);
+                })
+              }
+            />
           ) : (
             <div className="actions">
               {locked && (
                 <button className="primary" disabled={busy} onClick={signIn}>
                   Đăng nhập bằng trình duyệt
+                </button>
+              )}
+              {locked && client?.kept && (
+                <button className="quiet" disabled={busy} onClick={() => setBringing(true)}>
+                  Đổi mã ứng dụng
                 </button>
               )}
               {!locked && (
@@ -436,6 +478,15 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
                 </button>
               )}
             </div>
+          )}
+          {client?.shared && !signing && !bringing && (
+            <Toggle
+              title="Cho phép cả sửa và tạo"
+              note="Tắt thì Fuku chỉ xin quyền đọc. Bật thì AI được dặn hỏi bạn trước mỗi lần sửa."
+              on={writes}
+              busy={busy}
+              onChange={(on) => void onAct(() => api.letServiceWrite(id, on))}
+            />
           )}
           {locked && one.origin === "own" && !signing && (
             <form
@@ -461,6 +512,19 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
         <section className="group" aria-label="AI được làm gì">
           <div className="title">
             <h2>AI được làm gì ở đây</h2>
+            {client && !refused && (
+              <button
+                className="quiet"
+                disabled={busy}
+                title="Đổi tài khoản, mã ứng dụng hoặc quyền"
+                onClick={() => {
+                  setLocked(true);
+                  setRefused(true);
+                }}
+              >
+                Đăng nhập lại
+              </button>
+            )}
             <button className="quiet" disabled={busy} title="Hỏi lại dịch vụ xem có gì mới" onClick={() => void connect(null)}>
               <Icon name="retry" /> Kiểm tra lại
             </button>
@@ -486,6 +550,68 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
   );
 }
 
+/** Where the browser comes back to, as in `sign_in.rs`. */
+const COMES_BACK_TO = "http://127.0.0.1:41873/callback";
+
+type ClientProps = { one: Extension; busy: boolean; onCancel?: () => void; onDone: (client: string, secret: string) => void };
+
+/** Asks for the client that some services want to see. */
+function ClientForm({ one, busy, onCancel, onDone }: ClientProps) {
+  const [client, setClient] = useState("");
+  const [secret, setSecret] = useState("");
+  return (
+    <form
+      className="bring"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onDone(client, secret);
+      }}
+    >
+      {one.service!.client?.shared ? (
+        <>
+          <p>Google cần một mã ứng dụng của riêng bạn. Chỉ làm một lần, dùng chung cho Google Docs và Google Drive.</p>
+          <ol className="steps">
+            <li>
+              <button type="button" onClick={() => void api.openExtension(one.key)}>
+                <Icon name="read" /> Mở trang hướng dẫn của Google
+              </button>{" "}
+              rồi chọn cách thiết lập nhanh cho cá nhân (Quick setup).
+            </li>
+            <li>
+              Chọn Google Docs và Google Drive, loại ứng dụng <strong>Desktop</strong>. Nếu trang hỏi, bật “Use this client for an AI-powered agent”.
+            </li>
+            <li>Chép Client ID và Client secret vào đây.</li>
+          </ol>
+          <p className="muted">Tài khoản công ty có thể cần quản trị viên cho phép.</p>
+        </>
+      ) : (
+        <p>
+          Dịch vụ này không cho Fuku tự đăng ký. Hãy tạo mã ứng dụng (OAuth client) trên trang của dịch vụ hoặc xin quản trị viên, với địa chỉ quay về (redirect URI) là{" "}
+          <code>{COMES_BACK_TO}</code>.
+        </p>
+      )}
+      <label>
+        Mã ứng dụng (Client ID)
+        <input value={client} placeholder="Hoặc dán cả nội dung file JSON đã tải" onChange={(event) => setClient(event.target.value)} />
+      </label>
+      <label>
+        Khóa bí mật (Client secret)
+        <input type="password" value={secret} onChange={(event) => setSecret(event.target.value)} />
+      </label>
+      <div className="actions">
+        <button className="primary" disabled={busy || !client.trim()}>
+          Lưu và tiếp tục
+        </button>
+        {onCancel && (
+          <button type="button" className="quiet" onClick={onCancel}>
+            Hủy
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
 const TITLES: Record<Way, string> = {
   github: "Thêm từ GitHub",
   folder: "Thêm từ thư mục",
@@ -502,13 +628,13 @@ const ABOUT: Record<Way, ReactNode> = {
   library: "AI được đọc và tìm trong thư mục này ở những dự án bạn chọn, ví dụ quy định và mẫu tài liệu chung. AI không sửa được gì.",
 };
 
-type BringProps = { way: Way; folder: string | null; onClose: () => void; onDone: (result: Added | string) => Promise<void> };
+type BringProps = { way: Way; folder: string | null; given: Offered | null; onClose: () => void; onDone: (result: Added | string) => Promise<void> };
 
 /** Adds something that is not in the catalogue. */
-function Bring({ way, folder, onClose, onDone }: BringProps) {
+function Bring({ way, folder, given, onClose, onDone }: BringProps) {
   const [here, setHere] = useState(Boolean(folder));
-  const [address, setAddress] = useState("");
-  const [title, setTitle] = useState("");
+  const [address, setAddress] = useState(given?.address ?? "");
+  const [title, setTitle] = useState(given?.title ?? "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const picks = way === "folder" || way === "zip" || way === "library";

@@ -20,6 +20,8 @@ import atlassian from "./logos/atlassian.svg";
 import canva from "./logos/canva.svg";
 import clickup from "./logos/clickup.svg";
 import context7 from "./logos/context7.svg";
+import googleDocs from "./logos/google-docs.svg";
+import googleDrive from "./logos/google-drive.svg";
 import jira from "./logos/jira.svg";
 import linear from "./logos/linear.svg";
 import monday from "./logos/monday.svg";
@@ -58,12 +60,17 @@ const SERVICES: [string, React.JSX.Element][] = [
   ["monday.com", <Coloured logo={monday} />],
   ["notion.com", <Plain logo={notion} />],
   ["canva.com", <Coloured logo={canva} />],
+  ["docsmcp.googleapis.com", <Coloured logo={googleDocs} />],
+  ["drivemcp.googleapis.com", <Coloured logo={googleDrive} />],
   ["microsoft.com", <Coloured logo={microsoft} />],
   ["context7.com", <Coloured logo={context7} />],
   // DeepWiki is made by Cognition and shows the mark of their Devin.
   ["deepwiki.com", <Coloured logo={cognition} />],
   ["github", <Plain logo={github} />],
 ];
+
+/** Kits around one service. */
+const KITS: Record<string, string> = { "jira-kit": jira, "google-kit": googleDrive };
 
 /** What stands for something in the shop: the logo of the service, or a picture of what the skill does with the logo of who made it. */
 export function Face({ one }: { one: Extension }) {
@@ -74,8 +81,8 @@ export function Face({ one }: { one: Extension }) {
         <Icon name="library" />
       </span>
     );
-  if (one.service || id === "jira-kit") {
-    const logo = one.service ? SERVICES.find(([address]) => one.service!.place.includes(address))?.[1] : <Coloured logo={jira} />;
+  if (one.service || KITS[id]) {
+    const logo = one.service ? SERVICES.find(([address]) => one.service!.place.includes(address))?.[1] : <Coloured logo={KITS[id]!} />;
     return <span className="tile logo">{logo ?? <Plain logo={mcp} />}</span>;
   }
   return (

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Question, Step } from "../api";
+import type { Entry, Question, Step } from "../api";
 import { answerText } from "../logic";
 import { Icon, Spinner } from "../ui";
 
@@ -69,6 +69,25 @@ export function Questions({ questions, onAnswer }: { questions: Question[]; onAn
         {questions.length > 1 && <span className="muted">Câu nào để trống thì AI tự chọn.</span>}
       </div>
     </form>
+  );
+}
+
+type OfferProps = { offer: Extract<Entry, { kind: "offer" }>; onConnect: () => void };
+
+/** A service that the agent thinks would help. Nothing happens unless the user wants it. */
+export function Offer({ offer: { title, address, reason }, onConnect }: OfferProps) {
+  return (
+    <section className="card invite" aria-label={`Kết nối ${title}`}>
+      <Icon name="connect" />
+      <div>
+        <strong>{title}</strong>
+        {reason && <p>{reason}</p>}
+        <span className="muted">{address}</span>
+      </div>
+      <button className="primary" onClick={onConnect}>
+        Kết nối
+      </button>
+    </section>
   );
 }
 

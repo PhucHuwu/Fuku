@@ -54,9 +54,23 @@ pub(crate) struct ServiceOffer {
     pub homepage: String,
     #[serde(default)]
     pub sign_in: bool,
+    /// The service does not let programs register themselves, so the user brings a client.
+    #[serde(default)]
+    pub client: Option<ClientOffer>,
     /// Abilities that only read, where the service does not say so itself.
     #[serde(default)]
     pub reads: Vec<String>,
+}
+
+/// How to use a client. The homepage of the service tells how to get one.
+#[derive(Deserialize)]
+pub(crate) struct ClientOffer {
+    /// Services of the same maker share one.
+    pub id: String,
+    /// What has to be asked for to read.
+    pub scopes: Vec<String>,
+    /// What has to be asked for to change something too.
+    pub write_scopes: Vec<String>,
 }
 
 #[derive(Deserialize)]

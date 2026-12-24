@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{runtime::Handle, time::timeout};
 
-use crate::sign_in::{self, Vault};
+use crate::sign_in::{self, Client, Vault};
 
 const CONNECT: Duration = Duration::from_secs(25);
 const CALL: Duration = Duration::from_secs(120);
@@ -37,8 +37,8 @@ pub enum ServiceError {
     Rejected,
     #[error("Không kết nối được. Hãy kiểm tra địa chỉ và mạng.")]
     Unreachable,
-    #[error("Dịch vụ này không cho Fuku tự đăng ký để đăng nhập.")]
-    NoSignIn,
+    #[error("Dịch vụ này cần mã ứng dụng để đăng nhập.")]
+    NeedsClient,
     #[error("Đăng nhập chưa xong. Hãy thử lại.")]
     SignInFailed,
     #[error("{0}")]
@@ -53,7 +53,7 @@ pub enum Access {
     Open,
     Key(String),
     /// Signed in on the page of the service. Fuku gets a token that it can renew.
-    Account(Arc<dyn Vault>),
+    Account(Arc<dyn Vault>, Option<Client>),
 }
 
 /// Something a service can do.
@@ -93,11 +93,15 @@ impl Service {
         // The newest version that begins in the way that all services know.
         .with_protocol_version(ProtocolVersion::V_2025_11_25);
         let (client, refused) = match access {
-            Access::Account(vault) => {
+            Access::Account(vault, app) => {
                 let mut manager = AuthorizationManager::new(url).await.map_err(explain)?;
                 manager.set_credential_store(sign_in::Store(vault));
                 if !manager.initialize_from_store().await.map_err(explain)? {
                     return Err(ServiceError::NotSignedIn);
+                }
+                if let Some(app) = app {
+                    // Some services only renew a token for a client that shows its secret.
+                    manager.configure_client(app.config()).map_err(explain)?;
                 }
                 manager.get_access_token().await.map_err(explain)?;
                 let transport = StreamableHttpClientTransport::with_client(
@@ -270,7 +274,7 @@ pub(crate) fn explain(error: AuthError) -> ServiceError {
         | AuthError::TokenRefreshRejected(..) => ServiceError::NotSignedIn,
         AuthError::CredentialStoreError(text) => ServiceError::Vault(text),
         AuthError::NoAuthorizationSupport | AuthError::RegistrationFailed(_) => {
-            ServiceError::NoSignIn
+            ServiceError::NeedsClient
         }
         AuthError::HttpError(_) => ServiceError::Unreachable,
         _ => ServiceError::SignInFailed,

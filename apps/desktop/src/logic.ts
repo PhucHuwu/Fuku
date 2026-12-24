@@ -601,3 +601,14 @@ export function withRules(rules: Rule[], more: Rule[]): Rule[] {
   const known = new Set(rules.map(({ text }) => fold(text)));
   return [...rules, ...more.filter(({ text }) => !known.has(fold(text)))];
 }
+
+/** A place on the screen. */
+export type Box = { left: number; top: number; width: number; height: number };
+
+/** The box between two corners, whichever was first. */
+export const spanned = (a: { x: number; y: number }, b: { x: number; y: number }): Box => ({
+  left: Math.min(a.x, b.x),
+  top: Math.min(a.y, b.y),
+  width: Math.abs(a.x - b.x),
+  height: Math.abs(a.y - b.y),
+});

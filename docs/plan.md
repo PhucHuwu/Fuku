@@ -142,6 +142,7 @@ crates/engine         chạy từng engine và đưa công cụ của Fuku cho a
 crates/workspace      dự án, công cụ, kỹ năng, cuộc trò chuyện, xuất Word và Excel
 crates/latex          kiểm tra mã LaTeX và dựng PDF
 crates/diagram        vẽ sơ đồ từ vài dòng chữ
+crates/capture        chụp cửa sổ của Fuku cho chức năng khoanh vùng
 crates/template       tách, dựng, tự kiểm và điền file mẫu
 crates/labelling      cho agent gán nhãn file mẫu
 crates/extensions     kho tiện ích: danh mục, bật tắt theo dự án, kết nối MCP

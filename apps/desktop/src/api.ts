@@ -48,6 +48,8 @@ export type Entry =
   | { kind: "summary"; text: string }
   | ToolEntry
   | { kind: "question"; questions: Question[] }
+  /** A service that the agent thinks would help. */
+  | { kind: "offer"; title: string; address: string; reason: string }
   | { kind: "plan"; steps: Step[] }
   | { kind: "error"; text: string }
   | { kind: "stopped" }
@@ -114,7 +116,20 @@ export type Extension = {
   /** Whether the open project uses it. */
   on: boolean;
   members: string[];
-  service: { place: string; way: "open" | "key" | "account" | "library"; ready: boolean; abilities: Ability[]; allowed: string[] } | null;
+  service: Reachable | null;
+};
+/** A service that is to be connected. */
+export type Offered = { title: string; address: string };
+export type Reachable = {
+  place: string;
+  way: "open" | "key" | "account" | "library";
+  ready: boolean;
+  abilities: Ability[];
+  allowed: string[];
+  /** The client the user has to bring. With `shared`, Fuku knows what to ask for with it. */
+  client: { kept: boolean; shared: boolean } | null;
+  /** Whether to ask for the right to change something too. */
+  writes: boolean;
 };
 export type Ability = { name: string; title: string; description: string; reads: boolean };
 export type Added = { keys: string[]; titles: string[]; left_out: string[] };
@@ -212,6 +227,8 @@ export const api = {
   attach: (folder: string, file: string) => invoke<string>("attach", { folder, file }),
   /** The address of a picture of the project. */
   picture: (folder: string, path: string) => invoke<string>("picture", { folder, path }),
+  /** What the window shows, as PNG in Base64. */
+  capture: () => invoke<string>("capture"),
   pastePicture: (folder: string, name: string, data: string) => invoke<string>("paste_picture", { folder, name, data }),
   document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
   previewDocument: (folder: string, name: string, version: number | null) => invoke<Preview>("preview_document", { folder, name, version }),
@@ -258,8 +275,10 @@ export const api = {
   switchExtension: (key: string, folder: string | null, on: boolean) => invoke<void>("switch_extension", { key, folder, on }),
   removeExtension: (key: string) => invoke<void>("remove_extension", { key }),
   connectService: (id: string, key: string | null) => invoke<"ready" | "locked">("connect_service", { id, key }),
-  /** Waits for the user in the browser. False when they cancelled. */
-  signInService: (id: string) => invoke<boolean>("sign_in_service", { id }),
+  /** Waits for the user in the browser. Some services only take a client that the user has made there. */
+  signInService: (id: string) => invoke<"done" | "cancelled" | "needs-client">("sign_in_service", { id }),
+  bringClient: (id: string, client: string, secret: string) => invoke<void>("bring_client", { id, client, secret }),
+  letServiceWrite: (id: string, writes: boolean) => invoke<void>("let_service_write", { id, writes }),
   allowAbility: (id: string, ability: string, allowed: boolean) => invoke<void>("allow_ability", { id, ability, allowed }),
   openExtension: (key: string) => invoke<void>("open_extension", { key }),
   preferences: () => invoke<Preferences>("preferences"),
