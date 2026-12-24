@@ -4,10 +4,16 @@ use serde_json::Value;
 /// What an answer took.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Usage {
+    /// The one that answered. Only Claude Code tells.
+    pub model: String,
     /// Tokens the model has read, also those it had read before.
     pub input: u64,
+    /// The part of `input` that the server still knew from the call before. It costs much less.
+    pub cached: u64,
     /// Tokens the model has written.
     pub output: u64,
+    /// How often the model was called. It reads everything again after each use of a tool. Only Claude Code tells.
+    pub calls: u64,
     /// How much of the account's plan is used up. Only Claude Code tells.
     pub limits: Vec<Limit>,
     /// How full the model's memory is after the answer.

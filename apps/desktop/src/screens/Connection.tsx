@@ -7,6 +7,7 @@ import { Delete, Icon, Menu, Problem, Spinner, type IconName } from "../ui";
 const OTHER = "Máy chủ khác";
 const CLAUDE: Connection = { kind: "claude", model: null };
 const CHATGPT: Connection = { kind: "chatgpt", model: null, limits: UNKNOWN };
+const FREE: Connection = { kind: "free", model: null, limits: UNKNOWN };
 const POLL = 2500;
 
 type Props = { connections: Connection[]; services: Service[]; onChange: () => Promise<void>; onDone?: () => void };
@@ -105,7 +106,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
   const claude = found?.claude;
 
   return (
-    <main className="page narrow">
+    <div className="page narrow">
       <header>
         <h1>Kết nối AI</h1>
         <p className="lead">Fuku dùng tài khoản AI của chính bạn. Tài liệu bạn đưa vào chỉ được gửi tới dịch vụ bạn chọn ở đây.</p>
@@ -210,6 +211,13 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
               "Cần gói Plus hoặc Pro, tài khoản miễn phí không dùng được. Đăng nhập trên trang của OpenAI, Fuku không thấy mật khẩu.",
               <button onClick={() => void signInToChatGpt()}>Đăng nhập</button>,
             )}
+          {!known(FREE) &&
+            way(
+              "talk",
+              "Model miễn phí của OpenCode",
+              "Không cần tài khoản hay khóa. Mỗi ngày có giới hạn lượt dùng. Nhà cung cấp có thể lưu nội dung bạn gửi để cải thiện model, nên đừng dùng cho tài liệu mật.",
+              <button onClick={() => void attempt("", () => connect(FREE))}>Dùng thử</button>,
+            )}
           {found?.servers.map((server) => {
             const local: Connection = { kind: "server", api: "openai-chat", url: server.url, model: "", limits: UNKNOWN };
             const model = server.models.find((model) => model.suggested) ?? server.models[0]!;
@@ -229,7 +237,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
           <button onClick={onDone}>Quay lại</button>
         </div>
       )}
-    </main>
+    </div>
   );
 }
 

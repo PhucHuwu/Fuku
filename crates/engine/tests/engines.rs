@@ -14,8 +14,8 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fake_model::{FakeModel, KEY, Step};
 use fuku_engine::{
     Answer, ChatGpt, ClaudeState, Effort, Engine, EngineError, ModelLimits, News, Options, Picture,
-    Protocol, Provider, Session, Tool, check_connection, claude_state, find_engine, install_claude,
-    list_models,
+    Protocol, Provider, Session, Tool, check_connection, claude_state, find_engine, free_models,
+    install_claude, list_models,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -67,6 +67,7 @@ impl Machine {
                 .join("Đặc tả yêu cầu"),
             state_dir: self.root.path().join("home"),
             provider,
+            free: false,
         }
     }
 
@@ -395,6 +396,10 @@ async fn shows_pictures(engine: Engine, protocol: Protocol) {
     session.ask("Xem ảnh.").await.unwrap();
     let usage = session.usage();
     assert!(usage.input > 0 && usage.output > 0, "{usage:?}");
+    assert!(usage.cached <= usage.input, "{usage:?}");
+    // Once to use the tool and once to answer.
+    let calls = if engine == Engine::Claude { 2 } else { 0 };
+    assert_eq!(usage.calls, calls, "{usage:?}");
     // Codex does not tell.
     let told = usage.context.is_some_and(|context| context.used > 0);
     assert!(told || engine == Engine::Codex, "{usage:?}");
@@ -421,8 +426,8 @@ async fn respects_the_model(protocol: Protocol) {
         .unwrap();
     let mut told = None;
     let news = |news: News| {
-        if let News::Context(context) = news {
-            told = Some(context);
+        if let News::Usage(usage) = news {
+            told = usage.context;
         }
     };
     session.chat("Chào.", news).await.unwrap();
@@ -453,8 +458,8 @@ async fn tells_how_much_fits(engine: Engine, protocol: Protocol) {
     let mut session = Session::open(options, vec![]).await.unwrap();
     let mut told = None;
     let news = |news: News| {
-        if let News::Context(context) = news {
-            told = Some(context);
+        if let News::Usage(usage) = news {
+            told = usage.context;
         }
     };
     session.chat("Chào.", news).await.unwrap();
@@ -541,6 +546,7 @@ async fn explains_which_servers_an_engine_can_use() {
         work_dir: "unused".into(),
         state_dir: "unused".into(),
         provider: Some(provider),
+        free: false,
     };
     let error = Session::open(options, vec![]).await.err().unwrap();
     assert_eq!(
@@ -560,6 +566,7 @@ async fn explains_that_an_engine_is_missing() {
         work_dir: folder.path().join("w"),
         state_dir: folder.path().join("s"),
         provider: None,
+        free: false,
     };
     assert_eq!(
         Session::open(options, vec![]).await.err(),
@@ -609,12 +616,30 @@ async fn claude_code_can_be_installed() {
         work_dir: home.path().join("work"),
         state_dir: home.path().join("state"),
         provider: None,
+        free: false,
     };
     let state = claude_state(&options).await;
     assert_ne!(state, ClaudeState::Missing);
 }
 
 /// The whole sign-in needs an account. This goes as far as the page where the user would sign in.
+/// Needs opencode.ai, and nothing but free models may be used even then.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the real engines"]
+async fn free_models_are_offered_only_on_request() {
+    let machine = Machine::new();
+    let mut options = machine.options(Engine::OpenCode, None);
+    let tools = || vec![save_section(&Saved::default())];
+    assert_eq!(free_models(&options).await, Ok(Vec::new()));
+    options.free = true;
+    let models = free_models(&options).await.unwrap();
+    println!("{models:#?}");
+    match Session::open(options, tools()).await {
+        Ok(session) => session.close().await,
+        Err(error) => assert_eq!((error, models.len()), (EngineError::NoFreeModels, 0)),
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs the real engines"]
 async fn a_chatgpt_sign_in_can_be_started_and_cancelled() {

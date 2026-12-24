@@ -5,14 +5,13 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use fuku_engine::Context;
 use regex::Regex;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{Deleted, Kind, Result, Trash, files::fold, pictures::is_picture};
+use crate::{Deleted, Kind, Memory, Result, Trash, files::fold, pictures::is_picture};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Conversation {
@@ -26,7 +25,7 @@ pub struct Conversation {
     pub entries: Vec<Entry>,
     /// How full the model's memory was after the last answer.
     #[serde(default)]
-    pub context: Option<Context>,
+    pub context: Option<Memory>,
     /// What the user has taken back and may still want again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reverted: Option<Reverted>,
@@ -40,7 +39,7 @@ pub struct Reverted {
     pub documents: Vec<Undone>,
     /// How much the model had in mind.
     #[serde(default)]
-    pub context: Option<Context>,
+    pub context: Option<Memory>,
 }
 
 /// A document as it was before the user went back.
@@ -94,6 +93,23 @@ pub enum Entry {
         text: String,
     },
     Stopped,
+    /// What the answer before it has taken.
+    Usage(Spent),
+}
+
+/// What one answer has taken, in tokens.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Spent {
+    pub model: String,
+    /// All that the model has read, over and over with each use of a tool.
+    pub input: u64,
+    /// The part of `input` that the server still knew.
+    pub cached: u64,
+    pub output: u64,
+    /// How often the model was called, or 0 when nobody has told.
+    pub calls: u64,
+    pub seconds: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -140,7 +156,7 @@ pub enum Event {
         name: String,
     },
     Context {
-        context: Context,
+        context: Memory,
     },
     /// The agent sums up the conversation, which takes a while.
     Compacting,
@@ -176,7 +192,7 @@ impl Conversation {
                     None => self.entries.push(entry.clone()),
                 }
             }
-            Event::Context { context } => self.context = Some(*context),
+            Event::Context { context } => self.context = Some(context.clone()),
             Event::Document { .. } | Event::Compacting => {}
         }
         if let Event::Entry {

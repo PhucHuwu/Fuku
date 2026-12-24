@@ -11,8 +11,10 @@ use crate::{
 const ENGINE: Engine = Engine::Codex;
 const PROVIDER: &str = "fuku-custom";
 /// Side tools that could act outside Fuku. The read-only sandbox is the second line of defence.
-const DISABLED_FEATURES: [&str; 7] = [
+const DISABLED_FEATURES: [&str; 8] = [
     "shell_tool",
+    // Would write all environment variables, and with them the user's key, to a file.
+    "shell_snapshot",
     "unified_exec",
     "multi_agent",
     "goals",
@@ -33,6 +35,8 @@ impl Codex {
         // Codex gets a home of its own, so nothing from the user's own setup applies. The user signs in there once.
         let home = options.state_dir.join(".codex");
         fs::create_dir_all(&home).map_err(|error| options.failed(error))?;
+        // Earlier versions of Fuku may have left some, see `DISABLED_FEATURES`.
+        let _ = fs::remove_dir_all(home.join("shell_snapshots"));
         Ok(Self {
             home,
             conversation: None,
@@ -131,6 +135,7 @@ impl Codex {
                 Some("turn.completed") => {
                     let count = |name| event["usage"][name].as_u64().unwrap_or_default();
                     self.usage.input = count("input_tokens");
+                    self.usage.cached = count("cached_input_tokens");
                     self.usage.output = count("output_tokens");
                     break;
                 }

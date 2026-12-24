@@ -7,14 +7,16 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use fuku_engine::{Effort, Usage};
+use fuku_engine::{Context, Effort};
+use fuku_workspace::{Look, Spent, User};
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "preferences.json";
 const USAGE: &str = "usage.jsonl";
 /// The user interface shows no more than this.
-const SHOWN: u64 = 31 * 24 * 60 * 60;
+const SHOWN: u64 = 366 * 24 * 60 * 60;
 const LONGEST: usize = 5000;
+const LONGEST_HEADER: usize = 120;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -24,6 +26,38 @@ pub struct Preferences {
     pub about: About,
     /// Whether a long conversation is summed up before the model runs out of room.
     pub compact: bool,
+    /// How full the model's memory is then, in percent.
+    pub compact_at: u64,
+    pub length: Length,
+    pub doubt: Doubt,
+    /// Whether the agent ends each piece of work by checking the document.
+    pub check: bool,
+    /// Whether the computer stays awake while the agent works.
+    pub awake: bool,
+    /// Files and folders that no agent may see, in any project.
+    pub private: Vec<String>,
+    /// How exported Word files look.
+    pub word: Look,
+}
+
+/// How much the agent says in the chat.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Length {
+    Short,
+    #[default]
+    Usual,
+    Long,
+}
+
+/// What the agent does when something is not clear.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Doubt {
+    Ask,
+    #[default]
+    Usual,
+    Assume,
 }
 
 impl Default for Preferences {
@@ -32,6 +66,13 @@ impl Default for Preferences {
             effort: None,
             about: About::default(),
             compact: true,
+            compact_at: 80,
+            length: Length::default(),
+            doubt: Doubt::default(),
+            check: false,
+            awake: true,
+            private: Vec::new(),
+            word: Look::default(),
         }
     }
 }
@@ -56,10 +97,54 @@ impl Preferences {
         if self.about.text().chars().count() > LONGEST {
             return Err(format!("Phần giới thiệu dài quá {LONGEST} chữ."));
         }
+        if self.word.header.chars().count() > LONGEST_HEADER {
+            return Err(format!("Dòng đầu trang dài quá {LONGEST_HEADER} chữ."));
+        }
         let data = serde_json::to_vec_pretty(self).map_err(|error| error.to_string())?;
         fs::create_dir_all(folder)
             .and_then(|()| fs::write(folder.join(FILE), data))
             .map_err(|error| format!("Không lưu được cài đặt: {error}"))
+    }
+
+    /// From here on it is better to sum up than to wait until something is cut off.
+    pub fn is_nearly_full(&self, context: Context) -> bool {
+        let at = self.compact_at.clamp(30, 95);
+        context
+            .size
+            .is_some_and(|size| context.used * 100 >= size * at)
+    }
+
+    /// What the agent has to know in every project.
+    pub fn user(&self) -> User {
+        let length = match self.length {
+            Length::Short => {
+                "- Trả lời trong khung chat thật ngắn: nhiều nhất 3 câu, chỉ nêu kết quả và điều cần xác nhận."
+            }
+            Length::Usual => "",
+            Length::Long => {
+                "- Trả lời trong khung chat chi tiết: nêu đã làm gì, dựa vào nguồn nào, vì sao chọn cách đó và nên làm gì tiếp."
+            }
+        };
+        let doubt = match self.doubt {
+            Doubt::Ask => {
+                "- Còn điểm nào chưa rõ, kể cả điểm nhỏ, thì hỏi bằng ask_user trước khi viết, không tự giả định."
+            }
+            Doubt::Usual => "",
+            Doubt::Assume => {
+                "- Không dừng lại để hỏi. Điểm chưa rõ thì chọn phương án hợp lý nhất, ghi \"(Giả định, cần xác nhận)\" trong tài liệu và liệt kê các giả định khi trả lời."
+            }
+        };
+        let check = if self.check {
+            "- Viết hoặc sửa xong tài liệu nào cũng chạy check_document cho tài liệu đó và sửa lỗi trước khi báo xong."
+        } else {
+            ""
+        };
+        let rules = [length, doubt, check].into_iter();
+        let rules: Vec<&str> = rules.filter(|rule| !rule.is_empty()).collect();
+        User {
+            about: self.about.text(),
+            rules: rules.join("\n"),
+        }
     }
 }
 
@@ -85,8 +170,11 @@ impl About {
 pub struct Taken {
     /// Seconds since 1970.
     pub time: u64,
-    pub input: u64,
-    pub output: u64,
+    /// Name of its folder. Earlier versions did not keep this.
+    #[serde(default)]
+    pub project: String,
+    #[serde(flatten)]
+    pub spent: Spent,
 }
 
 fn now() -> u64 {
@@ -94,11 +182,11 @@ fn now() -> u64 {
 }
 
 /// A missing entry harms nobody, so problems are not reported.
-pub fn note(folder: &Path, usage: &Usage) {
+pub fn note(folder: &Path, project: &str, spent: &Spent) {
     let taken = Taken {
         time: now(),
-        input: usage.input,
-        output: usage.output,
+        project: project.into(),
+        spent: spent.clone(),
     };
     let Ok(line) = serde_json::to_string(&taken) else {
         return;
@@ -145,6 +233,7 @@ mod tests {
                 ..About::default()
             },
             compact: false,
+            ..Preferences::default()
         };
         preferences.save(folder.path()).unwrap();
         assert_eq!(Preferences::load(folder.path()), preferences);
@@ -154,18 +243,45 @@ mod tests {
     }
 
     #[test]
+    fn choices_become_rules_for_the_agent() {
+        let mut preferences = Preferences::default();
+        assert_eq!(preferences.user().rules, "");
+        preferences.length = Length::Short;
+        preferences.doubt = Doubt::Assume;
+        preferences.check = true;
+        let rules = preferences.user().rules;
+        assert_eq!(rules.lines().count(), 3);
+        assert!(rules.contains("Không dừng lại để hỏi"));
+        let context = |used, size| Context { used, size };
+        assert!(preferences.is_nearly_full(context(80, Some(100))));
+        assert!(!preferences.is_nearly_full(context(79, Some(100))));
+        assert!(!preferences.is_nearly_full(context(1_000_000, None)));
+        preferences.compact_at = 60;
+        assert!(preferences.is_nearly_full(context(60, Some(100))));
+    }
+
+    #[test]
     fn old_answers_are_not_shown() {
         let folder = tempfile::tempdir().unwrap();
         let old = "{\"time\":1,\"input\":1,\"output\":1}\nbroken\n";
-        fs::write(folder.path().join(USAGE), old).unwrap();
-        let usage = Usage {
+        let recent = format!("{{\"time\":{},\"input\":7,\"output\":2}}\n", now() - 60);
+        fs::write(folder.path().join(USAGE), old.to_string() + &recent).unwrap();
+        let spent = Spent {
+            model: "opus".into(),
             input: 20,
+            cached: 15,
             output: 5,
-            ..Usage::default()
+            ..Spent::default()
         };
-        note(folder.path(), &usage);
+        note(folder.path(), "Phòng khám", &spent);
         let taken = taken(folder.path());
-        assert_eq!((taken.len(), taken[0].input, taken[0].output), (1, 20, 5));
+        assert_eq!(taken.len(), 2);
+        // Kept by an earlier version.
+        assert_eq!((taken[0].spent.input, &taken[0].spent.model[..]), (7, ""));
+        assert_eq!(
+            (&taken[1].project[..], &taken[1].spent),
+            ("Phòng khám", &spent)
+        );
         forget_taken(folder.path()).unwrap();
         forget_taken(folder.path()).unwrap();
         assert_eq!(super::taken(folder.path()), []);

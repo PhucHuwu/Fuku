@@ -98,6 +98,33 @@ impl Tool {
     }
 }
 
+impl Tool {
+    pub fn name(&self) -> &str {
+        &self.definition.name
+    }
+
+    /// What the model reads about the tool before it uses any.
+    pub fn declaration(&self) -> String {
+        serde_json::to_string(&self.definition).unwrap_or_default()
+    }
+
+    /// Also tells `see` what the agent asked for and got.
+    pub fn watched(
+        self,
+        see: impl Fn(&Value, &Result<Answer, String>) + Send + Sync + 'static,
+    ) -> Self {
+        let run = self.run;
+        Self {
+            definition: self.definition,
+            run: Box::new(move |input| {
+                let result = run(input.clone());
+                see(&input, &result);
+                result
+            }),
+        }
+    }
+}
+
 /// Serves the tools to one session, on this machine only. Dropping it stops the server.
 pub(crate) struct ToolServer {
     pub url: String,

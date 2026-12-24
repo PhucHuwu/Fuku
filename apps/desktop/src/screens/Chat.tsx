@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   api,
   type Change,
@@ -11,10 +11,11 @@ import {
   type Role,
   type Service,
   type Skill,
+  type Spent,
   type ToolEntry,
   type Usage,
 } from "../api";
-import { blocks, fileName, follow, isPicture, summary, warning, written, type Block } from "../logic";
+import { blocks, fileName, follow, isPicture, lasted, recent, spentIn, summary, tokens, total, warning, written, type Block } from "../logic";
 import { keepRequest, loadRequests, loadSettings } from "../settings";
 import { copy, copyRich, Dialog, FileIcon, Icon, Picture, Problem, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
 import { Plan, Questions } from "./Cards";
@@ -52,6 +53,9 @@ export type Props = {
   onConnection: (connection: Connection) => void;
   onEffort: (effort: Effort | null) => void;
   onEngine: () => void;
+  /** Opens the list where models are turned on and off. */
+  onModels: () => void;
+  onUsage: () => void;
   onDraft: (change: (draft: Draft) => Draft) => void;
   /** `rewind` is the entry of an earlier message to replace. While the AI is busy the message waits. */
   onSend: (message: Sent, rewind: number | null) => Promise<void>;
@@ -119,7 +123,7 @@ export function Chat(props: Props) {
   useEffect(() => {
     if (!running) api.usage().then(setUsage, () => undefined);
   }, [running]);
-  const near = usage && warning(usage.limits);
+  const near = usage && (warning(usage.limits) ?? overBudget(usage));
   const send = async (message: Draft, rewind: number | null = null) => {
     if (!message.text.trim() || sending || (running && rewind !== null)) return;
     setSending(true);
@@ -259,6 +263,7 @@ export function Chat(props: Props) {
         sending={sending}
         context={view?.conversation.context ?? null}
         limits={usage?.limits ?? []}
+        spent={spentIn(view?.conversation.entries ?? [])}
         onCompact={() => void attempt(() => api.compact(folder, id!))}
         onProblem={setProblem}
         onSend={() => void send(draft)}
@@ -275,6 +280,13 @@ export function Chat(props: Props) {
       {!id && <Starts skills={skills} onPick={pick} />}
     </div>
   );
+}
+
+/** Tells when more was taken today than the user wants. */
+function overBudget({ answers }: Usage): string | null {
+  const { budget } = loadSettings();
+  const { input, output } = total(recent(answers, 1));
+  return budget > 0 && input + output >= budget ? `Hôm nay đã dùng ${tokens(input + output)} token, quá mức ${tokens(budget)} bạn đặt.` : null;
 }
 
 function Starts({ skills, onPick }: { skills: Skill[]; onPick: (skill: Skill) => void }) {
@@ -339,6 +351,7 @@ function Messages({ view, onShow, onAgain, onAnswer, onRevert, onFork, onQuote, 
             <Answer
               key={index}
               text={block.text}
+              spent={block.spent}
               busy={view.running && block === last}
               onShow={onShow}
               onQuote={onQuote}
@@ -349,7 +362,14 @@ function Messages({ view, onShow, onAgain, onAnswer, onRevert, onFork, onQuote, 
             />
           );
         }
-        if (block.kind !== "user") return <Message key={index} block={block} onShow={onShow} />;
+        if (block.kind !== "user") {
+          return (
+            <Fragment key={index}>
+              <Message block={block} onShow={onShow} />
+              {block.spent && <Took spent={block.spent} />}
+            </Fragment>
+          );
+        }
         return (
           <Asked
             key={index}
@@ -512,8 +532,27 @@ function KeepRequest({ text }: { text: string }) {
   );
 }
 
+/** What an answer has taken. */
+function Took({ spent }: { spent: Spent }) {
+  if (!loadSettings().spent) return null;
+  const { model, input, cached, output, calls, seconds } = spent;
+  const more = [
+    model && `Model: ${model}`,
+    `Đọc vào: ${tokens(input)} token${cached ? `, trong đó ${tokens(cached)} là đọc lại (rẻ hơn)` : ""}`,
+    `Viết ra: ${tokens(output)} token, gồm phần suy nghĩ`,
+    calls > 0 && `Số lượt gọi model: ${calls}. Mỗi lượt AI đọc lại toàn bộ ngữ cảnh.`,
+  ];
+  return (
+    <small className="took" title={more.filter(Boolean).join("\n")}>
+      Đọc {tokens(input)}, viết {tokens(output)} token{seconds > 0 && ` trong ${lasted(seconds)}`}
+    </small>
+  );
+}
+
 type AnswerProps = {
   text: string;
+  /** Missing until the answer is complete. */
+  spent?: Spent;
   busy: boolean;
   onShow: (shown: Shown) => void;
   onQuote: (text: string) => void;
@@ -525,7 +564,7 @@ type AnswerProps = {
   onRevert?: () => void;
 };
 
-function Answer({ text, busy, onShow, onQuote, onKeep, onFork, onAgain, onRevert }: AnswerProps) {
+function Answer({ text, spent, busy, onShow, onQuote, onKeep, onFork, onAgain, onRevert }: AnswerProps) {
   const rich = useRef<HTMLDivElement>(null);
   const [openMenu, menu] = useContextMenu("Việc với câu trả lời", (at) => [
     ...forMarked(selected(at), onQuote),
@@ -556,6 +595,7 @@ function Answer({ text, busy, onShow, onQuote, onKeep, onFork, onAgain, onRevert
               <Icon name="retry" />
             </button>
           )}
+          {spent && <Took spent={spent} />}
         </div>
       )}
     </div>

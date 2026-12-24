@@ -9,7 +9,7 @@ use std::{
 };
 
 use fuku_engine::{News, Options};
-use fuku_workspace::{Chat, Entry, Event, Latex, Message, Project, Skills, State};
+use fuku_workspace::{Chat, Entry, Event, Latex, Message, Portion, Project, Skills, State, User};
 
 use crate::Outcome;
 
@@ -55,7 +55,15 @@ pub async fn run(
         };
         println!("\n  [{:>4}s] {line}", start.elapsed().as_secs());
     };
-    let mut chat = Chat::open(options, Arc::clone(&project), skills, &[], "", report).await?;
+    let mut chat = Chat::open(
+        options,
+        Arc::clone(&project),
+        skills,
+        &[],
+        &User::default(),
+        report,
+    )
+    .await?;
     for text in messages {
         println!("\n> {text}\n");
         project.documents.next_turn();
@@ -75,11 +83,25 @@ pub async fn run(
     }
     let used = chat.usage().clone();
     println!(
-        "\nTokens: {} read, {} written, {} s.",
+        "\nTokens: {} read ({} cached, {} calls), {} written, {} s.",
         used.input,
+        used.cached,
+        used.calls,
         used.output,
         start.elapsed().as_secs()
     );
+    if let Some(context) = used.context {
+        let memory = chat.mind().view(context);
+        println!("In mind: {} of {:?}", context.used, context.size);
+        for Portion {
+            part,
+            tokens,
+            names,
+        } in memory.parts
+        {
+            println!("  {part:?}: {tokens} {names:?}");
+        }
+    }
     for limit in used.limits {
         println!(
             "{:.0}% of the plan used ({:?}).",

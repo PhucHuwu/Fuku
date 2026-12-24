@@ -1,6 +1,6 @@
 # Giai đoạn 1 – Trò chuyện để tạo tài liệu
 
-Cập nhật: 23/12/2026
+Cập nhật: 24/12/2026
 
 ## Đã làm
 
@@ -9,7 +9,10 @@ Cập nhật: 23/12/2026
 | Bộ cài Windows | Cài cho riêng người dùng, không cần quyền admin. OpenCode đi kèm sẵn |
 | Kết nối AI | Claude: Fuku tự cài Claude Code nếu máy chưa có, rồi mở cửa sổ của Claude Code để đăng nhập. ChatGPT: đăng nhập trên trang của OpenAI, cần gói Plus hoặc Pro. Khóa API: dán khóa, Fuku tự nhận ra dịch vụ và tự chọn model. Ollama, LM Studio trên máy: tự tìm thấy, bấm là dùng. Máy chủ riêng: chỉ cần địa chỉ. Giữ được nhiều tài khoản, đổi ngay ở ô nhập |
 | Model, mức suy nghĩ | Danh sách model tải từ chính dịch vụ, bỏ các model không trò chuyện được. Chỉ hiện những mức suy nghĩ mà model có |
-| Ngữ cảnh | Vòng tròn ở ô nhập cho biết model đang nhớ bao nhiêu token. Đầy 80% thì AI tự tóm tắt phần cũ để làm tiếp, hoặc bấm để thu gọn ngay. Tin nhắn cũ vẫn xem được |
+| Ngữ cảnh | Vòng tròn ở ô nhập cho biết model đang nhớ bao nhiêu token. Bấm vào thấy gồm những gì (file, tài liệu, kỹ năng, mô tả công cụ…), từng file tốn bao nhiêu, cả cuộc trò chuyện đã tốn bao nhiêu. Phần chia này do Fuku ước tính. Đầy 80% (đổi được) thì AI tự tóm tắt phần cũ, hoặc bấm để thu gọn ngay. Tin nhắn cũ vẫn xem được |
+| Mức sử dụng | Token đọc mới, đọc lại và viết ra dưới từng câu trả lời; biểu đồ theo ngày, tuần, tháng; chia theo model và dự án; 5 câu trả lời tốn nhất; chi phí theo giá người dùng nhập; cảnh báo khi vượt mức trong ngày; xuất CSV |
+| Bật, tắt model | Mỗi AI đang dùng có danh sách model với nút bật tắt. Model đã tắt không hiện khi đổi AI |
+| Model miễn phí | Dùng model miễn phí của OpenCode mà không cần tài khoản. Fuku nhắc rằng nhà cung cấp có thể lưu nội dung gửi đi |
 | Chuột phải | Trên tin nhắn: sao chép, sửa và gửi lại, gửi lại, quay lại trước tin nhắn, rẽ nhánh, lưu để dùng lại. Trên câu trả lời: sao chép (giữ định dạng khi dán vào Word), trích dẫn, trả lời lại, rẽ nhánh, lưu thành tài liệu. Có menu riêng cho cuộc trò chuyện và tài liệu |
 | Quay lại | Đưa cuộc trò chuyện, và nếu muốn thì cả tài liệu, về lúc trước một tin nhắn. Hiện trước tài liệu nào sẽ đổi. Hoàn tác được tới khi gửi tin nhắn mới |
 | Dự án | Mở một thư mục. AI xem được Word, Excel, PDF, ảnh, file chữ và mã nguồn trong đó, không đọc file mật khẩu và không sửa file gốc |
@@ -31,7 +34,7 @@ Cập nhật: 23/12/2026
 | Dữ liệu test | Giá trị quanh giới hạn của từng trường (số, chữ, dãy số, ngày, giờ) và tổ hợp điều kiện: mọi tổ hợp cho bảng quyết định, hoặc phủ mọi cặp với ít dòng. Fuku tính bằng code rồi ghi thẳng vào Excel, AI chỉ khai báo giới hạn và điều kiện |
 | Kỹ năng | 19 kỹ năng có sẵn cho BA và Tester; thêm từ thư mục, file .zip hoặc từ tài liệu mẫu; gửi kỹ năng của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
 | Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ lệch với tài liệu hoặc lệch nhau, SRS còn thiếu mục nào, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
-| Cài đặt | Màu nền, cỡ chữ, mở lại dự án gần nhất, báo khi AI làm xong (nhấp nháy, phát tiếng), phím gửi, tự mở tài liệu AI đang viết, hiện sẵn từng bước, mức suy nghĩ, tự thu gọn hội thoại, mức sử dụng AI, chế độ chuyên nghiệp cho dự án mới, xuất kèm nguồn, thư mục xuất, mở file sau khi xuất, thông tin về bạn, mở thư mục dữ liệu, chuyển cài đặt sang máy khác, đặt lại, phiên bản, phím tắt |
+| Cài đặt | Trang riêng có 12 mục và ô tìm. Ứng dụng: màu nền, màu nhấn, cỡ chữ, giảm chuyển động, báo khi AI làm xong, giữ máy thức, đổi phím tắt. Trò chuyện: phím gửi, xếp hàng hoặc dừng để gửi ngay, kiểm tra chính tả. AI: mức suy nghĩ, độ dài câu trả lời, khi chưa rõ thì hỏi hay giả định, tự kiểm tra sau khi viết, ngưỡng thu gọn. Tài liệu: phông, cỡ chữ, giãn dòng, lề, số trang của file Word, tên file xuất. Riêng tư: file AI không được xem. Xuất, nhập và đặt lại cài đặt |
 
 ## Đã thử
 
@@ -93,6 +96,7 @@ Thử lại: `fuku chat evals/library "Viết SRS cho dự án này"`.
 ## Chưa thử
 
 - **Chất lượng với engine khác Claude Code**, và khi chạy lặp lại nhiều lần.
+- Model miễn phí của OpenCode trả lời thật. Đã tới được máy chủ của họ và nhận đúng thông báo hết lượt miễn phí của mạng máy thử; OpenCode gốc cũng bị từ chối như vậy.
 - Đăng nhập ChatGPT và Claude thật trong ứng dụng trên Windows, gồm cả lúc Fuku tự cài Claude Code rồi mở cửa sổ đăng nhập.
 - Khóa API thật của từng dịch vụ, Ollama và LM Studio thật. Mới thử với máy chủ giả lập theo đúng tài liệu của họ.
 - Tài liệu thật của công ty và dự án có rất nhiều file.

@@ -2,7 +2,7 @@ import { askWhere, loadSettings } from "../settings";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { api, type Comment, type Document, type Reading } from "../api";
 import { Ask } from "../Diagram";
-import { fileName, isPicture, sheets, splitName } from "../logic";
+import { exportName, fileName, isPicture, sheets, splitName } from "../logic";
 import { FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, type Item } from "../ui";
 import { Comments, Sources, useMarks } from "./Notices";
 import { Pdf } from "./Pdf";
@@ -93,7 +93,8 @@ function DocumentView({ folder, shown, documents, change, onChange, onShow, onQu
   const withSources = loadSettings().sources;
   const exportIt = (sources: boolean) =>
     attempt(async () => {
-      const file = await askWhere(name, KINDS[end]!);
+      const called = exportName(loadSettings().exportName, name, version ?? document?.latest ?? 1, fileName(folder));
+      const file = await askWhere(called, KINDS[end]!);
       if (!file) return;
       await api.exportDocument(folder, name, version, sources, file);
       setExported(file);

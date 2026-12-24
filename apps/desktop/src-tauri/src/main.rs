@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod awake;
 mod commands;
 mod connection;
 mod desk;
@@ -120,6 +121,7 @@ fn main() {
             commands::save_preferences,
             commands::usage,
             commands::forget_usage,
+            commands::save_table,
             commands::about_app,
             commands::open_folder,
             commands::export_settings,

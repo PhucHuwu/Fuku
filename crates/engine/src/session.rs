@@ -13,16 +13,17 @@ use serde::Deserialize;
 use tokio::process::Command;
 
 use crate::{
-    Context, Effort, Engine, EngineError, Provider, Result, Tool, Usage, claude::Claude,
-    codex::Codex, environment::base_environment, opencode::OpenCode, tools::ToolServer,
+    Effort, Engine, EngineError, Provider, Result, Tool, Usage, claude::Claude, codex::Codex,
+    environment::base_environment, opencode::OpenCode, tools::ToolServer,
 };
 
 /// What there is to tell while the agent answers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum News<'a> {
     /// The next words.
     Text(&'a str),
-    Context(Context),
+    /// What the answer has taken until now, each time the model stops to use a tool and at the end.
+    Usage(&'a Usage),
 }
 
 pub(crate) type Said<'a> = dyn FnMut(News) + Send + 'a;
@@ -43,6 +44,8 @@ pub struct Options {
     pub effort: Option<Effort>,
     /// When missing, the account signed in to the engine is used.
     pub provider: Option<Provider>,
+    /// Use the models that OpenCode gives away without an account, whose providers may keep what they are sent.
+    pub free: bool,
 }
 
 impl Options {
@@ -85,6 +88,8 @@ impl Options {
     fn clarify(&self, error: EngineError) -> EngineError {
         if self.provider.is_some() && matches!(error, EngineError::NotSignedIn(_)) {
             EngineError::Rejected
+        } else if self.free && error == EngineError::LimitReached {
+            EngineError::FreeLimitReached
         } else {
             error
         }

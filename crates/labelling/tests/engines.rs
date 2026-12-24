@@ -41,6 +41,7 @@ async fn run(
         work_dir: folder.path().join("work"),
         state_dir: folder.path().join("state"),
         provider: Some(model.provider(protocol)),
+        free: false,
     };
     let sample = std::fs::read(root().join("fixtures").join(SAMPLE)).unwrap();
     let seen = Arc::<Mutex<Vec<Progress>>>::default();

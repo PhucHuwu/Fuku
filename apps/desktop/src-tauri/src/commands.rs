@@ -765,8 +765,7 @@ pub fn preferences(desk: OnDesk) -> Preferences {
 #[tauri::command]
 pub fn save_preferences(desk: OnDesk, preferences: Preferences) -> Answer {
     preferences.save(&desk.data)?;
-    // The next message starts an agent that knows them.
-    desk.forget();
+    desk.configure(&preferences);
     Ok(())
 }
 
@@ -789,6 +788,12 @@ pub fn usage(desk: OnDesk) -> UsageView {
 #[tauri::command]
 pub fn forget_usage(desk: OnDesk) -> Answer {
     preferences::forget_taken(&desk.data)
+}
+
+/// Writes a table for Excel, which only takes the mark at the beginning for a sign of UTF-8.
+#[tauri::command]
+pub fn save_table(file: PathBuf, text: String) -> Answer {
+    write(&file, format!("\u{feff}{text}").as_bytes())
 }
 
 #[derive(Serialize)]

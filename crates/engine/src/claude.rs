@@ -112,6 +112,7 @@ impl Claude {
                     let event = &event["event"];
                     if let Some(model) = event["message"]["model"].as_str() {
                         self.model = model.into();
+                        self.usage.model = model.into();
                     }
                     if let Some(text) = event["delta"]["text"].as_str() {
                         self.process.answered();
@@ -119,13 +120,16 @@ impl Claude {
                     }
                     // The model has come to a stop, to use a tool or for good.
                     if event["type"] == "message_delta" {
-                        let (input, output) = tokens(&event["usage"]);
-                        let context = Context {
+                        let (input, cached, output) = tokens(&event["usage"]);
+                        self.usage.input += input;
+                        self.usage.cached += cached;
+                        self.usage.output += output;
+                        self.usage.calls += 1;
+                        self.usage.context = Some(Context {
                             used: input + output,
                             size: self.window,
-                        };
-                        self.usage.context = Some(context);
-                        said(News::Context(context));
+                        });
+                        said(News::Usage(&self.usage));
                     }
                 }
                 (Some("assistant"), _) => self.process.answered(),
@@ -133,13 +137,14 @@ impl Claude {
                     self.usage.limits = limits(&event["rate_limit_info"]);
                 }
                 (Some("result"), _) => {
-                    (self.usage.input, self.usage.output) = tokens(&event["usage"]);
+                    (self.usage.input, self.usage.cached, self.usage.output) =
+                        tokens(&event["usage"]);
                     self.window = window(&event["modelUsage"], &self.model).or(self.window);
                     // Only now it is known how much fits.
                     if let Some(context) = &mut self.usage.context {
                         context.size = self.window;
-                        said(News::Context(*context));
                     }
+                    said(News::Usage(&self.usage));
                     let text = event["result"].as_str().unwrap_or_default();
                     return if event["is_error"] == true {
                         Err(EngineError::explain(ENGINE, text))
@@ -166,11 +171,10 @@ fn window(usage: &Value, model: &str) -> Option<u64> {
     used["contextWindow"].as_u64()
 }
 
-/// What was read, also from the cache, and what was written.
-fn tokens(usage: &Value) -> (u64, u64) {
+/// What was read, how much of that came from the cache, and what was written.
+fn tokens(usage: &Value) -> (u64, u64, u64) {
     let count = |name| usage[name].as_u64().unwrap_or_default();
-    let input = count("input_tokens")
-        + count("cache_creation_input_tokens")
-        + count("cache_read_input_tokens");
-    (input, count("output_tokens"))
+    let cached = count("cache_read_input_tokens");
+    let input = count("input_tokens") + count("cache_creation_input_tokens") + cached;
+    (input, cached, count("output_tokens"))
 }

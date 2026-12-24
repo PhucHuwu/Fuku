@@ -2,20 +2,22 @@
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
+    time::Instant,
 };
 
-use fuku_engine::{Context, Limit, News, Options};
-use fuku_workspace::{Chat, Conversation, Entry, Event, Latex, Message, Project, Skills};
+use fuku_engine::{Engine, Limit, News, Options, Usage};
+use fuku_workspace::{Chat, Conversation, Entry, Event, Latex, Message, Project, Skills, Spent};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::task::AbortHandle;
 
 use crate::{
+    awake::Awake,
     connection,
     preferences::{self, Preferences},
 };
@@ -83,8 +85,18 @@ impl Desk {
             return Ok(Arc::clone(project));
         }
         let project = Project::open(&folder, Some(Arc::clone(&self.latex)))?;
+        let Preferences { word, private, .. } = Preferences::load(&self.data);
+        project.configure(&word, &private);
         projects.insert(folder, Arc::clone(&project));
         Ok(project)
+    }
+
+    /// The projects and the next agent follow what the user has chosen.
+    pub fn configure(&self, preferences: &Preferences) {
+        for project in lock(&self.projects).values() {
+            project.configure(&preferences.word, &preferences.private);
+        }
+        self.forget();
     }
 
     /// Runs something that can be cancelled. Only one at a time.
@@ -302,39 +314,89 @@ impl Desk {
         let preferences = Preferences::load(&self.data);
         let (kept, writing) = (Arc::clone(&record), record);
         let data = self.data.clone();
+        let start = Instant::now();
+        let model = options.model.clone();
+        let server = options.provider.as_ref();
+        let model = server.map(|server| server.model.clone()).or(model);
+        let model = model.unwrap_or_else(|| {
+            let name = match (options.engine, options.free) {
+                (Engine::Claude, _) => "Claude",
+                (_, true) => "OpenCode miễn phí",
+                _ => "ChatGPT",
+            };
+            name.into()
+        });
+        let project = Path::new(&kept.folder).file_name().unwrap_or_default();
+        let project = project.to_string_lossy().into_owned();
+        // Also used for an answer that ended too early.
+        let note = move |record: &Record, usage: &Usage| {
+            let spent = Spent {
+                model: if usage.model.is_empty() {
+                    model.clone()
+                } else {
+                    usage.model.clone()
+                },
+                input: usage.input,
+                cached: usage.cached,
+                output: usage.output,
+                calls: usage.calls,
+                seconds: start.elapsed().as_secs(),
+            };
+            if spent.input + spent.output == 0 {
+                return;
+            }
+            preferences::note(&data, &project, &spent);
+            record.add(Event::Entry {
+                entry: Entry::Usage(spent),
+            });
+        };
+        let noting = note.clone();
+        *lock(&kept.usage) = Usage::default();
         let work = async move {
+            let _awake = preferences.awake.then(Awake::start);
             let mut chat = match chat {
                 Some(chat) => chat,
                 None => {
                     let reporting = Arc::clone(&writing);
                     let report = move |event| reporting.add(event);
                     let project = Arc::clone(&writing.project);
-                    let about = preferences.about.text();
+                    let user = preferences.user();
                     let opened =
-                        Chat::open(options, project, skills, &earlier, &about, report).await;
+                        Chat::open(options, project, skills, &earlier, &user, report).await;
                     opened.map_err(|error| error.to_string())?
                 }
             };
             let mut limits = Vec::new();
             if let Some(message) = &message {
-                let said = |news: News| {
-                    writing.add(match news {
-                        News::Text(text) => Event::Text { text: text.into() },
-                        News::Context(context) => Event::Context { context },
-                    });
+                let mind = chat.mind();
+                let said = |news: News| match news {
+                    News::Text(text) => writing.add(Event::Text { text: text.into() }),
+                    News::Usage(usage) => {
+                        *lock(&writing.usage) = usage.clone();
+                        if let Some(context) = usage.context {
+                            let context = mind.view(context);
+                            writing.add(Event::Context { context });
+                        }
+                    }
                 };
                 let answered = chat.send(message, said).await;
                 answered.map_err(|error| error.to_string())?;
-                preferences::note(&data, chat.usage());
+                noting(&writing, chat.usage());
+                *lock(&writing.usage) = Usage::default();
                 limits.clone_from(&chat.usage().limits);
-                if !(preferences.compact && chat.usage().context.is_some_and(is_nearly_full)) {
+                if !(preferences.compact
+                    && chat
+                        .usage()
+                        .context
+                        .is_some_and(|context| preferences.is_nearly_full(context)))
+                {
                     return Ok((Some(chat), limits));
                 }
             }
             writing.add(Event::Compacting);
             match chat.summarize().await {
                 Ok(text) if !text.trim().is_empty() => {
-                    preferences::note(&data, chat.usage());
+                    noting(&writing, chat.usage());
                     writing.add(Event::Entry {
                         entry: Entry::Summary { text },
                     });
@@ -348,7 +410,12 @@ impl Desk {
             }
         };
         tauri::async_runtime::spawn(async move {
-            match desk.run(Some(Arc::clone(&kept)), work).await {
+            let outcome = desk.run(Some(Arc::clone(&kept)), work).await;
+            if !matches!(outcome, Ok(Outcome::Done(_))) {
+                let usage = lock(&kept.usage).clone();
+                note(&kept, &usage);
+            }
+            match outcome {
                 Ok(Outcome::Done((chat, limits))) => {
                     if !limits.is_empty() {
                         *lock(&desk.limits) = limits;
@@ -370,13 +437,6 @@ impl Desk {
             kept.finish();
         });
     }
-}
-
-/// From here on it is better to sum up than to wait until something is cut off.
-fn is_nearly_full(context: Context) -> bool {
-    context
-        .size
-        .is_some_and(|size| context.used * 5 >= size * 4)
 }
 
 const BUSY: &str = "AI đang trả lời ở một cuộc trò chuyện khác. Hãy chờ hoặc dừng việc đó trước.";
@@ -422,6 +482,8 @@ pub struct Record {
     folder: String,
     project: Arc<Project>,
     conversation: Mutex<Conversation>,
+    /// What the answer has taken until now.
+    usage: Mutex<Usage>,
     /// A tool may still finish after the user has stopped the agent.
     closed: AtomicBool,
 }
@@ -449,6 +511,7 @@ impl Record {
             folder,
             project,
             conversation: Mutex::new(conversation),
+            usage: Mutex::default(),
             closed: AtomicBool::new(false),
         })
     }
@@ -515,14 +578,6 @@ mod tests {
         desk.cancel();
         assert_eq!(long.await.unwrap(), Ok(Outcome::Cancelled));
         assert_eq!(desk.run(None, async { Ok(1) }).await, Ok(Outcome::Done(1)));
-    }
-
-    #[test]
-    fn a_nearly_full_model_is_noticed() {
-        let context = |used, size| Context { used, size };
-        assert!(is_nearly_full(context(80, Some(100))));
-        assert!(!is_nearly_full(context(79, Some(100))));
-        assert!(!is_nearly_full(context(1_000_000, None)));
     }
 
     #[test]

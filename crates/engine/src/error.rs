@@ -45,6 +45,14 @@ pub enum EngineError {
         "Chưa cài được {engine}. Hãy kiểm tra mạng rồi thử lại, vì mạng công ty có thể chặn trang tải. Chi tiết: {detail}"
     )]
     NotInstallable { engine: Engine, detail: String },
+    #[error(
+        "OpenCode hiện không có model miễn phí nào, hoặc mạng này chặn opencode.ai. Hãy thử lại sau hoặc dùng cách kết nối khác."
+    )]
+    NoFreeModels,
+    #[error(
+        "Hết lượt dùng miễn phí của OpenCode cho mạng này. Hãy thử lại sau, đổi model miễn phí khác, hoặc nối AI của bạn trong Kết nối AI."
+    )]
+    FreeLimitReached,
     #[error("{engine} gặp lỗi: {detail}")]
     Failed { engine: Engine, detail: String },
 }

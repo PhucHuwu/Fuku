@@ -9,6 +9,7 @@ use serde::Deserialize;
 use crate::{
     Entry, Event, Project, Question, Result, Skills, Step,
     latex::GUIDE,
+    mind::{Mind, Part},
     test_data::{self, Choice, Cover, Factor, Field, Table},
 };
 
@@ -115,6 +116,15 @@ pub struct Message {
     pub professional: bool,
 }
 
+/// What the agent knows about the user in every project.
+#[derive(Clone, Debug, Default)]
+pub struct User {
+    /// In the user's own words.
+    pub about: String,
+    /// How the agent has to work, one rule a line.
+    pub rules: String,
+}
+
 /// A live conversation with the agent. Dropping it stops the agent.
 pub struct Chat {
     session: Session,
@@ -124,55 +134,72 @@ pub struct Chat {
     /// Whether the agent knows how to write LaTeX here, and that it should.
     guided: bool,
     professional: bool,
+    mind: Arc<Mind>,
 }
 
 impl Chat {
-    /// `earlier` is what was said before, when an old conversation goes on, and `about` what the user has told about
-    /// themselves.
+    /// `earlier` is what was said before, when an old conversation goes on.
     pub async fn open(
         options: Options,
         project: Arc<Project>,
         skills: Arc<Skills>,
         earlier: &[Entry],
-        about: &str,
+        user: &User,
         report: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self, EngineError> {
-        let introduction = introduce(&project, &skills, earlier, about);
-        let session = Session::open(
-            options,
-            tools(project, Arc::clone(&skills), Arc::new(report)),
-        )
-        .await?;
+        let mind = Arc::new(Mind::default());
+        let introduction = introduce(&project, &skills, earlier, user, &mind);
+        let tools = tools(project, Arc::clone(&skills), Arc::new(report));
+        let watch = |tool: Tool| {
+            mind.add(Part::Tools, "", &tool.declaration());
+            let (mind, name) = (Arc::clone(&mind), tool.name().to_string());
+            tool.watched(move |input, result| mind.tool(&name, input, result))
+        };
+        let session = Session::open(options, tools.into_iter().map(watch).collect()).await?;
         Ok(Self {
             session,
             skills,
             introduction: Some(introduction),
             guided: false,
             professional: false,
+            mind,
         })
+    }
+
+    /// Where the things come from that the model has in mind.
+    pub fn mind(&self) -> Arc<Mind> {
+        Arc::clone(&self.mind)
     }
 
     pub async fn send(
         &mut self,
         message: &Message,
-        said: impl FnMut(News) + Send,
+        mut said: impl FnMut(News) + Send,
     ) -> Result<(), EngineError> {
-        let mut text = self.introduction.take().unwrap_or_default();
+        let introduction = self.introduction.take().unwrap_or_default();
+        // The guide for LaTeX and the skill are the only long things that are not about the message itself.
+        let mut text = String::new();
+        let mut known = 0;
         let skill = message.skill.as_deref();
         if let Some(instructions) = skill.and_then(|id| self.skills.instructions(id).ok()) {
             let _ = writeln!(
                 text,
                 "(Người dùng chọn kỹ năng này, hãy làm theo:\n{instructions}\n)"
             );
-        }
-        if let Some(document) = &message.document {
-            let _ = writeln!(text, "(Người dùng đang mở tài liệu \"{document}\".)");
+            self.mind
+                .add(Part::Skills, skill.unwrap_or_default(), &text);
+            known = text.len();
         }
         let latex = message.document.as_ref();
         let latex = latex.is_some_and(|name| name.ends_with(".pdf"));
         if (message.professional || latex) && !self.guided {
             let _ = writeln!(text, "({GUIDE})");
             self.guided = true;
+            self.mind.add(Part::Skills, "latex", &text[known..]);
+            known = text.len();
+        }
+        if let Some(document) = &message.document {
+            let _ = writeln!(text, "(Người dùng đang mở tài liệu \"{document}\".)");
         }
         if message.professional != self.professional {
             text.push_str(if message.professional { ON } else { OFF });
@@ -188,7 +215,15 @@ impl Chat {
             let _ = writeln!(text, "(File đính kèm: {})", message.files.join(", "));
         }
         text.push_str(&message.text);
-        self.session.chat(&text, said).await?;
+        self.mind.add(Part::Messages, "", &text[known..]);
+        let mind = Arc::clone(&self.mind);
+        let listen = |news: News| {
+            if let News::Text(text) = news {
+                mind.add(Part::Answers, "", text);
+            }
+            said(news);
+        };
+        self.session.chat(&(introduction + &text), listen).await?;
         Ok(())
     }
 
@@ -209,8 +244,20 @@ impl Chat {
     }
 }
 
-fn introduce(project: &Project, skills: &Skills, earlier: &[Entry], about: &str) -> String {
+fn introduce(
+    project: &Project,
+    skills: &Skills,
+    earlier: &[Entry],
+    user: &User,
+    mind: &Mind,
+) -> String {
     let mut text = format!("{ROLE}\n\nKỹ năng có thể dùng:\n");
+    let mut known = 0;
+    let mut note = |part, text: &str| {
+        mind.add(part, "", &text[known..]);
+        known = text.len();
+    };
+    note(Part::Guide, &text);
     for skill in skills.list() {
         let own = if skill.own {
             " (của người dùng)"
@@ -219,11 +266,20 @@ fn introduce(project: &Project, skills: &Skills, earlier: &[Entry], about: &str)
         };
         let _ = writeln!(text, "- {}{own}: {}", skill.id, skill.description);
     }
+    note(Part::Skills, &text);
+    let about = &user.about;
     if !about.trim().is_empty() {
         let _ = writeln!(
             text,
             "\nNgười dùng tự giới thiệu. Dùng khi có ích, ví dụ ghi tên tác giả vào tài liệu:\n{}",
             about.trim()
+        );
+    }
+    if !user.rules.is_empty() {
+        let _ = writeln!(
+            text,
+            "\nCách làm việc người dùng đã chọn trong cài đặt. Khi khác với phần trên thì theo phần này:\n{}",
+            user.rules
         );
     }
     let instructions = project.instructions();
@@ -234,6 +290,7 @@ fn introduce(project: &Project, skills: &Skills, earlier: &[Entry], about: &str)
             instructions.trim()
         );
     }
+    note(Part::Rules, &text);
     let files = project.files.describe("", FILES_SHOWN);
     let _ = write!(text, "\nCác file của dự án:\n{files}");
     let documents = project.documents.list();
@@ -244,6 +301,7 @@ fn introduce(project: &Project, skills: &Skills, earlier: &[Entry], about: &str)
             documents.join(", ")
         );
     }
+    note(Part::Project, &text);
     // A summary stands for everything before it.
     let summary = earlier.iter().enumerate().rev();
     let summary = summary.into_iter().find_map(|(at, entry)| match entry {
@@ -303,6 +361,7 @@ fn introduce(project: &Project, skills: &Skills, earlier: &[Entry], about: &str)
         text.extend(kept.into_iter().rev().map(String::as_str));
     }
     text.push_str("\n---\nTin nhắn của người dùng:\n");
+    note(Part::Messages, &text);
     text
 }
 
@@ -758,7 +817,16 @@ mod tests {
         ];
         project.save_instructions("Gọi là khách hàng").unwrap();
         let skills = Skills::new(folder.path().join("s"));
-        let text = introduce(&project, &skills, &entries, "Tên: Lan, BA");
+        let text = introduce(
+            &project,
+            &skills,
+            &entries,
+            &User {
+                about: "Tên: Lan, BA".into(),
+                rules: "- Trả lời ngắn.".into(),
+            },
+            &Mind::default(),
+        );
         assert!(text.contains("a.txt (1 B)") && text.contains("- srs: Viết"));
         assert!(text.contains(
             "tới giờ:\nNgười dùng: Viết SRS\nBạn: Đã viết.\n(Bạn đã sửa tài liệu SRS.docx)\n"
@@ -772,7 +840,13 @@ mod tests {
             text: text("Đã chốt: 3 vai trò"),
         };
         let entries = [user(text("cũ")), summary, user(text("Viết tiếp"))];
-        let text = introduce(&project, &skills, &entries, "");
+        let text = introduce(
+            &project,
+            &skills,
+            &entries,
+            &User::default(),
+            &Mind::default(),
+        );
         assert!(text.contains(
             "Tóm tắt phần đầu của cuộc trò chuyện:\nĐã chốt: 3 vai trò\n\nSau đó:\nNgười dùng: Viết tiếp\n"
         ));

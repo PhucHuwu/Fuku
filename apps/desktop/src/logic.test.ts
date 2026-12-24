@@ -27,7 +27,16 @@ import {
   splitCitations,
   splitName,
   summary,
-  taken,
+  costs,
+  exportName,
+  keysOf,
+  lasted,
+  recent,
+  sharedBy,
+  spans,
+  spentIn,
+  total,
+  usageTable,
   tokens,
   UNKNOWN,
   warning,
@@ -159,10 +168,68 @@ test("pictures may have spaces and brackets in their names", () => {
 
 test("the use of the AI is added up by day", () => {
   const now = new Date(2026, 11, 23, 9).getTime();
-  const at = (day: number, hour: number) => ({ time: new Date(2026, 11, day, hour).getTime() / 1000, input: 100, output: 10 });
-  const answers = [at(23, 0), at(22, 23), at(17, 1), at(16, 23)];
-  expect(taken(answers, 1, now)).toEqual({ answers: 1, input: 100, output: 10 });
-  expect(taken(answers, 7, now)).toEqual({ answers: 3, input: 300, output: 30 });
+  const at = (day: number, hour: number, model = "a") => ({ ...spent, model, project: "P", time: new Date(2026, 11, day, hour).getTime() / 1000 });
+  const answers = [at(23, 0), at(22, 23, "b"), at(17, 1), at(16, 23)];
+  expect(recent(answers, 1, now)).toHaveLength(1);
+  expect(total(recent(answers, 7, now))).toMatchObject({ input: 300, cached: 180, output: 30 });
+  const days = spans(answers, 7, now);
+  expect(days.map(({ name, answers }) => [name, answers])).toEqual([
+    ["17/12", 1],
+    ["18/12", 0],
+    ["19/12", 0],
+    ["20/12", 0],
+    ["21/12", 0],
+    ["22/12", 1],
+    ["23/12", 1],
+  ]);
+  // Longer times are put together, and nothing gets lost on the way.
+  for (const long of [90, 365]) {
+    const all = spans(answers, long, now);
+    expect(all.length).toBeLessThan(15);
+    expect(all.reduce((sum, span) => sum + span.answers, 0)).toBe(4);
+  }
+  expect(sharedBy(answers, (one) => one.model).map(({ name, answers }) => [name, answers])).toEqual([
+    ["a", 3],
+    ["b", 1],
+  ]);
+  // 40 new, 60 known and 10 written tokens for each answer.
+  expect(costs(answers, { a: { input: 1, cached: 0.1, output: 5 } })).toEqual({ sum: expect.closeTo((3 * (40 + 6 + 50)) / 1e6, 12), missing: ["b"] });
+  // Without a price for them, known tokens cost as much as new ones.
+  expect(costs(answers.slice(0, 1), { a: { input: 1, cached: 0, output: 5 } }).sum).toBeCloseTo(150 / 1e6, 12);
+  expect(usageTable([{ ...at(23, 9), project: '=A "x"' }]).split("\r\n")[1]).toBe(`"23/12/2026 09:00";"'=A ""x""";"a";100;60;10;2;5`);
+});
+
+const spent = { model: "a", input: 100, cached: 60, output: 10, calls: 2, seconds: 5 };
+
+test("what an answer has taken stands under it", () => {
+  const entries: Entry[] = [
+    { kind: "user", text: "Hỏi", files: [], quote: null, skill: null },
+    { kind: "agent", text: "Đáp" },
+    { kind: "usage", ...spent },
+    { kind: "usage", ...spent },
+    { kind: "stopped" },
+  ];
+  expect(blocks(entries).map((block) => [block.kind, block.spent?.input])).toEqual([
+    ["user", undefined],
+    ["agent", 200],
+    ["stopped", undefined],
+  ]);
+  expect(spentIn(entries)).toMatchObject({ input: 200, calls: 4 });
+  expect([5, 60, 65].map(lasted)).toEqual(["5 giây", "1 phút", "1 phút 5 giây"]);
+});
+
+test("exported files are called what the user wants", () => {
+  const now = new Date(2026, 11, 3, 9).getTime();
+  expect(exportName("{name}", "SRS.docx", 3, "Khám", now)).toBe("SRS.docx");
+  expect(exportName("{project} - {name} v{version}", "SRS.docx", 3, "Khám: bệnh", now)).toBe("Khám bệnh - SRS v3.docx");
+  expect(exportName("{name} {date}", "SRS.docx", 3, "", now)).toBe("SRS 2026-12-03.docx");
+});
+
+test("a shortcut needs more than a letter", () => {
+  const press = (key: string, more = {}) => keysOf({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...more });
+  expect(press("k", { ctrlKey: true })).toBe("ctrl+k");
+  expect(press("K", { metaKey: true, shiftKey: true })).toBe("ctrl+shift+k");
+  expect([press("k"), press("Control", { ctrlKey: true }), press("K", { shiftKey: true })]).toEqual([null, null, null]);
 });
 
 test("the user is told when the plan is nearly used up", () => {
@@ -192,14 +259,14 @@ test("signatures are told from other tables", () => {
 
 test("the user sees how full the model's memory is", () => {
   const send = (view: ConversationView, number: number, event: Event | null) => follow(view, { folder: "", conversation: "a", number, event });
-  let now = send(view, 6, { kind: "context", context: { used: 90, size: 100 } });
+  let now = send(view, 6, { kind: "context", context: { used: 90, size: 100, parts: [] } });
   expect(fullness(now.conversation.context!)).toBe(0.9);
   now = send(now, 7, { kind: "compacting" });
   expect(now).toMatchObject({ running: true, compacting: true });
   now = send(now, 8, { kind: "entry", entry: { kind: "summary", text: "Đã chốt" } });
   expect(now).toMatchObject({ compacting: false, conversation: { context: null, entries: [{ kind: "summary" }] } });
   expect(fullness({ used: 5, size: null })).toBe(null);
-  expect([850, 1284, 200_000, 999_600, 1_050_000].map(tokens)).toEqual(["850", "1,3 nghìn", "200 nghìn", "1 triệu", "1,1 triệu"]);
+  expect([850, 1284, 200_000, 999_600, 1_050_000].map(tokens)).toEqual(["850", "1,3K", "200K", "1M", "1,1M"]);
 });
 
 const server = (url: string, model: string): Connection => ({ kind: "server", api: "openai-chat", url, model, limits: UNKNOWN });
