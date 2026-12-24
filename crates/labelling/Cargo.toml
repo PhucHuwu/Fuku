@@ -4,6 +4,7 @@ description = "Lets an agent label a sample document until the template built fr
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

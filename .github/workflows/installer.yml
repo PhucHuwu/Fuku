@@ -1,0 +1,161 @@
+name: Installer
+
+# Builds the installer, installs it and writes documents with the installed app. For tests and for releases.
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Sign the installer, if signing is set up
+        type: boolean
+        default: false
+    secrets:
+      SIGNPATH_API_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  # Compiles much faster, above all on Windows.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    # Signing waits for an approval, twice.
+    timeout-minutes: ${{ inputs.release && 300 || 40 }}
+    steps:
+      - uses: actions/checkout@v7
+      # Releases are built from the source alone, not from what earlier runs have left.
+      - name: Restore Rust build
+        if: ${{ !inputs.release }}
+        uses: actions/cache/restore@v6
+        id: rust
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-installer-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: rust-installer-
+      - name: Install the engines that come with the app
+        run: node engines/install.mjs opencode tectonic latex
+      - name: Forget installers of other versions
+        shell: bash
+        run: rm -rf target/release/bundle
+      - name: Build
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund && npm run bundle
+      # Now, so that a failing step below does not make the next run compile everything again.
+      - name: Save Rust build
+        if: ${{ !inputs.release && steps.rust.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.rust.outputs.cache-primary-key }}
+      # New computers do not have the Visual C++ runtime.
+      - name: Check that nothing else has to be installed
+        shell: bash
+        run: "! grep -aqi vcruntime140 target/release/Fuku.exe"
+      # Tauri packs the program before it is signed. So sign it, pack it again with the script Tauri has written, and sign that.
+      # Runs for every release, signed or not, so that both ways are the same.
+      - name: Upload program to sign
+        if: inputs.release && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        id: program
+        with:
+          name: unsigned-program
+          path: target/release/Fuku.exe
+          retention-days: 1
+      - name: Sign program
+        if: inputs.release && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT || 'fuku' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY || 'release-signing' }}
+          github-artifact-id: ${{ steps.program.outputs.artifact-id }}
+          # Somebody has to approve it on the site of SignPath.
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed-program
+      - name: Pack again
+        if: inputs.release
+        run: |
+          if (Test-Path signed-program) { Copy-Item signed-program/Fuku.exe target/release/Fuku.exe -Force }
+          $setup = (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
+          Push-Location target/release/nsis/x64
+          & $env:LOCALAPPDATA/tauri/NSIS/makensis.exe -INPUTCHARSET UTF8 -OUTPUTCHARSET UTF8 -V2 installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+          Move-Item nsis-output.exe $setup -Force
+      - name: Upload installer to sign
+        if: inputs.release && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        id: setup
+        with:
+          name: unsigned-installer
+          path: target/release/bundle/nsis/*-setup.exe
+          retention-days: 1
+      - name: Sign installer
+        if: inputs.release && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT || 'fuku' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY || 'release-signing' }}
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed-installer
+      - name: Take the signed installer
+        if: inputs.release && vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: Copy-Item signed-installer/*-setup.exe target/release/bundle/nsis -Force
+
+      - name: Install
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup -ArgumentList /S -Wait
+          Get-ChildItem -Recurse $env:LOCALAPPDATA/Fuku
+      - name: Check signatures
+        if: inputs.release && vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: |
+          foreach ($file in (Get-Item target/release/bundle/nsis/*-setup.exe), (Get-Item $env:LOCALAPPDATA/Fuku/Fuku.exe)) {
+            $signature = Get-AuthenticodeSignature $file
+            $signature | Format-List Path, Status, SignerCertificate
+            if ($signature.Status -ne "Valid") { throw "$file is not signed." }
+          }
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuku-installer
+          path: target/release/bundle/nsis/*-setup.exe
+          retention-days: 30
+      - name: Write documents with the installed app
+        working-directory: apps/desktop
+        run: npm run test:e2e -- $env:LOCALAPPDATA/Fuku/Fuku.exe $env:EDGEWEBDRIVER/msedgedriver.exe pictures
+      - name: Uninstall
+        run: |
+          Start-Process $env:LOCALAPPDATA/Fuku/uninstall.exe -ArgumentList /S -Wait
+          Start-Sleep 5
+          if (Test-Path $env:LOCALAPPDATA/Fuku/Fuku.exe) { throw "The app is still there." }
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures
+          path: apps/desktop/pictures
+          retention-days: 14
+
+      # For labelling samples, which the app cannot do yet.
+      - name: Build command line program
+        if: ${{ !inputs.release }}
+        run: cargo build --release -p fuku-cli
+      - name: Upload command line program
+        if: ${{ !inputs.release }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuku-windows
+          path: target/release/fuku.exe
+          retention-days: 30

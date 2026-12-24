@@ -11,7 +11,7 @@ Cập nhật: 23/12/2026
 | Vấn đề | Quyết định | Hệ quả |
 |---|---|---|
 | Người dùng đầu tiên | BA và Tester | Kỹ năng có sẵn tập trung vào BA và Tester. PM để sau |
-| Phân phối | Nội bộ hoặc mã nguồn mở | Chỉ dùng thư viện có giấy phép mở, không dùng AGPL |
+| Phân phối | Mã nguồn mở, giấy phép Apache-2.0 | Chỉ dùng thư viện có giấy phép mở, không dùng AGPL |
 | Tài khoản AI | Người dùng tự có | Đăng nhập phải làm được trong giao diện, không cần terminal |
 | Mạng | Không bắt buộc nội bộ | Được dùng model trên cloud |
 | Nền tảng | Windows trước, macOS sau | Mọi mốc đều nghiệm thu trên Windows |
@@ -228,4 +228,4 @@ Chạy lại mỗi khi đổi kỹ năng, model hoặc phiên bản engine:
 
 1. **File mẫu:** ít nhất 2 SRS và 2 file test case đã ẩn thông tin. Gửi riêng, không đưa lên repo.
 2. **Máy Windows** để thử đăng nhập tài khoản thật.
-3. **Giấy phép mã nguồn:** đề xuất Apache-2.0. Repo hiện chưa có giấy phép nên người khác chưa được phép dùng lại.
+3. **Chữ ký số:** nộp đơn xin chữ ký số miễn phí cho dự án mã nguồn mở, xem [release.md](release.md). Mã nguồn đã theo giấy phép Apache-2.0.

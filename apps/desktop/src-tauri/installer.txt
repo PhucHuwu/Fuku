@@ -1,0 +1,17 @@
+FUKU LÀ PHẦN MỀM MÃ NGUỒN MỞ
+
+Fuku miễn phí, phát hành theo giấy phép Apache 2.0. Bạn được dùng, chép và sửa. Phần mềm được cung cấp nguyên trạng, không kèm bảo hành.
+
+THÔNG TIN CỦA BẠN
+
+Fuku không có máy chủ riêng và không thu thập thông tin về bạn.
+
+Khi bạn trò chuyện, tin nhắn và nội dung các file mà AI đọc trong dự án được gửi tới dịch vụ AI do bạn chọn. Nếu bạn bật kết nối trong Kho tiện ích, điều AI tra cứu được gửi tới dịch vụ đó. Hãy đọc chính sách của các dịch vụ này trước khi mở tài liệu nhạy cảm.
+
+Dự án, tài liệu và cuộc trò chuyện nằm trên máy của bạn. Khóa truy cập nằm trong kho khóa của Windows.
+
+Chi tiết: https://github.com/PhucHuwu/Fuku/blob/main/PRIVACY.md
+
+BỘ CÀI NÀY LÀM GÌ
+
+Cài Fuku cho riêng tài khoản Windows của bạn, không cần quyền quản trị. Nếu máy chưa có Microsoft Edge WebView2, bộ cài sẽ tải từ Microsoft. Gỡ Fuku trong Cài đặt của Windows, mục Ứng dụng.

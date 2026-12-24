@@ -1,0 +1,84 @@
+name: Release
+
+# Builds the version in apps/desktop/package.json and leaves it as a draft on the releases page.
+# People only see it once someone presses "Publish release" there.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read and check the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version apps/desktop/package.json)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but apps/desktop/package.json says $tag."; exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent 2>/dev/null; then
+            echo "::error::$tag has been published. Raise the version first: npm --prefix apps/desktop version patch --no-git-tag-version"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  installer:
+    name: Installer
+    needs: version
+    permissions:
+      contents: read
+      # SignPath reads which run has built the file.
+      actions: read
+    uses: ./.github/workflows/installer.yml
+    with:
+      release: true
+    secrets:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+
+  draft:
+    name: Draft release
+    needs: [version, installer]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      # For the proof that this run has built the installer from this source.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: fuku-installer
+          path: files
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: files/*-setup.exe
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        run: |
+          (cd files && sha256sum ./*-setup.exe | sed 's| \./| |' > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cat .github/release/notes.md > notes.md
+          if [ "$SIGNED" = true ]; then cat .github/release/signed.md >> notes.md; else cat .github/release/unsigned.md >> notes.md; fi
+          # A draft from an earlier try would stay next to the new one.
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          gh release create "$TAG" files/* --draft --target "$GITHUB_SHA" --title "Fuku ${TAG#v}" --notes-file notes.md --generate-notes

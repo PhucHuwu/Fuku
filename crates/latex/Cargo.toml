@@ -4,6 +4,7 @@ description = "Checks the LaTeX that an agent writes and makes a PDF from it"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
