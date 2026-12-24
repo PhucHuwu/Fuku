@@ -60,6 +60,7 @@ export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const connection = connections[0]!;
   const model = modelName(connection);
+  const engine = connection.kind === "claude" ? ["Claude", model].filter(Boolean).join(" ") : (model ?? accountName(connection, services));
   const { interrupt } = loadSettings();
   const efforts = effortsOf(connection);
   const thinking = effortWithin(effort, efforts);
@@ -348,9 +349,9 @@ export function Composer(props: ComposerProps) {
             <Icon name="effort" /> <span>{thinking ? EFFORT_NAMES[thinking][0] : "Tự động"}</span>
           </Menu>
         )}
-        <Menu label="Đổi AI" className="quiet engine" items={engines}>
+        <Menu label="Đổi AI" title={`Đang dùng ${engine}. Bấm để đổi`} className="quiet engine" items={engines}>
           <Brand name={accountName(connection, services)} />
-          <span>{connection.kind === "claude" ? ["Claude", model].filter(Boolean).join(" ") : (model ?? accountName(connection, services))}</span> <Icon name="down" />
+          <span>{engine}</span> <Icon name="down" />
         </Menu>
         {running && (
           <button className="round" aria-label="Dừng" title="Dừng" onClick={() => void api.cancel()}>

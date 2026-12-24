@@ -590,10 +590,10 @@ function List({ items, onClose }: { items: Item[] | null; onClose: () => void })
   );
 }
 
-type MenuProps = { label: string; className?: string; items: Item[] | (() => Item[] | Promise<Item[]>); children: ReactNode };
+type MenuProps = { label: string; title?: string; className?: string; items: Item[] | (() => Item[] | Promise<Item[]>); children: ReactNode };
 
 /** A button that opens a list of things to do. */
-export function Menu({ label, className = "icon", items, children }: MenuProps) {
+export function Menu({ label, title = label, className = "icon", items, children }: MenuProps) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<{ items: Item[] | null; place: React.CSSProperties } | null>(null);
   const show = () => {
@@ -610,7 +610,7 @@ export function Menu({ label, className = "icon", items, children }: MenuProps) 
   };
   return (
     <>
-      <button ref={button} className={className} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={Boolean(open)} onClick={show}>
+      <button ref={button} className={className} aria-label={label} title={title} aria-haspopup="menu" aria-expanded={Boolean(open)} onClick={show}>
         {children}
       </button>
       {open && (
