@@ -35,6 +35,12 @@ pub enum EngineError {
     TooLong,
     #[error("Đăng nhập chưa thành công. Hãy thử lại.")]
     SignInFailed,
+    #[error("Đăng nhập chưa thành công. Hãy thử lại. Chi tiết: {0}")]
+    SignInStopped(String),
+    #[error(
+        "OpenAI không cho tài khoản này dùng ChatGPT trong ứng dụng khác. Thường là do tài khoản miễn phí hoặc gói đã hết hạn: cách này cần gói Plus hoặc Pro. Hãy xem lại gói ở chatgpt.com, đăng nhập bằng tài khoản có gói, hoặc dùng cách kết nối khác bên dưới."
+    )]
+    PlanRefused,
     #[error(
         "Chưa cài được {engine}. Hãy kiểm tra mạng rồi thử lại, vì mạng công ty có thể chặn trang tải. Chi tiết: {detail}"
     )]

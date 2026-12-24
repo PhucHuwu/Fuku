@@ -7,7 +7,7 @@ Cập nhật: 23/12/2026
 | Phần | Kết quả |
 |---|---|
 | Bộ cài Windows | Cài cho riêng người dùng, không cần quyền admin. OpenCode đi kèm sẵn |
-| Kết nối AI | Claude: Fuku tự cài Claude Code nếu máy chưa có, rồi mở cửa sổ của Claude Code để đăng nhập. ChatGPT: đăng nhập trên trang của OpenAI. Khóa API: dán khóa, Fuku tự nhận ra dịch vụ và tự chọn model. Ollama, LM Studio trên máy: tự tìm thấy, bấm là dùng. Máy chủ riêng: chỉ cần địa chỉ. Giữ được nhiều tài khoản, đổi ngay ở ô nhập |
+| Kết nối AI | Claude: Fuku tự cài Claude Code nếu máy chưa có, rồi mở cửa sổ của Claude Code để đăng nhập. ChatGPT: đăng nhập trên trang của OpenAI, cần gói Plus hoặc Pro. Khóa API: dán khóa, Fuku tự nhận ra dịch vụ và tự chọn model. Ollama, LM Studio trên máy: tự tìm thấy, bấm là dùng. Máy chủ riêng: chỉ cần địa chỉ. Giữ được nhiều tài khoản, đổi ngay ở ô nhập |
 | Model, mức suy nghĩ | Danh sách model tải từ chính dịch vụ, bỏ các model không trò chuyện được. Chỉ hiện những mức suy nghĩ mà model có |
 | Ngữ cảnh | Vòng tròn ở ô nhập cho biết model đang nhớ bao nhiêu token. Đầy 80% thì AI tự tóm tắt phần cũ để làm tiếp, hoặc bấm để thu gọn ngay. Tin nhắn cũ vẫn xem được |
 | Chuột phải | Trên tin nhắn: sao chép, sửa và gửi lại, gửi lại, quay lại trước tin nhắn, rẽ nhánh, lưu để dùng lại. Trên câu trả lời: sao chép (giữ định dạng khi dán vào Word), trích dẫn, trả lời lại, rẽ nhánh, lưu thành tài liệu. Có menu riêng cho cuộc trò chuyện và tài liệu |

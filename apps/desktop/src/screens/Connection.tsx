@@ -204,7 +204,12 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
               ),
             )}
           {!known(CHATGPT) &&
-            way("talk", "Gói ChatGPT", "Đăng nhập trên trang của OpenAI. Fuku không thấy mật khẩu.", <button onClick={() => void signInToChatGpt()}>Đăng nhập</button>)}
+            way(
+              "talk",
+              "Gói ChatGPT",
+              "Cần gói Plus hoặc Pro, tài khoản miễn phí không dùng được. Đăng nhập trên trang của OpenAI, Fuku không thấy mật khẩu.",
+              <button onClick={() => void signInToChatGpt()}>Đăng nhập</button>,
+            )}
           {found?.servers.map((server) => {
             const local: Connection = { kind: "server", api: "openai-chat", url: server.url, model: "", limits: UNKNOWN };
             const model = server.models.find((model) => model.suggested) ?? server.models[0]!;
