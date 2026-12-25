@@ -12,6 +12,7 @@ mod labels;
 mod matching;
 mod model;
 mod ooxml;
+mod remarks;
 mod segments;
 mod tags;
 mod template;
@@ -27,6 +28,7 @@ pub use model::{
     Cell, Fixed, Item, Kind, List, ListKind, Outline, Paragraph, Part, Result, Row, Table,
     TemplateError,
 };
+pub use remarks::{Remark, Remarks, Spot, Tracked, read_remarks};
 pub use tags::Delimiters;
 pub use template::{
     BlockKind, ContentBlock, Data, Manifest, RepeatSpec, SheetSpec, Template, Value,

@@ -158,7 +158,7 @@ export function answerText(questions: Question[], answers: string[][]): string {
 /** A number as people write it. */
 export const amount = (number: number) => number.toLocaleString("vi-VN");
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** How the comments of the agent are signed. */
 const AI = "AI";
@@ -230,12 +230,20 @@ export function answersInOrder() {
   };
 }
 
-/** Tells the agent what the user has decided about the open points of a document. */
-export function decidedText(name: string, decided: { point: Point; answer: string }[]): string {
+/** What was decided about something open, and by whom when that was not the user. */
+export type Decided = { point: Point; documents: string[]; answer: string; by?: string };
+
+/** Tells the agent what was decided, so that it changes the documents. */
+export function decidedText(decided: Decided[]): string {
   // The chapter of open points is known, but not where the others stand.
   const where = ({ place, remark }: Point) => (remark || place.includes(" · ") ? `${place}: ` : "");
-  const list = decided.map(({ point, answer }, index) => `${index + 1}. ${where(point)}“${oneLine(point.text)}” → ${oneLine(answer)}`);
-  return `Tôi trả lời các điểm cần xác nhận trong ${name}:\n${list.join("\n")}\nHãy cập nhật tài liệu theo các câu trả lời này. Chỗ đã chốt thì bỏ ghi chú “(Giả định, cần xác nhận)” và bỏ khỏi danh sách điểm cần xác nhận. Bảng có cột Trả lời thì điền vào đó.`;
+  let count = 0;
+  const line = ({ point, answer, by }: Decided) => `${++count}. ${where(point)}“${oneLine(point.text)}” → ${oneLine(answer)}${by ? ` (${by} trả lời)` : ""}`;
+  const groups = Map.groupBy(decided, ({ documents }) => documents.join(", "));
+  const lists = [...groups].map(([names, group]) => [...(groups.size > 1 ? [`${names}:`] : []), ...group.map(line)].join("\n"));
+  const names = [...new Set(decided.flatMap(({ documents }) => documents))];
+  const [all, them] = names.length > 1 ? [`${names.length} tài liệu`, "các tài liệu"] : [names[0], "tài liệu"];
+  return `Tôi trả lời các điểm cần xác nhận trong ${all}:\n${lists.join("\n")}\nHãy cập nhật ${them} theo các câu trả lời này. Chỗ đã chốt thì bỏ ghi chú “(Giả định, cần xác nhận)” và bỏ khỏi danh sách điểm cần xác nhận. Bảng có cột Trả lời thì điền vào đó.`;
 }
 
 /** The places of all letters and digits. */
@@ -280,6 +288,8 @@ export function summary(tools: ToolEntry[]): string {
     some("ghi nhận xét vào", named("comment")),
     has("service") && `tra cứu ${[...new Set(done.filter((tool) => tool.action === "service").map((tool) => tool.target.split(": ")[0]))].join(", ")}`,
     has("boundary", "combine") && "tính dữ liệu test",
+    some("đọc góp ý trong", named("feedback")),
+    has("questions") && "xem các câu hỏi của dự án",
     has("check", "trace", "confirm", "fits") && "kiểm tra lại",
     has("learn") && `lưu skill ${named("learn").join(", ")}`,
   ].filter((part) => part !== false);

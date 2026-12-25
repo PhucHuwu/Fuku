@@ -1,9 +1,10 @@
 // What is still open in a document. The user answers as much as they know, and the agent changes the document.
 import { useState } from "react";
 import type { Point } from "../api";
+import { keepDecided } from "../asked";
 import { AGREED, choicesOf, decidedText } from "../logic";
 import { Icon } from "../ui";
-import { answers, type Answers } from "../unfinished";
+import { answerers, answers, giveAnswer, placeOf, type Answers } from "../unfinished";
 
 const parted = (points: Point[]) => {
   const { remarks = [], listed = [] } = Object.groupBy(points, ({ remark }) => (remark ? "remarks" : "listed"));
@@ -16,6 +17,7 @@ type NoticeProps = { place: string; points: Point[]; onOpen: () => void; onClose
 /** Tells that a document waits for the user. */
 export function OpenPoints({ place, points, onOpen, onClose }: NoticeProps) {
   const { remarks, listed } = parted(points);
+  answers.useChanges();
   const given = answered(points, answers.of(place) ?? {}).length;
   return (
     <div className="notice asks" role="status">
@@ -36,9 +38,8 @@ export function OpenPoints({ place, points, onOpen, onClose }: NoticeProps) {
 }
 
 type Props = {
+  folder: string;
   name: string;
-  /** Where the answers are kept until they are sent. */
-  place: string;
   points: Point[];
   onFind: (point: Point) => void;
   /** Sends a message right away. Returns whether that went well. */
@@ -46,33 +47,38 @@ type Props = {
   onClose: () => void;
 };
 
-export function Points({ name, place, points, onFind, onSend, onClose }: Props) {
-  const [given, setGiven] = useState<Answers>(() => answers.of(place) ?? {});
+export function Points({ folder, name, points, onFind, onSend, onClose }: Props) {
+  const place = placeOf(folder, name);
+  answers.useChanges();
+  const [given, who] = [answers.of(place) ?? {}, answerers.of(place) ?? {}];
   const [sending, setSending] = useState(false);
-  const change = (next: Answers) => {
-    setGiven(next);
-    answers.keep(place, next);
-  };
   const { remarks, listed } = parted(points);
-  const decided = answered(points, given);
+  const decided = answered(points, given).map((one) => ({ ...one, documents: [name], by: who[one.point.text] }));
   const send = async () => {
     setSending(true);
-    const sent = await onSend(decidedText(name, decided));
+    const sent = await onSend(decidedText(decided));
     setSending(false);
     if (!sent) return;
-    change({});
+    answers.keep(place, null);
+    answerers.keep(place, null);
     onClose();
+    await keepDecided(folder, decided).catch(console.warn);
   };
   /** Answers all at once that have no answer yet. */
-  const fill = (some: Point[], answerOf: (point: Point) => string) =>
-    change({
-      ...Object.fromEntries(some.map((point) => [point.text, answerOf(point)])),
-      ...Object.fromEntries(Object.entries(given).filter(([, answer]) => answer.trim())),
-    });
+  const fill = (some: Point[], answerOf: (point: Point) => string) => {
+    for (const point of some) if (!given[point.text]?.trim()) giveAnswer(place, point.text, answerOf(point));
+  };
   const list = (some: Point[]) => (
     <ol>
       {some.map((point) => (
-        <Field key={point.text} point={point} answer={given[point.text] ?? ""} onAnswer={(answer) => change({ ...given, [point.text]: answer })} onFind={onFind} />
+        <Field
+          key={point.text}
+          point={point}
+          answer={given[point.text] ?? ""}
+          by={who[point.text]}
+          onAnswer={(answer) => giveAnswer(place, point.text, answer)}
+          onFind={onFind}
+        />
       ))}
     </ol>
   );
@@ -118,9 +124,9 @@ export function Points({ name, place, points, onFind, onSend, onClose }: Props) 
   );
 }
 
-type FieldProps = { point: Point; answer: string; onAnswer: (answer: string) => void; onFind: (point: Point) => void };
+type FieldProps = { point: Point; answer: string; by: string | undefined; onAnswer: (answer: string) => void; onFind: (point: Point) => void };
 
-function Field({ point, answer, onAnswer, onFind }: FieldProps) {
+function Field({ point, answer, by, onAnswer, onFind }: FieldProps) {
   const { place, text, options, proposal } = point;
   const { choices, proposed } = choicesOf(point);
   return (
@@ -146,6 +152,7 @@ function Field({ point, answer, onAnswer, onFind }: FieldProps) {
           value={choices.includes(answer) ? "" : answer}
           onChange={(event) => onAnswer(event.target.value)}
         />
+        {by && <p className="muted">{by} trả lời</p>}
       </fieldset>
     </li>
   );

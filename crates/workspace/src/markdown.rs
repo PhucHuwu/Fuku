@@ -115,7 +115,7 @@ fn table_without_sources(lines: &[&str]) -> String {
 }
 
 /// The cells of a line of a table. `\|` is a character of the text.
-fn cells(line: &str) -> Vec<&str> {
+pub(crate) fn cells(line: &str) -> Vec<&str> {
     let line = line.trim();
     let line = line.strip_prefix('|').unwrap_or(line);
     let mut cells = Vec::new();

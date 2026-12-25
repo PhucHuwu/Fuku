@@ -1,9 +1,8 @@
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { fileName } from "../logic";
 import { forgetPlace } from "../place";
-import { Icon } from "../ui";
+import { Icon, useDropped } from "../ui";
 
 type Props = {
   current: string | null;
@@ -15,17 +14,7 @@ type Props = {
 
 export function Projects({ current, onOpen, onChoose, onSample }: Props) {
   const [recent, setRecent] = useState<string[] | null>(null);
-  /** Whether something is being dragged over the window. */
-  const [hovering, setHovering] = useState(false);
-  const latest = useRef(onOpen);
-  latest.current = onOpen;
-  useEffect(() => {
-    const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      setHovering(payload.type === "enter" || payload.type === "over");
-      if (payload.type === "drop" && payload.paths[0]) latest.current(payload.paths[0]);
-    });
-    return () => void stop.then((stop) => stop());
-  }, []);
+  const hovering = useDropped(([path]) => path && onOpen(path));
   const load = async () => setRecent(await api.recentProjects().catch(() => []));
   useEffect(() => void load(), []);
   return (

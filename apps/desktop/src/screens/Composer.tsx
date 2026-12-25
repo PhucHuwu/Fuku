@@ -1,4 +1,3 @@
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, sourceFiles, type Memory, type Part, type Skill, type Spent, type Usage } from "../api";
@@ -8,7 +7,7 @@ import { loadTyped } from "../place";
 import { loadPrompts, outlined, readyPrompts, type Prompt } from "../prompts";
 import { loadSettings } from "../settings";
 import { Brand } from "../brands";
-import { FileIcon, Icon, Menu, Panel, SkillIcon, type Item } from "../ui";
+import { FileIcon, Icon, Menu, Panel, SkillIcon, useDropped, type Item } from "../ui";
 import type { Draft, Props } from "./Chat";
 
 const MOST_OFFERED = 30;
@@ -77,7 +76,6 @@ export function Composer(props: ComposerProps) {
     { group: "Đổi sang AI khác", text: "Bật, tắt model trong danh sách", icon: "model" as const, act: onModels },
   ];
   const [marked, setMarked] = useState(0);
-  const [hovering, setHovering] = useState(false);
   const skill = skills.find((skill) => skill.id === draft.skill);
   const change = (next: Partial<Draft>) => onDraft((draft) => ({ ...draft, ...next }));
   const [caret, setCaret] = useState(0);
@@ -169,15 +167,7 @@ export function Composer(props: ComposerProps) {
     setPasted(null);
     onDraft((draft) => ({ ...draft, text: draft.text ? `${draft.text}\n\n${text}` : text, files: draft.files.filter((file) => file !== path) }));
   };
-  const latest = useRef(attach);
-  latest.current = attach;
-  useEffect(() => {
-    const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      setHovering(payload.type === "enter" || payload.type === "over");
-      if (payload.type === "drop") void latest.current(payload.paths);
-    });
-    return () => void stop.then((stop) => stop());
-  }, []);
+  const hovering = useDropped((paths) => void attach(paths));
   const choose = async () => {
     const files = await open({ multiple: true, title: "Đính kèm tài liệu" });
     if (files) await attach(files);

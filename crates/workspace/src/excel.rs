@@ -2,7 +2,8 @@
 
 use fuku_diagram::Diagram;
 use rust_xlsxwriter::{
-    Color, Format, FormatAlign, FormatBorder, Image, Workbook, Worksheet, XlsxError,
+    Color, DataValidation, Format, FormatAlign, FormatBorder, Formula, Image, Workbook, Worksheet,
+    XlsxError,
 };
 
 use crate::{
@@ -23,6 +24,10 @@ const MARGIN: f64 = 3.0;
 const ROW: f32 = 20.0;
 /// In pixels, about a page in landscape.
 const WIDEST_PICTURE: f64 = 900.0;
+/// Width of a column that somebody writes in.
+const BLANK: f64 = 32.0;
+/// A hidden sheet with what can be chosen.
+const CHOICES: &str = "Phương án";
 
 pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
     let Parsed { blocks, sources } = parse(text, files);
@@ -57,23 +62,97 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
     finish(&sheets, files)
 }
 
+fn failed(error: XlsxError) -> String {
+    format!("Không tạo được file Excel: {error}")
+}
+
 fn finish(sheets: &[(String, Vec<Block>)], files: &Files) -> Result<Vec<u8>> {
-    build(sheets, files).map_err(|error| format!("Không tạo được file Excel: {error}"))
+    let book = build(sheets, files);
+    book.and_then(|mut book| book.save_to_buffer())
+        .map_err(failed)
 }
 
 /// A sheet with nothing but a table. Its first row tells what is in the columns.
+#[derive(Default)]
 pub(crate) struct Sheet {
     pub name: String,
     pub rows: Vec<Vec<String>>,
+    /// Columns for others to write in.
+    pub blank: Vec<usize>,
+    /// What they can pick in the first of these columns, for each row below the names.
+    pub choices: Vec<Vec<String>>,
 }
 
-pub(crate) fn write_sheets(sheets: &[Sheet], files: &Files) -> Result<Vec<u8>> {
+pub(crate) fn write_sheets(all: &[Sheet], files: &Files) -> Result<Vec<u8>> {
     let row = |row: &Vec<String>| row.iter().map(|text| cell(text)).collect();
     let table = |sheet: &Sheet| Block::Table(sheet.rows.iter().map(row).collect());
-    let sheets = sheets
+    let sheets = all
         .iter()
         .map(|sheet| (sheet.name.clone(), vec![table(sheet)]));
-    finish(&sheets.collect::<Vec<_>>(), files)
+    let book = build(&sheets.collect::<Vec<_>>(), files);
+    book.and_then(|book| ask(book, all)).map_err(failed)
+}
+
+/// Prepares the cells that somebody else fills in.
+fn ask(mut book: Workbook, sheets: &[Sheet]) -> std::result::Result<Vec<u8>, XlsxError> {
+    // What is written there stays as it is. Otherwise Excel makes a date out of `1/2`.
+    let blank = body()
+        .set_num_format("@")
+        .set_background_color(Color::RGB(0xFF_FB_EB));
+    let mut lists: Vec<&Vec<String>> = Vec::new();
+    for (index, sheet) in sheets.iter().enumerate() {
+        let page = book.worksheet_from_index(index)?;
+        for (at, column) in sheet.blank.iter().enumerate() {
+            let column = *column as u16;
+            page.set_column_width(column, BLANK)?;
+            for row in 1..sheet.rows.len() {
+                let choices = sheet.choices.get(row - 1).filter(|_| at == 0);
+                let row = row as u32;
+                page.set_cell_format(row, column, &blank)?;
+                let Some(choices) = choices.filter(|choices| !choices.is_empty()) else {
+                    continue;
+                };
+                let known = lists.iter().position(|list| *list == choices);
+                let line = known.unwrap_or(lists.len()) + 1;
+                if known.is_none() {
+                    lists.push(choices);
+                }
+                // A list in the rule itself could hold no commas.
+                let last =
+                    rust_xlsxwriter::utility::column_number_to_name(choices.len() as u16 - 1);
+                let range = format!("'{CHOICES}'!$A${line}:${last}${line}");
+                let list = DataValidation::new()
+                    .allow_list_formula(Formula::new(range))
+                    .set_input_message("Chọn một phương án, hoặc tự viết câu trả lời.")?
+                    .show_error_message(false);
+                page.add_data_validation(row, column, row, column, &list)?;
+            }
+        }
+    }
+    if !lists.is_empty() {
+        let page = book.add_worksheet();
+        page.set_name(CHOICES)?.set_hidden(true);
+        for (row, list) in lists.iter().enumerate() {
+            for (column, choice) in list.iter().enumerate() {
+                page.write_string(row as u32, column as u16, choice)?;
+            }
+        }
+    }
+    book.save_to_buffer()
+}
+
+fn base() -> Format {
+    Format::new()
+        .set_font_name("Times New Roman")
+        .set_font_size(12)
+        .set_text_wrap()
+        .set_align(FormatAlign::Top)
+}
+
+fn body() -> Format {
+    base()
+        .set_border(FormatBorder::Thin)
+        .set_border_color(Color::RGB(0x8A_94_8F))
 }
 
 fn cell(text: &str) -> Vec<Span> {
@@ -86,16 +165,8 @@ fn cell(text: &str) -> Vec<Span> {
 fn build(
     sheets: &[(String, Vec<Block>)],
     files: &Files,
-) -> std::result::Result<Vec<u8>, XlsxError> {
-    let base = Format::new()
-        .set_font_name("Times New Roman")
-        .set_font_size(12)
-        .set_text_wrap()
-        .set_align(FormatAlign::Top);
-    let body = base
-        .clone()
-        .set_border(FormatBorder::Thin)
-        .set_border_color(Color::RGB(0x8A_94_8F));
+) -> std::result::Result<Workbook, XlsxError> {
+    let (base, body) = (base(), body());
     let head = body
         .clone()
         .set_bold()
@@ -167,7 +238,7 @@ fn build(
             sheet.set_column_width(column as u16, width)?;
         }
     }
-    book.save_to_buffer()
+    Ok(book)
 }
 
 /// How wide the columns are. Together they take no more than if each had its own width up to `WIDEST`, but long

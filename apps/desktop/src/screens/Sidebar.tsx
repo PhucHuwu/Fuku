@@ -7,9 +7,18 @@ import { NEW } from "../place";
 import { loadSettings } from "../settings";
 import { Icon, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
 
-export type Page = "chat" | "library" | "trace" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
+export type Page = "chat" | "library" | "questions" | "trace" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
 
-const ICONS: Record<MovablePage, IconName> = { library: "document", trace: "trace", instructions: "notes", skills: "skill", market: "market" };
+const ICONS: Record<MovablePage, IconName> = {
+  library: "document",
+  questions: "question",
+  trace: "trace",
+  instructions: "notes",
+  skills: "skill",
+  market: "market",
+};
+/** Pages about a project. */
+const WITHIN: MovablePage[] = ["library", "questions", "trace", "instructions"];
 
 type Props = {
   project: string | null;
@@ -50,7 +59,7 @@ export function Sidebar(props: Props) {
       {note && <small>{note}</small>}
     </button>
   );
-  const pages = (Object.keys(PAGES) as MovablePage[]).filter((to) => project || !["library", "trace", "instructions"].includes(to));
+  const pages = (Object.keys(PAGES) as MovablePage[]).filter((to) => project || !WITHIN.includes(to));
   const { tucked } = loadSettings();
   // The page the user is on is always shown.
   const isInRow = (to: MovablePage) => page === to || !tucked.includes(to);

@@ -1456,6 +1456,87 @@ try {
   assert.equal(readFileSync(matrix).subarray(0, 2).toString(), "PK");
   if (pictures) writeFileSync(join(pictures, "matrix.xlsx"), readFileSync(matrix));
 
+  step("ask the customer, and take over what they send back");
+  /** Drops a file of the computer on the window. */
+  const drop = (file) => page.command("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [file], position: { x: 300, y: 300 } } });
+  await page.click("Cuộc trò chuyện mới");
+  await page.type(message, "Viết yêu cầu nhắc lịch");
+  await page.clickOn(send);
+  await page.see("Đã viết yêu cầu nhắc lịch.");
+  await page.find(send);
+  await page.type(message, "Viết bản khách đã sửa");
+  await page.clickOn(send);
+  await page.see("Đã viết bản khách sửa.");
+  await page.find(send);
+  const changed = join(folder, "Nhắc lịch (khách sửa).docx");
+  await page.command("export_document", { folder: project, name: "Khách sửa.docx", version: null, sources: false, file: changed });
+  await page.command("delete_document", { folder: project, name: "Khách sửa.docx" });
+  await page.clickOn('//button[@aria-label="Đóng xem trước"]');
+  await page.clickOn('//nav//button[contains(., "Q&A")]');
+  await page.find('//main//h1[text()="Q&A"]');
+  await page.type('//input[@aria-label="Tìm câu hỏi"]', "nhắc lịch.docx");
+  await page.see("Nhắc qua kênh nào?");
+  await fits();
+  await picture("questions");
+  await page.clickOn('//button[@aria-label="Xuất cho khách"]');
+  await page.find('//*[@role="menuitem"][contains(., "Cả chỗ AI tự giả định")]');
+  await picture("questions-export");
+  await closeMenu();
+  await page.clickOn('//button[@aria-label="Câu trả lời có sẵn: Nhắc qua kênh nào?"]');
+  await item("SMS");
+  await page.find('//main//button[contains(., "Gửi AI cập nhật (1)")]');
+  // The file as the customer has filled it in.
+  const reply = (question, answer) => ({ question, options: [], choices: [], proposal: null, answer, by: "Lan Nguyễn", documents: [], place: "", date: null });
+  const replies = join(folder, "Trả lời.xlsx");
+  await page.command("export_questions", {
+    folder: project,
+    posed: [
+      reply("Bệnh nhân có tắt được nhắc lịch không?", "Có, gọi lễ tân"),
+      reply("Nhờ xác nhận: Lễ tân xem được danh sách tin đã gửi", "Đúng"),
+      reply("Có nhắc người nhà không?", "Chưa cần"),
+    ],
+    file: replies,
+  });
+  await drop(replies);
+  await page.see("1 câu không khớp câu nào đang mở");
+  await page.see("Đã điền 2 câu trả lời của Lan Nguyễn");
+  await picture("questions-unasked");
+  await page.click("Bỏ qua");
+  await page.see("Lan Nguyễn trả lời");
+  await fits();
+  await picture("questions-answered");
+  await page.clickOn('//main//button[contains(., "Gửi AI cập nhật (3)")]');
+  await page.see("Đã cập nhật yêu cầu nhắc lịch.");
+  await page.find(send);
+  const heard = JSON.stringify(model.requests.at(-1).messages);
+  for (const words of ["“Nhắc qua kênh nào?” → SMS", "→ Có, gọi lễ tân (Lan Nguyễn trả lời)"]) assert(heard.includes(words), words);
+  assert(heard.includes("Có nhắc người nhà") === false, "what nobody has asked stays out");
+  await page.clickOn('//nav//button[contains(., "Q&A")]');
+  await page.clickOn('//*[@role="radio"][starts-with(., "Đã trả lời")]');
+  await page.see("Có, gọi lễ tân");
+  await fits();
+  await picture("questions-record");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//main//button[@aria-label="Tùy chọn cho Nhắc lịch.docx"]');
+  await item("Nhập góp ý từ file");
+  await page.see("hoặc kéo file Word, Excel, PDF vào đây");
+  await picture("bring-feedback");
+  await drop(changed);
+  await page.see("Ô trống đã được điền");
+  await picture("feedback");
+  await page.click("Nhận 3 góp ý");
+  await page.see("Đã nhận 3 góp ý cho Nhắc lịch.docx");
+  await page.see("Trừ ca cấp cứu");
+  await page.see("2 nhận xét của người góp ý");
+  await picture("feedback-taken");
+  await page.clickOn('//aside//button[contains(., "Nhận 2 chỗ sửa")]');
+  await page.see("Hệ thống nhắc bệnh nhân trước giờ khám 3 giờ.");
+  await page.see("Không nhắc sau 20 giờ");
+  await page.gone("nhận xét của người góp ý");
+  await page.click("Hoàn tác");
+  await page.see("Hệ thống nhắc bệnh nhân trước giờ khám 2 giờ.");
+  await page.see("2 nhận xét của người góp ý");
+
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {
     const file = join(folder, name);

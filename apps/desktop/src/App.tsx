@@ -35,6 +35,7 @@ import { News } from "./screens/Release";
 import { Sidebar, type Page } from "./screens/Sidebar";
 import { SettingsScreen, type Tab } from "./screens/Settings";
 import { Skills, type Part } from "./screens/Skills";
+import { Questions } from "./screens/Questions";
 import { Trace, type TracePart } from "./screens/Trace";
 import { applySettings, askWhere, callUser, changeSettings, isProfessional, loadSettings, setProfessional, type Act } from "./settings";
 import { copy, Icon, Problem, ProjectFolder, useContextMenu } from "./ui";
@@ -47,7 +48,7 @@ const MOMENT = 2000;
 /** Something newer than this version of Fuku is looked for when the start is over, and then from time to time. */
 const [SOON, LATER] = [3000, 60 * 60 * 1000];
 /** Pages that have room for a document next to them. */
-const BESIDE: Page[] = ["chat", "library", "trace"];
+const BESIDE: Page[] = ["chat", "library", "questions", "trace"];
 const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
@@ -387,6 +388,8 @@ export function App() {
   };
   /** While the AI is busy the message waits. */
   const send = async (message: Message, rewind: number | null = null) => {
+    // The agent goes on from here.
+    setUndo(null);
     const { answering } = await api.overview(folder!);
     if (answering && chat && rewind === null) {
       const instead = answering === chat && loadSettings().interrupt;
@@ -402,6 +405,11 @@ export function App() {
     await send({ ...EMPTY, ...message, document: paper, professional });
     setSent((sent) => sent + 1);
     showChat();
+  };
+  /** Sends a message in a conversation of its own, and leads to it. */
+  const sendAlone = async (text: string) => {
+    enterChat(await api.send(folder!, null, { ...EMPTY, text, document: null, professional }));
+    setUndo(null);
   };
   const savePreferences = async (next: Preferences) => {
     let done = false;
@@ -434,6 +442,13 @@ export function App() {
   };
   const showSubject = ({ id, name, document, place }: Subject) =>
     show(place === null ? { kind: "document", name: document, version: null, about: { id, name } } : { kind: "file", path: document, first: place, last: place });
+  /** Loads the documents again, and what is shown of them. */
+  const reload = () => {
+    setChange((count) => count + 1);
+    return refresh();
+  };
+  /** Offers to take back something that was done with documents. */
+  const offerUndo = (text: string, act: () => unknown) => setUndo({ text, act: async () => (await act(), reload()) });
   const preview = folder && shown && BESIDE.includes(page);
   const large = preview && expanded;
   const places: Where[] = [...(preview ? ["document" as const] : []), ...(page === "chat" && chat && !large ? ["chat" as const] : [])];
@@ -670,6 +685,16 @@ export function App() {
                   />
                 ) : page === "instructions" ? (
                   <Instructions key={folder} folder={folder} onStart={(text) => write(null, text)} />
+                ) : page === "questions" ? (
+                  <Questions
+                    key={folder}
+                    folder={folder}
+                    change={overview.documents}
+                    onShow={({ documents, place, text }) => show({ kind: "document", name: documents[0]!, version: null, point: { place, text } })}
+                    onSend={sendAlone}
+                    onAsk={(text) => write(null, text, null)}
+                    onUndo={offerUndo}
+                  />
                 ) : page === "trace" ? (
                   <Trace
                     key={folder}
@@ -686,13 +711,14 @@ export function App() {
                     documents={overview.documents}
                     shown={shown}
                     onShow={setShown}
-                    onChange={refresh}
+                    onChange={reload}
                     onDelete={async (name) => {
                       const id = await api.deleteDocument(folder, name);
                       setUndo({ text: `Đã xóa “${name}”`, act: () => bringBack([id]) });
                     }}
                     onForget={() => setUndo(null)}
                     onChat={enterChat}
+                    onUndo={offerUndo}
                   />
                 ) : (
                   <Chat
@@ -794,6 +820,7 @@ export function App() {
                       setTracePart("stale");
                       setPage("trace");
                     }}
+                    onUndo={offerUndo}
                     onPicture={async (picture, quote, text) => {
                       if (text) return sendAbout({ text, quote, files: [picture] });
                       setDraft((draft) => ({ ...draft, quote, files: [...draft.files, picture] }));

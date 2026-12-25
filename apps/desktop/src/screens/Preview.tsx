@@ -18,11 +18,12 @@ import { Comments, Sources, Stale } from "./Notices";
 import { Pdf } from "./Pdf";
 import { OpenPoints, Points } from "./Points";
 import { Region } from "./Region";
+import { Returned, wayBack } from "./Returned";
 import { Check, Compare, Editor } from "./Review";
 
 export type Shown =
-  /** `about` leads to a chapter, or to the row of a table. */
-  | { kind: "document"; name: string; version: number | null; about?: { id: string; name: string } }
+  /** `about` leads to a chapter, or to the row of a table, and `point` to something open. */
+  | { kind: "document"; name: string; version: number | null; about?: { id: string; name: string }; point?: Pick<Point, "place" | "text"> }
   | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
 
 const KINDS: Record<string, string> = { ".docx": "Word", ".xlsx": "Excel", ".pdf": "PDF" };
@@ -51,6 +52,8 @@ type Props = {
   onPicture: (picture: string, quote: string | null, text: string) => Promise<void>;
   /** Leads to the page with everything that was written for old requirements. */
   onStale: () => void;
+  /** Tells what was done, and how to take it back. */
+  onUndo: (text: string, act: () => Promise<unknown>) => void;
   /** Whether the preview has taken the place of the conversation. */
   expanded: boolean;
   onExpand: (expanded: boolean) => void;
@@ -129,10 +132,11 @@ function DocumentView({
   onFind,
   onRegion,
   onStale,
+  onUndo,
   expanded,
   onExpand,
 }: ViewProps & { shown: Extract<Shown, { kind: "document" }> }) {
-  const { name, version, about } = shown;
+  const { name, version, about, point } = shown;
   const finding = useContext(Finding);
   const [document, setDocument] = useState<Document | null>(null);
   const [problem, setProblem] = useState("");
@@ -164,8 +168,17 @@ function DocumentView({
     setSought({ find });
     setMode((mode) => (mode === "edit" ? mode : "read"));
   }, [about]);
+  const findPoint = ({ place, text }: Pick<Point, "place" | "text">) => {
+    setSought({ find: (box) => seek(box, place.split(" · ")[0]!, text) });
+    setMode((mode) => (mode === "edit" ? mode : "read"));
+  };
+  useEffect(() => {
+    if (point) findPoint(point);
+  }, [point]);
   const [asked, setAsked] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  /** The user takes over what somebody has noted in a file. */
+  const [bringing, setBringing] = useState(false);
   const [past, setPast] = useState(false);
   /** Where the user goes on writing, in the text. */
   const [start, setStart] = useState<number | null>(null);
@@ -184,7 +197,7 @@ function DocumentView({
   useMarks(body, comments, edited?.edits ?? null, excel || pdf, mode === "read" && document);
   useEffect(() => {
     api.comments(folder, name).then(setComments, () => undefined);
-  }, [folder, name, change]);
+  }, [folder, name, change, again]);
   const note = (comments: Comment[]) =>
     attempt(async () => {
       await api.saveComments(folder, name, comments);
@@ -307,6 +320,25 @@ function DocumentView({
       onShow(newest);
       await onChange();
     });
+  /** Loads everything again after something was taken over, which the user can take back. */
+  const took = async (text: string, back: () => Promise<unknown>) => {
+    const load = async () => {
+      setAgain((count) => count + 1);
+      await onChange();
+    };
+    onUndo(text, () => back().then(load));
+    onShow(newest);
+    setMode("read");
+    await load();
+  };
+  /** Writes what somebody has corrected into the document, without the agent. */
+  const correct = (chosen: Comment[]) =>
+    attempt(async () => {
+      const back = await wayBack(folder, name);
+      const count = await api.takeCorrections(folder, name, chosen);
+      if (count > 0) await took(`Đã sửa ${count} chỗ trong ${name}`, back);
+      if (count < chosen.length) throw `${chosen.length - count} chỗ đã khác trong tài liệu nên chưa ghi được. Hãy gửi AI sửa các chỗ đó.`;
+    });
   const setStage = (stage: Stage | null) =>
     void attempt(async () => {
       await api.setStage(folder, name, stage);
@@ -357,6 +389,7 @@ function DocumentView({
       act: () => void copyRich(body.current!.querySelector(".rich:not([hidden])")!),
     }),
     ...item(document && !old, { group: "Xem lại", text: "Nhờ AI review", icon: "review", act: () => setReviewing(true) }),
+    ...item(document && !old, { group: "Xem lại", text: "Nhập góp ý từ file", icon: "receive", act: () => setBringing(true) }),
     ...item(points.length > 0, { group: "Xem lại", text: `Điểm cần xác nhận (${points.length})`, icon: "question", act: () => turn("points") }),
     { group: "Xem lại", text: "Kiểm tra tài liệu", icon: "inspect", act: () => turn("check") },
     ...item(document, { group: "Xem lại", text: "Lịch sử phiên bản", icon: "history", act: () => setPast(true) }),
@@ -463,6 +496,17 @@ function DocumentView({
           onClose={() => setReviewing(false)}
         />
       )}
+      {bringing && (
+        <Returned
+          folder={folder}
+          name={name}
+          onTaken={(text, back) => {
+            setBringing(false);
+            void took(text, back);
+          }}
+          onClose={() => setBringing(false)}
+        />
+      )}
       {past && document && (
         <History
           folder={folder}
@@ -533,19 +577,7 @@ function DocumentView({
       {document && mode === "check" && (
         <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
       )}
-      {document && mode === "points" && (
-        <Points
-          name={name}
-          place={place}
-          points={points}
-          onFind={({ place, text }) => {
-            setSought({ find: (box) => seek(box, place.split(" · ")[0]!, text) });
-            setMode("read");
-          }}
-          onSend={send}
-          onClose={() => setMode("read")}
-        />
-      )}
+      {document && mode === "points" && <Points folder={folder} name={name} points={points} onFind={findPoint} onSend={send} onClose={() => setMode("read")} />}
       {document && mode === "read" && edited && (
         <EditedNotice key={document.version} units={edited.units} onGo={findEdit} onOpen={() => compare(document.version - 1)} onClose={edited.onSeen} />
       )}
@@ -577,7 +609,14 @@ function DocumentView({
       )}
       {document && !old && mode === "read" && <Stale folder={folder} name={name} change={document} onOpen={onStale} />}
       {document && mode === "read" && (
-        <Comments name={name} comments={comments} onChange={note} onFind={(quote) => setSought({ find: (box) => rangesWith(box, [quote])[0]! })} onSend={send} />
+        <Comments
+          name={name}
+          comments={comments}
+          onChange={note}
+          onFind={(quote) => setSought({ find: (box) => rangesWith(box, [quote])[0]! })}
+          onTake={old ? undefined : correct}
+          onSend={send}
+        />
       )}
       {document && mode === "read" && (
         <Quotable

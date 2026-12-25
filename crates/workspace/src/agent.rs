@@ -355,6 +355,13 @@ fn introduce(
     if !documents.is_empty() {
         let _ = writeln!(text, "\nTài liệu đã viết trong Fuku: {documents}");
     }
+    let answers = project.count_answers();
+    if answers > 0 {
+        let _ = writeln!(
+            text,
+            "\nĐã có {answers} câu hỏi về dự án được trả lời. Xem bằng read_questions trước khi hỏi lại người dùng hoặc ghi giả định."
+        );
+    }
     note(Part::Project, &text);
     // A summary stands for everything before it.
     let summary = earlier.iter().enumerate().rev();
@@ -551,6 +558,19 @@ struct Trace {
 struct TraceProject {}
 
 #[derive(Deserialize, JsonSchema)]
+struct ReadQuestions {}
+
+#[derive(Deserialize, JsonSchema)]
+struct ReadFeedback {
+    /// Đường dẫn file Word, Excel hoặc PDF trong dự án. Để trống để đọc các nhận xét đang nằm cạnh tài liệu trong Fuku
+    #[serde(default)]
+    path: String,
+    /// Tài liệu trong Fuku mà file được xuất ra từ đó, ví dụ SRS.docx. Để trống thì Fuku tự tìm theo tên file
+    #[serde(default)]
+    document: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct ConfirmLinks {
     /// Mọi chỗ đã đối chiếu và vẫn đúng
     links: Vec<Confirmed>,
@@ -731,10 +751,42 @@ fn tools(
             "read_file",
             "Đọc một file của dự án, hoặc xem một ảnh. Mỗi đoạn hoặc dòng có số ở đầu, dùng để ghi nguồn",
             move |input: ReadFile| {
-                let result = files.files.show(&input.path, input.start);
+                let mut result = files.files.show(&input.path, input.start);
                 tell(&looked, "read", &input.path, result.is_ok());
+                if let Ok(answer) = &mut result
+                    && input.start <= 1
+                {
+                    let feedback = files.mention_feedback(&input.path);
+                    answer.text += &feedback.unwrap_or_default();
+                }
                 result
             },
+        ),
+        tool!(
+            "read_feedback",
+            "Đọc góp ý trong file Word, Excel, PDF mà khách hàng hoặc đồng nghiệp gửi lại: nhận xét, chỗ sửa (track changes), và mọi chỗ khác với bản Fuku đã xuất ra, kể cả ô trả lời hay kết quả test đã điền",
+            |input: ReadFeedback, project, report| {
+                let result = project.describe_feedback(&input.path, &input.document);
+                let place = [&input.path, &input.document]
+                    .into_iter()
+                    .find(|one| !one.is_empty());
+                tell(
+                    &report,
+                    "feedback",
+                    place.map_or("", |place| place),
+                    result.is_ok(),
+                );
+                result
+            }
+        ),
+        tool!(
+            "read_questions",
+            "Xem các câu hỏi của cả dự án: câu nào còn chờ trả lời, chỗ nào đang giả định, câu nào đã được trả lời và trả lời ra sao",
+            |_input: ReadQuestions, project, report| {
+                let result = project.describe_questions();
+                tell(&report, "questions", "cả dự án", true);
+                Ok(result)
+            }
         ),
         tool!(
             "read_document",
@@ -947,6 +999,7 @@ fn noted(project: &Project, name: &str, notes: Vec<Note>) -> Result<String> {
         quote,
         text,
         by: Some(AGENT.into()),
+        correction: None,
     });
     let missing = project.comment(name, comments.collect())?;
     let mut answer = format!("Đã ghi {} nhận xét.", count - missing.len());

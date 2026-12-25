@@ -151,6 +151,8 @@ type CommentsProps = {
   onChange: (comments: Comment[]) => Promise<unknown>;
   /** Leads to the words that a comment is about. */
   onFind: (quote: string) => void;
+  /** Writes the corrections in comments into the document. Not when an old version is shown. */
+  onTake?: (comments: Comment[]) => Promise<unknown>;
   /** Sends a message right away. Returns whether that went well. */
   onSend: (text: string) => Promise<boolean>;
 };
@@ -159,7 +161,7 @@ type CommentsProps = {
 const keyOf = ({ quote, text }: Comment) => `${quote}\n${text}`;
 
 /** What was noted beside a document. The user sends all of it to the agent at once, or some. */
-export function Comments({ name, comments, onChange, onFind, onSend }: CommentsProps) {
+export function Comments({ name, comments, onChange, onFind, onTake, onSend }: CommentsProps) {
   const [sending, setSending] = useState(false);
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const [writing, setWriting] = useState<{ key: string; text: string } | null>(null);
@@ -170,6 +172,14 @@ export function Comments({ name, comments, onChange, onFind, onSend }: CommentsP
     if (await onSend(commentsText(name, chosen))) await onChange(comments.filter((one) => !chosen.includes(one)));
     setSending(false);
   };
+  const take = async (some: Comment[]) => {
+    setSending(true);
+    await onTake!(some);
+    setSending(false);
+  };
+  // One name already stands above the list.
+  const mixed = new Set(comments.map(({ by }) => by ?? "")).size > 1;
+  const corrected = onTake ? chosen.filter(({ correction }) => correction) : [];
   const choose = (key: string, on: boolean) => setLeft((left) => new Set(on ? [...left].filter((one) => one !== key) : [...left, key]));
   const change = async (comment: Comment, text: string) => {
     setWriting(null);
@@ -227,9 +237,20 @@ export function Comments({ name, comments, onChange, onFind, onSend }: CommentsP
               <button className="quiet" title={quote && "Tới chỗ này"} disabled={!quote} onClick={() => onFind(quote)}>
                 {quote ? <q>{quote}</q> : <em>Cả tài liệu</em>}
                 <span>
-                  {by && <b className="tag">{by}</b>} {text}
+                  {by && mixed && <b className="tag">{by}</b>} {text}
                 </span>
               </button>
+              {onTake && comment.correction && (
+                <button
+                  className="icon"
+                  aria-label={`Nhận chỗ sửa ${index + 1}`}
+                  title="Nhận: ghi thẳng vào tài liệu, không cần AI"
+                  disabled={sending}
+                  onClick={() => void take([comment])}
+                >
+                  <Icon name="check" />
+                </button>
+              )}
               <button className="icon" aria-label={`Viết lại nhận xét ${index + 1}`} title="Viết lại" onClick={() => setWriting({ key, text })}>
                 <Icon name="edit" />
               </button>
@@ -244,6 +265,11 @@ export function Comments({ name, comments, onChange, onFind, onSend }: CommentsP
         <button className="primary" disabled={sending || chosen.length === 0} onClick={() => void send()}>
           Gửi AI sửa{chosen.length < comments.length && ` ${chosen.length} nhận xét`}
         </button>
+        {corrected.length > 1 && (
+          <button title="Ghi thẳng những chỗ họ đã sửa chữ vào tài liệu, không cần AI" disabled={sending} onClick={() => void take(corrected)}>
+            Nhận {corrected.length} chỗ sửa
+          </button>
+        )}
         {comments.length > 1 && <Delete label="Bỏ hết nhận xét" text="Bỏ hết" sure="Bỏ hết?" onDelete={() => void onChange([])} />}
       </div>
     </details>

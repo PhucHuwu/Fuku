@@ -411,11 +411,32 @@ test("open points can be answered with a click", () => {
   for (const text of ["Nhắc qua Zalo hay email?", "Có nhắc không? Ai gửi?"]) expect(choices(text)).toEqual([null]);
 
   const answered = { point: { ...point("Khóa sau\n5 lần sai"), place: "Quy tắc · BR01", remark: true }, answer: "Đồng ý " };
-  const [first, second] = decidedText("SRS.docx", [{ point: { ...point("Ai duyệt?"), place: "Điểm cần xác nhận" }, answer: "Lễ tân" }, answered])
-    .split("\n")
-    .slice(1);
+  const own = { ...answered, documents: ["SRS.docx"] };
+  const asked = { point: { ...point("Ai duyệt?"), place: "Điểm cần xác nhận" }, documents: ["SRS.docx"], answer: "Lễ tân" };
+  const [title, first, second, rest] = decidedText([asked, own]).split("\n");
+  expect(title).toBe("Tôi trả lời các điểm cần xác nhận trong SRS.docx:");
   expect(first).toBe("1. “Ai duyệt?” → Lễ tân");
   expect(second).toBe("2. Quy tắc · BR01: “Khóa sau 5 lần sai” → Đồng ý");
+  expect(rest).toContain("cập nhật tài liệu theo");
+});
+
+test("answers for several documents are told by document, with who gave them", () => {
+  const point = (text: string): Point => ({ place: "", text, options: [], proposal: null, remark: false });
+  const one = (text: string, documents: string[], by?: string) => ({ point: { ...point(text), place: "Câu hỏi mở" }, documents, answer: "Có", by });
+  const text = decidedText([
+    one("Có SMS không?", ["SRS.docx"], "Lan Nguyễn"),
+    one("Có in phiếu không?", ["SRS.docx", "Test case.xlsx"]),
+    one("Có hủy không?", ["SRS.docx"]),
+  ]);
+  expect(text.split("\n").slice(0, -1)).toEqual([
+    "Tôi trả lời các điểm cần xác nhận trong 2 tài liệu:",
+    "SRS.docx:",
+    "1. “Có SMS không?” → Có (Lan Nguyễn trả lời)",
+    "2. “Có hủy không?” → Có",
+    "SRS.docx, Test case.xlsx:",
+    "3. “Có in phiếu không?” → Có",
+  ]);
+  expect(text).toContain("cập nhật các tài liệu theo");
 });
 
 test("only the newest answer about the open project counts", () => {

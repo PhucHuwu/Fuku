@@ -1,4 +1,5 @@
-import { Component, createContext, Fragment, isValidElement, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { Component, createContext, isValidElement, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -142,6 +143,7 @@ import {
   FilePen,
   History as HistoryIcon,
   Hourglass,
+  FileInput,
   Info,
   Maximize2,
   Minimize2,
@@ -265,6 +267,7 @@ const ICONS = {
   notes: NotebookPen,
   pin: Pin,
   remember: Bookmark,
+  receive: FileInput,
   retry: RotateCcw,
   settings: Settings,
   share: Share2,
@@ -332,6 +335,7 @@ const SKILL_ICONS: Record<string, LucideIcon> = {
   "code-to-spec": FileCode,
   "review-requirements": SearchCheck,
   "review-document": MessageSquareQuote,
+  "answer-feedback": Reply,
   "test-plan": ClipboardList,
   "test-cases": ListChecks,
   "test-data": Table2,
@@ -584,8 +588,15 @@ const MANY = 16;
 /** Things to do or to choose from. Nothing while they are being loaded. */
 function List({ items, onClose }: { items: Item[] | null; onClose: () => void }) {
   const [words, setWords] = useState("");
+  const [wide, setWide] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const many = items !== null && items.length > MANY;
+  // Groups stand side by side when the window is too low for all of them.
+  useLayoutEffect(() => {
+    const menu = list.current?.parentElement;
+    setWide(!many && Boolean(menu && menu.scrollHeight > menu.clientHeight));
+  }, [items, many]);
   useEffect(() => {
     if (many) field.current?.focus();
   }, [many]);
@@ -601,6 +612,11 @@ function List({ items, onClose }: { items: Item[] | null; onClose: () => void })
     onClose();
     item.act();
   };
+  const groups: Item[][] = [];
+  for (const [index, item] of found.entries()) {
+    if (index > 0 && item.group === found[index - 1]!.group) groups.at(-1)!.push(item);
+    else groups.push([item]);
+  }
   return (
     <>
       {many && (
@@ -614,19 +630,23 @@ function List({ items, onClose }: { items: Item[] | null; onClose: () => void })
           onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && found[0] && choose(found[0])}
         />
       )}
-      {found.map((item, index) => (
-        <Fragment key={index}>
-          {item.group && item.group !== found[index - 1]?.group && <h2>{item.group}</h2>}
-          <button role="menuitem" style={item.level ? { paddingLeft: 10 + item.level * 14 } : undefined} onClick={() => choose(item)}>
-            {typeof item.icon === "string" ? <Icon name={item.icon} /> : item.icon}
-            <span>
-              {item.text}
-              {item.note && <small>{item.note}</small>}
-            </span>
-            {item.chosen && <Icon name="check" />}
-          </button>
-        </Fragment>
-      ))}
+      <div ref={list} className={wide ? "groups wide" : "groups"}>
+        {groups.map((items, index) => (
+          <section key={index}>
+            {items[0]!.group && <h2>{items[0]!.group}</h2>}
+            {items.map((item, index) => (
+              <button key={index} role="menuitem" style={item.level ? { paddingLeft: 10 + item.level * 14 } : undefined} onClick={() => choose(item)}>
+                {typeof item.icon === "string" ? <Icon name={item.icon} /> : item.icon}
+                <span>
+                  {item.text}
+                  {item.note && <small>{item.note}</small>}
+                </span>
+                {item.chosen && <Icon name="check" />}
+              </button>
+            ))}
+          </section>
+        ))}
+      </div>
     </>
   );
 }
@@ -716,6 +736,31 @@ type DialogProps = {
   onClose: () => void;
   children: ReactNode;
 };
+
+/** All that wait for files. The last one lies above the others. */
+const takers: object[] = [];
+
+/** Calls `take` with the files that the user drops on the window, unless something above waits for files too. Returns
+ * whether something is being dragged over the window. */
+export function useDropped(take: (paths: string[]) => void): boolean {
+  const [hovering, setHovering] = useState(false);
+  const latest = useRef(take);
+  latest.current = take;
+  useEffect(() => {
+    const own = {};
+    takers.push(own);
+    const stop = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      const mine = takers.at(-1) === own;
+      setHovering(mine && (payload.type === "enter" || payload.type === "over"));
+      if (mine && payload.type === "drop") latest.current(payload.paths);
+    });
+    return () => {
+      takers.splice(takers.indexOf(own), 1);
+      void stop.then((stop) => stop());
+    };
+  }, []);
+  return hovering;
+}
 
 /** Asks something in the middle of the window. */
 export function Dialog({ title, steady, onClose, children }: DialogProps) {

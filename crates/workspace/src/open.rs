@@ -185,7 +185,7 @@ impl Line {
 }
 
 /// Parts a question from the answers below it, such as `A. Có` and `B. Không`.
-fn options(text: &str) -> (String, Vec<String>) {
+pub(crate) fn options(text: &str) -> (String, Vec<String>) {
     static OPTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-H][.)]\s+\S").unwrap());
     let lines = text.lines().map(str::trim);
     let (options, words): (Vec<&str>, Vec<&str>) = lines.partition(|line| OPTION.is_match(line));

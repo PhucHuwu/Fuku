@@ -183,6 +183,32 @@ Bệnh nhân đổi được lịch của mình. Lễ tân đổi hộ khi bện
 | 3 | Báo cho bệnh nhân bằng cách nào? | |
 `;
 
+const REMIND = `# Yêu cầu nhắc lịch
+
+## Phạm vi
+
+Hệ thống nhắc bệnh nhân trước giờ khám 2 giờ.
+
+Lễ tân xem được danh sách tin đã gửi (Giả định, cần xác nhận).
+
+## Quy tắc
+
+| Mã | Quy tắc | Ghi chú |
+|---|---|---|
+| NL01 | Nhắc tối đa 2 lần cho một lịch | |
+| NL02 | Không nhắc sau 21 giờ | |
+
+## Điểm cần xác nhận
+
+| STT | Câu hỏi | Đề xuất |
+|---|---|---|
+| 1 | Nhắc qua kênh nào? | SMS |
+| 2 | Bệnh nhân có tắt được nhắc lịch không? | Có, trong hồ sơ |
+`;
+
+/** The same document after the customer has changed it in Word. */
+const REMARKED = REMIND.replace("trước giờ khám 2 giờ", "trước giờ khám 3 giờ").replace("lịch | |", "lịch | Trừ ca cấp cứu |").replace("sau 21 giờ", "sau 20 giờ");
+
 const RULES = `# Quy tắc hủy lịch
 
 Khách hàng nên hủy lịch sớm nhất có thể để phòng khám kịp xếp người khác vào ca đó.
@@ -288,6 +314,21 @@ const SCRIPTS = [
       },
     ],
     "Đã cập nhật theo câu trả lời.",
+  ],
+  ["Viết yêu cầu nhắc lịch", ["write_document", { name: "Nhắc lịch.docx", content: REMIND }], "Đã viết yêu cầu nhắc lịch."],
+  ["Viết bản khách đã sửa", ["write_document", { name: "Khách sửa.docx", content: REMARKED }], "Đã viết bản khách sửa."],
+  [
+    "Tôi trả lời các điểm cần xác nhận trong Nhắc lịch.docx",
+    ["read_questions", {}],
+    [
+      "edit_document",
+      {
+        name: "Nhắc lịch.docx",
+        old: "## Điểm cần xác nhận\n\n| STT | Câu hỏi | Đề xuất |\n|---|---|---|\n| 1 | Nhắc qua kênh nào? | SMS |\n| 2 | Bệnh nhân có tắt được nhắc lịch không? | Có, trong hồ sơ |",
+        new: "## Kênh nhắc\n\nNhắc qua SMS. Bệnh nhân gọi lễ tân để tắt.",
+      },
+    ],
+    "Đã cập nhật yêu cầu nhắc lịch.",
   ],
   ["Viết quy tắc hủy lịch", ["write_document", { name: "Quy tắc.docx", content: RULES }], "Đã viết quy tắc."],
   [

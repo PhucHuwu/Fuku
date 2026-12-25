@@ -1,4 +1,5 @@
 // What the user has not finished with a document: changes that are not saved, and answers that are not sent.
+import { useSyncExternalStore } from "react";
 import { load, save } from "./kept";
 import { loadSettings } from "./settings";
 
@@ -8,12 +9,22 @@ export const placeOf = (folder: string, name: string) => `${folder}\n${name}`;
 function unfinished<T>(name: string, worth: (one: T) => boolean) {
   const all = new Map(Object.entries(load<Record<string, T>>(name, {})));
   let writing: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+  let count = 0;
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
   return {
     of: (place: string) => all.get(place),
+    /** Draws a component again with each change. */
+    useChanges: () => useSyncExternalStore(subscribe, () => count),
     /** Nothing when it is finished. */
     keep: (place: string, one: T | null) => {
       if (one) all.set(place, one);
       else all.delete(place);
+      count++;
+      for (const listener of listeners) listener();
       // Documents are long, and the user types fast.
       clearTimeout(writing);
       writing = setTimeout(() => {
@@ -33,6 +44,19 @@ export const isEdited = (place: string) => Boolean(edits.of(place) && changed(ed
 export type Answers = Record<string, string>;
 export const answers = unfinished<Answers>("answers", (given) => Object.values(given).some((answer) => answer.trim()));
 
+/** Who has given an answer, when that was not the user. By the same words. */
+export const answerers = unfinished<Answers>("answerers", (given) => Object.keys(given).length > 0);
+
+/** Keeps an answer to something open in a document. An empty one is none. */
+export function giveAnswer(place: string, text: string, answer: string, by: string | null = null) {
+  const change = (store: typeof answers, value: string | null) => {
+    const { [text]: _, ...others } = store.of(place) ?? {};
+    store.keep(place, value ? { ...others, [text]: value } : others);
+  };
+  change(answers, answer);
+  change(answerers, answer.trim() ? by : null);
+}
+
 /** Documents whose last changes come from the agent and have not been seen, by their place. Only since Fuku was started. */
 export const unseen = new Set<string>();
 
@@ -47,5 +71,6 @@ export function moveUnfinished(folder: string, name: string, next: string | null
   };
   move(edits);
   move(answers);
+  move(answerers);
   if (unseen.delete(from) && to !== null) unseen.add(to);
 }
