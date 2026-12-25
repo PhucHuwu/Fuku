@@ -396,7 +396,7 @@ export function Chat(props: Props) {
               ? "AI có thể sai. Hãy đọc lại tài liệu trước khi dùng."
               : "Gõ / để chọn skill, @ để nhắc tới một file"}
       </p>
-      {!id && <Starts skills={skills} onPick={pick} onPrompt={props.onPrompt} onPrompts={props.onPrompts} />}
+      {!id && loadSettings().starts && <Starts skills={skills} onPick={pick} onPrompt={props.onPrompt} onPrompts={props.onPrompts} />}
     </div>
   );
 }

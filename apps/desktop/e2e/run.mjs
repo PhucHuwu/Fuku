@@ -142,9 +142,9 @@ try {
   await page.see("Fuku đã lên bản");
   await picture("updated");
   await page.clickOn('//*[@class="toast"]//button[text()="Có gì mới"]');
-  await news("Có gì mới trong Fuku", "Dự án mẫu");
+  await news("Có gì mới trong Fuku", "Tiếng báo to hơn");
   await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
-  await page.gone("Dự án mẫu");
+  await page.gone("Tiếng báo to hơn");
 
   step("write a document with a skill");
   const message = '//textarea[@aria-label="Tin nhắn"]';
@@ -1071,7 +1071,7 @@ try {
   const support = await page.script("return window.support;");
   assert(/^Fuku \d+\.\d+\.\d+\n.*web view \d[^]*AI: custom provider$/.test(support), support);
   await page.click("Có gì mới");
-  await news("Có gì mới trong Fuku", "Dự án mẫu");
+  await news("Có gì mới trong Fuku", "Tiếng báo to hơn");
   await picture("news");
   await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
   await tab("Phím tắt");
@@ -1080,6 +1080,85 @@ try {
   await page.type('//button[@aria-label="Đổi phím: Cài đặt"]', "\uE009m\uE000");
   await page.find('//button[@aria-label="Đổi phím: Cài đặt"][text()="Ctrl + M"]');
   await page.click("Quay lại");
+
+  step("make it look different");
+  const styled = (selector, name) => page.script(`return getComputedStyle(document.querySelector('${selector}'))['${name}'];`);
+  const slide = (label, value) =>
+    page.script(`
+      const field = document.querySelector('input[aria-label="${label}"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "${value}");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    `);
+  const pick = (group, name) => page.clickOn(`//*[@role="radiogroup"][@aria-label="${group}"]//button[normalize-space(.)="${name}"]`);
+  const part = (name) => page.clickOn(`//*[@aria-label="Phần của giao diện"]//button[text()="${name}"]`);
+  const option = (select, name) => page.clickOn(`//select[@aria-label="${select}"]/option[text()="${name}"]`);
+  await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
+  await tab("Giao diện");
+  await pick("Màu nền", "Sáng");
+  await pick("Bộ màu khi nền sáng", "Giấy ấm");
+  await page.clickOn('//*[@aria-label="Màu nhấn"]//button[@aria-label="Xanh ngọc"]');
+  await page.clickOn('//label[contains(., "Nút chính theo màu nhấn")]');
+  assert.equal(await styled(".sample", "backgroundColor"), "rgb(251, 247, 238)");
+  await picture("look-colours");
+  await pick("Màu nền", "Tối");
+  await pick("Bộ màu khi nền tối", "Xanh đêm");
+  await page.clickOn('//label[contains(., "Tài liệu cũng nền tối")]');
+  await picture("look-dark");
+  await part("Chữ");
+  await option("Font giao diện", "Be Vietnam Pro");
+  await option("Font tin nhắn", "Source Serif 4");
+  await slide("Cỡ chữ tin nhắn", 17);
+  assert.equal(await styled(".sample .rich", "fontSize"), "17px");
+  assert(/^"?Source Serif 4/.test(await styled(".sample .rich", "fontFamily")));
+  await page
+    .script("return document.fonts.load('400 14px \"Be Vietnam Pro\"', 'Đổi lịch').then((all) => all.length);")
+    .then((count) => assert(count > 0, "the font comes with the app"));
+  await picture("look-letters");
+  await part("Trò chuyện");
+  await pick("Kiểu tin nhắn của bạn", "Theo màu nhấn");
+  await picture("look-talk");
+  await part("Bố cục");
+  await pick("Góc bo", "Tròn");
+  await pick("Thanh bên nằm ở", "Phải");
+  await page.clickOn('//*[@class="pick"]//label[contains(., "Marketplace")]');
+  await picture("look-layout");
+  await page.click("Quay lại");
+  await page.clickOn('(//nav//div[@class="past"]/button)[1]');
+  await page.find('//*[@class="thread"]');
+  assert((await page.script("return document.querySelector('nav').getBoundingClientRect().left;")) > 500, "the sidebar is on the right");
+  await picture("look-chat");
+  await page.clickOn('//nav//button[@aria-label="Mục khác"]');
+  await page.clickOn('//*[@role="menu"]//*[contains(., "Marketplace")]');
+  await page.find('//main//h1[contains(., "Marketplace")]');
+  await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
+  await tab("Giao diện");
+  await page.click("Đặt lại giao diện");
+  assert.equal(await styled(".sample .rich", "fontSize"), "14.5px");
+  assert((await page.script("return document.querySelector('nav').getBoundingClientRect().left;")) < 10, "the sidebar is back");
+  await page.click("Quay lại");
+
+  step("choose the sound");
+  await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
+  await tab("Chung");
+  await page.script(`
+    window.loud = [];
+    const own = AudioContext.prototype.createGain;
+    AudioContext.prototype.createGain = function () { const gain = own.call(this); window.loud.push(gain); return gain; };
+  `);
+  const loudest = async () => Number((await page.script("return window.loud.splice(0)[0]?.gain.value ?? -1;")).toFixed(2));
+  await page.clickOn('//label[contains(., "Phát tiếng khi AI làm xong")]');
+  assert.equal(await loudest(), 0.49);
+  await slide("Âm lượng", 100);
+  assert.equal(await loudest(), 1);
+  await option("Kiểu tiếng", "Chuông");
+  await page.find('//output[text()="100%"]');
+  await picture("sound");
+  await page.clickOn('//label[contains(., "Phát tiếng khi AI làm xong")]');
+  await page.gone("Âm lượng");
+  await page.click("Quay lại");
+
+  step("pages without a conversation");
   await page.clickOn('//nav//button[contains(., "Skill")]');
   await page.see("SRS mẫu An Tâm");
   await fits();

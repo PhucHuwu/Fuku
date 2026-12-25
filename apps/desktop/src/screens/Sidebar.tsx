@@ -2,10 +2,14 @@ import { useEffect, useState } from "react";
 import type { Heading, Overview, Release } from "../api";
 import { ago } from "../logic";
 import { Brand } from "../brands";
+import { PAGES, type MovablePage } from "../look";
 import { NEW } from "../place";
+import { loadSettings } from "../settings";
 import { Icon, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
 
 export type Page = "chat" | "library" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
+
+const ICONS: Record<MovablePage, IconName> = { library: "document", instructions: "notes", skills: "skill", market: "market" };
 
 type Props = {
   project: string | null;
@@ -40,12 +44,16 @@ export function Sidebar(props: Props) {
   const [ticked, setTicked] = useState<string[] | null>(null);
   useEffect(() => setTicked(null), [project]);
   const link = (to: Page, icon: IconName, text: string, note?: string) => (
-    <button className="link" aria-current={page === to ? "page" : undefined} onClick={() => onPage(to)}>
+    <button key={to} className="link" aria-current={page === to ? "page" : undefined} onClick={() => onPage(to)}>
       <Icon name={icon} />
       <span>{text}</span>
       {note && <small>{note}</small>}
     </button>
   );
+  const pages = (Object.keys(PAGES) as MovablePage[]).filter((to) => project || !["library", "instructions"].includes(to));
+  const { tucked } = loadSettings();
+  // The page the user is on is always shown.
+  const isInRow = (to: MovablePage) => page === to || !tucked.includes(to);
   const { archived = [], here = [] } = Object.groupBy(overview.conversations, (one) => (one.archived ? "archived" : "here"));
   const groups = Map.groupBy(here, (one) => (one.pinned ? "Đã ghim" : ago(one.changed)));
   /** Whether the archive is open, which it has to be to show the conversation the user is in. */
@@ -102,10 +110,13 @@ export function Sidebar(props: Props) {
         <span>Tìm kiếm</span>
         <small>Ctrl K</small>
       </button>
-      {project && link("library", "document", "Tài liệu", String(overview.documents.length || ""))}
-      {project && link("instructions", "notes", "Quy ước dự án")}
-      {link("skills", "skill", "Skill")}
-      {link("market", "market", "Marketplace")}
+      {pages.filter(isInRow).map((to) => link(to, ICONS[to], PAGES[to], to === "library" ? String(overview.documents.length || "") : undefined))}
+      {!pages.every(isInRow) && (
+        <Menu label="Mục khác" className="link" items={pages.filter((to) => !isInRow(to)).map((to) => ({ text: PAGES[to], icon: ICONS[to], act: () => onPage(to) }))}>
+          <Icon name="more" />
+          <span>Khác</span>
+        </Menu>
+      )}
       {ticked && (
         <div className="ticked" role="toolbar" aria-label="Việc với các cuộc trò chuyện đã chọn">
           <span role="status">{ticked.length > 0 ? `Đã chọn ${ticked.length}` : "Chưa chọn"}</span>

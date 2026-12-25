@@ -1,12 +1,7 @@
 ## Có gì mới
 
-- **Không mất việc đang làm.** Tin nhắn viết dở và chỗ sửa tài liệu chưa lưu vẫn còn khi bạn mở lại Fuku.
-- **Tìm mọi nơi.** Ctrl+F tìm trong cuộc trò chuyện và tài liệu đang mở, Ctrl+K tìm trong cả dự án.
-- **Điểm cần xác nhận.** Những chỗ AI còn giả định nằm trong một danh sách, kèm đề xuất để bạn bấm chọn.
-- **Trạng thái tài liệu.** Đánh dấu chờ duyệt hoặc đã duyệt, và biết tài liệu nào bị sửa sau khi duyệt.
-- **Thư viện prompt.** Prompt có ô điền, làm sẵn cho BA và tester. Bạn thêm được prompt của mình.
-- **Khoanh vùng.** Khoanh một vùng trên màn hình rồi hỏi AI về đúng chỗ đó.
-- **Thư mục tham khảo.** AI đọc được cả thư mục nằm ngoài dự án, nếu bạn thêm vào.
-- **Google Docs và Google Drive** có trong Marketplace.
-- **Thông báo.** Windows báo khi AI làm xong. Bấm vào là tới đúng cuộc trò chuyện.
-- **Dự án mẫu** để thử Fuku khi bạn chưa có tài liệu nào.
+- **Giao diện theo ý bạn.** 12 bộ màu sáng và tối, 9 màu nhấn và màu riêng, tương phản cao. Đổi tới đâu thấy ngay tới đó.
+- **Chọn font.** 8 font đủ dấu tiếng Việt. Tin nhắn có font, cỡ chữ và giãn dòng riêng.
+- **Sắp xếp lại cửa sổ.** Độ thoáng, góc bo, chiều rộng khung trò chuyện, thanh bên ở trái hoặc phải và những mục hiện trên đó.
+- **Xem tài liệu trên nền tối.** File xuất ra vẫn nền trắng.
+- **Tiếng báo to hơn.** Chỉnh được âm lượng và chọn một trong bốn kiểu tiếng khi AI làm xong.
