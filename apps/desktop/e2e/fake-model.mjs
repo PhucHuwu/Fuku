@@ -325,6 +325,13 @@ const SCRIPTS = [
     ["edit_document", { name: "Quy tắc.docx", old: "Hủy trước giờ khám 24 giờ", new: "Hủy trước giờ khám ít nhất 24 giờ" }],
     "Đã sửa theo 2 nhận xét.",
   ],
+  [
+    "Các chỗ sau viết theo yêu cầu cũ",
+    ["trace_project", {}],
+    ["edit_document", { name: "Test case.xlsx", old: "Hủy trước đúng 24 giờ", new: "Hủy trước đúng 12 giờ" }],
+    ["trace_project", {}],
+    "Đã sửa TC_HL_001 theo hạn 12 giờ.",
+  ],
   ["Ảnh ở vùng này", "Đã xem vùng bạn khoanh."],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],
   ["Đọc rất nhiều", "Đã đọc rất nhiều."],

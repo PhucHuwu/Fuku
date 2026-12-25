@@ -806,6 +806,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
   boundary: ["Tính boundary value của", "check"],
   combine: ["Lập tổ hợp của", "check"],
   confirm: ["Xác nhận nguồn của", "check"],
+  fits: ["Xác nhận vẫn đúng:", "check"],
   skill: ["Dùng skill", "skill"],
   learn: ["Lưu skill", "skill"],
   service: ["Tra cứu", "connect"],

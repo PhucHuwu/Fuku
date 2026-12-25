@@ -14,8 +14,9 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
-    Change, Comment, Conversation, Deleted, Diagram, Document, Facts, Found, Heading, Hit, Kind,
-    Listed, Mention, Message, Outdated, Point, Reading, Skill, Stage, write_sample,
+    Change, Comment, Confirmed, Conversation, Deleted, Diagram, Document, Facts, Found, Heading,
+    Hit, Kind, Listed, Mention, Message, Outdated, Point, Reading, Skill, Stage, Tracing,
+    write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -766,6 +767,39 @@ pub async fn trace_coverage(
 ) -> Answer<String> {
     let project = desk.project(folder)?;
     blocking(move || project.trace(&requirements, &tests)).await
+}
+
+/// Which documents of the whole project name which requirements.
+#[tauri::command]
+pub async fn tracing(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Tracing> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.tracing())).await
+}
+
+/// What a document says about an id, in one of its versions.
+#[tauri::command]
+pub async fn traced_text(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    id: String,
+    version: Option<u32>,
+) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || project.traced_text(&name, &id, version)).await
+}
+
+/// These still fit, although the requirements that they name have changed.
+#[tauri::command]
+pub async fn confirm_links(desk: OnDesk<'_>, folder: PathBuf, links: Vec<Confirmed>) -> Answer {
+    let project = desk.project(folder)?;
+    blocking(move || project.confirm_links(&links)).await
+}
+
+#[tauri::command]
+pub async fn export_tracing(desk: OnDesk<'_>, folder: PathBuf, file: PathBuf) -> Answer {
+    let project = desk.project(folder)?;
+    blocking(move || write(&file, &project.export_tracing()?)).await
 }
 
 #[tauri::command]

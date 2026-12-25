@@ -12,6 +12,7 @@ use crate::{
     latex::GUIDE,
     mind::{Mind, Part},
     test_data::{self, Choice, Cover, Factor, Field, Table},
+    trace::Confirmed,
 };
 
 /// Files named in the first message. The agent can list the rest itself.
@@ -91,7 +92,7 @@ Bắt đầu -> Đã đặt trước: Bạn đọc đặt
 
 Skill
 - Trước khi viết một loại tài liệu, tìm trong danh sách skill bên dưới. Có skill hợp thì gọi use_skill rồi làm theo hướng dẫn của nó. Skill do người dùng thêm được ưu tiên hơn skill có sẵn.
-- Viết xong một tài liệu có mã yêu cầu hoặc mã test thì chạy check_document và sửa lỗi trước khi báo xong. Nếu nó báo nguồn đã đổi thì đọc lại nguồn và sửa chỗ không còn đúng, rồi gọi confirm_sources. Đối chiếu yêu cầu với test case bằng trace_coverage, không tự đếm. Boundary value lấy từ boundary_values, tổ hợp điều kiện lấy từ combine_conditions, không tự liệt kê.
+- Viết xong một tài liệu có mã yêu cầu hoặc mã test thì chạy check_document và sửa lỗi trước khi báo xong. Nếu nó báo nguồn đã đổi thì đọc lại nguồn và sửa chỗ không còn đúng, rồi gọi confirm_sources. Đối chiếu yêu cầu với test case bằng trace_coverage (hai tài liệu) hoặc trace_project (cả dự án), không tự đếm. Sửa nội dung một yêu cầu đã có mã thì chạy trace_project, rồi nói cho người dùng chỗ nào ở tài liệu khác viết theo yêu cầu cũ và hỏi họ có muốn sửa luôn không. Khi được nhờ xem lại các chỗ đó thì sửa chỗ không còn đúng, còn chỗ vẫn đúng thì gọi confirm_links. Boundary value lấy từ boundary_values, tổ hợp điều kiện lấy từ combine_conditions, không tự liệt kê.
 - Người dùng nhờ review hoặc góp ý cho một tài liệu thì ghi nhận xét bằng comment_document để họ quyết định, không tự sửa tài liệu.
 - Người dùng đưa mẫu và muốn dùng lại về sau thì đề nghị lưu thành skill.
 - Giữ nguyên thuật ngữ chuyên ngành tiếng Anh như actor, use case, acceptance criteria, wireframe, sequence diagram, test case, regression, stakeholder, skill, MCP, context, không dịch gượng ra tiếng Việt, cả khi trò chuyện lẫn trong tài liệu. Riêng khi người dùng, tài liệu mẫu hoặc quy ước dự án dùng từ tiếng Việt thì theo từ đó."#;
@@ -547,6 +548,15 @@ struct Trace {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct TraceProject {}
+
+#[derive(Deserialize, JsonSchema)]
+struct ConfirmLinks {
+    /// Mọi chỗ đã đối chiếu và vẫn đúng
+    links: Vec<Confirmed>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct BoundaryValues {
     fields: Vec<Field>,
     #[serde(flatten)]
@@ -815,6 +825,25 @@ fn tools(
                 let target = format!("{} ↔ {}", input.requirements, input.tests);
                 tell(&report, "trace", &target, result.is_ok());
                 result
+            }
+        ),
+        tool!(
+            "trace_project",
+            "Đối chiếu mã yêu cầu trong mọi tài liệu của dự án: yêu cầu nào chưa có test, chỗ nào viết trước khi yêu cầu thay đổi nên cần xem lại, chỗ nào nhắc tới mã không còn, và mỗi mã được nhắc tới ở đâu",
+            |_input: TraceProject, project, report| {
+                let result = project.describe_tracing();
+                tell(&report, "trace", "cả dự án", true);
+                Ok(result)
+            }
+        ),
+        tool!(
+            "confirm_links",
+            "Ghi nhận các chỗ vẫn đúng với yêu cầu đã đổi, để trace_project không báo nữa. Chỉ dùng sau khi đã đọc yêu cầu mới và đối chiếu từng chỗ",
+            |input: ConfirmLinks, project, report| {
+                let ids: Vec<&str> = input.links.iter().map(|link| &link.id[..]).collect();
+                let result = project.confirm_links(&input.links);
+                tell(&report, "fits", &ids.join(", "), result.is_ok());
+                result.map(|()| "Đã ghi nhận.".into())
             }
         ),
         tool!(

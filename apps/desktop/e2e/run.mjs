@@ -1409,6 +1409,53 @@ try {
   await picture("exports");
   await closeMenu();
 
+  step("follow a changed requirement into its tests");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//main//button[contains(@class, "open")][contains(., "SRS.docx")]');
+  await page.find('//aside//h3[contains(., "UC02")]');
+  await page.clickOn(document);
+  await item("Tự sửa");
+  await page.find(editor);
+  await page.script(`
+    const field = document.activeElement;
+    const at = field.value.indexOf("24 giờ [[src/booking.ts:2]]");
+    field.setSelectionRange(at, at + 2);`);
+  await page.type(editor, "12");
+  await page.click("Lưu bản mới");
+  await page.see("Yêu cầu đã đổi, 1 chỗ ở Test case.xlsx cần xem lại");
+  await picture("requirement-changed");
+  await page.clickOn('//aside//button[text()="Xem lại"]');
+  await page.find('//main//h1[text()="Traceability"]');
+  await page.clickOn('//main//button[contains(., "Cần xem lại 1 chỗ")]');
+  await page.find('//*[@role="dialog"]//ins[text()="12"]');
+  await picture("requirement-difference");
+  await page.clickOn('//*[@role="dialog"]//button[contains(., "TC_HL_001")]');
+  await page.find('//aside//*[@role="tab"][@aria-selected="true"][contains(., "Hủy lịch")]');
+  await until('return document.getAnimations().some((one) => one.effect.target?.textContent.startsWith("TC_HL_001"));');
+  await fits();
+  await picture("trace-stale");
+  await page.clickOn('//main//button[contains(., "Nhờ AI cập nhật")]');
+  await page.clickOn(send);
+  await page.see("Đã sửa TC_HL_001 theo hạn 12 giờ.");
+  await page.find(send);
+  const traced = JSON.stringify(model.requests.at(-1));
+  assert(traced.includes("UC02 trong SRS.docx đã đổi. Cần xem lại: TC_HL_001 trong Test case.xlsx"), "the agent is told what to look at");
+  assert(traced.includes("Nay:") && traced.includes("12 giờ"), "the agent sees how the requirement has changed");
+  await page.clickOn('//nav//button[contains(., "Traceability")]');
+  await page.see("yêu cầu đã có test");
+  await page.gone("Cần xem lại 1 chỗ");
+  await page.clickOn('//button[@aria-label="Đóng xem trước"]');
+  await page.gone("Bản 2/2");
+  await fits();
+  await picture("trace");
+  await page.clickOn('//*[@role="radio"][starts-with(., "Chưa gắn đúng")]');
+  await fits();
+  await picture("trace-loose");
+  const matrix = join(folder, "matrix.xlsx");
+  await page.command("export_tracing", { folder: project, file: matrix });
+  assert.equal(readFileSync(matrix).subarray(0, 2).toString(), "PK");
+  if (pictures) writeFileSync(join(pictures, "matrix.xlsx"), readFileSync(matrix));
+
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {
     const file = join(folder, name);

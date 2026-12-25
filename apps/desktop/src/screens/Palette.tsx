@@ -35,6 +35,7 @@ type Row = {
 
 const PAGES: [Page, IconName, string, boolean][] = [
   ["library", "document", "Tài liệu", true],
+  ["trace", "trace", "Traceability", true],
   ["instructions", "notes", "Quy ước dự án", true],
   ["skills", "skill", "Skill", false],
   ["market", "market", "Marketplace", false],

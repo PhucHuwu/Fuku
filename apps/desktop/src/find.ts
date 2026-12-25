@@ -175,6 +175,21 @@ export function seek(root: Element, chapter: string, words: string): Range | nul
   return heading ? (rangesOf(sight, chapter)[0] ?? null) : null;
 }
 
+/** Whether a line is about an id. It may have a number before it, as headings do. */
+export function isAbout(line: string, id: string): boolean {
+  const text = line.trim().replace(/^[\d.]+\s+/, "");
+  return Boolean(id) && text.startsWith(id) && !/^[-_.]?[\p{L}\p{N}]/u.test(text.slice(id.length));
+}
+
+/** The chapter or the row of a table that is about an id. What has none is a chapter with that name. */
+export function spotAbout(root: Element, { id, name }: { id: string; name: string }): Spot | null {
+  const headings = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")];
+  if (!id) return headings.find((one) => one.textContent.trim().startsWith(name)) ?? null;
+  const spot = [...headings, ...root.querySelectorAll("tr")].find((one) => isAbout(one.textContent, id));
+  // The pages of a PDF have neither.
+  return spot ?? rangesWith(root, [id + name])[0] ?? rangesWith(root, [id])[0]!;
+}
+
 /** Shows for a moment where the user has been brought. */
 export function flash(spot: Spot) {
   const at = elementAt(spot);

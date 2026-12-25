@@ -204,7 +204,7 @@ impl Project {
         let (mut points, mut known) = (Vec::new(), BTreeSet::new());
         let mut chapter = String::new();
         for line in lines_of(&document, &self.files) {
-            if line.heading {
+            if line.heading() {
                 chapter = line.text;
                 continue;
             }
@@ -264,7 +264,7 @@ impl Project {
         let tables: BTreeSet<usize> = lines.iter().filter_map(|line| line.table).collect();
         Ok(Facts {
             words: lines.iter().map(|line| words(&line.text)).sum(),
-            chapters: lines.iter().filter(|line| line.heading).count(),
+            chapters: lines.iter().filter(|line| line.heading()).count(),
             tables: tables.len(),
             rows: lines.iter().filter(|line| line.table.is_some()).count(),
             diagrams,

@@ -1,7 +1,7 @@
 // What the user does with a document by themselves: change, compare and check it.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type Document } from "../api";
-import { compare, type Piece } from "../changes";
+import { compare, type Change, type Piece } from "../changes";
 import { splitName } from "../logic";
 import { Icon, Problem, Rich } from "../ui";
 import { edits } from "../unfinished";
@@ -93,6 +93,18 @@ const Parts = ({ parts }: { parts: Piece[] }) =>
     const Tag = mark === "added" ? "ins" : mark === "removed" ? "del" : Fragment;
     return <Tag key={index}>{text}</Tag>;
   });
+
+/** What is different, for reading only. */
+export const Changes = ({ changes }: { changes: Change[] }) =>
+  changes.map(({ mark, parts }, index) =>
+    parts.length === 0 ? (
+      <hr key={index} />
+    ) : (
+      <p key={index} className={mark ?? undefined}>
+        <Parts parts={parts} />
+      </p>
+    ),
+  );
 
 export function Compare({ folder, document, since, onSave, onClose }: CompareProps) {
   const { name, latest } = document;

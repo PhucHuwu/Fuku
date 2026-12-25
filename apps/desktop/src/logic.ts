@@ -280,7 +280,7 @@ export function summary(tools: ToolEntry[]): string {
     some("ghi nhận xét vào", named("comment")),
     has("service") && `tra cứu ${[...new Set(done.filter((tool) => tool.action === "service").map((tool) => tool.target.split(": ")[0]))].join(", ")}`,
     has("boundary", "combine") && "tính dữ liệu test",
-    has("check", "trace", "confirm") && "kiểm tra lại",
+    has("check", "trace", "confirm", "fits") && "kiểm tra lại",
     has("learn") && `lưu skill ${named("learn").join(", ")}`,
   ].filter((part) => part !== false);
   const text = parts.join(", ") || "làm xong";

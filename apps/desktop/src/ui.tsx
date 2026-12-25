@@ -289,6 +289,7 @@ const ICONS = {
   smaller: Minus,
   stop: Square,
   talk: MessageSquare,
+  trace: Waypoints,
   trash: Trash2,
   effort: Gauge,
   look: PaletteIcon,

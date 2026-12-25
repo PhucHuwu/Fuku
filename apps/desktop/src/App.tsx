@@ -14,6 +14,7 @@ import {
   type Release,
   type Service,
   type Skill,
+  type Subject,
 } from "./api";
 import { accountName, answersInOrder, fileName, isLetter, isSameAccount, keysOf, modelName, withSkill, zoomed } from "./logic";
 import type { Next } from "./next";
@@ -34,6 +35,7 @@ import { News } from "./screens/Release";
 import { Sidebar, type Page } from "./screens/Sidebar";
 import { SettingsScreen, type Tab } from "./screens/Settings";
 import { Skills, type Part } from "./screens/Skills";
+import { Trace, type TracePart } from "./screens/Trace";
 import { applySettings, askWhere, callUser, changeSettings, isProfessional, loadSettings, setProfessional, type Act } from "./settings";
 import { copy, Icon, Problem, ProjectFolder, useContextMenu } from "./ui";
 import { placeOf, unseen } from "./unfinished";
@@ -44,6 +46,8 @@ const LONGEST_SEARCH = 100;
 const MOMENT = 2000;
 /** Something newer than this version of Fuku is looked for when the start is over, and then from time to time. */
 const [SOON, LATER] = [3000, 60 * 60 * 1000];
+/** Pages that have room for a document next to them. */
+const BESIDE: Page[] = ["chat", "library", "trace"];
 const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
@@ -57,6 +61,7 @@ export function App() {
   const [before, setBefore] = useState<Page>("projects");
   /** What is chosen among the skills and prompts. */
   const [part, setPart] = useState<Part>("all");
+  const [tracePart, setTracePart] = useState<TracePart>("all");
   /** What the shop is to open with. */
   const [offered, setOffered] = useState<Offered | null>(null);
   const clearOffered = useCallback(() => setOffered(null), []);
@@ -425,9 +430,11 @@ export function App() {
   const show = (shown: Shown) => {
     setShown(shown);
     looked.current = "document";
-    if (page !== "library") setPage("chat");
+    if (!BESIDE.includes(page)) setPage("chat");
   };
-  const preview = folder && shown && (page === "chat" || page === "library");
+  const showSubject = ({ id, name, document, place }: Subject) =>
+    show(place === null ? { kind: "document", name: document, version: null, about: { id, name } } : { kind: "file", path: document, first: place, last: place });
+  const preview = folder && shown && BESIDE.includes(page);
   const large = preview && expanded;
   const places: Where[] = [...(preview ? ["document" as const] : []), ...(page === "chat" && chat && !large ? ["chat" as const] : [])];
   const find = (words: string, where: Where = looked.current) => setFinding({ words, where });
@@ -480,6 +487,7 @@ export function App() {
   const goTo = (next: Page) => {
     if (next === "settings") return openSettings();
     if (next === "skills") setPart("all");
+    if (next === "trace") setTracePart("all");
     setExpanded(false);
     setPage(next);
   };
@@ -662,6 +670,16 @@ export function App() {
                   />
                 ) : page === "instructions" ? (
                   <Instructions key={folder} folder={folder} onStart={(text) => write(null, text)} />
+                ) : page === "trace" ? (
+                  <Trace
+                    key={folder}
+                    folder={folder}
+                    part={tracePart}
+                    onPart={setTracePart}
+                    change={overview.documents}
+                    onShow={showSubject}
+                    onAsk={(text, skill) => write(null, text, skill ?? null)}
+                  />
                 ) : page === "library" ? (
                   <Library
                     folder={folder}
@@ -771,6 +789,11 @@ export function App() {
                     }}
                     onSend={(text, more) => sendAbout({ text, ...more })}
                     onSearch={(words) => setSearching(words.slice(0, LONGEST_SEARCH))}
+                    onStale={() => {
+                      setExpanded(false);
+                      setTracePart("stale");
+                      setPage("trace");
+                    }}
                     onPicture={async (picture, quote, text) => {
                       if (text) return sendAbout({ text, quote, files: [picture] });
                       setDraft((draft) => ({ ...draft, quote, files: [...draft.files, picture] }));

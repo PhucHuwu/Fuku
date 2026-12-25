@@ -1,6 +1,6 @@
 # Giai đoạn 1 – Trò chuyện để tạo tài liệu
 
-Cập nhật: 24/12/2026
+Cập nhật: 25/12/2026
 
 ## Đã làm
 
@@ -37,6 +37,7 @@ Cập nhật: 24/12/2026
 | Nhờ AI review | Chọn góc nhìn (khách hàng, developer, tester, bảo mật, người dùng cuối, PM, câu chữ), AI đọc như người đó và ghi nhận xét vào đúng chỗ trong tài liệu, không tự sửa. Đưa checklist của công ty vào cũng được |
 | Khoanh vùng | Kéo chuột khoanh một chỗ trong tài liệu, sơ đồ, PDF hoặc ảnh; Fuku chụp đúng vùng đó và gửi AI kèm yêu cầu |
 | Nguồn đã đổi | Khi file nguồn đổi sau lúc viết, Fuku chỉ ra đoạn cũ và đoạn mới. Người dùng nhờ AI cập nhật, bấm "Vẫn đúng", hoặc cập nhật vị trí nếu đoạn đó chỉ dời chỗ |
+| Traceability | Trang riêng cho cả dự án: mỗi yêu cầu có mã được nhắc tới ở tài liệu, test nào; bao nhiêu yêu cầu đã có test. Khi một yêu cầu đổi, Fuku chỉ ra những chỗ viết theo yêu cầu cũ ở mọi tài liệu, cho so sánh trước và sau, rồi nhờ AI cập nhật hoặc bấm "Vẫn đúng". Bấm vào mã thì tới đúng dòng. Xuất matrix ra Excel. Fuku tự đối chiếu theo mã, không tốn token |
 | Thùng rác | Tài liệu và cuộc trò chuyện đã xóa giữ 30 ngày, có nút hoàn tác ngay lúc xóa. Xuất mọi tài liệu thành một file .zip |
 | Chế độ chuyên nghiệp | Nút bật trong khung soạn tin. AI viết bằng LaTeX, Fuku dựng PDF có bìa, mục lục, công thức, sơ đồ và biểu đồ. Xem trước từng trang, bấm nguồn, phóng to, bôi đen để yêu cầu sửa; xuất PDF hoặc mã LaTeX; đổi qua lại với Word. Không cần cài LaTeX, không cần mạng để dựng |
 | Use case diagram | Vẽ từ tài liệu và mã nguồn, thành file riêng hoặc trong SRS. Phóng to, lưu ảnh, bấm để yêu cầu sửa. Dùng Times New Roman của máy; máy không có thì dùng Tinos, font mở có chữ rộng bằng nhau |

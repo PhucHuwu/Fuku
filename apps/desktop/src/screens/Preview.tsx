@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, 
 import { flushSync } from "react-dom";
 import { api, type Comment, type Document, type Heading, type Message, type Point, type Reading, type Stage } from "../api";
 import { Ask } from "../Diagram";
-import { flash, rangesWith, REVEAL, reveal, seek, type Spot } from "../find";
+import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
 import { clock, exportName, fileName, isPicture, placeIn, sheets, splitName, stageName, when } from "../logic";
 import { spotsOf, useMarks, type Edits } from "../marks";
 import { QUICK } from "../quick";
@@ -14,13 +14,16 @@ import { EditedNotice, useEdited } from "./Edited";
 import { Facts, stages } from "./Facts";
 import { Finding } from "./Find";
 import { History } from "./History";
-import { Comments, Sources } from "./Notices";
+import { Comments, Sources, Stale } from "./Notices";
 import { Pdf } from "./Pdf";
 import { OpenPoints, Points } from "./Points";
 import { Region } from "./Region";
 import { Check, Compare, Editor } from "./Review";
 
-export type Shown = { kind: "document"; name: string; version: number | null } | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
+export type Shown =
+  /** `about` leads to a chapter, or to the row of a table. */
+  | { kind: "document"; name: string; version: number | null; about?: { id: string; name: string } }
+  | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
 
 const KINDS: Record<string, string> = { ".docx": "Word", ".xlsx": "Excel", ".pdf": "PDF" };
 
@@ -46,6 +49,8 @@ type Props = {
   onSearch: (words: string) => void;
   /** A picture of a part of the preview, with the text in it. Without a request it only waits in the message box. */
   onPicture: (picture: string, quote: string | null, text: string) => Promise<void>;
+  /** Leads to the page with everything that was written for old requirements. */
+  onStale: () => void;
   /** Whether the preview has taken the place of the conversation. */
   expanded: boolean;
   onExpand: (expanded: boolean) => void;
@@ -123,10 +128,11 @@ function DocumentView({
   onSearch,
   onFind,
   onRegion,
+  onStale,
   expanded,
   onExpand,
 }: ViewProps & { shown: Extract<Shown, { kind: "document" }> }) {
-  const { name, version } = shown;
+  const { name, version, about } = shown;
   const finding = useContext(Finding);
   const [document, setDocument] = useState<Document | null>(null);
   const [problem, setProblem] = useState("");
@@ -145,6 +151,19 @@ function DocumentView({
   const [points, setPoints] = useState<Point[]>([]);
   /** Finds what the user wants to see in the document, as soon as all of it is on the screen. */
   const [sought, setSought] = useState<{ find: (box: HTMLElement) => Spot | null } | null>(null);
+  const headingsOf = useRef<Item[]>([]);
+  headingsOf.current = outline;
+  useEffect(() => {
+    if (!about) return;
+    const find = (box: HTMLElement) => {
+      const heading = headingsOf.current.find(({ text }) => (about.id ? isAbout(text, about.id) : text === about.name));
+      if (!heading) return spotAbout(box, about);
+      heading.act();
+      return null;
+    };
+    setSought({ find });
+    setMode((mode) => (mode === "edit" ? mode : "read"));
+  }, [about]);
   const [asked, setAsked] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [past, setPast] = useState(false);
@@ -197,8 +216,8 @@ function DocumentView({
     return () => void (current = false);
   }, [folder, name, document, old]);
   useEffect(() => {
-    if (!sought || mode !== "read") return;
-    const box = body.current!;
+    const box = body.current;
+    if (!sought || mode !== "read" || !document || !box) return;
     const look = () => {
       // The pages of a PDF are read one after the other.
       const pages = [...box.querySelectorAll(".page-sheet")];
@@ -217,7 +236,7 @@ function DocumentView({
       clearTimeout(wait);
       observer.disconnect();
     };
-  }, [sought, mode, pdf]);
+  }, [sought, mode, pdf, document]);
 
   /** Returns whether it went well. */
   const attempt = async (work: () => Promise<unknown>) => {
@@ -556,6 +575,7 @@ function DocumentView({
           onConfirm={onChange}
         />
       )}
+      {document && !old && mode === "read" && <Stale folder={folder} name={name} change={document} onOpen={onStale} />}
       {document && mode === "read" && (
         <Comments name={name} comments={comments} onChange={note} onFind={(quote) => setSought({ find: (box) => rangesWith(box, [quote])[0]! })} onSend={send} />
       )}
