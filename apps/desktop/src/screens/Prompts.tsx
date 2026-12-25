@@ -105,7 +105,7 @@ function Field({ blank: { name, choices }, folder, documents, value, onChange }:
 }
 
 /** Files that people write. */
-const WRITTEN = /\.(docx|xlsx|xls|pdf|md|txt|csv|html)$/i;
+const WRITTEN = /\.(docx|xlsx|xls|pptx|pdf|md|txt|csv|html)$/i;
 const OTHER = "\n";
 
 type DocumentFieldProps = Omit<FieldProps, "blank"> & { label: string };

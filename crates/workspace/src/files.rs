@@ -524,7 +524,7 @@ impl Files {
         let references = self.list_references().into_iter();
         let references = references.filter_map(|(_, files)| files).flatten();
         for file in self.list().into_iter().chain(references) {
-            let office = ["docx", "xlsx", "xls", "pdf"]
+            let office = ["docx", "xlsx", "xls", "pptx", "pdf"]
                 .iter()
                 .any(|end| file.path.ends_with(end));
             if (file.size > LARGEST_SEARCHED && !office) || pictures::is_picture(&file.path) {

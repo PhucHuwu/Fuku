@@ -10,6 +10,7 @@ import { edits } from "../unfinished";
 const HINTS: Record<string, string> = {
   ".xlsx": "Mỗi dòng | ô | ô | là một dòng của bảng, dòng # là tên sheet.",
   ".docx": "# là tiêu đề, **chữ** là in đậm, | ô | ô | là dòng của bảng.",
+  ".pptx": "Mỗi dòng ## là một slide, ### là một thẻ, - là gạch đầu dòng, > là ghi chú của người nói.",
   ".pdf": "Đây là mã LaTeX của tài liệu. Lưu xong, Fuku dựng lại PDF.",
 };
 

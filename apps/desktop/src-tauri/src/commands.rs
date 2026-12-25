@@ -14,9 +14,9 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
-    Answered, Change, Comment, Confirmed, Conversation, Deleted, Diagram, Document, Facts, Filled,
-    Found, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message, Outdated, Point, Posed,
-    Program, Questions, Reading, Replies, Returned, Skill, Stage, Tracing, Wishes, whole,
+    Answered, Change, Comment, Confirmed, Conversation, Deck, Deleted, Diagram, Document, Facts,
+    Filled, Found, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message, Outdated, Point,
+    Posed, Program, Questions, Reading, Replies, Returned, Skill, Stage, Tracing, Wishes, whole,
     write_sample,
 };
 use serde::{Deserialize, Serialize};
@@ -576,6 +576,18 @@ pub fn document(
     version: Option<u32>,
 ) -> Answer<Document> {
     desk.project(folder)?.documents.load(&name, version)
+}
+
+/// The slides of a document, with the place of everything on them.
+#[tauri::command]
+pub async fn slides(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    version: Option<u32>,
+) -> Answer<Deck> {
+    let project = desk.project(folder)?;
+    blocking(move || project.documents.deck(&name, version, &project.files)).await
 }
 
 /// Either the PDF or what has to be corrected before there can be one.
@@ -1323,12 +1335,12 @@ pub fn open_folder(app: AppHandle, desk: OnDesk, project: Option<PathBuf>) -> An
 
 const LOCKED: &str = "Không ghi được file. Nếu file đang mở trong chương trình khác, hãy đóng lại hoặc lưu với tên khác.";
 
-/// Opens an exported document in Word, Excel, a PDF reader or a browser.
+/// Opens an exported document in Word, Excel, PowerPoint, a PDF reader or a browser.
 #[tauri::command]
 pub fn open_file(app: AppHandle, file: PathBuf) -> Answer {
     // Nothing else may be started from the user interface.
     let allowed = file.extension().is_some_and(|end| {
-        ["docx", "xlsx", "pdf", "html"]
+        ["docx", "xlsx", "pptx", "pdf", "html"]
             .iter()
             .any(|known| end == *known)
     });

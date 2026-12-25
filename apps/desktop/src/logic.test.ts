@@ -362,7 +362,8 @@ test("rules of a project are kept as text", () => {
 });
 
 test("files are told apart", () => {
-  expect(["a/SRS.docx", "b.csv", "c.PDF", "d.png", "e.ts", "f.txt"].map(kindOf)).toEqual(["word", "sheet", "pdf", "picture", "code", "other"]);
+  const files = ["a/SRS.docx", "b.csv", "c.PDF", "d.png", "e.ts", "f.txt", "g.pptx"];
+  expect(files.map(kindOf)).toEqual(["word", "sheet", "pdf", "picture", "code", "other", "slides"]);
   expect([0, 999, 12_400, 2_340_000].map(weight)).toEqual(["0 B", "999 B", "12 KB", "2,3 MB"]);
 });
 

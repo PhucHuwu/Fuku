@@ -82,6 +82,16 @@ const NEXT: Record<string, Next[]> = {
   "test-report": [
     { title: "Viết bug report", skill: "bug-report", text: "Viết bug report cho các lỗi trong {}" },
     { title: "Tóm tắt cho ban giám đốc", skill: null, text: "Tóm tắt {} thành 5 gạch đầu dòng cho ban giám đốc: đã test gì, còn lỗi gì, có nên phát hành không." },
+    { title: "Làm slide báo cáo", skill: "slides", text: "Làm slide báo cáo cho ban giám đốc từ {}, khoảng 10 phút trình bày" },
+  ],
+  slides: [
+    {
+      title: "Viết lời nói cho từng slide",
+      skill: "slides",
+      text: "Viết lời nói đầy đủ cho từng slide trong {}, đặt vào ghi chú của người nói. Không đổi nội dung trên slide.",
+    },
+    { title: "Đoán câu hỏi của người nghe", skill: null, text: "Người nghe có thể hỏi gì sau khi xem {}? Liệt kê tối đa 10 câu, kèm câu trả lời ngắn và nguồn." },
+    { title: "Bản 5 phút", skill: "slides", text: "Rút {} còn tối đa 4 slide cho buổi họp 5 phút, lưu thành file mới" },
   ],
   "bug-report": [
     { title: "Chọn test case chạy lại", skill: null, text: "Chọn những test case cần chạy lại sau khi sửa lỗi vừa ghi, xếp theo mức ưu tiên và nêu lý do ngắn." },

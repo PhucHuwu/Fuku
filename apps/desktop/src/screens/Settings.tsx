@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type AboutApp, type Connection, type Look, type Preferences, type Release, type Service } from "../api";
 import { clock, exportName, fileName, fold, isNewer, keysOf, keysText, supportText, when, ZOOMS } from "../logic";
 import { ACCENTS, CHOICES, DARKS, FONTS, isColour, LETTERS, LIGHTS, PAGES, PAPER, USUAL_LOOK, type MovablePage, type Scheme } from "../look";
@@ -20,6 +20,17 @@ const THEMES: [Settings["theme"], string][] = [
 ];
 const SIZES = ZOOMS.map((zoom): [number, string] => [zoom, `${Math.round(zoom * 100)}%`]);
 const named = <T extends string>(all: Record<T, string>) => Object.entries(all) as [T, string][];
+/** Every computer with Word has them. */
+const WORD_FONTS = ["Times New Roman", "Arial", "Calibri"].map((one): [string, string] => [one, one]);
+const SLIDE_COLOURS = [
+  ["#1f3a5f", "Xanh navy"],
+  ["#0f766e", "Xanh ngọc"],
+  ["#2f6b3a", "Xanh lá"],
+  ["#8b1e3f", "Đỏ đô"],
+  ["#9a4a1f", "Nâu đất"],
+  ["#4c3a86", "Tím"],
+  ["#36454f", "Xám than"],
+].map(([colour, name]): [string, string, string] => [colour!, name!, colour!]);
 const FONT_NAMES = Object.entries(FONTS).map(([font, [name]]): [string, string] => [font, name]);
 /** The look has more than fits on one page. */
 const PARTS = { colours: "Màu sắc", letters: "Chữ", talk: "Trò chuyện", layout: "Bố cục" };
@@ -277,7 +288,6 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
         ))}
       </div>,
     );
-  const own = isColour(settings.accent);
   const look: Record<Part, Row[]> = {
     colours: [
       choice("Màu nền", THEMES, settings.theme, (theme) => change({ theme })),
@@ -286,28 +296,13 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       row(
         "Màu nhấn",
         "Ô cuối để chọn màu riêng.",
-        <div className="accents" role="radiogroup" aria-label="Màu nhấn">
-          {Object.entries(ACCENTS).map(([one, [name, light, dark]]) => (
-            <button
-              key={one}
-              role="radio"
-              aria-checked={one === settings.accent}
-              aria-label={name}
-              title={name}
-              style={{ "--own": `light-dark(${light}, ${dark})` } as React.CSSProperties}
-              onClick={() => change({ accent: one })}
-            />
-          ))}
-          <input
-            type="color"
-            role="radio"
-            aria-checked={own}
-            aria-label="Màu riêng"
-            title="Màu riêng"
-            value={own ? settings.accent : "#7c5cff"}
-            onChange={(event) => change({ accent: event.target.value })}
-          />
-        </div>,
+        <Colours
+          label="Màu nhấn"
+          all={Object.entries(ACCENTS).map(([one, [name, light, dark]]) => [one, name, `light-dark(${light}, ${dark})`])}
+          value={settings.accent}
+          free="#7c5cff"
+          onPick={(accent) => change({ accent })}
+        />,
       ),
       toggle("Nút chính theo màu nhấn", "Thay cho màu đen hoặc trắng.", settings.coloured, (coloured) => change({ coloured })),
       toggle("Tương phản cao", "Chữ và đường kẻ đậm hơn, dễ nhìn hơn.", settings.contrast, (contrast) => change({ contrast })),
@@ -510,10 +505,13 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
         (professional) => change({ professional }),
       ),
       toggle("Đánh dấu chỗ AI vừa sửa", "Chỗ mới trong tài liệu có nền xanh cho tới khi bạn bấm đã xem.", settings.showEdits, (showEdits) => change({ showEdits })),
-      toggle("Xuất kèm nguồn", "File Word, Excel, PDF có ghi chú cho biết mỗi ý lấy từ đâu. Khi xem trong Fuku thì luôn có nguồn.", settings.withSources, (withSources) =>
-        change({ withSources }),
+      toggle(
+        "Xuất kèm nguồn",
+        "File xuất ra cho biết mỗi ý lấy từ đâu, với slide thì ghi trong ghi chú của người nói. Khi xem trong Fuku thì luôn có nguồn.",
+        settings.withSources,
+        (withSources) => change({ withSources }),
       ),
-      toggle("Mở file sau khi xuất", "Mở luôn bằng Word, Excel hoặc trình đọc PDF của máy.", settings.openAfter, (openAfter) => change({ openAfter })),
+      toggle("Mở file sau khi xuất", "Mở luôn bằng Word, Excel, PowerPoint hoặc trình đọc PDF của máy.", settings.openAfter, (openAfter) => change({ openAfter })),
       select("Tên file khi xuất", `Ví dụ: ${example}`, NAMES, settings.exportName, (exportName) => change({ exportName })),
       row(
         "Thư mục xuất",
@@ -612,13 +610,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
   };
   const words: Row[] = word
     ? [
-        select(
-          "Font chữ",
-          "Có sẵn trong mọi máy cài Word và đủ dấu tiếng Việt.",
-          ["Times New Roman", "Arial", "Calibri"].map((one): [string, string] => [one, one]),
-          word.font,
-          (font) => style({ font }),
-        ),
+        select("Font chữ", "Có sẵn trong mọi máy cài Word và đủ dấu tiếng Việt.", WORD_FONTS, word.font, (font) => style({ font })),
         choice(
           "Cỡ chữ trong file",
           [11, 12, 13, 14].map((one): [number, string] => [one, String(one)]),
@@ -647,11 +639,22 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
           word.margins,
           (margins) => style({ margins }),
         ),
-        toggle("Đánh số trang", "Số trang ở giữa, cuối mỗi trang.", word.numbers, (numbers) => style({ numbers })),
+        toggle("Đánh số trang", "Ở giữa, cuối mỗi trang. Slide có số ở góc dưới bên phải.", word.numbers, (numbers) => style({ numbers })),
         row(
           "Header",
-          "Lặp lại trên mọi trang, ví dụ tên công ty.",
+          "Lặp lại trên mọi trang, ví dụ tên công ty. Trên slide thì nằm ở góc dưới bên trái.",
           <Typed label="Header" value={word.header} placeholder="Để trống nếu không cần" onDone={(header) => style({ header })} />,
+        ),
+      ]
+    : [];
+
+  const slides: Row[] = word
+    ? [
+        select("Font của slide", "", [["", `Giống file Word (${word.font})`], ...WORD_FONTS], word.slide_font, (slide_font) => style({ slide_font })),
+        row(
+          "Màu của slide",
+          "Cho bìa, tiêu đề và đầu bảng. Màu quá nhạt được làm đậm hơn để chữ trắng vẫn rõ.",
+          <Colours label="Màu của slide" all={SLIDE_COLOURS} value={word.slide_color} free="#7c5cff" onPick={(slide_color) => style({ slide_color })} />,
         ),
       ]
     : [];
@@ -660,7 +663,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
     ? (Object.keys(TABS) as Tab[])
         .map((one) => {
           const fits = ({ words }: Row) => fold(words).includes(fold(wanted.trim()));
-          const own = [...rows[one], ...(one === "documents" ? words : [])];
+          const own = [...rows[one], ...(one === "documents" ? [...words, ...slides] : [])];
           // Pages without rows are found by their name.
           return { tab: one, rows: own.filter(fits), named: own.length === 0 && fits({ words: `${TABS[one][0]} ${HINTS[one] ?? ""}`, show: null }) };
         })
@@ -753,6 +756,12 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
                       {list(words)}
                     </section>
                   )}
+                  {tab === "documents" && slides.length > 0 && (
+                    <section className="group">
+                      <h2>Cách trình bày slide PowerPoint</h2>
+                      {list(slides)}
+                    </section>
+                  )}
                   {tab === "models" && (
                     <ModelsPage
                       connections={connections}
@@ -792,7 +801,7 @@ const USUAL_PREFERENCES: Omit<Preferences, "about" | "private"> = {
   doubt: "usual",
   check: false,
   awake: true,
-  word: { font: "Times New Roman", size: 13, spacing: 120, margins: "usual", header: "", numbers: true },
+  word: { font: "Times New Roman", size: 13, spacing: 120, margins: "usual", header: "", numbers: true, slide_font: "", slide_color: "#1f3a5f" },
 };
 
 /** Shows at once what a choice changes. */
@@ -818,6 +827,56 @@ const Sample = () => (
     </div>
   </div>
 );
+
+type ColoursProps = {
+  label: string;
+  /** What is stored, the name, and the colour as the page shows it. */
+  all: [string, string, string][];
+  value: string;
+  /** Where the user starts with a colour of their own. */
+  free: string;
+  onPick: (colour: string) => void;
+};
+
+function Colours({ label, all, value, free, onPick }: ColoursProps) {
+  const known = all.some(([one]) => one === value);
+  /** The user is still looking for a colour. */
+  const [own, setOwn] = useState("");
+  const pick = useRef(onPick);
+  pick.current = onPick;
+  useEffect(() => {
+    if (!own) return;
+    const wait = setTimeout(() => {
+      setOwn("");
+      pick.current(own);
+    }, 200);
+    return () => clearTimeout(wait);
+  }, [own]);
+  return (
+    <div className="accents" role="radiogroup" aria-label={label}>
+      {all.map(([one, name, colour]) => (
+        <button
+          key={one}
+          role="radio"
+          aria-checked={one === value}
+          aria-label={name}
+          title={name}
+          style={{ "--own": colour } as React.CSSProperties}
+          onClick={() => onPick(one)}
+        />
+      ))}
+      <input
+        type="color"
+        role="radio"
+        aria-checked={!known && isColour(value)}
+        aria-label="Màu riêng"
+        title="Màu riêng"
+        value={own || (!known && isColour(value) ? value : free)}
+        onChange={(event) => setOwn(event.target.value)}
+      />
+    </div>
+  );
+}
 
 /** A shortcut, which is changed by pressing the new one. */
 function Keys({ label, keys, onChange }: { label: string; keys: string; onChange: (keys: string) => void }) {

@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::{
     Document, Project, Result,
     checks::{Line, lines_of},
-    documents::{Citation, Version},
+    documents::{Citation, SLIDES, Version},
     markdown,
 };
 
@@ -34,7 +34,7 @@ pub struct Point {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Facts {
     pub words: usize,
-    /// Sheets in a workbook.
+    /// Sheets in a workbook, and slides in a presentation.
     pub chapters: usize,
     pub tables: usize,
     pub rows: usize,
@@ -262,9 +262,12 @@ impl Project {
                 .count()
         };
         let tables: BTreeSet<usize> = lines.iter().filter_map(|line| line.table).collect();
+        // Below the title of a slide, headings only start its cards.
+        let deepest = if name.ends_with(SLIDES) { 2 } else { 6 };
+        let chapter = |line: &&Line| (1..=deepest).contains(&line.level);
         Ok(Facts {
             words: lines.iter().map(|line| words(&line.text)).sum(),
-            chapters: lines.iter().filter(|line| line.heading()).count(),
+            chapters: lines.iter().filter(chapter).count(),
             tables: tables.len(),
             rows: lines.iter().filter(|line| line.table.is_some()).count(),
             diagrams,

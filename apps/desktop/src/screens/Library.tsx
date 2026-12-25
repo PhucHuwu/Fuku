@@ -164,7 +164,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           <h1>Tài liệu</h1>
           <p className="muted">
             {part === "documents"
-              ? "Tài liệu AI đã viết. Bấm để xem, sửa hoặc xuất ra Word, Excel, PDF."
+              ? "Tài liệu AI đã viết. Bấm để xem, sửa hoặc xuất ra Word, Excel, PowerPoint, PDF."
               : part === "files"
                 ? "File có sẵn trong thư mục dự án mà AI dùng làm nguồn. Fuku không sửa chúng."
                 : part === "references"
@@ -249,7 +249,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                   { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
                   { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
                   { text: "Nhập góp ý từ file", icon: "receive", act: () => setBringing(name) },
-                  ...(name.endsWith(".pdf") ? [] : [{ text: "Đưa sang công cụ khác", icon: "share" as const, act: () => setHanding(name) }]),
+                  ...(/\.(pdf|pptx)$/.test(name) ? [] : [{ text: "Đưa sang công cụ khác", icon: "share" as const, act: () => setHanding(name) }]),
                   { text: "Xóa", icon: "trash", act: () => void change(name, () => onDelete(name).then(() => null)) },
                 ]}
               >

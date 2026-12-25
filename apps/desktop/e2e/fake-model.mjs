@@ -223,6 +223,53 @@ Khách hàng nên hủy lịch sớm nhất có thể để phòng khám kịp x
 Lễ tân gọi điện cho khách.
 `;
 
+const SLIDES = `# Đặt lịch khám An Tâm
+
+Trình duyệt SRS cho Ban giám đốc
+
+> Chào mọi người. Hôm nay cần chốt phạm vi giai đoạn 1.
+
+## Bệnh nhân đặt lịch mà không cần gọi điện
+
+### 2
+use case trong giai đoạn 1
+
+### 20 phút
+mỗi ca khám [[Biên bản họp.txt:3]]
+
+### 24 giờ
+là hạn hủy lịch trước giờ khám [[src/booking.ts:2]]
+
+> Số liệu lấy từ biên bản họp ngày đầu.
+
+## Hệ thống chỉ giữ ca khi ca còn trống
+
+- Chọn bác sĩ và ca khám
+- Ca đã có người thì chọn lại
+- Email xác nhận gửi ngay
+
+\`\`\`flowchart
+[Bệnh nhân]
+B1: Chọn bác sĩ và ca
+[Hệ thống]
+B2: Ca còn trống?
+B3: Lưu lịch, gửi email
+Bắt đầu -> B1 -> B2
+B2 -> B1: Không
+B2 -> B3: Có
+B3 -> Kết thúc
+\`\`\`
+
+## Cần Ban giám đốc quyết định trước ngày 15
+
+| Việc | Phương án | Đề xuất |
+|---|---|---|
+| Đổi lịch thay vì hủy | Có, không | Có |
+| Cọc khi hủy muộn | Mất cọc, hoàn một nửa | Mất cọc |
+
+> Dừng ở đây để hỏi từng ý.
+`;
+
 const step = (text, state) => ({ text, state });
 
 /** What the AI does for each request of the test: calls of tools, then an answer. */
@@ -372,6 +419,18 @@ const SCRIPTS = [
     ["edit_document", { name: "Test case.xlsx", old: "Hủy trước đúng 24 giờ", new: "Hủy trước đúng 12 giờ" }],
     ["trace_project", {}],
     "Đã sửa TC_HL_001 theo hạn 12 giờ.",
+  ],
+  [
+    "Làm slide trình bày SRS.pptx từ SRS.docx",
+    ["use_skill", { name: "slides" }],
+    ["read_document", { name: "SRS.docx" }],
+    ["write_document", { name: "SRS.pptx", content: SLIDES }],
+    "Đã làm 4 slide, trình bày khoảng 8 phút.",
+  ],
+  [
+    "Rút gọn tiêu đề slide này",
+    ["edit_document", { name: "SRS.pptx", old: "## Hệ thống chỉ giữ ca khi ca còn trống", new: "## Chỉ giữ ca còn trống" }],
+    "Đã rút gọn tiêu đề của slide 3.",
   ],
   ["Ảnh ở vùng này", "Đã xem vùng bạn khoanh."],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],

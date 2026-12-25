@@ -43,13 +43,14 @@ Cập nhật: 25/12/2026
 | Traceability | Trang riêng cho cả dự án: mỗi yêu cầu có mã được nhắc tới ở tài liệu, test nào; bao nhiêu yêu cầu đã có test. Khi một yêu cầu đổi, Fuku chỉ ra những chỗ viết theo yêu cầu cũ ở mọi tài liệu, cho so sánh trước và sau, rồi nhờ AI cập nhật hoặc bấm "Vẫn đúng". Bấm vào mã thì tới đúng dòng. Xuất matrix ra Excel. Fuku tự đối chiếu theo mã, không tốn token |
 | Thùng rác | Tài liệu và cuộc trò chuyện đã xóa giữ 30 ngày, có nút hoàn tác ngay lúc xóa. Xuất mọi tài liệu thành một file .zip |
 | Chế độ chuyên nghiệp | Nút bật trong khung soạn tin. AI viết bằng LaTeX, Fuku dựng PDF có bìa, mục lục, công thức, sơ đồ và biểu đồ. Xem trước từng trang, bấm nguồn, phóng to, bôi đen để yêu cầu sửa; xuất PDF hoặc mã LaTeX; đổi qua lại với Word. Không cần cài LaTeX, không cần mạng để dựng |
+| Slide PowerPoint | "Làm slide trình bày cho Ban giám đốc" hoặc bấm "Viết lại thành slide PowerPoint" từ một tài liệu. AI chỉ viết nội dung; Fuku chia cột, thẻ, bảng, sơ đồ, chọn cỡ chữ vừa slide và báo slide nào quá nhiều chữ hoặc hình quá nhỏ. Xem trước đúng như file, trình chiếu ngay trong app kèm ghi chú cho người nói. Chọn được font và màu. Đọc được cả file .pptx trong dự án, gồm ghi chú |
 | Use case diagram | Vẽ từ tài liệu và mã nguồn, thành file riêng hoặc trong SRS. Phóng to, lưu ảnh, bấm để yêu cầu sửa. Dùng Times New Roman của máy; máy không có thì dùng Tinos, font mở có chữ rộng bằng nhau |
 | Flowchart quy trình | Có làn cho từng vai trò, bước, quyết định và nhánh quay lại. Dùng được trong Word, Excel, PDF và xem trước. AI chỉ khai báo bước và mũi tên; Fuku tự xếp chỗ, đi dây để các đường không đè lên nhau. Mã bước trong hình và trong bảng được đối chiếu tự động |
 | State diagram | Vòng đời của đơn hàng, lịch hẹn, phiếu mượn…: AI khai báo trạng thái và việc làm đổi trạng thái, Fuku xếp chỗ và vẽ. Fuku báo khi có trạng thái không tới được, không có lối ra, một việc dẫn tới hai nơi mà không ghi điều kiện, hoặc sơ đồ lệch với bảng chuyển trạng thái |
 | Biểu đồ khác của SRS | Context, functional decomposition, DFD, sequence, ERD, class, screen flow, deployment và wireframe có đánh số. Cùng cách làm: AI khai báo, Fuku xếp chỗ và vẽ, dùng được trong Word, Excel, PDF và xem trước |
 | SRS đầy đủ | Skill "Viết SRS" có 14 chương theo ISO/IEC/IEEE 29148 và 12 loại biểu đồ. Fuku tự đối chiếu và báo chương hoặc biểu đồ nào còn thiếu; không cần thì tài liệu phải ghi lý do |
 | Dữ liệu test | Giá trị quanh giới hạn của từng trường (số, chữ, dãy số, ngày, giờ) và tổ hợp điều kiện: mọi tổ hợp cho decision table, hoặc pairwise với ít dòng. Fuku tính bằng code rồi ghi thẳng vào Excel, AI chỉ khai báo giới hạn và điều kiện |
-| Skill | 21 skill có sẵn cho BA và Tester; thêm từ Marketplace hoặc từ tài liệu mẫu; gửi skill của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
+| Skill | 22 skill có sẵn cho BA và Tester; thêm từ Marketplace hoặc từ tài liệu mẫu; gửi skill của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
 | Marketplace | 40 skill, 12 MCP và 10 plugin để cài bằng một nút, **riêng cho dự án đang mở hoặc cho mọi dự án**. Thêm được từ GitHub, thư mục, file .zip và plugin theo dạng của Claude Code; kết nối MCP server bằng URL, hoặc nhờ AI đề xuất rồi tự bấm đồng ý |
 | MCP | Jira, Confluence, Trello, Linear, ClickUp, monday.com, Notion, Canva (đăng nhập bằng trình duyệt); Microsoft Learn, Context7, DeepWiki (không cần tài khoản). AI chỉ được dùng việc "chỉ đọc", việc thay đổi dữ liệu phải do người dùng bật từng cái |
 | Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ lệch với tài liệu hoặc lệch nhau, SRS còn thiếu mục nào, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |
@@ -141,7 +142,7 @@ Thử lại: `fuku chat evals/library "Viết SRS cho dự án này"`.
 - Đăng nhập ChatGPT và Claude thật trong ứng dụng trên Windows, gồm cả lúc Fuku tự cài Claude Code rồi mở cửa sổ đăng nhập.
 - API key thật của từng provider, Ollama và LM Studio thật. Mới thử với máy chủ giả lập theo đúng tài liệu của họ.
 - Tài liệu thật của công ty và dự án có rất nhiều file.
-- Mở file kết quả bằng Microsoft Word và Excel. Mới xem bằng LibreOffice.
+- Mở file kết quả bằng Microsoft Word, Excel và PowerPoint. Mới xem bằng LibreOffice.
 - Thông báo của Windows trên máy thật, và việc bấm vào nó. Mới thử trọn vòng trên Linux với một chương trình nhận thông báo giả lập.
 
 ## Cách dùng thử

@@ -17,7 +17,7 @@ import {
   type Usage,
   type Offered,
 } from "../api";
-import { blocks, fileName, follow, isPicture, lasted, recent, spentIn, summary, tokens, total, warning, withSkill, written, type Block } from "../logic";
+import { blocks, fileName, follow, isPicture, lasted, recent, spentIn, splitName, summary, tokens, total, warning, withSkill, written, type Block } from "../logic";
 import { REVEAL } from "../find";
 import { nextSteps, type Next } from "../next";
 import { keepRules } from "../rules";
@@ -793,6 +793,9 @@ function Copy({ label, onCopy }: { label: string; onCopy: () => Promise<unknown>
   );
 }
 
+/** What a document is called below its name. */
+const MADE: Record<string, string> = { ".xlsx": "Bảng tính Excel", ".pptx": "Slide PowerPoint", ".pdf": "PDF chuyên nghiệp" };
+
 const ACTIONS: Record<string, [string, IconName]> = {
   list: ["Xem danh sách file", "open"],
   search: ["Tìm", "search"],
@@ -853,7 +856,7 @@ function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) =
           <FileIcon path={name} />
           <span>
             <strong>{name}</strong>
-            <span className="muted">{name.endsWith(".xlsx") ? "Bảng tính Excel" : name.endsWith(".pdf") ? "PDF chuyên nghiệp" : "Tài liệu Word"}</span>
+            <span className="muted">{MADE[splitName(name)[1]] ?? "Tài liệu Word"}</span>
           </span>
           <span className="look">Xem</span>
         </button>

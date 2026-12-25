@@ -14,6 +14,7 @@ mod model;
 mod ooxml;
 mod remarks;
 mod segments;
+mod slides;
 mod tags;
 mod template;
 mod xlsx;
@@ -29,6 +30,7 @@ pub use model::{
     TemplateError,
 };
 pub use remarks::{Remark, Remarks, Spot, Tracked, read_remarks};
+pub use slides::{SlideText, read_slides};
 pub use tags::Delimiters;
 pub use template::{
     BlockKind, ContentBlock, Data, Manifest, RepeatSpec, SheetSpec, Template, Value,

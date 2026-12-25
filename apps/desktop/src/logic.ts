@@ -644,7 +644,7 @@ export function findExtensions(all: Extension[], { mine, kind, wanted }: { mine:
 }
 
 /** The kinds of files people tell apart. */
-export const FILE_KINDS = { word: "Word", sheet: "Excel", pdf: "PDF", picture: "Ảnh", code: "Mã nguồn", other: "Loại khác" };
+export const FILE_KINDS = { word: "Word", sheet: "Excel", slides: "PowerPoint", pdf: "PDF", picture: "Ảnh", code: "Mã nguồn", other: "Loại khác" };
 export type FileKind = keyof typeof FILE_KINDS;
 
 const CODE = /\.(c|cpp|cs|css|go|html?|java|jsx?|json|kt|php|py|rb|rs|scss|sh|sql|swift|tsx?|vue|xml|ya?ml)$/i;
@@ -652,6 +652,7 @@ const CODE = /\.(c|cpp|cs|css|go|html?|java|jsx?|json|kt|php|py|rb|rs|scss|sh|sq
 export function kindOf(path: string): FileKind {
   if (/\.(xlsx?|csv)$/i.test(path)) return "sheet";
   if (/\.docx?$/i.test(path)) return "word";
+  if (/\.(ppt|pps|pot)[xm]?$/i.test(path)) return "slides";
   if (/\.pdf$/i.test(path)) return "pdf";
   if (isPicture(path)) return "picture";
   return CODE.test(path) ? "code" : "other";

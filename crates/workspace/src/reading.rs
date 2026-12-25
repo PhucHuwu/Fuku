@@ -4,7 +4,7 @@
 use std::{io::Cursor, panic::catch_unwind, path::Path, sync::LazyLock};
 
 use calamine::{Data, Reader, open_workbook_auto_from_rs};
-use fuku_template::{Item, Outline, read_outline};
+use fuku_template::{Item, Outline, SlideText, read_outline, read_slides};
 use regex::Regex;
 use serde::Serialize;
 use thiserror::Error;
@@ -30,7 +30,7 @@ pub struct Reading {
 pub struct Passage {
     pub text: String,
     pub heading: bool,
-    /// Page or sheet, when the file has them.
+    /// Page, sheet or slide, when the file has them.
     pub place: Option<String>,
     /// Row in the sheet, as Excel shows it.
     pub row: Option<u32>,
@@ -40,7 +40,7 @@ pub struct Passage {
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
 pub enum ReadingError {
     #[error(
-        "Chưa đọc được loại file này. Fuku đọc được Word (.docx), Excel, PDF, ảnh PNG hoặc JPG và mọi file chữ."
+        "Chưa đọc được loại file này. Fuku đọc được Word (.docx), Excel, PowerPoint (.pptx), PDF, ảnh PNG hoặc JPG và mọi file chữ."
     )]
     Unsupported,
     #[error("File không có chữ nào.")]
@@ -72,6 +72,12 @@ pub fn read(name: &str, data: &[u8]) -> Result<Reading, ReadingError> {
         },
         "xls" | "xlsb" | "ods" => workbook(data)
             .ok_or_else(|| ReadingError::Office("Không đọc được file Excel.".into()))?,
+        "pptx" | "pptm" | "ppsx" | "potx" => slides(&read_slides(data).map_err(|_| {
+            ReadingError::Office(
+                "Không đọc được file PowerPoint. File có thể bị hỏng hoặc có mật khẩu. File .ppt cũ thì mở bằng PowerPoint rồi lưu lại dạng .pptx."
+                    .into(),
+            )
+        })?),
         "pdf" => pdf(data)?,
         _ => return lines(data),
     };
@@ -159,6 +165,29 @@ fn office(outline: &Outline) -> Vec<Passage> {
                     });
                 }
             }
+        }
+    }
+    passages
+}
+
+fn slides(slides: &[SlideText]) -> Vec<Passage> {
+    let mut passages = Vec::new();
+    for (slide, number) in slides.iter().zip(1..) {
+        let mut add = |text: String, heading: bool| {
+            if !text.trim().is_empty() {
+                passages.push(Passage {
+                    heading,
+                    place: Some(format!("slide {number}")),
+                    ..passage(text)
+                });
+            }
+        };
+        add(slide.title.clone(), true);
+        for text in &slide.texts {
+            add(text.clone(), false);
+        }
+        if !slide.notes.is_empty() {
+            add(format!("Ghi chú của người nói: {}", slide.notes), false);
         }
     }
     passages
@@ -351,5 +380,37 @@ mod tests {
         assert_eq!(fails("a.pdf", b"%PDF-1.4 broken"), ReadingError::Pdf);
         assert!(matches!(fails("a.docx", b"x"), ReadingError::Office(_)));
         assert!(matches!(fails("a.xls", b"x"), ReadingError::Office(_)));
+        assert!(matches!(fails("a.pptx", b"x"), ReadingError::Office(_)));
+        // An old presentation is no text.
+        assert_eq!(fails("a.ppt", b"\xd0\xcf\0"), ReadingError::Unsupported);
+    }
+
+    #[test]
+    fn slides_are_read_with_their_numbers() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = crate::Files::open(folder.path()).unwrap();
+        let text = "# Báo cáo\n\nCho Ban giám đốc\n\n## Việc\n\n- Một\n- Hai\n\n| Mã | Tên |\n|---|---|\n| UC01 | Mượn sách |\n\n> Nhắc hạn trả\n";
+        let data = crate::powerpoint::write(text, &files, &crate::Look::default()).unwrap();
+        let reading = read("Họp.PPTX", &data).unwrap();
+        let passages: Vec<(&str, &str, bool)> = reading
+            .passages
+            .iter()
+            .map(|passage| {
+                let place = passage.place.as_deref().unwrap();
+                (&passage.text[..], place, passage.heading)
+            })
+            .collect();
+        assert_eq!(
+            passages,
+            [
+                ("Báo cáo", "slide 1", true),
+                ("Cho Ban giám đốc", "slide 1", false),
+                ("Việc", "slide 2", true),
+                ("Một\nHai", "slide 2", false),
+                ("Mã | Tên", "slide 2", false),
+                ("UC01 | Mượn sách", "slide 2", false),
+                ("Ghi chú của người nói: Nhắc hạn trả", "slide 2", false),
+            ]
+        );
     }
 }
