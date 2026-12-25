@@ -2,10 +2,11 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, type AboutApp, type Connection, type Look, type Preferences, type Release, type Service } from "../api";
 import { clock, exportName, fileName, fold, isNewer, keysOf, keysText, supportText, when, ZOOMS } from "../logic";
+import { ACCENTS, CHOICES, DARKS, FONTS, isColour, LETTERS, LIGHTS, PAGES, PAPER, USUAL_LOOK, type MovablePage, type Scheme } from "../look";
 import { EFFORT_NAMES } from "../models";
 import { loadPrompts, readPrompts, savePrompts, withPrompt } from "../prompts";
 import { askGitHub, lastAsked } from "../release";
-import { applySettings, askWhere, CHANGED, loadSettings, readSettings, ring, USUAL, type Act, type Settings } from "../settings";
+import { applySettings, askWhere, CHANGED, loadSettings, readSettings, ring, TUNES, USUAL, VOLUME, type Act, type Settings } from "../settings";
 import { copy, Delete, Icon, Problem, type IconName } from "../ui";
 import { ConnectionScreen } from "./Connection";
 import { ModelsPage } from "./Models";
@@ -17,14 +18,12 @@ const THEMES: [Settings["theme"], string][] = [
   ["light", "Sáng"],
   ["dark", "Tối"],
 ];
-const ACCENTS: [Settings["accent"], string][] = [
-  ["blue", "Xanh dương"],
-  ["violet", "Tím"],
-  ["green", "Xanh lá"],
-  ["orange", "Cam"],
-  ["pink", "Hồng"],
-];
-const SIZES = ["Nhỏ", "Vừa", "Lớn", "Rất lớn"].map((name, index): [number, string] => [ZOOMS[index]!, name]);
+const SIZES = ZOOMS.map((zoom): [number, string] => [zoom, `${Math.round(zoom * 100)}%`]);
+const named = <T extends string>(all: Record<T, string>) => Object.entries(all) as [T, string][];
+const FONT_NAMES = Object.entries(FONTS).map(([font, [name]]): [string, string] => [font, name]);
+/** The look has more than fits on one page. */
+const PARTS = { colours: "Màu sắc", letters: "Chữ", talk: "Trò chuyện", layout: "Bố cục" };
+type Part = keyof typeof PARTS;
 const EFFORTS: [Preferences["effort"], string][] = [
   [null, "Tự động"],
   ["low", EFFORT_NAMES.low[0]],
@@ -110,6 +109,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
   const [done, setDone] = useState("");
   const [wanted, setWanted] = useState("");
   const [asked, setAsked] = useState(lastAsked);
+  const [part, setPart] = useState<Part>("colours");
   // The keys for the size of the letters work here too.
   useEffect(() => {
     const again = () => setSettings(loadSettings());
@@ -184,6 +184,38 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
     ),
   });
 
+  /** `onDone` is called when the user lets go. */
+  const slide = (
+    label: string,
+    note: string,
+    [from, to, by]: [number, number, number],
+    value: number,
+    shown: string,
+    pick: (value: number) => void,
+    onDone?: () => void,
+    more?: React.ReactNode,
+  ): Row =>
+    row(
+      label,
+      note,
+      <div className="slide">
+        {more}
+        <input
+          type="range"
+          aria-label={label}
+          aria-valuetext={shown}
+          min={from}
+          max={to}
+          step={by}
+          value={value}
+          onChange={(event) => pick(Number(event.target.value))}
+          onPointerUp={onDone}
+          onKeyUp={onDone}
+        />
+        <output>{shown}</output>
+      </div>,
+    );
+
   const exportAll = () =>
     attempt(async () => {
       const file = await askWhere("Cài đặt Fuku.json", "Cài đặt Fuku");
@@ -211,7 +243,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
     });
 
   const newer = about && asked.found && isNewer(asked.found.version, about.version) ? asked.found : null;
-  const look = () =>
+  const lookForNewer = () =>
     attempt(async () => {
       onNewer(await askGitHub());
       setAsked(lastAsked());
@@ -221,6 +253,105 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
   const word = preferences?.word;
   const style = (next: Partial<Look>) => word && prefer({ word: { ...word, ...next } });
   const example = exportName(settings.exportName, "SRS.docx", 3, folder ? fileName(folder) : "Dự án");
+
+  const schemes = (label: string, all: Record<string, Scheme>, value: string, pick: (name: string) => void): Row =>
+    row(
+      label,
+      "",
+      <div className="schemes" role="radiogroup" aria-label={label}>
+        {Object.entries(all).map(([one, { name, frame, paper, line, ink, soft }]) => (
+          <button key={one} role="radio" aria-checked={one === value} onClick={() => pick(one)}>
+            <span className="window" style={{ background: frame, borderColor: line }}>
+              <span>
+                <i style={{ background: soft }} />
+                <i style={{ background: line }} />
+              </span>
+              <span style={{ background: paper }}>
+                <i style={{ background: ink, width: "70%" }} />
+                <i style={{ background: soft, width: "90%" }} />
+                <i style={{ background: soft, width: "45%" }} />
+              </span>
+            </span>
+            {name}
+          </button>
+        ))}
+      </div>,
+    );
+  const own = isColour(settings.accent);
+  const look: Record<Part, Row[]> = {
+    colours: [
+      choice("Màu nền", THEMES, settings.theme, (theme) => change({ theme })),
+      ...(settings.theme === "dark" ? [] : [schemes("Bộ màu khi nền sáng", LIGHTS, settings.light, (light) => change({ light }))]),
+      ...(settings.theme === "light" ? [] : [schemes("Bộ màu khi nền tối", DARKS, settings.dark, (dark) => change({ dark }))]),
+      row(
+        "Màu nhấn",
+        "Ô cuối để chọn màu riêng.",
+        <div className="accents" role="radiogroup" aria-label="Màu nhấn">
+          {Object.entries(ACCENTS).map(([one, [name, light, dark]]) => (
+            <button
+              key={one}
+              role="radio"
+              aria-checked={one === settings.accent}
+              aria-label={name}
+              title={name}
+              style={{ "--own": `light-dark(${light}, ${dark})` } as React.CSSProperties}
+              onClick={() => change({ accent: one })}
+            />
+          ))}
+          <input
+            type="color"
+            role="radio"
+            aria-checked={own}
+            aria-label="Màu riêng"
+            title="Màu riêng"
+            value={own ? settings.accent : "#7c5cff"}
+            onChange={(event) => change({ accent: event.target.value })}
+          />
+        </div>,
+      ),
+      toggle("Nút chính theo màu nhấn", "Thay cho màu đen hoặc trắng.", settings.coloured, (coloured) => change({ coloured })),
+      toggle("Tương phản cao", "Chữ và đường kẻ đậm hơn, dễ nhìn hơn.", settings.contrast, (contrast) => change({ contrast })),
+      ...(settings.theme === "light"
+        ? []
+        : [toggle("Tài liệu cũng nền tối", "Chỉ đổi khi xem trong Fuku. File xuất ra và PDF vẫn nền trắng.", settings.night, (night) => change({ night }))]),
+    ],
+    letters: [
+      choice("Cỡ toàn bộ giao diện", SIZES, settings.zoom, (zoom) => change({ zoom }), "Phím tắt: Ctrl + và Ctrl −."),
+      select("Font giao diện", "", FONT_NAMES, settings.font, (font) => change({ font })),
+      select("Font tin nhắn", "Font của tài liệu nằm ở mục Tài liệu.", [["", "Giống giao diện"], ...FONT_NAMES], settings.reading, (reading) => change({ reading })),
+      slide("Cỡ chữ tin nhắn", "", LETTERS, settings.letters, settings.letters.toLocaleString("vi"), (letters) => change({ letters })),
+      choice("Giãn dòng tin nhắn", named(CHOICES.leading), settings.leading, (leading) => change({ leading })),
+      slide("Cỡ chữ khi xem tài liệu", "Không đổi file xuất ra.", PAPER, settings.paper, `${settings.paper}%`, (paper) => change({ paper })),
+    ],
+    talk: [
+      choice("Chiều rộng khung trò chuyện", named(CHOICES.room), settings.room, (room) => change({ room })),
+      choice("Kiểu tin nhắn của bạn", named(CHOICES.bubble), settings.bubble, (bubble) => change({ bubble })),
+      toggle("Gợi ý khi bắt đầu trò chuyện", "Danh sách skill và prompt dưới ô nhập của cuộc trò chuyện mới.", settings.starts, (starts) => change({ starts })),
+    ],
+    layout: [
+      choice("Độ thoáng", named(CHOICES.density), settings.density, (density) => change({ density }), "Khoảng cách giữa các dòng, nút và tin nhắn."),
+      choice("Góc bo", named(CHOICES.corners), settings.corners, (corners) => change({ corners })),
+      choice("Thanh bên nằm ở", named(CHOICES.side), settings.side, (side) => change({ side })),
+      choice("Chiều rộng thanh bên", named(CHOICES.sidebar), settings.sidebar, (sidebar) => change({ sidebar })),
+      row(
+        "Mục hiện trên thanh bên",
+        "Mục bỏ chọn nằm trong nút Khác.",
+        <div className="pick">
+          {named<MovablePage>(PAGES).map(([page, name]) => (
+            <label key={page}>
+              <input
+                type="checkbox"
+                checked={!settings.tucked.includes(page)}
+                onChange={(event) => change({ tucked: [...settings.tucked.filter((one) => one !== page), ...(event.target.checked ? [] : [page])] })}
+              />
+              {name}
+            </label>
+          ))}
+        </div>,
+      ),
+      toggle("Giảm chuyển động", "Tắt các hiệu ứng trượt, xoay, nhấp nháy.", settings.still, (still) => change({ still })),
+    ],
+  };
 
   const rows: Record<Tab, Row[]> = {
     general: [
@@ -233,37 +364,35 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       ),
       toggle("Hiện thông báo khi AI làm xong", "Khi bạn đang ở cửa sổ khác. Bấm vào thông báo để mở cuộc trò chuyện.", settings.toast, (toast) => change({ toast })),
       toggle("Nhấp nháy khi AI làm xong", "Biểu tượng Fuku trên thanh tác vụ nhấp nháy nếu bạn đang ở cửa sổ khác.", settings.notify, (notify) => change({ notify })),
-      toggle("Phát tiếng khi AI làm xong", "Hai nốt ngắn, kể cả khi bạn đang ở Fuku.", settings.sound, (sound) => {
+      toggle("Phát tiếng khi AI làm xong", "Kể cả khi bạn đang ở Fuku.", settings.sound, (sound) => {
         change({ sound });
         if (sound) ring();
       }),
+      ...(settings.sound
+        ? [
+            select("Kiểu tiếng", "", named(TUNES), settings.tune, (tune) => {
+              change({ tune });
+              ring({ ...settings, tune });
+            }),
+            slide(
+              "Âm lượng",
+              "Thả tay ra là nghe thử. Tiếng còn tùy âm lượng của máy.",
+              VOLUME,
+              settings.volume,
+              `${settings.volume}%`,
+              (volume) => change({ volume }),
+              () => ring(),
+              <button className="icon" aria-label="Nghe thử" title="Nghe thử" onClick={() => ring()}>
+                <Icon name="sound" />
+              </button>,
+            ),
+          ]
+        : []),
       ...(preferences
         ? [toggle("Giữ máy thức khi AI đang làm", "Máy không tự ngủ giữa chừng. Màn hình vẫn tắt như bình thường.", preferences.awake, (awake) => prefer({ awake }))]
         : []),
     ],
-    look: [
-      choice("Màu nền", THEMES, settings.theme, (theme) => change({ theme })),
-      row(
-        "Màu nhấn",
-        "Màu của liên kết, nút đang bật và chỗ đang chọn.",
-        <div className="accents" role="radiogroup" aria-label="Màu nhấn">
-          {ACCENTS.map(([one, name]) => (
-            <button
-              key={one}
-              role="radio"
-              aria-checked={one === settings.accent}
-              aria-label={name}
-              title={name}
-              data-accent={one}
-              onClick={() => change({ accent: one })}
-            />
-          ))}
-        </div>,
-      ),
-      choice("Cỡ chữ", SIZES, settings.zoom, (zoom) => change({ zoom })),
-      toggle("Khung trò chuyện rộng", "Hợp với màn hình lớn và câu trả lời có nhiều bảng.", settings.broad, (broad) => change({ broad })),
-      toggle("Giảm chuyển động", "Tắt các hiệu ứng trượt, xoay, nhấp nháy.", settings.still, (still) => change({ still })),
-    ],
+    look: Object.values(look).flat(),
     chat: [
       choice(
         "Phím gửi tin nhắn",
@@ -422,7 +551,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
                   Xem bản {newer.version}
                 </button>
               ) : (
-                <button onClick={() => void look()}>Kiểm tra bản mới</button>
+                <button onClick={() => void lookForNewer()}>Kiểm tra bản mới</button>
               )}
             </>,
           ),
@@ -595,7 +724,26 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
                 </>
               ) : (
                 <>
-                  {list(rows[tab])}
+                  {tab === "look" ? (
+                    <>
+                      <Sample />
+                      <div className="title">
+                        <div className="roles" role="tablist" aria-label="Phần của giao diện">
+                          {named(PARTS).map(([one, name]) => (
+                            <button key={one} role="tab" aria-selected={one === part} onClick={() => setPart(one)}>
+                              {name}
+                            </button>
+                          ))}
+                        </div>
+                        <button className="quiet" onClick={() => change({ ...USUAL_LOOK, theme: USUAL.theme, zoom: USUAL.zoom })}>
+                          Đặt lại giao diện
+                        </button>
+                      </div>
+                      {list(look[part])}
+                    </>
+                  ) : (
+                    list(rows[tab])
+                  )}
                   {tab === "documents" && words.length > 0 && (
                     <section className="group">
                       <h2>Cách trình bày file Word</h2>
@@ -643,6 +791,30 @@ const USUAL_PREFERENCES: Omit<Preferences, "about" | "private"> = {
   awake: true,
   word: { font: "Times New Roman", size: 13, spacing: 120, margins: "usual", header: "", numbers: true },
 };
+
+/** Shows at once what a choice changes. */
+const Sample = () => (
+  <div className="sample" aria-hidden>
+    <div className="thread">
+      <div className="asked">
+        <div className="bubble">Viết yêu cầu đổi lịch khám</div>
+      </div>
+      <div className="answer">
+        <div className="rich">
+          <p>
+            Đã viết xong. Bệnh nhân đổi lịch trước giờ khám <strong>24 giờ</strong>, xem <a>Quy định đặt lịch</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+    <div className="paper">
+      <strong>Yêu cầu đổi lịch</strong>
+      1. Phạm vi
+      <br />
+      Bệnh nhân đổi được lịch khám của mình.
+    </div>
+  </div>
+);
 
 /** A shortcut, which is changed by pressing the new one. */
 function Keys({ label, keys, onChange }: { label: string; keys: string; onChange: (keys: string) => void }) {

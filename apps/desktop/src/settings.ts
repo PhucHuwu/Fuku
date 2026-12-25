@@ -5,11 +5,17 @@ import { save as askFile } from "@tauri-apps/plugin-dialog";
 import { api, type Place } from "./api";
 import { load, save } from "./kept";
 import { lastWords, type Price } from "./logic";
+import { readLook, stylesOf, USUAL_LOOK, within, type Look } from "./look";
 
 /** What a shortcut does. */
 export type Act = "search" | "find" | "new" | "sidebar" | "settings" | "preview" | "expand";
 
-export type Settings = {
+/** What is played when the agent is done. */
+export const TUNES = { notes: "Hai nốt", bell: "Chuông", steps: "Ba nốt", knock: "Gõ nhẹ" };
+export type Tune = keyof typeof TUNES;
+export const VOLUME: [number, number, number] = [10, 100, 10];
+
+export type Settings = Look & {
   theme: "system" | "light" | "dark";
   zoom: number;
   /** Goes on with the last project when Fuku starts. */
@@ -24,6 +30,9 @@ export type Settings = {
   notify: boolean;
   /** Plays a sound when the agent is done. */
   sound: boolean;
+  /** How loud, in percent. */
+  volume: number;
+  tune: Tune;
   /** Asks GitHub once a day whether there is a newer version of Fuku. */
   updates: boolean;
   /** Whether Enter sends a message. Otherwise it takes Ctrl as well. */
@@ -42,11 +51,6 @@ export type Settings = {
   exports: string;
   /** What exported files are called, see `exportName`. */
   exportName: string;
-  accent: "blue" | "violet" | "green" | "orange" | "pink";
-  /** Without movement, whatever the system says. */
-  still: boolean;
-  /** Gives the conversation more room. */
-  broad: boolean;
   /** Underlines words that the system does not know. */
   spelling: boolean;
   /** Says under each answer what it has taken. */
@@ -68,6 +72,7 @@ export type Settings = {
 
 const NAME = "settings";
 export const USUAL: Settings = {
+  ...USUAL_LOOK,
   theme: "system",
   zoom: 1,
   reopen: true,
@@ -76,6 +81,8 @@ export const USUAL: Settings = {
   toast: true,
   notify: true,
   sound: false,
+  volume: 70,
+  tune: "notes",
   updates: true,
   enter: true,
   follow: true,
@@ -85,9 +92,6 @@ export const USUAL: Settings = {
   openAfter: false,
   exports: "",
   exportName: "{name}",
-  accent: "blue",
-  still: false,
-  broad: false,
   spelling: false,
   spent: true,
   next: true,
@@ -100,8 +104,7 @@ export const USUAL: Settings = {
 };
 
 export function loadSettings(): Settings {
-  const kept = load<Partial<Settings>>(NAME, {});
-  return { ...USUAL, ...kept, keys: { ...USUAL.keys, ...kept.keys } };
+  return readSettings(load<unknown>(NAME, {}));
 }
 
 const PROFESSIONAL = "professional";
@@ -132,42 +135,82 @@ export function applySettings(settings: Settings) {
   const theme = settings.theme === "system" ? null : settings.theme;
   const page = document.documentElement;
   page.style.colorScheme = theme ?? "";
-  page.dataset.accent = settings.accent;
-  page.classList.toggle("still", settings.still);
-  page.classList.toggle("broad", settings.broad);
+  for (const [name, value] of Object.entries(stylesOf(settings))) page.style.setProperty(name, value);
+  const { bubble, side, night, still } = settings;
+  Object.assign(page.dataset, { bubble, side });
+  page.classList.toggle("night", night);
+  page.classList.toggle("still", still);
   // The title bar belongs to the system. The app works without these two.
   getCurrentWindow().setTheme(theme).catch(console.warn);
   getCurrentWebview().setZoom(settings.zoom).catch(console.warn);
 }
 
-/** The settings of a file, without anything that Fuku does not know or that has another type. */
+/** The settings that were kept, without anything that Fuku does not know or that has another type. */
 export function readSettings(kept: unknown): Settings {
-  const given = Object.entries(kept && typeof kept === "object" ? kept : {});
-  const known = given.filter(([name, value]) => typeof value === typeof USUAL[name as keyof Settings]);
-  const { prices, hidden, keys, ...rest } = { ...USUAL, ...(Object.fromEntries(known) as Partial<Settings>) };
+  const given = (kept && typeof kept === "object" ? kept : {}) as Record<string, unknown>;
+  const known = Object.entries(given).filter(([name, value]) => typeof value === typeof USUAL[name as keyof Settings]);
+  // Until 0.1.2, the conversation was either broad or not.
+  const room = given.broad === true ? { room: "broad" as const } : {};
+  const { prices, hidden, keys, ...rest } = { ...USUAL, ...room, ...(Object.fromEntries(known) as Partial<Settings>) };
   const only = <T>(all: Record<string, T>, fits: (one: T) => boolean) => Object.fromEntries(Object.entries(all ?? {}).filter(([, one]) => fits(one)));
   return {
     ...rest,
+    ...readLook({ ...rest }),
+    volume: within(rest.volume, VOLUME),
+    tune: rest.tune in TUNES ? rest.tune : USUAL.tune,
     prices: only(prices, (one) => [one?.input, one?.cached, one?.output].every((part) => typeof part === "number" && part >= 0)),
     hidden: only(hidden, (one) => Array.isArray(one) && one.every((id) => typeof id === "string")),
     keys: { ...USUAL.keys, ...only(keys, (one) => typeof one === "string" && one.length > 0) },
   };
 }
 
-/** Two short notes. */
-export function ring() {
+/** The notes of each tune: how high, when, and how long they sound. */
+const NOTES: Record<Tune, [pitch: number, at: number, long: number][]> = {
+  notes: [
+    [660, 0, 0.35],
+    [880, 0.16, 0.45],
+  ],
+  // A bell has tones that do not fit into a scale.
+  bell: [
+    [740, 0, 1.6],
+    [1480, 0, 1],
+    [2220, 0, 0.5],
+  ],
+  steps: [
+    [523, 0, 0.3],
+    [659, 0.13, 0.3],
+    [784, 0.26, 0.6],
+  ],
+  knock: [
+    [330, 0, 0.12],
+    [330, 0.17, 0.12],
+  ],
+};
+
+/** Plays the tune of the user, as loud as they want it. */
+export function ring({ volume, tune }: Pick<Settings, "volume" | "tune"> = loadSettings()) {
   const context = new AudioContext();
-  [660, 880].forEach((pitch, index) => {
-    const at = context.currentTime + index * 0.16;
-    const [note, volume] = [context.createOscillator(), context.createGain()];
+  const loudness = context.createGain();
+  // Ears hear steps of the same share as even. The notes together never go beyond what can be played.
+  loudness.gain.value = (volume / 100) ** 2;
+  loudness.connect(context.destination);
+  const notes = NOTES[tune];
+  const together = tune === "bell" ? notes.length : 1.1;
+  for (const [pitch, wait, long] of notes) {
+    const at = context.currentTime + 0.02 + wait;
+    const [note, shape] = [context.createOscillator(), context.createGain()];
+    // Its overtones make it carry further than a plain tone.
+    note.type = "triangle";
     note.frequency.value = pitch;
-    volume.gain.setValueAtTime(0.12, at);
-    volume.gain.exponentialRampToValueAtTime(0.001, at + 0.3);
-    note.connect(volume).connect(context.destination);
+    shape.gain.setValueAtTime(0, at);
+    shape.gain.linearRampToValueAtTime(1 / together, at + 0.008);
+    shape.gain.exponentialRampToValueAtTime(0.001, at + long);
+    note.connect(shape).connect(loudness);
     note.start(at);
-    note.stop(at + 0.3);
-    if (index === 1) note.onended = () => void context.close();
-  });
+    note.stop(at + long);
+  }
+  const end = Math.max(...notes.map(([, wait, long]) => wait + long));
+  setTimeout(() => void context.close(), (end + 0.3) * 1000);
 }
 
 /** The agent is done with a conversation. The user may be somewhere else. */

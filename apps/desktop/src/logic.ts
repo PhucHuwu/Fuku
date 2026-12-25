@@ -545,7 +545,7 @@ export function withSkill<T extends { text: string; skill: string | null }>(draf
 }
 
 /** The sizes of letters to choose from. */
-export const ZOOMS = [0.9, 1, 1.15, 1.3];
+export const ZOOMS = [0.8, 0.9, 1, 1.15, 1.3];
 
 /** What Ctrl with +, - and 0 makes of the size of the letters. Nothing for other keys. */
 export function zoomed(zoom: number, event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">): number | null {

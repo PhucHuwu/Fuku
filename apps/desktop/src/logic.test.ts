@@ -405,7 +405,7 @@ test("letters become larger and smaller by keys", () => {
   expect(zoomed(1, press("="))).toBe(1.15);
   expect(zoomed(1.3, press("+"))).toBe(1.3);
   expect(zoomed(1.15, press("-"))).toBe(1);
-  expect(zoomed(0.9, press("-"))).toBe(0.9);
+  expect(zoomed(0.8, press("-"))).toBe(0.8);
   expect(zoomed(1.3, press("0"))).toBe(1);
   expect(zoomed(1, press("0", { ctrlKey: false }))).toBe(null);
   expect(zoomed(1, press("a"))).toBe(null);
