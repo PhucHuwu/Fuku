@@ -4,6 +4,7 @@ title: Traceability matrix
 description: Đối chiếu yêu cầu với test case, chỉ ra yêu cầu chưa có test, test viết theo yêu cầu cũ và test không thuộc yêu cầu nào.
 role: tester
 example: Đối chiếu yêu cầu với test case
+output: Traceability matrix.xlsx
 ---
 
 # Traceability matrix

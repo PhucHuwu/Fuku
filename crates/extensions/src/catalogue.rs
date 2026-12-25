@@ -31,6 +31,9 @@ pub(crate) struct SkillOffer {
     pub role: String,
     pub category: String,
     pub example: String,
+    /// Names of the files that it can make, with commas between them.
+    #[serde(default)]
+    pub output: String,
     /// Without a source, it was written for Fuku and comes with the app.
     #[serde(flatten)]
     pub origin: Option<Origin>,
@@ -167,11 +170,15 @@ impl SkillOffer {
             description,
             role,
             example,
+            output,
             ..
         } = self;
         let mut head = format!(
             "---\nname: {id}\ntitle: {title}\ndescription: {description}\nrole: {role}\nexample: {example}\n"
         );
+        if !output.is_empty() {
+            head += &format!("output: {output}\n");
+        }
         let body = match &self.origin {
             None => OURS.iter().find(|(known, _)| known == id)?.1.to_string(),
             Some(origin) => {
@@ -218,6 +225,7 @@ mod tests {
                     skills.put(&offer.id, &offer.text(None).unwrap()).unwrap();
                     let skill = skills.load(&offer.id).unwrap();
                     assert!(skill.title == offer.title && skill.instructions.starts_with("# "));
+                    assert_eq!(skill.output.join(", "), offer.output);
                 }
                 Some(origin) => {
                     assert!(offer.source().is_some() && origin.path.ends_with("/SKILL.md"));

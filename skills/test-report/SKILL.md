@@ -4,6 +4,7 @@ title: Viết test report
 description: Tổng hợp kết quả chạy test và danh sách lỗi thành báo cáo có kết luận.
 role: tester
 example: Viết test report từ 
+output: Test report.docx
 ---
 
 # Test report

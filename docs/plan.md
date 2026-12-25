@@ -79,6 +79,7 @@ Người dùng thêm skill từ thư mục, từ file .zip, hoặc nhờ AI **h�
 |---|---|
 | Đọc và tìm | Word, Excel, PowerPoint, PDF, mọi file chữ và mã nguồn; mỗi đoạn có số để trích dẫn. Ảnh thì AI nhìn trực tiếp và chèn được vào tài liệu |
 | Hỏi người dùng | Câu hỏi có phương án để bấm chọn. AI dừng lại chờ trả lời |
+| Đưa dàn ý | AI đưa danh sách mục rồi dừng lại. Người dùng sửa và xếp lại, AI viết theo bản đã duyệt |
 | Báo các bước | Danh sách việc của lượt trả lời, tích dần khi xong |
 | Viết và sửa | Tạo, viết tiếp, thay đúng một đoạn; mỗi lượt sửa là một phiên bản |
 | Kiểm tra nguồn | Báo ngay khi trích dẫn tới file hoặc dòng không có thật. Fuku giữ nội dung của từng nguồn lúc viết, nên về sau biết nguồn nào đã đổi và đổi thành gì |

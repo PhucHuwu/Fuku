@@ -609,6 +609,7 @@ export const isNewer = (one: string, other: string) => one.localeCompare(other, 
 export function lastWords(entries: Entry[]): string {
   const last = entries.findLast(({ kind }) => !["tool", "plan", "summary", "usage"].includes(kind));
   if (last?.kind === "question") return `AI hỏi: ${last.questions[0]?.question ?? ""}`;
+  if (last?.kind === "outline") return `AI đưa dàn ý của ${last.document} để bạn duyệt.`;
   if (last?.kind === "offer") return `AI đề xuất kết nối ${last.title}.`;
   if (last?.kind === "error") return last.text;
   if (last?.kind === "stopped") return "";

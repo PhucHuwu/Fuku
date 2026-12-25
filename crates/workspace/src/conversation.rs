@@ -16,7 +16,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Deleted, Kind, Memory, Result, Trash,
+    Deleted, Kind, Memory, Outline, Result, Trash,
     pictures::is_picture,
     search::{Words, search},
 };
@@ -96,6 +96,8 @@ pub enum Entry {
     Question {
         questions: Vec<Question>,
     },
+    /// What the agent would write. The user approves it, perhaps with changes, in the next message.
+    Outline(Outline),
     /// The agent thinks that a service would help. Only the user can connect it.
     Offer {
         title: String,
@@ -263,7 +265,11 @@ impl Conversation {
         let mut text = format!("# {}\n", literal(&self.title));
         let mut agent = false;
         for entry in &self.entries {
-            if matches!(entry, Entry::Agent { .. } | Entry::Question { .. }) && !agent {
+            let speaks = matches!(
+                entry,
+                Entry::Agent { .. } | Entry::Question { .. } | Entry::Outline(_)
+            );
+            if speaks && !agent {
                 text.push_str("\n**Fuku**\n");
                 agent = true;
             }
@@ -301,6 +307,10 @@ impl Conversation {
                             let _ = writeln!(text, "- {}", literal(option));
                         }
                     }
+                }
+                Entry::Outline(outline) => {
+                    let name = literal(&outline.document);
+                    let _ = write!(text, "\nDàn ý cho {name}\n\n{}", outline.list(literal));
                 }
                 Entry::Tool {
                     action,
@@ -516,6 +526,8 @@ impl Conversations {
 
 #[cfg(test)]
 mod tests {
+    use crate::Section;
+
     use super::*;
 
     fn user(text: &str) -> Entry {
@@ -700,6 +712,21 @@ mod tests {
                         multiple: false,
                     }],
                 },
+                Entry::Outline(Outline {
+                    document: "SRS_1.docx".into(),
+                    sections: vec![
+                        Section {
+                            title: "Quy tắc *".into(),
+                            level: 1,
+                            note: "lấy từ biên bản".into(),
+                        },
+                        Section {
+                            title: "Đổi lịch".into(),
+                            level: 2,
+                            note: String::new(),
+                        },
+                    ],
+                }),
                 agent("# Kết quả\n**Xong**"),
             ],
             ..Conversation::default()
@@ -722,6 +749,11 @@ mod tests {
 Loại nào?
 
 - Word
+
+Dàn ý cho SRS\\_1.docx
+
+- Quy tắc \\*: lấy từ biên bản
+  - Đổi lịch
 
 ### Kết quả
 **Xong**

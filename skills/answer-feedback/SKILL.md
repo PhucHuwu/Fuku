@@ -4,6 +4,7 @@ title: Tiếp thu, giải trình góp ý
 description: Lập bảng tổng hợp góp ý của khách hàng hoặc người duyệt, nêu tiếp thu hay giải trình từng ý, rồi sửa tài liệu theo những ý được tiếp thu.
 role: ba
 example: Lập bảng tiếp thu, giải trình góp ý trong file 
+output: Tổng hợp góp ý.xlsx, Tổng hợp góp ý.docx
 ---
 
 # Tiếp thu, giải trình góp ý

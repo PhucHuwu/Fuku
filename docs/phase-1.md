@@ -23,6 +23,8 @@ Cập nhật: 25/12/2026
 | Tìm | `Ctrl+F` tìm trong cuộc trò chuyện hoặc tài liệu đang xem. `Ctrl+K` tìm cuộc trò chuyện, tài liệu, file, skill và cả chữ bên trong tài liệu, bấm là tới đúng chỗ |
 | Prompt | Thư viện prompt có tên và ô điền (`{{tên}}`, `{{mức: cao\|thấp}}`), gọi bằng `/`; có sẵn prompt cho BA và tester. Phím `↑` gọi lại prompt cũ. Dán đoạn dài thì thành file đính kèm |
 | Danh sách trò chuyện | Đánh dấu chưa đọc, lưu trữ, chọn nhiều để lưu trữ hoặc xóa, có hoàn tác. Cuộc trò chuyện dài có nút xuống cuối và danh sách tin nhắn của mình. Sau khi viết xong có gợi ý bước tiếp theo |
+| Tạo tài liệu bằng vài cú bấm | Hộp "Tạo tài liệu": chọn loại tài liệu, viết về phần nào, tên, định dạng, độ chi tiết, dựa trên file nào. Fuku soạn sẵn tin nhắn và mở cuộc trò chuyện mới. Tên trùng thì tự thêm số. Mở từ trang Tài liệu, trang bắt đầu, `Ctrl+K` hoặc `Ctrl+Shift+N`; mở từ một tài liệu hoặc file thì chọn sẵn nguồn đó |
+| Duyệt dàn ý trước khi viết | AI đưa danh sách mục trước khi viết. Người dùng kéo để xếp lại, sửa tên, thêm, bỏ mục, đổi cấp, ghi điều muốn có trong từng mục, rồi AI viết đúng theo đó. Bật được cho mọi tài liệu dài trong Cài đặt |
 | Hỏi lại và báo tiến độ | AI hỏi bằng câu có sẵn phương án để bấm chọn, có ô cho ý khác. Việc dài có danh sách bước, tích dần khi làm xong |
 | Hàng đợi, rẽ nhánh | Nhắn tiếp khi AI đang làm, tin nhắn chờ tới lượt. Rẽ nhánh từ một câu trả lời để thử hướng khác. Xuất cuộc trò chuyện ra Word, lưu một câu trả lời thành tài liệu |
 | Ảnh | Dán ảnh chụp màn hình hoặc dùng ảnh trong dự án. AI nhìn được ảnh và chèn vào tài liệu Word, Excel, PDF |

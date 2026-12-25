@@ -12,7 +12,7 @@ use serde::Serialize;
 use walkdir::WalkDir;
 use zip::ZipArchive;
 
-use crate::{Result, packed::packed};
+use crate::{Result, documents::KINDS, packed::packed};
 
 const MAIN: &str = "SKILL.md";
 const LARGEST: u64 = 20 * 1024 * 1024;
@@ -68,6 +68,8 @@ pub struct Skill {
     pub role: String,
     /// Start of a message that uses the skill.
     pub example: String,
+    /// Names of the files that it can make, the usual one first.
+    pub output: Vec<String>,
     pub instructions: String,
     /// Whether the user added it.
     pub own: bool,
@@ -180,15 +182,25 @@ impl Skills {
         packed(&files).map_err(|error| failed(&error))
     }
 
-    pub fn save(&self, title: &str, description: &str, instructions: &str) -> Result<Skill> {
+    pub fn save(
+        &self,
+        title: &str,
+        description: &str,
+        output: &str,
+        instructions: &str,
+    ) -> Result<Skill> {
         let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let (title, description) = (line(title), line(description));
+        let (title, description, output) = (line(title), line(description), line(output));
         if title.is_empty() || description.is_empty() || instructions.trim().is_empty() {
             return Err("Skill cần có tên, mô tả và hướng dẫn.".into());
         }
         let id = id_of(&title);
+        let output = match &output[..] {
+            "" => output,
+            _ => format!("output: {output}\n"),
+        };
         let text = format!(
-            "---\nname: {id}\ntitle: {title}\ndescription: {description}\n---\n\n{}\n",
+            "---\nname: {id}\ntitle: {title}\ndescription: {description}\n{output}---\n\n{}\n",
             instructions.trim()
         );
         self.put(&id, &text)?;
@@ -359,10 +371,23 @@ fn parse(id: &str, text: &str, own: bool) -> Option<Skill> {
             .filter(|role| role == "ba" || role == "tester")
             .unwrap_or("common".into()),
         example: get("example").map(|text| text + " ").unwrap_or_default(),
+        output: get("output").map(|names| files(&names)).unwrap_or_default(),
         instructions: body.trim_start_matches('-').trim().into(),
         own,
         source: get("source").filter(|page| page.starts_with("https://")),
     })
+}
+
+/// The names that belong to documents which Fuku can make.
+fn files(names: &str) -> Vec<String> {
+    let names = names.split(',').map(str::trim);
+    let known = names.filter(|name| {
+        let name = name.to_lowercase();
+        KINDS
+            .iter()
+            .any(|kind| name.ends_with(kind) && name != *kind)
+    });
+    known.map(str::to_string).collect()
 }
 
 /// Letters without accents, digits and hyphens: safe as a folder name everywhere.
@@ -412,6 +437,11 @@ mod tests {
                 !skill.example.is_empty() && skill.instructions.starts_with("# "),
                 "{skill:?}"
             );
+            for name in &skill.output {
+                let end = &name[name.rfind('.').unwrap()..];
+                let named = format!("{end}`");
+                assert!(skill.instructions.contains(&named), "{}: {name}", skill.id);
+            }
         }
     }
 
@@ -446,12 +476,18 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let skills = Skills::new(folder.path().join("skills"));
         let saved = skills
-            .save("SRS mẫu Công ty Đỏ", "Khi viết SRS\ncho Đỏ", "# Cách viết")
+            .save(
+                "SRS mẫu Công ty Đỏ",
+                "Khi viết SRS\ncho Đỏ",
+                "SRS Đỏ.docx, không phải file, .xlsx",
+                "# Cách viết",
+            )
             .unwrap();
         assert_eq!(
             (&saved.id[..], &saved.description[..]),
             ("srs-mau-cong-ty-do", "Khi viết SRS cho Đỏ")
         );
+        assert_eq!(saved.output, ["SRS Đỏ.docx"]);
 
         // A plugin holds several skills, some with more files.
         let plugin = folder.path().join("plugin/skills");

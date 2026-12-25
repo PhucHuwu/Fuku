@@ -24,8 +24,10 @@ import { keepRules } from "../rules";
 import { keepTyped } from "../place";
 import { keepPrompt, loadPrompts, outlined, readyPrompts, type Prompt } from "../prompts";
 import { loadSettings } from "../settings";
+import { outlinePlace } from "../unfinished";
 import { copy, copyRich, FileIcon, Icon, Menu, Picture, Problem, ProjectFolder, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
 import { Offer, Plan, Questions } from "./Cards";
+import { OutlineCard, PastOutline } from "./Outline";
 import { Composer } from "./Composer";
 import { GoBack } from "./GoBack";
 import type { Shown } from "./Preview";
@@ -75,6 +77,8 @@ export type Props = {
   onDraft: (change: (draft: Draft) => Draft) => void;
   /** Puts a prompt into the field, after asking for what belongs into it. */
   onPrompt: (prompt: Prompt) => void;
+  /** Lets the user order a document with a few clicks. */
+  onCreate: () => void;
   /** Goes to the page with all prompts. */
   onPrompts: () => void;
   /** Puts what usually comes next into the field. */
@@ -368,7 +372,7 @@ export function Chat(props: Props) {
               ? "AI có thể sai. Hãy đọc lại tài liệu trước khi dùng."
               : "Gõ / để chọn skill, @ để nhắc tới một file"}
       </p>
-      {!id && loadSettings().starts && <Starts skills={skills} onPick={pick} onPrompt={props.onPrompt} onPrompts={props.onPrompts} />}
+      {!id && loadSettings().starts && <Starts skills={skills} onPick={pick} onCreate={props.onCreate} onPrompt={props.onPrompt} onPrompts={props.onPrompts} />}
     </div>
   );
 }
@@ -401,21 +405,26 @@ function overBudget({ answers }: Usage): string | null {
 /** As many fit without scrolling. */
 const MOST_PROMPTS = 24;
 
-type StartsProps = Pick<Props, "skills" | "onPrompt" | "onPrompts"> & { onPick: (skill: Skill) => void };
+type StartsProps = Pick<Props, "skills" | "onCreate" | "onPrompt" | "onPrompts"> & { onPick: (skill: Skill) => void };
 
-function Starts({ skills, onPick, onPrompt, onPrompts }: StartsProps) {
+function Starts({ skills, onPick, onCreate, onPrompt, onPrompts }: StartsProps) {
   const [role, setRole] = useState<Role | "prompt">("ba");
   const own = skills.filter((skill) => skill.own);
   return (
     <div className="offers">
-      <div className="roles" role="tablist">
-        {ROLES.map((one) => (
-          <button key={one.role} role="tab" aria-selected={role === one.role} onClick={() => setRole(one.role)}>
-            {one.name}
+      <div>
+        <div className="roles" role="tablist">
+          {ROLES.map((one) => (
+            <button key={one.role} role="tab" aria-selected={role === one.role} onClick={() => setRole(one.role)}>
+              {one.name}
+            </button>
+          ))}
+          <button role="tab" aria-selected={role === "prompt"} onClick={() => setRole("prompt")}>
+            Prompt
           </button>
-        ))}
-        <button role="tab" aria-selected={role === "prompt"} onClick={() => setRole("prompt")}>
-          Prompt
+        </div>
+        <button title="Chọn loại, nguồn và độ chi tiết, AI viết giúp" onClick={onCreate}>
+          <Icon name="keep" /> Tạo tài liệu
         </button>
       </div>
       {role === "prompt" && (
@@ -469,10 +478,19 @@ function Messages({ view, onConnect, onShow, onAgain, onAnswer, onRevert, onFork
   const asked = entries.flatMap((entry, index) => (entry.kind === "user" ? [{ entry, index }] : []));
   const free = !view.running;
   const lastAsked = asked.at(-1)?.index ?? 0;
+  const proposed = entries.findLastIndex(({ kind }) => kind === "outline");
+  const folder = useContext(ProjectFolder);
   return (
     <div className="thread">
       {all.map((block, index) => {
         if (block.kind === "question") return <Questions key={index} questions={block.questions} onAnswer={block.at > lastAsked ? onAnswer : undefined} />;
+        if (block.kind === "outline") {
+          const { document, sections, at } = block;
+          if (at < lastAsked || at < proposed) return <PastOutline key={index} document={document} sections={sections} />;
+          // Another one may take its place when the user sends a message again.
+          const key = `${at} ${JSON.stringify(sections)}`;
+          return <OutlineCard key={key} document={document} sections={sections} place={outlinePlace(folder, view.conversation.id, at)} onAnswer={onAnswer} />;
+        }
         if (block.kind === "offer") return <Offer key={index} offer={block} onConnect={() => onConnect(block)} />;
         if (block.kind === "plan") return <Plan key={index} steps={block.steps} busy={view.running && block.at > lastAsked} />;
         if (block.kind === "agent") {

@@ -1,5 +1,7 @@
 ## Có gì mới
 
+- **Tạo tài liệu bằng vài cú bấm.** Chọn loại tài liệu, tên, độ chi tiết và file để dựa vào, Fuku soạn sẵn tin nhắn cho AI. Mở bằng nút "Tạo tài liệu" ở trang Tài liệu hoặc `Ctrl+Shift+N`.
+- **Duyệt dàn ý trước khi viết.** AI đưa danh sách mục trước. Bạn kéo để xếp lại, sửa tên, thêm, bỏ mục, rồi AI viết đúng theo đó.
 - **Sửa nhanh đoạn bôi đen.** Ngắn gọn hơn, chi tiết hơn, sửa chính tả, viết cho test được, thành bảng, thêm sơ đồ… Chỉ một cú bấm, không phải gõ.
 - **Thấy ngay AI vừa sửa chỗ nào.** Chỗ mới có nền xanh. Không ưng chỗ nào thì bỏ riêng chỗ đó, giữ các chỗ khác.
 - **AI review như người sẽ đọc tài liệu.** Chọn góc nhìn khách hàng, developer, tester, bảo mật… AI ghi nhận xét ngay trong tài liệu, bạn chọn nhận xét nào được sửa.

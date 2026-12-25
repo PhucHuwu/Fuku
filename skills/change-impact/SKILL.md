@@ -4,6 +4,7 @@ title: Phân tích thay đổi
 description: Phân tích ảnh hưởng của một yêu cầu thay đổi tới tài liệu, chức năng, dữ liệu và test case hiện có.
 role: ba
 example: Phân tích ảnh hưởng của thay đổi: 
+output: Phân tích thay đổi.docx
 ---
 
 # Phân tích ảnh hưởng thay đổi

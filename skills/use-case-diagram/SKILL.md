@@ -4,6 +4,7 @@ title: Vẽ use case diagram
 description: Tìm actor, use case và quan hệ giữa chúng rồi vẽ use case diagram, thành tài liệu riêng hoặc thêm vào SRS có sẵn.
 role: ba
 example: Vẽ use case diagram cho dự án này
+output: Use case diagram.docx
 ---
 
 # Vẽ use case diagram

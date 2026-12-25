@@ -4,6 +4,7 @@ title: Mô tả quy trình
 description: Mô tả quy trình nghiệp vụ hiện tại hoặc mong muốn: flowchart, vai trò, từng bước, điểm quyết định, ngoại lệ. Dùng cả khi chỉ cần vẽ flowchart.
 role: ba
 example: Mô tả quy trình nghiệp vụ 
+output: Quy trình.docx
 ---
 
 # Mô tả quy trình nghiệp vụ

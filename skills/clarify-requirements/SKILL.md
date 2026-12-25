@@ -4,6 +4,7 @@ title: Làm rõ yêu cầu
 description: Rà biên bản, email hoặc mô tả thô để tìm chỗ thiếu, mơ hồ, mâu thuẫn và soạn câu hỏi gửi khách hàng.
 role: ba
 example: Tìm những điểm chưa rõ trong 
+output: Câu hỏi làm rõ.xlsx
 ---
 
 # Làm rõ yêu cầu

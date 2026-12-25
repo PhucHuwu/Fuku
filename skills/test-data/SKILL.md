@@ -4,6 +4,7 @@ title: Sinh dữ liệu test
 description: Sinh dữ liệu test từ yêu cầu hoặc mã nguồn: boundary value của từng trường, decision table, tổ hợp điều kiện pairwise.
 role: tester
 example: Sinh dữ liệu test cho 
+output: Dữ liệu test.xlsx
 ---
 
 # Sinh dữ liệu test

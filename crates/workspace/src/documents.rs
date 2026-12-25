@@ -59,7 +59,7 @@ pub enum Origin {
 }
 
 /// Kinds of documents by the end of their name.
-const KINDS: [&str; 4] = [".docx", ".xlsx", SLIDES, PDF];
+pub(crate) const KINDS: [&str; 4] = [".docx", ".xlsx", SLIDES, PDF];
 /// These are written in LaTeX.
 const PDF: &str = ".pdf";
 pub(crate) const SLIDES: &str = ".pptx";
