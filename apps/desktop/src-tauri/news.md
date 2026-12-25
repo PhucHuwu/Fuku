@@ -5,3 +5,4 @@
 - **Sắp xếp lại cửa sổ.** Độ thoáng, góc bo, chiều rộng khung trò chuyện, thanh bên ở trái hoặc phải và những mục hiện trên đó.
 - **Xem tài liệu trên nền tối.** File xuất ra vẫn nền trắng.
 - **Tiếng báo to hơn.** Chỉnh được âm lượng và chọn một trong bốn kiểu tiếng khi AI làm xong.
+- **File xuất ra không kèm nguồn.** Muốn có thì bật "Xuất kèm nguồn" trong Cài đặt, mục Tài liệu.

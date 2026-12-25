@@ -28,7 +28,7 @@ Cập nhật: 24/12/2026
 | Ảnh | Dán ảnh chụp màn hình hoặc dùng ảnh trong dự án. AI nhìn được ảnh và chèn vào tài liệu Word, Excel, PDF |
 | Quy ước dự án | Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án. Chia nhóm cách gọi tên, đánh mã, văn phong, bắt buộc có, không được làm; có gợi ý bấm để thêm, nhờ AI đề xuất, chép từ dự án khác, thêm từ phần bôi đen trong cuộc trò chuyện |
 | Các trang danh sách | Tài liệu, Skill và Marketplace tự xếp vừa cửa sổ và chia trang nên không phải cuộn. Có tìm kiếm, lọc theo nhóm, và sắp xếp ở trang Tài liệu |
-| Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file. Có thể xuất không kèm nguồn để gửi khách hoặc để ký |
+| Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file. File xuất ra không kèm nguồn, bật được trong Cài đặt hoặc chọn riêng cho từng lần xuất |
 | Điểm cần xác nhận | Fuku gom các chỗ tài liệu ghi "cần xác nhận" thành danh sách có sẵn ô trả lời, kèm đề xuất của AI để bấm chọn. Trả lời xong thì gửi một lần, AI ghi vào tài liệu và bỏ chỗ đánh dấu |
 | Trạng thái tài liệu | Bản nháp, chờ duyệt hoặc đã duyệt, gắn với đúng bản lúc duyệt; sửa tiếp thì hiện "Đã sửa sau khi duyệt", bấm vào để so với bản đã duyệt. Trang Tài liệu hiện trạng thái của từng tài liệu |
 | Nhận xét | Ghi nhận xét ở nhiều chỗ trong tài liệu, rồi gửi AI sửa một lần |

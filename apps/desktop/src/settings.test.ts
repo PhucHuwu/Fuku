@@ -8,5 +8,7 @@ test("settings of another computer are taken over as far as they make sense", ()
 
 test("settings of earlier versions keep their meaning", () => {
   expect(readSettings({ broad: true, accent: "violet" })).toEqual({ ...USUAL, room: "broad", accent: "violet" });
+  // Everyone had this one, whether they wanted it or not.
+  expect(readSettings({ sources: true })).toEqual({ ...USUAL, withSources: false });
   expect(readSettings({ volume: 500, tune: "horn" })).toEqual({ ...USUAL, volume: 100 });
 });

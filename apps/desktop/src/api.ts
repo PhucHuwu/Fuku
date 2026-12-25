@@ -304,7 +304,7 @@ export const api = {
   deleteForGood: (folder: string, id: string) => invoke<void>("delete_for_good", { folder, id }),
   emptyTrash: (folder: string) => invoke<void>("empty_trash", { folder }),
   /** Returns what is wrong with the documents that are left out. */
-  exportAll: (folder: string, file: string) => invoke<string[]>("export_all", { folder, file }),
+  exportAll: (folder: string, sources: boolean, file: string) => invoke<string[]>("export_all", { folder, sources, file }),
   drawDiagram: (kind: string, text: string) => invoke<Drawing>("draw_diagram", { kind, text }),
   saveDiagram: (kind: string, text: string, file: string) => invoke<void>("save_diagram", { kind, text, file }),
   exportDocument: (folder: string, name: string, version: number | null, sources: boolean, file: string) =>

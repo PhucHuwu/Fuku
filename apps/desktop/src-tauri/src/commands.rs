@@ -773,11 +773,7 @@ pub async fn export_document(
     let project = desk.project(folder)?;
     blocking(move || {
         let (documents, files) = (&project.documents, &project.files);
-        let data = if sources {
-            documents.export(&name, version, files)?
-        } else {
-            documents.export_without_sources(&name, version, files)?
-        };
+        let data = documents.export(&name, version, files, sources)?;
         write(&file, &data)
     })
     .await
@@ -785,10 +781,15 @@ pub async fn export_document(
 
 /// Saves all documents in one zip file. Returns what is wrong with those that are left out.
 #[tauri::command]
-pub async fn export_all(desk: OnDesk<'_>, folder: PathBuf, file: PathBuf) -> Answer<Vec<String>> {
+pub async fn export_all(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    sources: bool,
+    file: PathBuf,
+) -> Answer<Vec<String>> {
     let project = desk.project(folder)?;
     blocking(move || {
-        let (data, problems) = project.export_all()?;
+        let (data, problems) = project.export_all(sources)?;
         write(&file, &data)?;
         Ok(problems)
     })

@@ -43,8 +43,8 @@ export type Settings = Look & {
   steps: boolean;
   /** Writes the documents of new projects in LaTeX. */
   professional: boolean;
-  /** Exports documents with their sources. */
-  sources: boolean;
+  /** Exports documents with their sources. Until 0.1.2 this was called `sources` and on without being asked for. */
+  withSources: boolean;
   /** Opens a document after it was exported. */
   openAfter: boolean;
   /** Where exported files go at first. Empty for the last folder. */
@@ -88,7 +88,7 @@ export const USUAL: Settings = {
   follow: true,
   steps: false,
   professional: false,
-  sources: true,
+  withSources: false,
   openAfter: false,
   exports: "",
   exportName: "{name}",

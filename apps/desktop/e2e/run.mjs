@@ -1317,7 +1317,7 @@ try {
   await page.command("export_document", { folder: project, name: "SRS.docx", version: null, sources: false, file: plain });
   assert(readFileSync(plain).length < readFileSync(join(folder, "SRS.docx")).length, "a document for customers has no sources");
   const all = join(folder, "all.zip");
-  assert.deepEqual(await page.command("export_all", { folder: project, file: all }), []);
+  assert.deepEqual(await page.command("export_all", { folder: project, sources: false, file: all }), []);
   const { conversations } = await page.command("overview", { folder: project });
   const talkFile = join(folder, "talk.docx");
   await page.command("export_conversation", { folder: project, id: conversations.at(-1).id, file: talkFile });
