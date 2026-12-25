@@ -1,6 +1,6 @@
 //! Reads the Markdown of a document into blocks that can be written to Word or Excel.
 
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use regex::Regex;
@@ -65,7 +65,7 @@ pub fn parse(text: &str, files: &Files) -> Parsed {
         // Escaped, or it could be taken for a link. The name of a sheet must not end a cell either.
         format!("\\[{}, {}\\]", index + 1, place.replace('|', "\\|"))
     });
-    let text = PICTURE.replace_all(&text, PICTURE_WRITTEN);
+    let text = linked(&text);
     let mut events = Parser::new_ext(&text, options());
     Parsed {
         blocks: blocks(&mut events),
@@ -143,7 +143,7 @@ static CITATIONS: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-fn options() -> Options {
+pub(crate) fn options() -> Options {
     Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH
 }
 
@@ -152,6 +152,11 @@ static PICTURE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)!\[([^\]\n]*)\]\(([^<>\n]+?\.(?:png|jpe?g|gif|webp|bmp))\)").unwrap()
 });
 const PICTURE_WRITTEN: &str = "![$1](<$2>)";
+
+/// A text whose pictures can all be read.
+pub(crate) fn linked(text: &str) -> Cow<'_, str> {
+    PICTURE.replace_all(text, PICTURE_WRITTEN)
+}
 
 /// What Fuku has to draw or insert.
 #[derive(Default)]
@@ -175,7 +180,7 @@ pub fn figures(text: &str) -> Figures {
             }
         }
     }
-    let text = PICTURE.replace_all(text, PICTURE_WRITTEN);
+    let text = linked(text);
     let mut found = Figures::default();
     collect(blocks(&mut Parser::new_ext(&text, options())), &mut found);
     found

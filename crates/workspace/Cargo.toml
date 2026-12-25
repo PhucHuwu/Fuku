@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
 calamine.workspace = true
 fuku-diagram.workspace = true
 fuku-engine.workspace = true

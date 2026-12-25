@@ -1,20 +1,16 @@
 //! Writes a document as a Word file.
 
-use std::{
-    fmt::Write as _,
-    io::{Cursor, Write as _},
-    sync::LazyLock,
-};
+use std::fmt::Write as _;
 
 use fuku_diagram::Diagram;
-use regex::Regex;
 use serde::{Deserialize, Serialize};
-use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{
     Files, Result,
     columns::{Column, share},
+    layout::{Frame, is_caption, is_signature, signed},
     markdown::{Block, Parsed, Span, parse, plain},
+    packed::packed,
     pictures,
 };
 
@@ -37,18 +33,8 @@ const TALLEST: f32 = 600.0;
 const TALLEST_PICTURE: f32 = 380.0;
 /// Pixels for every unit of a drawing, enough for sharp prints.
 const SHARPNESS: f32 = 3.0;
-/// Longer paragraphs above the title are text, not a motto. In characters.
-const LONGEST_ABOVE: usize = 120;
 /// Empty lines to sign on.
 const SIGNATURE_LINES: usize = 3;
-/// Headings that bring their number, such as "II. Nội dung", "Điều 3" or "2.1 Phạm vi".
-static NUMBERED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"^(?:(?i:phần|chương|mục|điều|bài) (?:\d+|[IVXLC]+)\b|(?:\d+|[IVXLC]+|[A-Z])[.)] |\d+(?:\.\d+)+\.? )",
-    )
-    .unwrap()
-});
-
 const TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>"#;
 const RELATIONS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -99,7 +85,7 @@ impl Default for Look {
 
 impl Look {
     /// Only what Word can show, whatever a file with settings says.
-    fn checked(&self) -> Self {
+    pub(crate) fn checked(&self) -> Self {
         let font = FONTS.iter().find(|font| **font == self.font);
         Self {
             font: (*font.unwrap_or(&FONTS[0])).into(),
@@ -138,16 +124,11 @@ pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
         mut blocks,
         sources,
     } = parse(text, files);
-    // A single heading at the top is the title, and the chapters below it are the first level.
-    let tops = blocks
-        .iter()
-        .filter(|block| matches!(block, Block::Heading(1, _)))
-        .count();
-    // Official papers have the motto of the country or the name of the office above it.
-    let above = |block: &&Block| matches!(block, Block::Paragraph(spans) if plain(spans).chars().count() < LONGEST_ABOVE);
-    let above = blocks.iter().take_while(above).count();
-    let titled = tops == 1 && matches!(blocks.get(above), Some(Block::Heading(1, _)));
-    let above = if titled { above } else { 0 };
+    let Frame {
+        above,
+        shift,
+        numbered,
+    } = Frame::of(&blocks);
     if !sources.is_empty() {
         let line = |(index, path): (usize, &String)| {
             Block::Paragraph(vec![Span {
@@ -156,7 +137,7 @@ pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
             }])
         };
         blocks.push(Block::Heading(
-            1 + usize::from(titled),
+            1 + shift,
             vec![Span {
                 text: "Nguồn trích dẫn".into(),
                 ..Span::default()
@@ -168,8 +149,8 @@ pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
         headings: Vec::new(),
         next_heading: 0,
         lists: Vec::new(),
-        shift: usize::from(titled),
-        numbered: true,
+        shift,
+        numbered,
         pictures: Vec::new(),
         files,
         page: look.width(),
@@ -185,12 +166,6 @@ pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
             _ => None,
         })
         .collect();
-    // A template of the user may number its chapters in its own way, such as "II." or "Điều 3".
-    let chapters = writer.headings.iter().filter(|(level, _)| *level == 1);
-    let (own, all) = chapters.fold((0, 0), |(own, all), (_, text)| {
-        (own + usize::from(NUMBERED.is_match(text)), all + 1)
-    });
-    writer.numbered = own * 2 <= all;
     for block in &blocks[..above] {
         if let Block::Paragraph(spans) = block {
             writer.paragraph(r#"<w:jc w:val="center"/>"#, spans);
@@ -241,27 +216,7 @@ pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
     for (index, (kind, data)) in writer.pictures.iter().enumerate() {
         content.push((format!("word/media/image{}.{kind}", index + 1), data));
     }
-    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, content) in content {
-        zip.start_file(name, SimpleFileOptions::default())
-            .map_err(|error| error.to_string())?;
-        zip.write_all(content).map_err(|error| error.to_string())?;
-    }
-    Ok(zip
-        .finish()
-        .map_err(|error| error.to_string())?
-        .into_inner())
-}
-
-/// Such as "(Ký, ghi rõ họ tên)".
-fn is_signature(text: &str) -> bool {
-    text.to_lowercase().starts_with("(ký")
-}
-
-/// Whether a table is the end of a paper that people sign.
-fn signed(rows: &[Vec<Vec<Span>>]) -> bool {
-    let signs = |row: &Vec<Vec<Span>>| row.iter().all(|cell| is_signature(plain(cell).trim()));
-    rows.iter().skip(1).any(|row| !row.is_empty() && signs(row))
+    packed(&content).map_err(|error| format!("Không tạo được file Word: {error}"))
 }
 
 struct Writer<'a> {
@@ -564,11 +519,6 @@ impl Writer<'_> {
     }
 }
 
-/// A line in italics right below a picture.
-fn is_caption(block: &Block) -> bool {
-    matches!(block, Block::Paragraph(spans) if !spans.is_empty() && spans.iter().all(|span| span.italic))
-}
-
 fn left(indent: usize) -> String {
     if indent == 0 {
         String::new()
@@ -605,7 +555,7 @@ fn runs(spans: &[Span]) -> String {
     xml
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut safe = String::with_capacity(text.len());
     for char in text.chars() {
         match char {
@@ -784,7 +734,7 @@ mod tests {
         let files = Files::open(folder.path()).unwrap();
         let text = "# SRS\n\n```usecase\nBệnh nhân -> UC01\nUC01: Đặt \"lịch\"\n```\n\n*Hình 1. Sơ đồ*\n\n```usecase\nsai\n```\n\n```flowchart\nB1: Ký \"tên\"\nBắt đầu -> B1 -> Kết thúc\n```\n";
         let data = write(text, &files, &Look::default()).unwrap();
-        let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).unwrap();
         let names: Vec<_> = zip
             .file_names()
             .map(|name| name.unwrap().into_owned())
@@ -814,7 +764,7 @@ mod tests {
         let files = Files::open(folder.path()).unwrap();
         let document = |text: &str| {
             let data = write(text, &files, &Look::default()).unwrap();
-            let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).unwrap();
             let mut document = String::new();
             let mut part = zip.by_name("word/document.xml").unwrap();
             std::io::Read::read_to_string(&mut part, &mut document).unwrap();
@@ -843,7 +793,7 @@ mod tests {
         let parts = |look: &Look| {
             let text = "# SRS\n\n## Một\n\n| Mã | Tên |\n|---|---|\n| 1 | hai |\n";
             let data = write(text, &files, look).unwrap();
-            let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).unwrap();
             ["document", "styles", "header1"].map(|name| {
                 let mut part = String::new();
                 let mut file = zip.by_name(&format!("word/{name}.xml")).unwrap();

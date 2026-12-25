@@ -10,6 +10,7 @@ import { QUICK } from "../quick";
 import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, selected, useContextMenu, type Item } from "../ui";
 import { edits, moveUnfinished, placeOf } from "../unfinished";
 import { AskReview, REVIEW } from "./AskReview";
+import { HandOver } from "./HandOver";
 import { EditedNotice, useEdited } from "./Edited";
 import { Facts, stages } from "./Facts";
 import { Finding } from "./Find";
@@ -27,6 +28,8 @@ export type Shown =
   | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
 
 const KINDS: Record<string, string> = { ".docx": "Word", ".xlsx": "Excel", ".pdf": "PDF" };
+/** Files that open in a program that everybody has. */
+const OPENS = /\.(docx|xlsx|pdf|html)$/;
 
 type Props = {
   folder: string;
@@ -141,6 +144,7 @@ function DocumentView({
   const [document, setDocument] = useState<Document | null>(null);
   const [problem, setProblem] = useState("");
   const [exported, setExported] = useState("");
+  const [handing, setHanding] = useState(false);
   const [again, setAgain] = useState(0);
   const [stem, end] = splitName(name);
   const excel = end === ".xlsx";
@@ -412,6 +416,12 @@ function DocumentView({
     // Customers do not have the files of the project.
     { text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
     ...item(pdf, { text: "Xuất mã LaTeX", icon: "code", act: () => void exportCode() }),
+    ...item(!pdf, {
+      text: "Đưa sang công cụ khác",
+      note: end === ".xlsx" ? "Azure DevOps, TestRail, Xray, Jira, Gherkin, HTML" : "Jira, Azure Boards, Gherkin, HTML, Markdown",
+      icon: "share",
+      act: () => setHanding(true),
+    }),
     ...item(pdf, {
       group: "Viết lại thành",
       text: "Tài liệu Word",
@@ -496,6 +506,18 @@ function DocumentView({
           onClose={() => setReviewing(false)}
         />
       )}
+      {handing && (
+        <HandOver
+          folder={folder}
+          name={name}
+          version={version}
+          onSaved={(file) => {
+            setHanding(false);
+            setExported(file);
+          }}
+          onClose={() => setHanding(false)}
+        />
+      )}
       {bringing && (
         <Returned
           folder={folder}
@@ -534,7 +556,7 @@ function DocumentView({
       {exported && (
         <div className="notice good">
           <div>Đã lưu {fileName(exported)}.</div>
-          {!exported.endsWith(".zip") && <button onClick={() => void attempt(() => api.openFile(exported))}>Mở file</button>}
+          {OPENS.test(exported) && <button onClick={() => void attempt(() => api.openFile(exported))}>Mở file</button>}
           <button onClick={() => void attempt(() => api.showFile(exported))}>Mở thư mục</button>
           <button className="icon" aria-label="Đóng thông báo" onClick={() => setExported("")}>
             <Icon name="close" />

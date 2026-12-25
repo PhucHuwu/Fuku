@@ -103,6 +103,8 @@ fn main() {
             commands::confirm_links,
             commands::export_tracing,
             commands::export_document,
+            commands::holds,
+            commands::hand_over,
             commands::export_latex,
             commands::skills,
             commands::extensions,

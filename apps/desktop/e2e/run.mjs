@@ -1537,6 +1537,47 @@ try {
   await page.see("Hệ thống nhắc bệnh nhân trước giờ khám 2 giờ.");
   await page.see("2 nhận xét của người góp ý");
 
+  step("bring documents to other programs");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//main//button[contains(@class, "open")][contains(., "Test case.xlsx")]');
+  await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+  await item("Đưa sang công cụ khác");
+  await page.see("Chưa điền Area Path");
+  await page.type('//label[contains(., "Area Path")]//input', "Phòng khám");
+  await page.gone("Chưa điền Area Path");
+  await page.see("3 test case, 6 bước");
+  await picture("hand-over-tests");
+  await page.clickOn('//*[@role="radio"][contains(., "Gherkin")]');
+  await page.see("Scenario: Đặt ca còn trống");
+  await page.clickOn('//label[contains(., "Dùng từ khóa tiếng Việt")]');
+  await page.see("Kịch bản: Đặt ca còn trống");
+  await page.clickOn('//summary[contains(., "Cách dùng file này")]');
+  await picture("hand-over-gherkin");
+  await page.clickOn('//*[@role="radio"][contains(., "Trang web")]');
+  await page.see("Mở được bằng mọi trình duyệt");
+  await page.see(".html · ");
+  await picture("hand-over-web");
+  await page.clickOn('//button[text()="Hủy"]');
+  await page.clickOn('//main//button[@aria-label="Tùy chọn cho SRS.docx"]');
+  await item("Đưa sang công cụ khác");
+  await page.clickOn('//*[@role="radio"][starts-with(., "Jira")]');
+  await page.see("Issue Type");
+  await page.see("chưa có acceptance criteria: UC01, UC02");
+  await picture("hand-over-work");
+  await page.clickOn('//button[text()="Hủy"]');
+  const wishes = { area: "Phòng khám", process: "agile", kinds: [], ids: true, vietnamese: false, sources: false };
+  const hand = async (name, program, ending) => {
+    const file = join(folder, `handed.${ending}`);
+    const handed = await page.command("hand_over", { folder: project, name, version: null, program, wishes, file });
+    assert.equal(handed.ending, ending);
+    return readFileSync(file);
+  };
+  assert.equal((await hand("Test case.xlsx", "azure_tests", "xlsx")).subarray(0, 2).toString(), "PK");
+  assert((await hand("Test case.xlsx", "testrail", "csv")).toString().includes("Hủy lịch,TC_HL_001 – "), "TestRail gets a section for every sheet");
+  assert((await hand("SRS.docx", "jira", "csv")).toString().startsWith("Issue Id,Issue Type,Parent,Summary,Priority,Description"));
+  const web = (await hand("SRS.docx", "web", "html")).toString();
+  assert(web.startsWith("<!doctype html>") && !web.includes("<script") && !web.includes("bien-ban"), "a page for customers has no scripts and no sources");
+
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {
     const file = join(folder, name);

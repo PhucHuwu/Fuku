@@ -6,6 +6,7 @@ import { askWhere, loadSettings } from "../settings";
 import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type IconName, type Item } from "../ui";
 import { Shelf, Tabs } from "../shelf";
 import type { Shown } from "./Preview";
+import { HandOver } from "./HandOver";
 import { Returned } from "./Returned";
 import { isEdited, moveUnfinished, placeOf } from "../unfinished";
 
@@ -41,6 +42,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   const [naming, setNaming] = useState<string | null>(null);
   /** The document for which the user has a file with notes. */
   const [bringing, setBringing] = useState<string | null>(null);
+  const [handing, setHanding] = useState<string | null>(null);
   const [outdated, setOutdated] = useState<Record<string, number>>({});
   const [trash, setTrash] = useState<Deleted[]>([]);
   const [exported, setExported] = useState<{ file: string; problems: string[] } | null>(null);
@@ -247,6 +249,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                   { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
                   { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
                   { text: "Nhập góp ý từ file", icon: "receive", act: () => setBringing(name) },
+                  ...(name.endsWith(".pdf") ? [] : [{ text: "Đưa sang công cụ khác", icon: "share" as const, act: () => setHanding(name) }]),
                   { text: "Xóa", icon: "trash", act: () => void change(name, () => onDelete(name).then(() => null)) },
                 ]}
               >
@@ -352,6 +355,18 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
             )}
           </Shelf>
         </section>
+      )}
+      {handing && (
+        <HandOver
+          folder={folder}
+          name={handing}
+          version={null}
+          onSaved={(file) => {
+            setHanding(null);
+            setExported({ file, problems: [] });
+          }}
+          onClose={() => setHanding(null)}
+        />
       )}
       {bringing && (
         <Returned
