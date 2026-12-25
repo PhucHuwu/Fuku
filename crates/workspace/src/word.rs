@@ -44,7 +44,7 @@ const PARTS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 const FOOTER: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve">Trang </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>"#;
 
-/// How the user wants Word files to look.
+/// How the user wants Word and PowerPoint files to look.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
@@ -58,6 +58,10 @@ pub struct Look {
     pub header: String,
     /// Whether the pages have numbers.
     pub numbers: bool,
+    /// Of slides. Empty for the font of the other documents.
+    pub slide_font: String,
+    /// Of the cover and the titles of slides, as `#1f3a5f`.
+    pub slide_color: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +83,8 @@ impl Default for Look {
             margins: Margins::Usual,
             header: String::new(),
             numbers: true,
+            slide_font: String::new(),
+            slide_color: "#1f3a5f".into(),
         }
     }
 }
@@ -86,9 +92,11 @@ impl Default for Look {
 impl Look {
     /// Only what Word can show, whatever a file with settings says.
     pub(crate) fn checked(&self) -> Self {
-        let font = FONTS.iter().find(|font| **font == self.font);
+        let known = |name: &str| FONTS.iter().find(|font| **font == name);
+        let font = known(&self.font).unwrap_or(&FONTS[0]);
         Self {
-            font: (*font.unwrap_or(&FONTS[0])).into(),
+            font: (*font).into(),
+            slide_font: (*known(&self.slide_font).unwrap_or(font)).into(),
             size: self.size.clamp(10, 16),
             spacing: self.spacing.clamp(100, 200),
             header: self.header.trim().into(),
@@ -812,6 +820,7 @@ mod tests {
             margins: Margins::Official,
             header: " Công ty A & B ".into(),
             numbers: false,
+            ..Look::default()
         };
         let [document, styles, header] = parts(&look);
         assert!(

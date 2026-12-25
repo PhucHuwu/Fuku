@@ -1,5 +1,5 @@
 //! Documents the agent writes. They are kept as Markdown or LaTeX, one file for each version, and exported to Word,
-//! Excel or PDF.
+//! Excel, PowerPoint or PDF.
 
 use std::{
     collections::BTreeMap,
@@ -19,6 +19,8 @@ use crate::{
     files::{changed, not_in_names, unit},
     latex::{self, Printer},
     markdown::{self, Figures},
+    powerpoint,
+    slides::Deck,
     sources::{self, Now, Outdated, Source},
     trace::Known,
     word::{self, Look},
@@ -57,9 +59,10 @@ pub enum Origin {
 }
 
 /// Kinds of documents by the end of their name.
-const KINDS: [&str; 3] = [".docx", ".xlsx", PDF];
+const KINDS: [&str; 4] = [".docx", ".xlsx", SLIDES, PDF];
 /// These are written in LaTeX.
 const PDF: &str = ".pdf";
+pub(crate) const SLIDES: &str = ".pptx";
 /// Lies next to the version `0001.md` as `0001.json`.
 const SOURCES: &str = "json";
 const COMMENTS: &str = "comments.json";
@@ -774,8 +777,18 @@ impl Documents {
         })
     }
 
-    /// What the agent should correct in a document that it has just saved, found by making the PDF.
+    /// The slides of a document as the reader sees them.
+    pub fn deck(&self, name: &str, version: Option<u32>, files: &Files) -> Result<Deck> {
+        let document = self.load(name, version)?;
+        Ok(Deck::of(&document.text, files, &self.look()))
+    }
+
+    /// What the agent should correct in a document that it has just saved, found by making the PDF or the slides.
     pub fn proofread(&self, name: &str, files: &Files) -> Vec<String> {
+        if name.ends_with(SLIDES) {
+            let deck = self.deck(name, None, files);
+            return deck.map_or(Vec::new(), |deck| deck.remarks());
+        }
         if !name.ends_with(PDF) {
             return Vec::new();
         }
@@ -834,6 +847,8 @@ impl Documents {
         }
         if name.ends_with(".xlsx") {
             excel::write(text, files)
+        } else if name.ends_with(SLIDES) {
+            powerpoint::write(text, files, &self.look())
         } else {
             word::write(text, files, &self.look())
         }
@@ -860,7 +875,7 @@ fn told(problems: Vec<Problem>) -> String {
 /// The name becomes a folder and later a file, so it must be safe on Windows.
 fn check_name(name: &str) -> Result<()> {
     let stem = KINDS.iter().find_map(|end| name.strip_suffix(end));
-    let stem = stem.ok_or("Tên tài liệu phải kết thúc bằng .docx, .xlsx hoặc .pdf.")?;
+    let stem = stem.ok_or("Tên tài liệu phải kết thúc bằng .docx, .xlsx, .pptx hoặc .pdf.")?;
     if stem.trim().is_empty()
         || stem.starts_with('.')
         || name.contains(not_in_names)
@@ -1055,6 +1070,34 @@ mod tests {
         documents.save("a.docx", "a", &files).unwrap();
         assert!(documents.export_latex("a.docx", None, &files).is_err());
         assert!(documents.proofread("a.docx", &files).is_empty());
+    }
+
+    #[test]
+    fn slides_are_kept_like_the_others() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("a.txt"), "Mỗi ca 20 phút\n").unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let documents = open(&folder);
+        let name = "Kickoff.pptx";
+        let text = "# Kickoff\n\n## Mỗi ca 20 phút\n\n- Một ý [[a.txt:1]]\n";
+        assert_eq!(documents.save(name, text, &files).unwrap(), [""; 0]);
+        documents.next_turn();
+        documents
+            .save(name, "# Kickoff\n\n## Trống\n", &files)
+            .unwrap();
+        let count = |version| documents.deck(name, version, &files).unwrap().slides.len();
+        assert_eq!((count(Some(1)), count(None)), (2, 2));
+        assert_eq!(
+            documents.proofread(name, &files),
+            ["Slide 2 \"Trống\": chỉ có tiêu đề, chưa có nội dung."]
+        );
+        let file = |sources| {
+            let data = documents.export(name, Some(1), &files, sources).unwrap();
+            assert!(data.starts_with(b"PK"));
+            String::from_utf8_lossy(&data).contains("notesSlide2.xml")
+        };
+        // Only the notes say where something comes from.
+        assert_eq!((file(true), file(false)), (true, false));
     }
 
     #[test]

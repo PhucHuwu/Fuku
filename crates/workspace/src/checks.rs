@@ -9,7 +9,9 @@ use fuku_diagram::{
 use regex::Regex;
 
 use crate::{
-    Document, Files, Now, Outdated, Project, Reading, Result, Source, latex,
+    Document, Files, Now, Outdated, Project, Reading, Result, Source,
+    documents::SLIDES,
+    latex,
     markdown::{Block, Drawing, Parsed, parse, plain},
 };
 
@@ -204,6 +206,11 @@ impl Project {
                 }
             }
         };
+        let slides = name.ends_with(SLIDES);
+        if slides {
+            let remarks = self.documents.proofread(name, &self.files);
+            section("Slide khó theo dõi", remarks);
+        }
         section("Mã bị trùng", repeated(&lines));
         section(
             "Mã được nhắc tới nhưng không có trong tài liệu",
@@ -219,7 +226,10 @@ impl Project {
                 absent(&drawings, &lines),
             );
         }
-        section("Từ mơ hồ, khó test", vague(&lines));
+        // Nobody tests what a slide says.
+        if !slides {
+            section("Từ mơ hồ, khó test", vague(&lines));
+        }
         let empty = lines.iter().filter(|line| line.lacks_something());
         section(
             "Dòng bảng có ô trống",

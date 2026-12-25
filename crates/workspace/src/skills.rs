@@ -48,6 +48,7 @@ const BUILT_IN: &[(&str, &str)] = &[
     built_in!("test-report"),
     built_in!("meeting-minutes"),
     built_in!("user-guide"),
+    built_in!("slides"),
     built_in!("learn-sample"),
 ];
 

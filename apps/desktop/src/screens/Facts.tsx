@@ -1,7 +1,7 @@
 // What a document consists of, and how far it has come.
 import { useEffect, useState } from "react";
 import { api, type Document, type Facts as Known, type Stage, type Standing } from "../api";
-import { amount, clock, day } from "../logic";
+import { amount, clock, day, splitName } from "../logic";
 import { Dialog, FileIcon, Problem, type Item } from "../ui";
 
 /** The user decides how far the newest version has come. `open` is the number of points that are still open. */
@@ -21,6 +21,9 @@ export function stages({ standing, latest }: Document, open: number, change: (st
     one("approved", "Đã duyệt", "approved", now !== "approved" && open > 0 ? `Còn ${open} điểm cần xác nhận` : undefined),
   ];
 }
+
+/** What the headings of a document start. */
+const PARTS: Record<string, string> = { ".xlsx": "sheet", ".pptx": "slide" };
 
 type Props = { folder: string; document: Document; onShow: (path: string) => void; onClose: () => void };
 
@@ -44,7 +47,7 @@ export function Facts({ folder, document: { name, standing, latest }, onShow, on
           <dd>
             {[
               `${amount(facts.words)} từ`,
-              count(facts.chapters, name.endsWith(".xlsx") ? "sheet" : "mục"),
+              count(facts.chapters, PARTS[splitName(name)[1]] ?? "mục"),
               facts.tables > 0 && `${amount(facts.tables)} bảng (${amount(facts.rows)} dòng)`,
               count(facts.diagrams, "sơ đồ"),
             ]

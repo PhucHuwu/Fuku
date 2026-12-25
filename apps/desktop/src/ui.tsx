@@ -151,6 +151,7 @@ import {
   List as ListIcon,
   ListMinus,
   ListPlus,
+  Presentation,
   Quote,
   Smile,
   SpellCheck,
@@ -313,6 +314,7 @@ const ICONS = {
   wait: Hourglass,
   warning: TriangleAlert,
   word: FileText,
+  present: Presentation,
   write: PenLine,
 };
 
@@ -344,6 +346,7 @@ const SKILL_ICONS: Record<string, LucideIcon> = {
   "test-report": ChartNoAxesColumn,
   "meeting-minutes": NotebookPen,
   "user-guide": BookOpen,
+  slides: Presentation,
   "learn-sample": WandSparkles,
   diagrams: Shapes,
   brd: BriefcaseBusiness,
@@ -407,12 +410,12 @@ export function SkillIcon({ id, title }: { id: string; title: string }) {
   );
 }
 
-/** Word files are blue and Excel files green, as people know them. */
+/** Word files are blue, Excel files green and PowerPoint files orange, as people know them. */
 export function FileIcon({ path }: { path: string }) {
   const kind = kindOf(path);
-  const Glyph = { word: FileText, sheet: FileSpreadsheet, pdf: FileText, picture: Image, code: FileCode, other: File }[kind];
+  const Glyph = { word: FileText, sheet: FileSpreadsheet, slides: Presentation, pdf: FileText, picture: Image, code: FileCode, other: File }[kind];
   return (
-    <span className={`file ${["word", "sheet", "pdf"].includes(kind) ? kind : "other"}`}>
+    <span className={`file ${["word", "sheet", "slides", "pdf"].includes(kind) ? kind : "other"}`}>
       <Glyph className="glyph" strokeWidth={1.75} aria-hidden />
     </span>
   );

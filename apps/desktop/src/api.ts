@@ -126,6 +126,36 @@ export type Facts = {
   versions: Version[];
 };
 
+/** A place on a slide, in points. A slide is 960 points wide and 540 points high. */
+export type Area = { left: number; top: number; width: number; height: number };
+/** Something on a slide. `size` is that of its letters, `loose` tells how much of the usual room is between paragraphs, and
+ * `lift` is extra room above the text of a card. `text` is Markdown, and `start` the line of the document below which it
+ * begins, or null for text that Fuku has written itself. */
+export type SlidePart = Area & {
+  size: number;
+  loose: number;
+  lift: number;
+  look: "text" | "card" | "number" | "table" | "drawing";
+  text: string;
+  start: number | null;
+  /** Where a drawing is, without its caption. */
+  drawing: Area;
+  /** Of the columns of a table, and of its rows. */
+  widths: number[];
+  heights: number[];
+};
+export type Slide = {
+  kind: "cover" | "chapter" | "content";
+  title: SlidePart | null;
+  parts: SlidePart[];
+  /** What the speaker says. */
+  notes: { text: string; start: number }[];
+  /** What makes it hard to follow, to be read after "Slide". */
+  remarks: string[];
+};
+/** `color` is that of the cover and of titles, `tint` that of cards. */
+export type Deck = { slides: Slide[]; font: string; color: string; tint: string; footer: string; numbers: boolean };
+
 export type Reading = { lines: boolean; passages: { text: string; heading: boolean; place: string | null }[] };
 
 /** `origin` is about this version, and missing when nobody knows. */
@@ -266,8 +296,17 @@ export type Deleted = { id: string; kind: "document" | "conversation"; name: str
 
 export type About = { name: string; role: string; organisation: string; wishes: string };
 
-/** How exported Word files look. */
-export type Look = { font: string; size: number; spacing: number; margins: "usual" | "official" | "narrow"; header: string; numbers: boolean };
+/** How exported Word and PowerPoint files look. Without a font of their own, slides have that of the other documents. */
+export type Look = {
+  font: string;
+  size: number;
+  spacing: number;
+  margins: "usual" | "official" | "narrow";
+  header: string;
+  numbers: boolean;
+  slide_font: string;
+  slide_color: string;
+};
 
 export type Preferences = {
   effort: Effort | null;
@@ -350,6 +389,7 @@ export const api = {
   pastePicture: (folder: string, name: string, data: string) => invoke<string>("paste_picture", { folder, name, data }),
   pasteText: (folder: string, text: string) => invoke<string>("paste_text", { folder, text }),
   document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
+  slides: (folder: string, name: string, version: number | null) => invoke<Deck>("slides", { folder, name, version }),
   previewDocument: (folder: string, name: string, version: number | null) => invoke<Preview>("preview_document", { folder, name, version }),
   restoreDocument: (folder: string, name: string, version: number) => invoke<void>("restore_document", { folder, name, version }),
   deleteDocument: (folder: string, name: string) => invoke<string>("delete_document", { folder, name }),

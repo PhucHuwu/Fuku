@@ -1,7 +1,7 @@
 import { askWhere, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { api, type Comment, type Document, type Heading, type Message, type Point, type Reading, type Stage } from "../api";
+import { api, type Comment, type Deck, type Document, type Heading, type Message, type Point, type Reading, type Stage } from "../api";
 import { Ask } from "../Diagram";
 import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
 import { clock, exportName, fileName, isPicture, placeIn, sheets, splitName, stageName, when } from "../logic";
@@ -21,15 +21,16 @@ import { OpenPoints, Points } from "./Points";
 import { Region } from "./Region";
 import { Returned, wayBack } from "./Returned";
 import { Check, Compare, Editor } from "./Review";
+import { Slides } from "./Slides";
 
 export type Shown =
   /** `about` leads to a chapter, or to the row of a table, and `point` to something open. */
   | { kind: "document"; name: string; version: number | null; about?: { id: string; name: string }; point?: Pick<Point, "place" | "text"> }
   | { kind: "file"; path: string; first?: number; last?: number; from?: Shown };
 
-const KINDS: Record<string, string> = { ".docx": "Word", ".xlsx": "Excel", ".pdf": "PDF" };
+const KINDS: Record<string, string> = { ".docx": "Word", ".xlsx": "Excel", ".pptx": "PowerPoint", ".pdf": "PDF" };
 /** Files that open in a program that everybody has. */
-const OPENS = /\.(docx|xlsx|pdf|html)$/;
+const OPENS = /\.(docx|xlsx|pptx|pdf|html)$/;
 
 type Props = {
   folder: string;
@@ -142,6 +143,8 @@ function DocumentView({
   const { name, version, about, point } = shown;
   const finding = useContext(Finding);
   const [document, setDocument] = useState<Document | null>(null);
+  /** The slides of the document, if it has any. */
+  const [deck, setDeck] = useState<Deck | null>(null);
   const [problem, setProblem] = useState("");
   const [exported, setExported] = useState("");
   const [handing, setHanding] = useState(false);
@@ -149,6 +152,7 @@ function DocumentView({
   const [stem, end] = splitName(name);
   const excel = end === ".xlsx";
   const pdf = end === ".pdf";
+  const slides = end === ".pptx";
   const [outline, setOutline] = useState<Item[]>([]);
   const place = placeOf(folder, name);
   const [mode, setMode] = useState<Mode>(edits.of(place) ? "edit" : "read");
@@ -210,9 +214,11 @@ function DocumentView({
 
   useEffect(() => {
     let current = true;
-    api.document(folder, name, version).then(
-      (document) => {
-        if (current) setDocument(document);
+    Promise.all([api.document(folder, name, version), slides ? api.slides(folder, name, version) : null]).then(
+      ([document, deck]) => {
+        if (!current) return;
+        setDocument(document);
+        setDeck(deck);
       },
       (error) => {
         if (current) setProblem(String(error));
@@ -387,7 +393,7 @@ function DocumentView({
   const items: Item[] = [
     ...item(document && !old, { text: "Tự sửa", icon: "write", act: edit }),
     ...item(mode === "read", { text: "Tìm trong tài liệu", icon: "search", act: onFind }),
-    ...item(mode === "read" && !pdf, {
+    ...item(mode === "read" && !pdf && !slides, {
       text: excel ? "Chép cả sheet" : "Chép cả tài liệu",
       icon: "copy",
       act: () => void copyRich(body.current!.querySelector(".rich:not([hidden])")!),
@@ -416,13 +422,19 @@ function DocumentView({
     // Customers do not have the files of the project.
     { text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
     ...item(pdf, { text: "Xuất mã LaTeX", icon: "code", act: () => void exportCode() }),
-    ...item(!pdf, {
+    ...item(!pdf && !slides, {
       text: "Đưa sang công cụ khác",
       note: end === ".xlsx" ? "Azure DevOps, TestRail, Xray, Jira, Gherkin, HTML" : "Jira, Azure Boards, Gherkin, HTML, Markdown",
       icon: "share",
       act: () => setHanding(true),
     }),
-    ...item(pdf, {
+    ...item(!slides, {
+      group: "Viết lại thành",
+      text: "Slide PowerPoint",
+      icon: "present",
+      act: () => onAsk(`Làm slide trình bày ${stem}.pptx từ ${name}.`),
+    }),
+    ...item(pdf || slides, {
       group: "Viết lại thành",
       text: "Tài liệu Word",
       icon: "word",
@@ -436,10 +448,10 @@ function DocumentView({
     }),
   ];
   const headings = (): Item[] =>
-    [...(paper.current?.querySelectorAll("h1, h2, h3, h4") ?? [])].map((heading) => ({
+    [...(paper.current?.querySelectorAll(slides ? "h1, h2" : "h1, h2, h3, h4") ?? [])].map((heading) => ({
       text: heading.textContent ?? "",
       level: Number(heading.tagName[1]) - 1,
-      act: () => void heading.scrollIntoView({ block: "start" }),
+      act: () => void (heading.closest("section") ?? heading).scrollIntoView({ block: "start" }),
     }));
 
   return (
@@ -662,6 +674,8 @@ function DocumentView({
                 onHeadings={setOutline}
                 onRepair={old ? undefined : (problems) => onAsk(`Sửa các lỗi khiến ${name} chưa dựng được PDF:\n${problems.map((problem) => `- ${problem}`).join("\n")}`)}
               />
+            ) : slides ? (
+              deck && <Slides deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
             ) : (
               <div className="paper rich" ref={paper}>
                 <Rich

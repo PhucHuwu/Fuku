@@ -84,6 +84,7 @@ pre code { background: none; padding: 0; }
 .file { color: var(--soft); }
 .word { color: var(--blue); }
 .sheet { color: var(--green); }
+.slides { color: light-dark(#b45309, #f5b06a); }
 .pdf { color: var(--red); }
 .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 550; color: var(--blue); background: var(--blue-pale); border-radius: calc(6px * var(--round)); padding: 2px 8px; white-space: nowrap; }
 .tag .glyph { width: 13px; height: 13px; }
@@ -228,6 +229,7 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .made { width: min(100%, 420px); justify-content: flex-start; gap: 12px; padding: 10px 14px 10px 10px; border-radius: calc(13px * var(--round)); text-align: left; font-weight: 400; }
 .made > .file { width: 40px; height: 40px; border-radius: calc(10px * var(--round)); background: var(--blue-pale); }
 .made > .sheet { background: var(--green-pale); }
+.made > .slides { background: var(--amber-pale); }
 .made > .file .glyph { width: 20px; height: 20px; }
 .made > span:nth-child(2) { flex: 1; min-width: 0; display: grid; line-height: 1.4; }
 .made strong { overflow: hidden; text-overflow: ellipsis; }
@@ -388,6 +390,69 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .pdf-pages > .notice { width: 100%; align-items: flex-start; }
 .pdf-pages .notice ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .making { display: flex; align-items: center; gap: 9px; margin-top: 26vh; }
+/* Slides as they stand in the PowerPoint file. Lengths are parts of their width, so that they look the same in any size. */
+.deck { display: flex; flex-direction: column; gap: 22px; width: min(100% - 40px, 960px); min-height: 100%; margin: 0 auto; padding: 20px 0 12px; }
+.deck > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; scroll-margin-top: 14px; }
+.deck > .pager { align-self: center; }
+/* Letters have to be as wide as in the file, or lines break elsewhere. */
+.screen { position: relative; aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden; text-rendering: geometricPrecision; color-scheme: light; color: #1f2937; background: #ffffff; box-shadow: 0 1px 3px #0000001f, 0 4px 18px #00000012; }
+.screen:not([data-kind="content"]) { color: #ffffff; background: var(--main); }
+.screen:not([data-kind="content"])::before, .screen:not([data-kind="content"])::after { content: ""; position: absolute; left: 72.917cqw; top: 26.042cqw; width: 39.583cqw; aspect-ratio: 1; border-radius: 50%; background: #ffffff12; }
+.screen:not([data-kind="content"])::after { left: 86.458cqw; top: 6.25cqw; width: 22.917cqw; }
+.screen > small { position: absolute; left: 5cqw; top: 52.29cqw; width: 62.5cqw; height: 2.083cqw; font-size: 1.25cqw; line-height: 2.083cqw; color: #6b7280; white-space: nowrap; }
+.screen > small:last-child { left: auto; right: 5cqw; width: 8.333cqw; text-align: right; }
+.spot { position: absolute; z-index: 1; font-size: var(--size); line-height: 1.2; }
+.spot.rich > * + * { margin-top: calc(var(--size) * var(--loose) * 0.5); }
+.spot.rich :is(ul, ol) { padding-left: calc(var(--size) * 1.2); }
+.spot.rich li + li, .spot.rich li > :is(ul, ol, p + p) { margin-top: calc(var(--size) * var(--loose) * 0.35); }
+.spot.rich ul { list-style: none; }
+.spot.rich ul > li { position: relative; }
+.spot.rich ul > li::before { content: "•"; position: absolute; left: calc(var(--size) * -1.2); color: var(--main); }
+.spot.rich ul ul > li::before { content: "–"; }
+.spot.rich ol > li::marker { color: var(--main); }
+.screen:not([data-kind="content"]) .spot.rich :is(li::before, li::marker) { color: inherit; }
+.spot.rich :is(h1, h2, h3, h4, h5) { font-size: 1em; line-height: 1.2; letter-spacing: 0; font-weight: 700; color: var(--main); }
+.screen:not([data-kind="content"]) .spot.rich :is(h1, h2) { color: inherit; }
+.screen:not([data-kind="content"]) [data-look="title"] { display: grid; align-content: end; }
+.spot.rich h3 { font-size: 1.2em; }
+.spot[data-look="number"] > h3:first-child { font-size: 2.4em; }
+.spot:is([data-look="card"], [data-look="number"]) { padding: calc(1.667cqw + var(--lift)) 1.667cqw 1.667cqw; border-radius: 1.042cqw; background: var(--tint); }
+.spot.rich :is(strong, b) { font-weight: 700; }
+.spot.rich :is(code, pre) { padding: 0; margin-bottom: 0; background: none; font-size: 1em; font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; }
+.spot.rich pre { font-size: 0.8em; white-space: pre-wrap; }
+.spot.rich .scroll { height: 100%; overflow: visible; }
+.spot.rich table { table-layout: fixed; }
+.spot.rich :is(td, th) { min-width: 0; padding: 0.521cqw 0.833cqw; border: 0; border-bottom: 1px solid #d4d4d8; background: none; vertical-align: middle; }
+.spot.rich th { border: 0; color: #ffffff; background: var(--main); font-weight: 700; }
+.spot[data-look="drawing"] > :is(.diagram, p:has(> img)) { position: absolute; left: var(--left); top: var(--top); width: var(--width); height: var(--height); min-height: 0; margin: 0; }
+.spot[data-look="drawing"] > p:not(:has(> img)) { position: absolute; left: 0; right: 0; top: calc(var(--top) + var(--height)); margin: calc(var(--size) * 0.25) 0 0; text-align: center; }
+.spot.rich .picture { height: 100%; }
+.spot.rich .problem { font-size: 0.55em; }
+.spot.rich img { width: 100%; height: 100%; max-height: none; }
+/* Sources take no room, as they are not on the slide in the file. */
+.spot.rich .cite { position: absolute; width: max(1.6cqw, 11px); height: max(1.6cqw, 11px); margin-top: -0.4cqw; padding: 0; background: none; font-size: 0; }
+.spot.rich .cite::after { content: ""; position: absolute; inset: 28%; border-radius: 50%; background: #2459c9; }
+.spot.rich .cite:hover:not(:disabled) { background: none; }
+.spot.rich .cite:hover::after { inset: 14%; }
+.screen:not([data-kind="content"]) .cite::after { background: #ffffffb3; }
+.screen:not([data-kind="content"]) .edited { background: #ffffff2e; box-shadow: none; }
+.spoken { display: grid; grid-template-columns: 22px minmax(0, 1fr); font-size: 13.5px; color: var(--soft); }
+.spoken b { font-weight: 550; font-variant-numeric: tabular-nums; }
+.spoken > div { display: grid; gap: 6px; }
+.remark { display: flex; align-items: flex-start; gap: 7px; color: var(--ink); }
+.remark .glyph { width: 15px; height: 15px; margin-top: 3px; }
+/* One of them on the whole screen. */
+.showing { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; outline: 0; overflow: hidden; color-scheme: dark; color: #ededed; background: #000000; }
+.showing[open] { display: flex; flex-direction: column; }
+.showing::backdrop { background: #000000; }
+.wall { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; cursor: default; }
+.wall .screen { width: min(100cqw, 177.778cqh); box-shadow: none; }
+.wall .spot :is(.cite, .over) { display: none; }
+.wall .picture { cursor: default; pointer-events: none; }
+.speaker { flex: none; max-height: 30vh; overflow: auto; padding: 14px 24px 52px; border-top: 1px solid #333333; font-size: 18px; line-height: 1.5; }
+.controls { position: absolute; bottom: 12px; right: 14px; display: flex; align-items: center; gap: 4px; padding: 3px 5px; border-radius: 999px; background: #000000b3; font-size: 13px; font-variant-numeric: tabular-nums; opacity: 0.25; transition: opacity 0.15s; }
+.controls:is(:hover, :focus-within) { opacity: 1; }
+.controls [aria-pressed="true"] { color: #ffffff; background: #ffffff26; }
 .page-sheet { position: relative; flex: none; color-scheme: light; background: #ffffff; box-shadow: 0 1px 3px #0000001f, 0 4px 18px #00000012; }
 .page-sheet canvas { display: block; width: 100%; height: 100%; }
 .page-sheet .link { position: absolute; z-index: 2; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; }

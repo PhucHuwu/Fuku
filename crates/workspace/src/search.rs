@@ -87,7 +87,9 @@ pub struct Mention {
 }
 
 /// Files that people read. Code has so many words that everything would be found in it.
-const READ: [&str; 8] = ["docx", "xlsx", "xls", "pdf", "txt", "md", "csv", "html"];
+const READ: [&str; 9] = [
+    "docx", "xlsx", "xls", "pptx", "pdf", "txt", "md", "csv", "html",
+];
 const MOST: usize = 20;
 
 fn mention<'a>(name: &str, texts: impl Iterator<Item = &'a str>, words: &Words) -> Option<Mention> {

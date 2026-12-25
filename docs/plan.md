@@ -53,7 +53,7 @@ Thử với file mẫu tự tạo. Chi tiết và những gì chưa thử nằm 
 2. Nhắn "Viết SRS cho phần đặt lịch", hoặc bấm vào một skill, hoặc gõ `/` để chọn.
 3. AI đọc tài liệu và mã nguồn, hỏi lại điều chưa rõ, rồi viết. Tài liệu hiện dần ở khung bên phải.
 4. Bấm vào nguồn trích dẫn để xem đúng đoạn gốc. Bôi đen một đoạn để yêu cầu sửa riêng đoạn đó.
-5. Xem lại bản cũ khi cần, rồi xuất Word, Excel hoặc PDF.
+5. Xem lại bản cũ khi cần, rồi xuất Word, Excel, PowerPoint hoặc PDF.
 
 **Chế độ chuyên nghiệp**
 
@@ -77,7 +77,7 @@ Người dùng thêm skill từ thư mục, từ file .zip, hoặc nhờ AI **h�
 
 | Công cụ | Việc |
 |---|---|
-| Đọc và tìm | Word, Excel, PDF, mọi file chữ và mã nguồn; mỗi đoạn có số để trích dẫn. Ảnh thì AI nhìn trực tiếp và chèn được vào tài liệu |
+| Đọc và tìm | Word, Excel, PowerPoint, PDF, mọi file chữ và mã nguồn; mỗi đoạn có số để trích dẫn. Ảnh thì AI nhìn trực tiếp và chèn được vào tài liệu |
 | Hỏi người dùng | Câu hỏi có phương án để bấm chọn. AI dừng lại chờ trả lời |
 | Báo các bước | Danh sách việc của lượt trả lời, tích dần khi xong |
 | Viết và sửa | Tạo, viết tiếp, thay đúng một đoạn; mỗi lượt sửa là một phiên bản |
@@ -85,7 +85,7 @@ Người dùng thêm skill từ thư mục, từ file .zip, hoặc nhờ AI **h�
 | Vẽ 12 loại biểu đồ của SRS | Use case, flowchart, state, context, functional decomposition, DFD, sequence, ERD, class, screen flow, deployment, wireframe. AI chỉ khai báo bằng vài dòng chữ. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
 | Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, sơ đồ lệch với tài liệu, chương và biểu đồ SRS còn thiếu, từ mơ hồ, ô trống, điểm cần xác nhận |
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
-| Xuất file | Word có mục lục, đánh số chương, danh sách nguồn (có thể bỏ nguồn khi gửi khách); Excel mỗi mục một sheet; PDF dựng từ LaTeX |
+| Xuất file | Word có mục lục, đánh số chương, danh sách nguồn (có thể bỏ nguồn khi gửi khách); Excel mỗi mục một sheet; PowerPoint mỗi đề mục một slide, Fuku tự xếp chỗ và chọn cỡ chữ; PDF dựng từ LaTeX |
 | Dựng thử PDF | Ở chế độ chuyên nghiệp, mỗi lần lưu là một lần dựng thử. AI nhận lỗi kèm số dòng để tự sửa, kể cả chữ tràn lề và ký tự thiếu |
 
 **Sẽ làm thêm:** bản mẫu giao diện đơn giản.
@@ -126,7 +126,7 @@ Lõi ứng dụng (Rust)
    ├─ Skill        có sẵn và của người dùng
    ├─ Marketplace  skill, MCP và plugin, theo từng dự án
    ├─ Công cụ (MCP)  đọc, tìm, viết, sửa, kiểm tra, đối chiếu
-   ├─ Xuất file      Word, Excel, PDF
+   ├─ Xuất file      Word, Excel, PowerPoint, PDF
    ├─ Template       tách, gán nhãn, dựng, tự kiểm, điền
    └─ API key       lưu bằng kho khóa của hệ điều hành
         │
@@ -139,7 +139,7 @@ Lớp engine → Claude Code │ Codex │ OpenCode (ACP) │ Antigravity (ACP)
 apps/desktop          ứng dụng Tauri
 apps/cli              bản dòng lệnh để thử engine, skill và template
 crates/engine         chạy từng engine và đưa công cụ của Fuku cho agent
-crates/workspace      dự án, công cụ, skill, cuộc trò chuyện, xuất Word và Excel
+crates/workspace      dự án, công cụ, skill, cuộc trò chuyện, xuất Word, Excel và PowerPoint
 crates/latex          kiểm tra mã LaTeX và dựng PDF
 crates/diagram        vẽ sơ đồ từ vài dòng chữ
 crates/capture        chụp cửa sổ của Fuku cho chức năng khoanh vùng

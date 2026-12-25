@@ -1,6 +1,6 @@
 // Asks the AI to read a document like the people who will get it. It leaves comments and changes nothing.
 import { useState } from "react";
-import { reviewText } from "../logic";
+import { reviewText, splitName } from "../logic";
 import { Dialog, Icon } from "../ui";
 
 /** Who reads the document, and what they look for. The skill tells the AI the same at length. */
@@ -14,6 +14,9 @@ const READERS: [string, string][] = [
   ["Câu chữ", "Chính tả, câu lủng củng, một thứ gọi nhiều tên"],
 ];
 
+/** Who usually gets what is no text document. */
+const USUAL: Record<string, string[]> = { ".xlsx": ["Tester"], ".pptx": ["Khách hàng"] };
+
 export const REVIEW = "review-document";
 
 /** What the user chose last, until Fuku is closed. */
@@ -22,7 +25,7 @@ let last: string[] | null = null;
 type Props = { name: string; onSend: (text: string) => void; onClose: () => void };
 
 export function AskReview({ name, onSend, onClose }: Props) {
-  const [readers, setReaders] = useState(last ?? (name.endsWith(".xlsx") ? ["Tester"] : ["Developer", "Tester"]));
+  const [readers, setReaders] = useState(last ?? USUAL[splitName(name)[1]] ?? ["Developer", "Tester"]);
   const [more, setMore] = useState("");
   const turn = (reader: string, on: boolean) => setReaders(READERS.map(([one]) => one).filter((one) => (one === reader ? on : readers.includes(one))));
   return (

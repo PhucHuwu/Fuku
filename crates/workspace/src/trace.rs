@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Citation, Origin, Project, Reading, Result, Version,
     checks::{ID, Line, defined, from_reading, kind, lines_of},
+    documents::SLIDES,
     excel::{self, Sheet},
     markdown,
 };
@@ -413,7 +414,9 @@ impl Project {
     fn read_all(&self) -> Vec<Read> {
         let mut reads = Vec::new();
         let mut cited = BTreeSet::new();
-        for name in self.documents.list() {
+        // Slides only repeat what other documents define.
+        let names = self.documents.list().into_iter();
+        for name in names.filter(|name| !name.ends_with(SLIDES)) {
             let Ok(document) = self.documents.load(&name, None) else {
                 continue;
             };

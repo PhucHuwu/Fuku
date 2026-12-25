@@ -1578,14 +1578,76 @@ try {
   const web = (await hand("SRS.docx", "web", "html")).toString();
   assert(web.startsWith("<!doctype html>") && !web.includes("<script") && !web.includes("bien-ban"), "a page for customers has no scripts and no sources");
 
+  step("make slides from a document");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//main//button[contains(@class, "open")][contains(., "SRS.docx")]');
+  await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+  await item("Slide PowerPoint");
+  await page.clickOn(send);
+  await page.find('//main//button[contains(@class, "made")][contains(., "SRS.pptx")][contains(., "Slide PowerPoint")]');
+  await page.see("Đã làm 4 slide");
+  await page.see("4 slide");
+  await picture("slides");
+  const onSlides = (request) => {
+    const { content } = request.messages.findLast(({ role }) => role === "tool");
+    return typeof content === "string" ? content : JSON.stringify(content);
+  };
+  assert(!/quá nhiều|quá nhỏ|chưa có/.test(onSlides(model.requests.at(-1))), "nothing on these slides is hard to follow");
+  // Everything stays inside of its slide, and nothing lies above something else.
+  const beyond = await page.script(`
+    const spots = [...document.querySelectorAll(".screen")].map((one) => [one, ...one.querySelectorAll(".spot")].map((part) => part.getBoundingClientRect()));
+    const over = [...document.querySelectorAll(".spot")].filter((one) => one.scrollHeight > one.clientHeight + 2 || one.scrollWidth > one.clientWidth + 2);
+    const out = spots.flatMap(([whole, ...parts]) => parts.filter((part) => part.right > whole.right + 1 || part.bottom > whole.bottom + 1));
+    return [...over.map((one) => one.textContent), ...out.map(({ top }) => "outside at " + top)];
+  `);
+  assert.deepEqual(beyond, []);
+  await page.clickOn('//aside//button[@aria-label="Mở rộng khung xem"]');
+  await page.clickOn('//aside//button[@aria-label="Mục lục"]');
+  await item("Hệ thống chỉ giữ ca khi ca còn trống");
+  await picture("slides-wide");
+  await page.click("Trình chiếu");
+  const showing = (words) => page.find(`//dialog[contains(@class, "showing")]//*[contains(@class, "screen")][contains(., "${words}")]`);
+  const press = (key) => page.script(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true }));`);
+  await showing("Hệ thống chỉ giữ ca khi ca còn trống");
+  await press("ArrowRight");
+  await showing("Cần Ban giám đốc quyết định");
+  await press("n");
+  await page.see("Dừng ở đây để hỏi từng ý.");
+  await picture("showing");
+  await press("Home");
+  await showing("Trình duyệt SRS cho Ban giám đốc");
+  await picture("showing-cover");
+  await page.click("Kết thúc");
+  await until('return !document.querySelector("dialog[open]") && document.querySelector("aside .body").scrollTop < 20;');
+  await page.clickOn('//aside//button[@aria-label="Thu khung xem lại"]');
+  // What is marked on a slide stands in the document, too.
+  const heading = `[...document.querySelectorAll("aside .spot h2")].find((one) => one.textContent.includes("chỉ giữ ca"))`;
+  await page.script(`const at = ${heading}; at.scrollIntoView({ block: "center" }); getSelection().selectAllChildren(at);`);
+  await page.clickOn('//*[@class="ask"]//button[contains(., "Yêu cầu sửa")]');
+  await page.type(message, "Rút gọn tiêu đề slide này");
+  await page.clickOn(send);
+  await page.find('//aside//section[3]//h2[text()="Chỉ giữ ca còn trống"]');
+  await page.see("Đã rút gọn tiêu đề của slide 3.");
+  await until('return document.querySelector("aside .spot .edited, aside .spot.edited");');
+  await picture("slide-edited");
+  await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
+  await tab("Tài liệu");
+  await page.clickOn('//*[@role="radio"][@aria-label="Xanh ngọc"]');
+  await page.find('//*[@role="radio"][@aria-label="Xanh ngọc"][@aria-checked="true"]');
+  await picture("settings-slides");
+  await page.click("Quay lại");
+  await page.find('//aside//*[contains(@class, "screen")]');
+  await until('return getComputedStyle(document.querySelector("aside .screen")).backgroundColor === "rgb(15, 118, 110)";');
+
   step("export");
-  for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {
+  for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf", "SRS.pptx"]) {
     const file = join(folder, name);
     await page.command("export_document", { folder: project, name, version: null, sources: true, file });
     assert.equal(readFileSync(file).subarray(0, 2).toString(), name.endsWith(".pdf") ? "%P" : "PK");
     if (pictures) writeFileSync(join(pictures, name), readFileSync(file));
   }
   assert(readFileSync(join(folder, "SRS.docx")).includes("word/media/image2.png"), "both diagrams are in the Word file");
+  assert(readFileSync(join(folder, "SRS.pptx")).includes("ppt/slides/slide4.xml"), "every slide is in the PowerPoint file");
   assert(readFileSync(join(data, "preferences.json"), "utf8").includes('"high"'), "how long the AI may think is kept");
   const plain = join(folder, "plain.docx");
   await page.command("export_document", { folder: project, name: "SRS.docx", version: null, sources: false, file: plain });

@@ -28,6 +28,7 @@ pub use lines::same;
 pub use sequence::Sequence;
 pub use states::States;
 pub use tables::{Sort, Tables};
+pub use text::Font;
 pub use use_case::{Actor, Case, Relation, UseCases};
 pub use wireframe::Wireframe;
 
