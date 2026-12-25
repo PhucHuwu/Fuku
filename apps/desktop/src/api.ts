@@ -197,6 +197,33 @@ export type Outdated = {
   now: { kind: "moved"; first: number; last: number } | { kind: "changed"; text: string } | { kind: "missing" };
 };
 
+/** What a part of a document is about. */
+export type Subject = {
+  /** Empty for a chapter, which only has a name. */
+  id: string;
+  name: string;
+  /** The document, or a file of the project. */
+  document: string;
+  /** The number of the passage in a file. */
+  place: number | null;
+};
+
+/** What names a requirement. `since` is the version of the requirement that it was written for, when it says something else now. */
+export type Link = Subject & { test: boolean; since: number | null };
+
+/** Something with an id that is not a test, such as a requirement. */
+export type Traced = Subject & {
+  version: number | null;
+  /** Whether tests name things of its kind. */
+  testable: boolean;
+  links: Link[];
+};
+
+/** Something that names no requirement, although it should, or ids that no document has. */
+export type Loose = Subject & { test: boolean; missing: string[] };
+
+export type Tracing = { items: Traced[]; loose: Loose[]; tests: number };
+
 export type Deleted = { id: string; kind: "document" | "conversation"; name: string; deleted: number };
 
 export type About = { name: string; role: string; organisation: string; wishes: string };
@@ -293,6 +320,13 @@ export const api = {
   duplicateDocument: (folder: string, name: string) => invoke<string>("duplicate_document", { folder, name }),
   checkDocument: (folder: string, name: string) => invoke<string>("check_document", { folder, name }),
   traceCoverage: (folder: string, requirements: string, tests: string) => invoke<string>("trace_coverage", { folder, requirements, tests }),
+  /** Which documents of the whole project name which requirements. */
+  tracing: (folder: string) => invoke<Tracing>("tracing", { folder }),
+  /** What a document says about an id, in its newest version or in another one. */
+  tracedText: (folder: string, name: string, id: string, version: number | null) => invoke<string>("traced_text", { folder, name, id, version }),
+  /** These still fit, although the requirements that they name have changed. */
+  confirmLinks: (folder: string, links: { document: string; id: string; requirement: string }[]) => invoke<void>("confirm_links", { folder, links }),
+  exportTracing: (folder: string, file: string) => invoke<void>("export_tracing", { folder, file }),
   comments: (folder: string, name: string) => invoke<Comment[]>("comments", { folder, name }),
   saveComments: (folder: string, name: string, comments: Comment[]) => invoke<void>("save_comments", { folder, name, comments }),
   documents: (folder: string) => invoke<Listed[]>("documents", { folder }),

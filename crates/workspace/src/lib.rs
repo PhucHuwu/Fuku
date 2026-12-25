@@ -20,6 +20,7 @@ mod search;
 mod skills;
 mod sources;
 mod test_data;
+mod trace;
 mod trash;
 mod word;
 
@@ -51,6 +52,7 @@ pub use sample::write_sample;
 pub use search::Mention;
 pub use skills::{Loaded, Skill, Skills, id_of, read_bundle, unzip};
 pub use sources::{Now, Outdated, Source};
+pub use trace::{Confirmed, Link, Loose, Subject, Traced, Tracing};
 pub use trash::{Deleted, Kind, Trash};
 pub use word::{Look, Margins};
 
@@ -70,6 +72,8 @@ pub struct Project {
     pub documents: Documents,
     pub conversations: Conversations,
     pub trash: Trash,
+    /// What versions of documents say about their ids.
+    seen: trace::Seen,
 }
 
 impl Project {
@@ -90,6 +94,7 @@ impl Project {
             ),
             conversations: Conversations::new(own.join("conversations")),
             trash: Trash::open(own.join("trash")),
+            seen: trace::Seen::default(),
             files,
         }))
     }

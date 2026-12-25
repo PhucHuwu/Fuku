@@ -14,7 +14,7 @@ use crate::{
 };
 
 /// Ids such as UC01, NFR-02 or TC_LOGIN_001.
-static ID: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static ID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b[A-Z]{2,}[A-Z0-9]*(?:[-_.][A-Z0-9]+)*?[-_.]?\d+(?:\.\d+)*\b").unwrap()
 });
 
@@ -64,7 +64,8 @@ const PARTS: [(&str, &[&str]); 14] = [
 /// One heading, table row or paragraph.
 pub(crate) struct Line {
     pub text: String,
-    pub heading: bool,
+    /// Depth of a heading, from 1. Nothing else has any.
+    pub level: usize,
     /// It stands in a list.
     pub item: bool,
     /// Number of the table it belongs to.
@@ -77,6 +78,10 @@ pub(crate) struct Line {
 const OPTIONAL: [&str; 4] = ["trả lời", "đáp án", "đề xuất", "ghi chú"];
 
 impl Line {
+    pub(crate) fn heading(&self) -> bool {
+        self.level > 0
+    }
+
     /// A row with an empty cell that should have something in it.
     fn lacks_something(&self) -> bool {
         let optional = |name: &str| {
@@ -93,18 +98,18 @@ impl Line {
 
 fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
     for block in blocks {
-        let mut add = |text: String, heading, table| {
+        let mut add = |text: String, level, table| {
             found.push(Line {
                 text,
-                heading,
+                level,
                 item: false,
                 table,
                 head: String::new(),
             })
         };
         match block {
-            Block::Heading(_, spans) => add(plain(spans), true, None),
-            Block::Paragraph(spans) => add(plain(spans), false, None),
+            Block::Heading(level, spans) => add(plain(spans), *level, None),
+            Block::Paragraph(spans) => add(plain(spans), 0, None),
             Block::Table(rows) => {
                 *tables += 1;
                 let mut rows = rows.iter().map(|row| {
@@ -114,7 +119,7 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
                 let head = rows.next().unwrap_or_default();
                 found.extend(rows.map(|text| Line {
                     text,
-                    heading: false,
+                    level: 0,
                     item: false,
                     table: Some(*tables),
                     head: head.clone(),
@@ -128,13 +133,13 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
                 found[start..].iter_mut().for_each(|line| line.item = true);
             }
             Block::Quote(blocks) => lines(blocks, tables, found),
-            Block::Picture { text, .. } => add(text.clone(), false, None),
+            Block::Picture { text, .. } => add(text.clone(), 0, None),
             Block::Code(_) | Block::Diagram(_) | Block::Contents | Block::PageBreak => {}
         }
     }
 }
 
-fn from_markdown(text: &str, files: &Files) -> Vec<Line> {
+pub(crate) fn from_markdown(text: &str, files: &Files) -> Vec<Line> {
     let Parsed { blocks, .. } = parse(text, files);
     let mut found = Vec::new();
     lines(&blocks, &mut 0, &mut found);
@@ -149,15 +154,30 @@ pub(crate) fn lines_of(document: &Document, files: &Files) -> Vec<Line> {
     }
 }
 
-fn from_reading(reading: &Reading) -> Vec<Line> {
-    let line = |passage: &crate::Passage| Line {
-        text: passage.text.clone(),
-        heading: passage.heading,
-        item: false,
-        table: passage.text.contains(" | ").then_some(0),
-        head: String::new(),
-    };
-    reading.passages.iter().map(line).collect()
+/// One line for each passage.
+pub(crate) fn from_reading(reading: &Reading) -> Vec<Line> {
+    let mut lines: Vec<Line> = Vec::new();
+    let (mut tables, mut head, mut place) = (0, None::<&String>, None);
+    for passage in &reading.passages {
+        let row = passage.text.contains(" | ");
+        if !row || place != passage.place.as_ref() {
+            head = None;
+        }
+        place = passage.place.as_ref();
+        lines.push(Line {
+            text: passage.text.clone(),
+            level: usize::from(passage.heading),
+            item: false,
+            table: None,
+            head: head.cloned().unwrap_or_default(),
+        });
+        if row {
+            tables += usize::from(head.is_none());
+            head = head.or(Some(&passage.text));
+            lines.last_mut().expect("it was just added").table = Some(tables);
+        }
+    }
+    lines
 }
 
 impl Project {
@@ -303,10 +323,10 @@ impl Project {
 }
 
 /// The id that a heading or a table row is about.
-fn defined(line: &Line) -> Option<&str> {
+pub(crate) fn defined(line: &Line) -> Option<&str> {
     let found = ID.find(&line.text)?;
     let before = &line.text[..found.start()];
-    let fits = if line.heading {
+    let fits = if line.heading() {
         !before.chars().any(char::is_alphabetic)
     } else {
         line.table.is_some() && !before.contains(" | ") && before.trim().is_empty()
@@ -315,7 +335,7 @@ fn defined(line: &Line) -> Option<&str> {
 }
 
 /// UC for UC01, TC_LOGIN_ for TC_LOGIN_001.
-fn kind(id: &str) -> &str {
+pub(crate) fn kind(id: &str) -> &str {
     let end = id.trim_end_matches(|char: char| char.is_ascii_digit() || char == '.');
     end.trim_end_matches(['-', '_'])
 }
@@ -325,7 +345,7 @@ fn repeated(lines: &[Line]) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let ids = lines
         .iter()
-        .filter_map(|line| Some((line.heading, line.table, defined(line)?)));
+        .filter_map(|line| Some((line.heading(), line.table, defined(line)?)));
     ids.filter(|id| !seen.insert(*id))
         .map(|(_, _, id)| id.into())
         .collect()
@@ -426,7 +446,7 @@ fn absent(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
         .collect();
     for (part, words) in PARTS {
         let heading = lines.iter().zip(&texts).any(|(line, text)| {
-            (line.heading || line.table.is_none() && text.chars().count() < 60)
+            (line.heading() || line.table.is_none() && text.chars().count() < 60)
                 && words.iter().any(|word| text.contains(word))
         });
         if !heading && !excused(words) {
@@ -678,7 +698,7 @@ fn compare_use_cases(diagrams: &[UseCases], whole: bool, lines: &[Line]) -> Vec<
             let id = &case.id;
             problems.push(format!("{id} có trong sơ đồ nhưng không có trong tài liệu"));
         }
-        let mut headings = lines.iter().filter(|line| line.heading);
+        let mut headings = lines.iter().filter(|line| line.heading());
         let heading = headings.find(|line| defined(line) == Some(&case.id));
         let name = heading.and_then(|line| line.text.split_once(&case.id[..]));
         let Some((_, name)) = name else { continue };

@@ -274,7 +274,7 @@ pub fn lines(text: &str) -> Vec<Line> {
         for text in rows {
             found.push(Line {
                 text,
-                heading: false,
+                level: 0,
                 item: false,
                 table: Some(tables),
                 head: head.clone(),
@@ -382,20 +382,31 @@ fn rows(text: &str, name: &str) -> (String, Vec<String>) {
     (head, rows)
 }
 
+/// How far down a heading stands.
+fn depth(command: &str) -> usize {
+    match command {
+        "section" => 1,
+        "subsection" => 2,
+        "subsubsection" => 3,
+        "paragraph" => 4,
+        _ => 5,
+    }
+}
+
 fn paragraphs(text: &str, found: &mut Vec<Line>) {
     static HEADING: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\\(?:section|subsection|subsubsection|paragraph|subparagraph)\*?\s*(?:\[[^\]]*\])?\s*\{")
+        Regex::new(r"\\(section|subsection|subsubsection|paragraph|subparagraph)\*?\s*(?:\[[^\]]*\])?\s*\{")
             .unwrap()
     });
     static BREAK: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\n\s*\n|\\item\b|\\(?:begin|end)\{").unwrap());
-    let mut add = |text: &str, heading: bool| {
+    let mut add = |text: &str, level: usize| {
         let item = text.trim_start().starts_with("\\item");
         let text = plain(text);
         if !text.is_empty() {
             found.push(Line {
                 text,
-                heading,
+                level,
                 item,
                 table: None,
                 head: String::new(),
@@ -404,23 +415,24 @@ fn paragraphs(text: &str, found: &mut Vec<Line>) {
     };
     let mut rest = text;
     loop {
-        let next = HEADING.find(rest);
-        let before = next.map_or(rest, |next| &rest[..next.start()]);
+        let next = HEADING.captures(rest);
+        let next = next.map(|found| (found.get_match().range(), depth(&found[1])));
+        let before = next.as_ref().map_or(rest, |(next, _)| &rest[..next.start]);
         let mut start = 0;
         for end in BREAK.find_iter(before) {
-            add(&before[start..end.start()], false);
+            add(&before[start..end.start()], 0);
             start = if end.as_str().starts_with('\\') {
                 end.start()
             } else {
                 end.end()
             };
         }
-        add(&before[start..], false);
-        let Some(next) = next else { break };
-        let Some((title, after)) = group(&rest[next.end() - 1..]) else {
+        add(&before[start..], 0);
+        let Some((next, level)) = next else { break };
+        let Some((title, after)) = group(&rest[next.end - 1..]) else {
             break;
         };
-        add(title, true);
+        add(title, level);
         rest = after;
     }
 }
@@ -631,7 +643,7 @@ Hết";
         );
         let kinds: Vec<_> = found
             .iter()
-            .map(|line| (line.heading, line.table))
+            .map(|line| (line.heading(), line.table))
             .collect();
         assert_eq!(kinds[1], (true, None));
         assert_eq!(kinds[6..8], [(false, Some(1)), (false, Some(2))]);

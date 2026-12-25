@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Comment, type Outdated } from "../api";
 import { commentCount, commentsText, fileName, outdatedText } from "../logic";
+import { staleText } from "../trace";
 import { Delete, Icon } from "../ui";
 import type { Shown } from "./Preview";
 
@@ -111,6 +112,36 @@ export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange
         )}
       </div>
     </details>
+  );
+}
+
+type StaleProps = {
+  folder: string;
+  name: string;
+  /** Changes with the document. */
+  change: unknown;
+  onOpen: () => void;
+};
+
+/** Tells that a requirement says something else than when something was written for it, here or in another document. */
+export function Stale({ folder, name, change, onOpen }: StaleProps) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    let current = true;
+    api.tracing(folder).then(
+      (tracing) => current && setText(staleText(name, tracing.items)),
+      // It is only a hint.
+      () => undefined,
+    );
+    return () => void (current = false);
+  }, [folder, name, change]);
+  if (!text) return null;
+  return (
+    <div className="notice" role="status">
+      <Icon name="trace" />
+      <div>{text}</div>
+      <button onClick={onOpen}>Xem lại</button>
+    </div>
   );
 }
 

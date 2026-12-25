@@ -19,7 +19,7 @@ Kết quả: `Test case.xlsx`, mỗi chức năng một sheet.
    - Phân quyền: mỗi vai trò, và khi chưa đăng nhập.
    - Thao tác thật: bấm hai lần, quay lại, mất mạng, hai người cùng sửa.
 3. Viết mỗi chức năng một lần `add_to_document`.
-4. Chạy `trace_coverage` giữa tài liệu yêu cầu và file test case. Yêu cầu nào chưa có test thì viết thêm.
+4. Chạy `trace_coverage` giữa tài liệu yêu cầu và file test case, hoặc `trace_project` khi yêu cầu nằm ở nhiều tài liệu. Yêu cầu nào chưa có test thì viết thêm.
 5. Chạy `check_document` và sửa lỗi.
 
 ## Cột

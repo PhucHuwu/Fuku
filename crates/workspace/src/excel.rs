@@ -54,7 +54,26 @@ pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
     if sheets.is_empty() {
         return Err("Tài liệu chưa có bảng nào để đưa vào Excel.".into());
     }
-    build(&sheets, files).map_err(|error| format!("Không tạo được file Excel: {error}"))
+    finish(&sheets, files)
+}
+
+fn finish(sheets: &[(String, Vec<Block>)], files: &Files) -> Result<Vec<u8>> {
+    build(sheets, files).map_err(|error| format!("Không tạo được file Excel: {error}"))
+}
+
+/// A sheet with nothing but a table. Its first row tells what is in the columns.
+pub(crate) struct Sheet {
+    pub name: String,
+    pub rows: Vec<Vec<String>>,
+}
+
+pub(crate) fn write_sheets(sheets: &[Sheet], files: &Files) -> Result<Vec<u8>> {
+    let row = |row: &Vec<String>| row.iter().map(|text| cell(text)).collect();
+    let table = |sheet: &Sheet| Block::Table(sheet.rows.iter().map(row).collect());
+    let sheets = sheets
+        .iter()
+        .map(|sheet| (sheet.name.clone(), vec![table(sheet)]));
+    finish(&sheets.collect::<Vec<_>>(), files)
 }
 
 fn cell(text: &str) -> Vec<Span> {

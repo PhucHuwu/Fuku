@@ -20,6 +20,7 @@ use crate::{
     latex::{self, Printer},
     markdown::{self, Figures},
     sources::{self, Now, Outdated, Source},
+    trace::Known,
     word::{self, Look},
 };
 
@@ -64,6 +65,7 @@ const SOURCES: &str = "json";
 const COMMENTS: &str = "comments.json";
 const STANDING: &str = "standing.json";
 const ORIGINS: &str = "origins.json";
+const LINKS: &str = "links.json";
 /// Characters of a message that are kept with a version.
 const LONGEST_MESSAGE: usize = 160;
 const LONGEST_TITLE: usize = 80;
@@ -623,6 +625,27 @@ impl Documents {
         let data = known.and_then(|()| fs::read(self.folder.join(name).join(COMMENTS)).ok());
         data.and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or_default()
+    }
+
+    /// Links to other documents that the user has looked at.
+    pub(crate) fn known_links(&self, name: &str) -> Known {
+        let data = fs::read(self.folder.join(name).join(LINKS));
+        data.ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn save_known_links(&self, name: &str, known: &Known) -> Result<()> {
+        self.load(name, None)?;
+        let data = serde_json::to_vec(known).map_err(|error| error.to_string())?;
+        fs::write(self.folder.join(name).join(LINKS), data)
+            .map_err(|error| format!("Không lưu được: {error}"))
+    }
+
+    /// Something that is different when the text of a version is.
+    pub(crate) fn stamp(&self, name: &str, version: u32) -> Option<(u64, SystemTime)> {
+        let data = fs::metadata(self.file(name, version)).ok()?;
+        Some((data.len(), data.modified().ok()?))
     }
 
     /// Replaces all comments on a document.
