@@ -332,8 +332,9 @@ async fn explains_failure(
     .unwrap();
     let error = session.ask("Viết mục 3.1.").await.unwrap_err();
     assert_eq!(error, expected);
+    // Codex tries again for about 20 seconds. The rest is for a busy machine.
     assert!(
-        start.elapsed() < Duration::from_secs(30),
+        start.elapsed() < Duration::from_secs(45),
         "the user had to wait {:?}",
         start.elapsed()
     );

@@ -682,6 +682,8 @@ try {
   };
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await show("SRS.docx");
+  // The buttons move aside when the number of versions is known.
+  await page.find('//aside//*[contains(@class, "versions")]');
   await page.clickOn(document);
   await item("Tìm trong tài liệu");
   await page.type(sought, "benh nhan");
