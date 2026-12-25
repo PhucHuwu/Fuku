@@ -51,6 +51,49 @@ pub fn each(text: &str, mut read: impl FnMut(&str) -> Result<()>) -> Result<()> 
     Ok(())
 }
 
+/// A name in the first line, and what belongs under it: how deep each part is, from 1, and its text. Numbers before the
+/// text tell the depth, or else how far a line is moved in. `check` is asked with a line, its depth, and the one before.
+pub fn outline(
+    text: &str,
+    numbers: &Regex,
+    mut check: impl FnMut(&str, usize, usize) -> Result<()>,
+) -> Result<(String, Vec<(usize, String)>)> {
+    let text: String = text.nfc().collect();
+    let indents = text.lines().filter(|line| !line.trim().is_empty());
+    let indents: Vec<usize> = indents
+        .map(|line| {
+            let space = line.chars().take_while(|char| char.is_whitespace());
+            space.map(|char| if char == '\t' { 4 } else { 1 }).sum()
+        })
+        .collect();
+    let mut name = String::new();
+    let mut parts: Vec<(usize, String)> = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    let mut at = 0;
+    each(&text, |line| {
+        let indent = indents.get(at).copied().unwrap_or_default();
+        at += 1;
+        if name.is_empty() {
+            name = line.trim_end_matches(':').into();
+            return Ok(());
+        }
+        while open.last().is_some_and(|last| *last >= indent) {
+            open.pop();
+        }
+        open.push(indent);
+        let number = numbers.find(line).map_or("", |found| found.as_str());
+        let count = number
+            .split('.')
+            .filter(|part| !part.trim().is_empty())
+            .count();
+        let depth = if count > 0 { count } else { open.len() };
+        check(line, depth, parts.last().map_or(0, |last| last.0))?;
+        parts.push((depth, line.into()));
+        Ok(())
+    })?;
+    Ok((name, parts))
+}
+
 /// Text in several lines, and the room it takes.
 #[derive(Clone, Debug, Default)]
 pub struct Label {

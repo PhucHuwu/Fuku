@@ -13,7 +13,13 @@ import {
   Store,
   BookOpen,
   Bug,
+  ChartBar,
+  ChartBarStacked,
+  ChartColumn,
+  ChartColumnStacked,
+  ChartGantt,
   ChartNoAxesColumn,
+  ChartPie,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -63,6 +69,7 @@ import {
   Search,
   SearchCheck,
   Settings,
+  SlidersHorizontal,
   Share2,
   Route,
   Sparkles,
@@ -155,10 +162,14 @@ import {
   Quote,
   Smile,
   SpellCheck,
+  SquareSplitHorizontal,
+  Grid2x2,
 } from "lucide-react";
-import { Diagram, DIAGRAMS } from "./Diagram";
+import { Diagram, DIAGRAMS, Drawable } from "./Diagram";
 import { api } from "./api";
+import { isDrawable, tableIn } from "./charts";
 import { citationOf, documentMarks, fileName, fold, isSigned, kindOf, withPictures, type Citation } from "./logic";
+import { linesAt } from "./marks";
 
 export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -249,6 +260,16 @@ const ICONS = {
   table: Table2,
   list: ListIcon,
   diagram: Workflow,
+  chart: ChartColumn,
+  chartPiled: ChartColumnStacked,
+  chartBars: ChartBar,
+  chartBarsPiled: ChartBarStacked,
+  chartLine: ChartLine,
+  chartShare: SquareSplitHorizontal,
+  chartRing: ChartPie,
+  chartPlan: ChartGantt,
+  chartGrid: Grid2x2,
+  adjust: SlidersHorizontal,
   translate: Languages,
   source: Quote,
   region: SquareDashedMousePointer,
@@ -442,6 +463,33 @@ export function Picture({ path, text }: { path: string; text: string }) {
 
 type Cite = (citation: Citation) => void;
 
+/** The text that something on the screen was made from. */
+const Source = createContext("");
+
+/** A table. One with figures, days or levels can become a picture where the user may change the document. */
+function Table({ first, last, signed, children }: { first: number; last: number; signed: boolean; children: ReactNode }) {
+  const { onTable } = useContext(Drawable);
+  const source = useContext(Source);
+  const box = useRef<HTMLDivElement>(null);
+  const able = useMemo(() => Boolean(onTable) && isDrawable(tableIn(source, first, last)), [Boolean(onTable), source, first, last]);
+  const table = (
+    <div className="scroll">
+      <table className={signed ? "signed" : undefined}>{children}</table>
+    </div>
+  );
+  if (!able) return table;
+  return (
+    <div className="tabled" ref={box}>
+      <div className="over">
+        <button title="Vẽ biểu đồ từ bảng này, không cần AI" onClick={() => onTable!(linesAt(box.current!, first, last))}>
+          <Icon name="chart" /> <span>Vẽ biểu đồ</span>
+        </button>
+      </div>
+      {table}
+    </div>
+  );
+}
+
 /** Text of the agent. Links do not lead out of the app, and only pictures of the project are shown, as anything from
  * the web could give away content. */
 export function Rich({ text, onCite }: { text: string; onCite: Cite }) {
@@ -474,17 +522,19 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
         return kind in DIAGRAMS ? <Diagram kind={kind} text={String(code.children).trimEnd()} lines={code["data-lines"]} /> : <pre>{children}</pre>;
       },
       table: ({ node, children }) => (
-        <div className="scroll">
-          <table className={node && isSigned(node) ? "signed" : undefined}>{children}</table>
-        </div>
+        <Table first={node?.position?.start.line ?? 0} last={node?.position?.end.line ?? 0} signed={Boolean(node && isSigned(node))}>
+          {children}
+        </Table>
       ),
     }),
     [onCite],
   );
   return (
-    <Markdown remarkPlugins={PLUGINS} urlTransform={(url) => (citationOf(url) ? url : defaultUrlTransform(url))} components={components}>
-      {withPictures(text)}
-    </Markdown>
+    <Source value={text}>
+      <Markdown remarkPlugins={PLUGINS} urlTransform={(url) => (citationOf(url) ? url : defaultUrlTransform(url))} components={components}>
+        {withPictures(text)}
+      </Markdown>
+    </Source>
   );
 });
 
@@ -810,7 +860,10 @@ export async function copyRich(shown: Element) {
   page.querySelectorAll("table").forEach((table) => (table.style.borderCollapse = "collapse"));
   page.querySelectorAll<HTMLElement>("th, td").forEach((cell) => (cell.style.cssText = "border: 1px solid #a1a1aa; padding: 4px 8px; vertical-align: top"));
   const blob = (type: string, text: string) => new Blob([text], { type });
+  // The buttons above diagrams and tables are no part of the text.
+  shown.classList.add("bare");
   const text = (shown as HTMLElement).innerText;
+  shown.classList.remove("bare");
   const item = () => new ClipboardItem({ "text/html": blob("text/html", page.innerHTML), "text/plain": blob("text/plain", text) });
   try {
     await navigator.clipboard.write([item()]);

@@ -1,8 +1,8 @@
 ---
 name: diagrams
 title: Vẽ biểu đồ
-description: Vẽ context diagram, functional decomposition diagram, DFD, sequence diagram, ERD, class diagram, screen flow, deployment diagram và wireframe. Có cách khai báo của từng loại, phải đọc trước khi viết.
-role: ba
+description: Vẽ context diagram, functional decomposition diagram, DFD, sequence diagram, ERD, class diagram, screen flow, deployment diagram, wireframe, biểu đồ số liệu, Gantt chart, mind map, ma trận rủi ro, ưu tiên, stakeholder và SWOT. Có cách khai báo của từng loại, phải đọc trước khi viết.
+role: common
 example: Vẽ ERD cho dự án này
 ---
 
@@ -25,6 +25,10 @@ Bạn chỉ khai báo bằng chữ, Fuku tự xếp chỗ, đi dây và vẽ th�
 | Đi từ màn hình này sang màn hình kia bằng gì | Screen flow | `screens` |
 | Trên một màn hình có gì, ở đâu | Wireframe | `wireframe` |
 | Phần mềm chạy trên máy nào, nối bằng gì | Deployment diagram | `deployment` |
+| Số liệu so với nhau, tăng giảm, chia phần | Biểu đồ số liệu | `chart` |
+| Việc nào làm khi nào, tới đâu rồi | Gantt chart | `gantt` |
+| Các ý xoay quanh một chủ đề | Mind map | `mindmap` |
+| Rủi ro, mức ưu tiên, stakeholder, SWOT | Ma trận | `grid` |
 
 Người dùng nhờ vẽ mà chưa nói loại thì chọn theo bảng này. `usecase` làm theo skill `use-case-diagram`, `flowchart` theo `process-description`, `states` theo `state-diagram`.
 
@@ -35,7 +39,7 @@ Người dùng nhờ vẽ mà chưa nói loại thì chọn theo bảng này. `u
 - Cùng một thứ thì cùng một tên ở mọi hình, mọi bảng: actor, thực thể, màn hình, trạng thái.
 - Quá đông thì tách thành nhiều hình theo nhóm chức năng, đừng dồn cho đủ một hình.
 - Chỉ vẽ cái nguồn có nói. Điều tự đề xuất thì ghi "(Giả định, cần xác nhận)" ở phần giải thích.
-- Viết xong chạy `check_document` và sửa hết các điểm về sơ đồ.
+- Viết xong chạy `check_document` và sửa hết các điểm về hình. Fuku so số liệu, ngày và mức trong hình với bảng của cùng tài liệu.
 
 ## Context diagram
 ```context
@@ -148,3 +152,69 @@ Máy người dùng -> Máy chủ ứng dụng: HTTPS 443
 Máy chủ ứng dụng -> Máy chủ dữ liệu: TCP 5432
 ```
 [Tên] là một máy, thiết bị hoặc dịch vụ ngoài, các dòng dưới là phần mềm chạy trên đó, mũi tên ghi cách nối. Lấy từ file cấu hình, docker, package. Tuyệt đối không chép mật khẩu, khóa hay địa chỉ nội bộ vào tài liệu.
+
+## Biểu đồ số liệu
+```chart
+Kiểu: thanh chồng
+Đơn vị: test case
+Nhóm: Pass | Fail | Blocked
+Mượn trả: 118 | 6 | 2
+Bạn đọc: 77 | 3 | 0
+Báo cáo: 40 | 0 | 4
+```
+Mỗi dòng "Tên: số", có nhiều dãy số thì khai "Nhóm:" và ghi các số cách nhau bằng `|`, chỗ không có số ghi `-`. Số lẻ dùng dấu phẩy (95,5), số hàng nghìn viết liền (1250). Chọn kiểu theo điều muốn cho thấy:
+- So các mục với nhau: `cột` khi ít mục và tên ngắn, `thanh` khi tên dài hoặc nhiều mục. Xếp từ lớn đến nhỏ, trừ khi có thứ tự tự nhiên như tháng, mức độ. Không ghi Kiểu thì Fuku tự chọn một trong hai.
+- Mỗi mục gồm những phần nào: `thanh chồng`, `cột chồng`.
+- Thay đổi theo thời gian: `đường`.
+- Một tổng chia thành các phần: `tỷ lệ`. `tròn` chỉ khi người dùng muốn.
+
+`Mốc: 95 | Mục tiêu` kẻ một đường để so. `Nổi bật: Mượn trả` làm nổi một dòng hoặc một nhóm, phần còn lại thành màu xám. Số liệu lấy đúng từng số từ bảng của tài liệu, đặt bảng ngay dưới hình. Câu trước hình nói kết luận đọc được từ số liệu. Dưới 3 con số thì viết thành câu. Hai đại lượng khác đơn vị thì vẽ hai biểu đồ.
+
+## Gantt chart
+```gantt
+Khảo sát
+Phỏng vấn thủ thư: 05/01/2026 - 09/01 | 100% | BA
+Viết BRD: 12/01 - 23/01 | 60% | BA
+Duyệt BRD: 23/01
+Phát triển
+Module mượn trả: 26/01 - 06/03 | Developer
+Ngày báo cáo: 19/01/2026
+```
+Dòng không có ngày là tên giai đoạn, việc chỉ có một ngày là mốc. Sau `|` là phần đã xong và người làm, không bắt buộc. "Ngày báo cáo" kẻ một đường đứng, việc quá hạn mà chưa xong được tô là trễ. Chưa biết ngày thật thì đếm: "Khảo sát: tuần 1 - tuần 3" (ngày, tuần, tháng, quý, sprint), cả hình chỉ dùng một cách; đừng tự nghĩ ra ngày. Tối đa 30 việc. Tên việc và ngày giống hệt bảng kế hoạch đi kèm.
+
+## Mind map
+```mindmap
+Phạm vi kiểm thử
+- Chức năng
+  - Mượn trả
+  - Bạn đọc
+- Bảo mật
+  - Phân quyền
+  - Khóa sau 5 lần sai
+```
+Dòng đầu là chủ đề ở giữa, ý con lùi vào hai dấu cách. Tối đa 8 nhánh chính, 4 cấp, mỗi ý vài chữ. Hợp với phạm vi kiểm thử, ý kiến trong buổi họp, nguyên nhân của một vấn đề. Phân rã chức năng của hệ thống thì dùng `functions`.
+
+## Ma trận
+```grid
+Kiểu: rủi ro
+R-01 Thủ thư chưa quen máy: Cao | Trung bình
+R-02 Mất điện giờ cao điểm: Thấp | Cao
+```
+| Kiểu | Trục dọc, ghi trước | Trục ngang, ghi sau | Mức |
+|---|---|---|---|
+| `rủi ro` | Khả năng xảy ra | Ảnh hưởng | Thấp, Trung bình, Cao |
+| `ưu tiên` | Giá trị | Công sức | Thấp, Cao |
+| `stakeholder` | Quyền lực | Mức quan tâm | Thấp, Cao |
+
+Dự án có thang riêng thì khai trục từ thấp đến cao, 2 đến 5 mức: "Dọc: Khả năng = 1. Hiếm | 2. Có thể | 3. Thường xuyên" và "Ngang: …". "Ô Cao | Thấp: Làm ngay" đặt tên cho một ô. Mức của từng mục giống hệt bảng rủi ro hoặc bảng stakeholder đi kèm.
+```grid
+Kiểu: SWOT
+Điểm mạnh
+- Thủ thư nắm rõ quy trình
+Điểm yếu
+- Ghi sổ tay, dễ sai
+Cơ hội
+- Có kinh phí chuyển đổi số
+Thách thức
+- Thiếu người trong ba tháng hè
+```

@@ -1,5 +1,7 @@
 //! Checks that need no AI: they count and compare, which models get wrong in long documents.
 
+mod figures;
+
 use std::{collections::BTreeSet, fmt::Write as _, sync::LazyLock};
 
 use fuku_diagram::{
@@ -385,6 +387,7 @@ fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     let (mut use_cases, mut flowcharts, mut states) = (Vec::new(), Vec::new(), Vec::new());
     let mut others = Others::default();
     let mut whole = true;
+    let tables = figures::tables(lines);
     for (kind, text) in drawings {
         let diagram = Diagram::parse(kind, text);
         problems.extend(match &diagram {
@@ -399,7 +402,10 @@ fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
             Ok(Diagram::Flows(diagram)) => others.flows.push(diagram),
             Ok(Diagram::Tables(diagram)) => others.tables.push(diagram),
             Ok(Diagram::Wireframe(diagram)) => others.wireframes.push(diagram),
-            Ok(Diagram::Functions(_) | Diagram::Sequence(_)) => {}
+            Ok(Diagram::Chart(diagram)) => problems.extend(figures::chart(&diagram, &tables)),
+            Ok(Diagram::Gantt(diagram)) => problems.extend(figures::gantt(&diagram, &tables)),
+            Ok(Diagram::Grid(diagram)) => problems.extend(figures::grid(&diagram, &tables)),
+            Ok(Diagram::Functions(_) | Diagram::Sequence(_) | Diagram::Mindmap(_)) => {}
             Err(_) => whole = false,
         }
     }
@@ -421,9 +427,11 @@ fn specification(name: &str) -> bool {
     name.contains("srs") || name.contains("đặc tả yêu cầu")
 }
 
-/// What a document may call a diagram of this kind, in English or Vietnamese.
+/// What a document may call a diagram of this kind, in English or Vietnamese. None for those that a specification can
+/// do without.
 fn names(kind: &str) -> &'static [&'static str] {
     match kind {
+        "usecase" => &["use case diagram", "sơ đồ use case"],
         "flowchart" => &["flowchart", "lưu đồ"],
         "states" => &["state diagram", "sơ đồ trạng thái"],
         "context" => &["context diagram", "sơ đồ ngữ cảnh"],
@@ -435,7 +443,7 @@ fn names(kind: &str) -> &'static [&'static str] {
         "screens" => &["screen flow", "luồng màn hình"],
         "deployment" => &["deployment diagram", "sơ đồ triển khai"],
         "wireframe" => &["wireframe", "khung màn hình"],
-        _ => &["use case diagram", "sơ đồ use case"],
+        _ => &[],
     }
 }
 
@@ -449,7 +457,8 @@ fn absent(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     };
     let kinds = KINDS.iter().filter(|kind| {
         let drawn = drawings.iter().any(|(drawn, _)| drawn == *kind);
-        !drawn && !excused(names(kind))
+        let names = names(kind);
+        !names.is_empty() && !drawn && !excused(names)
     });
     let mut missing: Vec<String> = kinds
         .map(|kind| format!("{} (khối {kind})", title(kind)))
@@ -909,6 +918,29 @@ mod tests {
             "{report}"
         );
         assert_eq!(check(""), check("Chữ"));
+    }
+
+    #[test]
+    fn charts_are_compared_with_the_tables() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        let check = |failed: u32| {
+            let text = format!(
+                "# Kết quả\n\n| Module | Pass | Fail |\n|---|---:|---:|\n| Mượn trả | 118 | 6 |\n| Bạn đọc | 77 | 3 |\n\n```chart\nKiểu: cột chồng\nNhóm: Pass | Fail\nMượn trả: 118 | {failed}\nBạn đọc: 77 | 3\n```\n"
+            );
+            let problems = project.documents.save("SRS.docx", &text, &project.files);
+            assert_eq!(problems.unwrap(), [""; 0]);
+            project.check("SRS.docx").unwrap()
+        };
+        let report = check(6);
+        assert!(!report.contains("Sơ đồ cần xem lại"), "{report}");
+        // A specification needs diagrams, not charts.
+        assert!(report.contains("(khối usecase)"), "{report}");
+        for kind in ["khối chart", "khối gantt", "khối mindmap", "khối grid"] {
+            assert!(!report.contains(kind), "{kind}: {report}");
+        }
+        let report = check(8);
+        assert!(report.contains("Sơ đồ cần xem lại (1):"), "{report}");
     }
 
     #[test]

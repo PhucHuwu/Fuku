@@ -994,6 +994,8 @@ pub struct Drawing {
     svg: String,
     /// The diagram in words.
     description: String,
+    /// What is wrong or hard to read in it.
+    remarks: Vec<String>,
 }
 
 #[tauri::command]
@@ -1003,6 +1005,7 @@ pub async fn draw_diagram(kind: String, text: String) -> Answer<Drawing> {
         Ok(Drawing {
             svg: diagram.draw().svg,
             description: diagram.describe(),
+            remarks: diagram.problems(),
         })
     })
     .await

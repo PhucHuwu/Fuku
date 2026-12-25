@@ -83,6 +83,7 @@ Người dùng thêm skill từ thư mục, từ file .zip, hoặc nhờ AI **h�
 | Viết và sửa | Tạo, viết tiếp, thay đúng một đoạn; mỗi lượt sửa là một phiên bản |
 | Kiểm tra nguồn | Báo ngay khi trích dẫn tới file hoặc dòng không có thật. Fuku giữ nội dung của từng nguồn lúc viết, nên về sau biết nguồn nào đã đổi và đổi thành gì |
 | Vẽ 12 loại biểu đồ của SRS | Use case, flowchart, state, context, functional decomposition, DFD, sequence, ERD, class, screen flow, deployment, wireframe. AI chỉ khai báo bằng vài dòng chữ. Code xếp chỗ, gỡ rối đường nối và vẽ, nên hình trong app và trong Word giống nhau và luôn khớp với nội dung khai báo |
+| Vẽ biểu đồ số liệu, Gantt chart, mind map, ma trận | Cùng cách làm: AI khai báo con số, ngày hoặc ý, code chọn thang đo, màu và vẽ. Người dùng tự vẽ được từ một bảng có sẵn |
 | Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, sơ đồ lệch với tài liệu, chương và biểu đồ SRS còn thiếu, từ mơ hồ, ô trống, điểm cần xác nhận |
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
 | Xuất file | Word có mục lục, đánh số chương, danh sách nguồn (có thể bỏ nguồn khi gửi khách); Excel mỗi mục một sheet; PowerPoint mỗi đề mục một slide, Fuku tự xếp chỗ và chọn cỡ chữ; PDF dựng từ LaTeX |

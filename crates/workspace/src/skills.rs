@@ -395,6 +395,7 @@ const RESERVED: [&str; 6] = ["con", "nul", "aux", "prn", "com1", "lpt1"];
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fuku_diagram::{Diagram, KINDS};
 
     fn install(skills: &Skills, from: &Path) -> Vec<String> {
         let name = from.file_stem().unwrap().to_string_lossy();
@@ -412,6 +413,32 @@ mod tests {
                 "{skill:?}"
             );
         }
+    }
+
+    /// The AI copies what it is shown, mistakes too.
+    #[test]
+    fn pictures_that_the_ai_is_shown_can_be_drawn() {
+        let folder = tempfile::tempdir().unwrap();
+        let skills = Skills::new(folder.path().into()).list();
+        let mut texts: Vec<_> = skills
+            .into_iter()
+            .map(|skill| (skill.id, skill.instructions))
+            .collect();
+        texts.push(("role".into(), crate::agent::ROLE.into()));
+        let mut shown = HashSet::new();
+        for (id, text) in texts {
+            for block in text.split("\n```").skip(1).step_by(2) {
+                let (kind, text) = block.split_once('\n').unwrap_or((block, ""));
+                if !KINDS.contains(&kind) {
+                    continue;
+                }
+                shown.insert(kind.to_string());
+                let drawn = Diagram::parse(kind, text)
+                    .unwrap_or_else(|error| panic!("{id} – {kind}: {error}"));
+                assert_eq!(drawn.problems(), [""; 0], "{id} – {kind}");
+            }
+        }
+        assert_eq!(shown, KINDS.map(String::from).into());
     }
 
     #[test]

@@ -341,6 +341,84 @@ impl Canvas {
         self.body.push_str(&other.body);
     }
 
+    /// Puts another drawing on top, moved by so much.
+    pub fn place(&mut self, other: Self, (x, y): Point) {
+        let _ = write!(
+            self.body,
+            r#"<g transform="translate({x:.1} {y:.1})">{}</g>"#,
+            other.body
+        );
+    }
+
+    /// A shape in one colour, without a line around it.
+    pub fn fill(&mut self, path: &str, color: &str) {
+        let _ = write!(self.body, r#"<path fill="{color}" d="{path}"/>"#);
+    }
+
+    /// A rectangle by its corner, in one colour. The corners are round at one side at a time: above, right, below, left.
+    pub fn bar(&mut self, corner: Point, size: (f32, f32), round: [f32; 4], color: &str) {
+        let ((x, y), (width, height)) = (corner, size);
+        let [above, right, below, left] = round;
+        let most = width.min(height).max(0.0) / 2.0;
+        // Each corner touches two sides.
+        let [a, b, c, d] = [
+            above.max(left).min(most),
+            above.max(right).min(most),
+            below.max(right).min(most),
+            below.max(left).min(most),
+        ];
+        let path = format!(
+            "M{:.2} {y:.2}h{:.2}a{b:.2} {b:.2} 0 0 1 {b:.2} {b:.2}v{:.2}a{c:.2} {c:.2} 0 0 1 -{c:.2} {c:.2}h{:.2}a{d:.2} {d:.2} 0 0 1 -{d:.2} -{d:.2}v{:.2}a{a:.2} {a:.2} 0 0 1 {a:.2} -{a:.2}Z",
+            x + a,
+            width - a - b,
+            height - b - c,
+            -(width - c - d),
+            -(height - d - a),
+        );
+        self.fill(&path, color);
+    }
+
+    /// A line in a colour.
+    pub fn trace(&mut self, points: &[Point], color: &str, width: f32) {
+        let mut path = String::new();
+        for (index, (x, y)) in points.iter().enumerate() {
+            let command = if index == 0 { 'M' } else { 'L' };
+            let _ = write!(path, "{command}{x:.2} {y:.2}");
+        }
+        self.pull(&path, color, width);
+    }
+
+    /// Any path as a line in a colour.
+    pub fn pull(&mut self, path: &str, color: &str, width: f32) {
+        let _ = write!(
+            self.body,
+            r#"<path fill="none" stroke="{color}" stroke-width="{width}" stroke-linejoin="round" stroke-linecap="round" d="{path}"/>"#
+        );
+    }
+
+    /// A limit or a day that other things are compared with.
+    pub fn limit(&mut self, from: Point, to: Point) {
+        let _ = write!(
+            self.body,
+            r#"<path fill="none" stroke="{LINE}" stroke-width="1.5" stroke-dasharray="6 4" d="M{:.1} {:.1}L{:.1} {:.1}"/>"#,
+            from.0, from.1, to.0, to.1
+        );
+    }
+
+    /// One line of text around a point, read from below.
+    pub fn upright(&mut self, font: Font, text: &str, (x, y): Point, color: &str) {
+        let path = font.outline(text, -font.width(text) / 2.0, font.size * 0.35);
+        let _ = write!(
+            self.body,
+            r#"<path fill="{color}" transform="translate({x:.1} {y:.1}) rotate(-90)" d="{path}"/>"#
+        );
+    }
+
+    /// One line of text that ends at a point.
+    pub fn write_to(&mut self, font: Font, text: &str, (x, y): Point, color: &str) {
+        self.write(font, text, (x - font.width(text), y), color);
+    }
+
     /// Behind a number.
     pub fn badge(&mut self, (x, y): Point, size: f32, fill: &str) {
         let _ = write!(

@@ -61,6 +61,7 @@ thủ thư làm luân phiên [[Biên bản.docx:15]]
 - Mỗi slide một ý. Tiêu đề là kết luận của slide: "Bạn đọc chờ 11 phút vì mọi lượt mượn đều qua quầy", không phải "Hiện trạng". Một câu dưới 14 chữ, không có dấu chấm cuối.
 - Ưu tiên thẻ, thẻ số, bảng và sơ đồ. Không để ba slide liền nhau chỉ có gạch đầu dòng.
 - Tối đa 5 gạch đầu dòng, mỗi ý dưới 15 chữ. Cả slide dưới 80 từ, lời giải thích đưa xuống ghi chú.
+- So sánh, xu hướng, tỷ lệ thì dùng biểu đồ (khối `chart`) thay cho bảng; mốc thời gian dùng `gantt`; rủi ro, stakeholder dùng `grid`. Cách khai báo nằm trong skill `diagrams`.
 - Bảng tối đa 6 dòng và 5 cột. Dài hơn thì chỉ lấy dòng đáng nói, phần còn lại ghi "Chi tiết ở SRS".
 - Sơ đồ trên slide gọn hơn trong tài liệu: flowchart dưới 8 bước, use case diagram dưới 8 use case. Chú thích hình là tùy chọn.
 - Slide nội dung nào cũng có ghi chú: 2–4 câu người trình bày sẽ nói, số liệu lấy từ đâu, câu hỏi dễ gặp.
