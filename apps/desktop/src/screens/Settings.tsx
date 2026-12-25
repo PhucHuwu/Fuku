@@ -509,6 +509,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
         settings.professional,
         (professional) => change({ professional }),
       ),
+      toggle("Đánh dấu chỗ AI vừa sửa", "Chỗ mới trong tài liệu có nền xanh cho tới khi bạn bấm đã xem.", settings.showEdits, (showEdits) => change({ showEdits })),
       toggle("Xuất kèm nguồn", "File Word, Excel, PDF có ghi chú cho biết mỗi ý lấy từ đâu. Khi xem trong Fuku thì luôn có nguồn.", settings.withSources, (withSources) =>
         change({ withSources }),
       ),

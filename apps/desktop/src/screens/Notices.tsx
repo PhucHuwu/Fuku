@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useEffect, useState } from "react";
 import { api, type Comment, type Outdated } from "../api";
-import { commentsText, fileName, outdatedText } from "../logic";
-import { Icon } from "../ui";
+import { commentCount, commentsText, fileName, outdatedText } from "../logic";
+import { Delete, Icon } from "../ui";
 import type { Shown } from "./Preview";
 
 /** Returns whether it went well. */
@@ -117,83 +117,104 @@ export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange
 type CommentsProps = {
   name: string;
   comments: Comment[];
-  body: RefObject<HTMLDivElement | null>;
   onChange: (comments: Comment[]) => Promise<unknown>;
+  /** Leads to the words that a comment is about. */
+  onFind: (quote: string) => void;
   /** Sends a message right away. Returns whether that went well. */
   onSend: (text: string) => Promise<boolean>;
 };
 
-/** What the user has noted, to be sent to the agent all at once. */
-export function Comments({ name, comments, body, onChange, onSend }: CommentsProps) {
+/** Comments have no number of their own. The agent may add some while the user reads. */
+const keyOf = ({ quote, text }: Comment) => `${quote}\n${text}`;
+
+/** What was noted beside a document. The user sends all of it to the agent at once, or some. */
+export function Comments({ name, comments, onChange, onFind, onSend }: CommentsProps) {
   const [sending, setSending] = useState(false);
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const [writing, setWriting] = useState<{ key: string; text: string } | null>(null);
   if (comments.length === 0) return null;
+  const chosen = comments.filter((one) => !left.has(keyOf(one)));
   const send = async () => {
     setSending(true);
-    if (await onSend(commentsText(name, comments))) await onChange([]);
+    if (await onSend(commentsText(name, chosen))) await onChange(comments.filter((one) => !chosen.includes(one)));
     setSending(false);
   };
-  const find = (quote: string) => body.current && findText(body.current, quote)?.startContainer.parentElement?.scrollIntoView({ block: "center" });
+  const choose = (key: string, on: boolean) => setLeft((left) => new Set(on ? [...left].filter((one) => one !== key) : [...left, key]));
+  const change = async (comment: Comment, text: string) => {
+    setWriting(null);
+    // The words are now those of the user.
+    if (text.trim() && text !== comment.text) await onChange(comments.map((one) => (one === comment ? { quote: one.quote, text: text.trim() } : one)));
+  };
   return (
     <details className="notice note-list" aria-label="Nhận xét" open>
       <summary>
         <Icon name="comment" />
-        <span>{comments.length} nhận xét chưa gửi</span>
+        <span>{commentCount(comments)}</span>
         <Icon name="forward" />
       </summary>
       <ul>
-        {comments.map(({ quote, text }, index) => (
-          <li key={index} className="comment">
-            <button className="quiet" title="Tới chỗ này" onClick={() => find(quote)}>
-              <q>{quote}</q>
-              <span>{text}</span>
-            </button>
-            <button className="icon" aria-label={`Bỏ nhận xét ${index + 1}`} title="Bỏ" onClick={() => void onChange(comments.filter((_, other) => other !== index))}>
-              <Icon name="close" />
-            </button>
-          </li>
-        ))}
+        {comments.map((comment, index) => {
+          const { quote, text, by } = comment;
+          const key = keyOf(comment);
+          if (writing?.key === key) {
+            return (
+              <li key={key} className="comment writing">
+                <textarea
+                  aria-label={`Sửa nhận xét ${index + 1}`}
+                  autoFocus
+                  rows={3}
+                  value={writing.text}
+                  onChange={(event) => setWriting({ key, text: event.target.value })}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return;
+                    if (event.key === "Escape") setWriting(null);
+                    if (event.key !== "Enter" || event.shiftKey) return;
+                    event.preventDefault();
+                    void change(comment, writing.text);
+                  }}
+                />
+                <div className="actions">
+                  <button className="primary" disabled={!writing.text.trim()} onClick={() => void change(comment, writing.text)}>
+                    Lưu
+                  </button>
+                  <button onClick={() => setWriting(null)}>Hủy</button>
+                </div>
+              </li>
+            );
+          }
+          return (
+            <li key={key} className="comment">
+              {comments.length > 1 && (
+                <input
+                  type="checkbox"
+                  aria-label={`Gửi nhận xét ${index + 1}`}
+                  title="Gửi AI"
+                  checked={!left.has(key)}
+                  onChange={(event) => choose(key, event.target.checked)}
+                />
+              )}
+              <button className="quiet" title={quote && "Tới chỗ này"} disabled={!quote} onClick={() => onFind(quote)}>
+                {quote ? <q>{quote}</q> : <em>Cả tài liệu</em>}
+                <span>
+                  {by && <b className="tag">{by}</b>} {text}
+                </span>
+              </button>
+              <button className="icon" aria-label={`Viết lại nhận xét ${index + 1}`} title="Viết lại" onClick={() => setWriting({ key, text })}>
+                <Icon name="edit" />
+              </button>
+              <button className="icon" aria-label={`Bỏ nhận xét ${index + 1}`} title="Bỏ" onClick={() => void onChange(comments.filter((one) => one !== comment))}>
+                <Icon name="close" />
+              </button>
+            </li>
+          );
+        })}
       </ul>
       <div className="actions">
-        <button className="primary" disabled={sending} onClick={() => void send()}>
-          Gửi AI sửa
+        <button className="primary" disabled={sending || chosen.length === 0} onClick={() => void send()}>
+          Gửi AI sửa{chosen.length < comments.length && ` ${chosen.length} nhận xét`}
         </button>
+        {comments.length > 1 && <Delete label="Bỏ hết nhận xét" text="Bỏ hết" sure="Bỏ hết?" onDelete={() => void onChange([])} />}
       </div>
     </details>
   );
-}
-
-const PLACES = "comments";
-
-/** Marks the parts with comments. Browsers that cannot do that show them only in the list. */
-export function useMarks(body: RefObject<HTMLDivElement | null>, comments: Comment[], change: unknown) {
-  useLayoutEffect(() => {
-    if (!("highlights" in CSS)) return;
-    const root = body.current;
-    const places = root ? comments.flatMap(({ quote }) => findText(root, quote) ?? []) : [];
-    CSS.highlights.set(PLACES, new Highlight(...places));
-    return () => void CSS.highlights.delete(PLACES);
-  }, [body, comments, change]);
-}
-
-/** The first place with these words. How they are spaced does not matter, as table cells and lines are joined differently. */
-function findText(root: HTMLElement, wanted: string): Range | null {
-  const words = wanted.replace(/\s+/g, "");
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const places: [Text, number][] = [];
-  let text = "";
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
-    for (let at = 0; at < node.data.length; at += 1) {
-      if (/\s/.test(node.data[at]!)) continue;
-      text += node.data[at];
-      places.push([node, at]);
-    }
-  }
-  const start = words ? text.indexOf(words) : -1;
-  if (start < 0) return null;
-  const [first, last] = [places[start]!, places[start + words.length - 1]!];
-  const range = document.createRange();
-  range.setStart(...first);
-  range.setEnd(last[0], last[1] + 1);
-  return range;
 }

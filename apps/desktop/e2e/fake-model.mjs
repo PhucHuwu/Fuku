@@ -183,6 +183,20 @@ Bệnh nhân đổi được lịch của mình. Lễ tân đổi hộ khi bện
 | 3 | Báo cho bệnh nhân bằng cách nào? | |
 `;
 
+const RULES = `# Quy tắc hủy lịch
+
+Khách hàng nên hủy lịch sớm nhất có thể để phòng khám kịp xếp người khác vào ca đó.
+
+| Mã | Quy tắc |
+|---|---|
+| BR01 | Hủy trước giờ khám 24 giờ [[src/booking.ts:2]] |
+| BR02 | Hủy muộn mất cọc |
+
+## Thông báo
+
+Lễ tân gọi điện cho khách.
+`;
+
 const step = (text, state) => ({ text, state });
 
 /** What the AI does for each request of the test: calls of tools, then an answer. */
@@ -274,6 +288,42 @@ const SCRIPTS = [
       },
     ],
     "Đã cập nhật theo câu trả lời.",
+  ],
+  ["Viết quy tắc hủy lịch", ["write_document", { name: "Quy tắc.docx", content: RULES }], "Đã viết quy tắc."],
+  [
+    "Viết lại đoạn này ngắn gọn hơn",
+    [
+      "edit_document",
+      {
+        name: "Quy tắc.docx",
+        old: "Khách hàng nên hủy lịch sớm nhất có thể để phòng khám kịp xếp người khác vào ca đó.",
+        new: "Hủy càng sớm càng tốt.",
+        more: [{ old: "Hủy muộn mất cọc", new: "Hủy muộn mất nửa tiền cọc" }],
+      },
+    ],
+    "Đã rút gọn.",
+  ],
+  [
+    "Review Quy tắc.docx",
+    ["use_skill", { name: "review-document" }],
+    ["read_document", { name: "Quy tắc.docx" }],
+    [
+      "comment_document",
+      {
+        name: "Quy tắc.docx",
+        comments: [
+          { quote: "| BR01 | Hủy trước giờ khám 24 giờ [[src/booking.ts:2]] |", text: "Tester: chưa rõ đúng 24 giờ thì có được hủy không." },
+          { quote: "Lễ tân gọi điện cho khách.", text: "Developer: gọi khi nào, không nghe máy thì sao?" },
+          { quote: "", text: "Khách hàng: Thiếu quy tắc hoàn cọc." },
+        ],
+      },
+    ],
+    "Có 3 chỗ cần xem lại.",
+  ],
+  [
+    "Sửa Quy tắc.docx theo các nhận xét",
+    ["edit_document", { name: "Quy tắc.docx", old: "Hủy trước giờ khám 24 giờ", new: "Hủy trước giờ khám ít nhất 24 giờ" }],
+    "Đã sửa theo 2 nhận xét.",
   ],
   ["Ảnh ở vùng này", "Đã xem vùng bạn khoanh."],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],

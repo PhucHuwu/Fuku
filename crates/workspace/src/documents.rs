@@ -15,7 +15,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Deleted, Files, Kind, Problem, Result, Trash, excel,
+    Comment, Deleted, Files, Kind, Problem, Result, Trash, excel,
     files::{changed, not_in_names, unit},
     latex::{self, Printer},
     markdown::{self, Figures},
@@ -80,6 +80,8 @@ pub struct Document {
     pub latest: u32,
     /// Nothing for a draft.
     pub standing: Option<Standing>,
+    /// Where this version comes from, if that is known.
+    pub origin: Option<Origin>,
 }
 
 /// How far a document has come. The user decides that.
@@ -209,14 +211,6 @@ pub struct Preview {
     pub pdf: Vec<u8>,
     /// Paths of the cited files. The first one is number 1 in the document.
     pub sources: Vec<String>,
-}
-
-/// Something the user has noted about a part of a document, to be sent to the agent later.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Comment {
-    /// The part, as the reader sees it.
-    pub quote: String,
-    pub text: String,
 }
 
 /// `[[path:12]]` or `[[path:12-15]]` in the text of a document.
@@ -372,6 +366,7 @@ impl Documents {
             version,
             latest,
             standing: self.standing(name, latest),
+            origin: self.origins(name).remove(&version),
         })
     }
 
@@ -1043,6 +1038,7 @@ mod tests {
                 version: 1,
                 latest: 1,
                 standing: None,
+                origin: None,
                 text: text.into(),
             };
             document.page(start)
@@ -1172,6 +1168,7 @@ mod tests {
         let comments = [Comment {
             quote: "B".into(),
             text: "Đổi tên".into(),
+            by: None,
         }];
         assert_eq!(documents.comments("a.docx"), []);
         documents.save_comments("a.docx", &comments).unwrap();

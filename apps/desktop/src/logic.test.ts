@@ -9,7 +9,6 @@ import {
   citationOf,
   citedPlace,
   commentsText,
-  compare,
   documentMarks,
   effortsOf,
   effortWithin,
@@ -131,27 +130,10 @@ test("a file is offered after an @", () => {
   expect(mention("an@example.com", 14)).toBeNull();
 });
 
-test("versions are compared word by word", () => {
-  const before = "# SRS\n\nMột\n\nHai\n\nBa\n\n| UC01 | Đặt lịch |\n|---|---|\n| UC02 | Hủy trước 24 giờ [[a.txt:1]] |";
-  const after = before.replace("24 giờ", "12 giờ") + "\n\nThêm mới";
-  const found = compare(before, after);
-  const text = found.map(({ mark, parts }) => `${mark ?? ""}:${parts.map((part) => (part.mark ? `<${part.mark} ${part.text}>` : part.text)).join("")}`);
-  expect(text).toEqual([":", ":Ba", ":UC01 | Đặt lịch", "changed:UC02 | Hủy trước <removed 24><added 12> giờ (a.txt:1)", "added:Thêm mới"]);
-  expect(compare(before, before)).toEqual([]);
-  expect(compare("Bệnh nhân chọn ca", "Kết quả").map((change) => change.mark)).toEqual(["removed", "added"]);
-});
-
 test("links of a PDF lead to the cited file", () => {
   expect(citedPlace("cite-2-12-15", ["a.txt", "b.txt"])).toEqual({ path: "b.txt", first: 12, last: 15 });
   for (const other of ["cite-3-1-1", "section.1", null, [1]]) expect(citedPlace(other, ["a.txt", "b.txt"])).toBeNull();
   expect(splitName("SRS v1.2.pdf")).toEqual(["SRS v1.2", ".pdf"]);
-});
-
-test("changes in LaTeX are shown without most of its commands", () => {
-  const text = (word: string) => String.raw`\subsection{UC01}
-Một \textbf{${word}} & 5\% \\\hline`;
-  const changes = compare(text("hai"), text("ba"), true);
-  expect(changes.map((change) => change.parts.map((part) => part.text).join(""))).toEqual(["UC01", "Một haiba | 5%"]);
 });
 
 test("the steps of an answer are brought up to date in their place", () => {

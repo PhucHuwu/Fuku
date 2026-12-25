@@ -1,16 +1,20 @@
 import { askWhere, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { api, type Comment, type Document, type Heading, type Point, type Reading, type Stage } from "../api";
+import { api, type Comment, type Document, type Heading, type Message, type Point, type Reading, type Stage } from "../api";
 import { Ask } from "../Diagram";
-import { flash, REVEAL, reveal, seek } from "../find";
+import { flash, rangesWith, REVEAL, reveal, seek, type Spot } from "../find";
 import { clock, exportName, fileName, isPicture, placeIn, sheets, splitName, stageName, when } from "../logic";
-import { copyRich, FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, selected, type Item } from "../ui";
+import { spotsOf, useMarks, type Edits } from "../marks";
+import { QUICK } from "../quick";
+import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, selected, useContextMenu, type Item } from "../ui";
 import { edits, moveUnfinished, placeOf } from "../unfinished";
+import { AskReview, REVIEW } from "./AskReview";
+import { EditedNotice, useEdited } from "./Edited";
 import { Facts, stages } from "./Facts";
 import { Finding } from "./Find";
 import { History } from "./History";
-import { Comments, Sources, useMarks } from "./Notices";
+import { Comments, Sources } from "./Notices";
 import { Pdf } from "./Pdf";
 import { OpenPoints, Points } from "./Points";
 import { Region } from "./Region";
@@ -37,7 +41,9 @@ type Props = {
   /** Puts a request to the AI in the message box, and changes whether documents are written in LaTeX. */
   onAsk: (text: string, professional?: boolean) => void;
   /** Sends a request to the AI right away. */
-  onSend: (text: string) => Promise<void>;
+  onSend: (text: string, more?: Partial<Message>) => Promise<void>;
+  /** Looks for words in the whole project. */
+  onSearch: (words: string) => void;
   /** A picture of a part of the preview, with the text in it. Without a request it only waits in the message box. */
   onPicture: (picture: string, quote: string | null, text: string) => Promise<void>;
   /** Whether the preview has taken the place of the conversation. */
@@ -114,6 +120,7 @@ function DocumentView({
   onQuote,
   onAsk,
   onSend,
+  onSearch,
   onFind,
   onRegion,
   expanded,
@@ -136,9 +143,10 @@ function DocumentView({
   const body = useRef<HTMLDivElement>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [points, setPoints] = useState<Point[]>([]);
-  /** The one that the user wants to see in the document. */
-  const [sought, setSought] = useState<Point | null>(null);
+  /** Finds what the user wants to see in the document, as soon as all of it is on the screen. */
+  const [sought, setSought] = useState<{ find: (box: HTMLElement) => Spot | null } | null>(null);
   const [asked, setAsked] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [past, setPast] = useState(false);
   /** Where the user goes on writing, in the text. */
   const [start, setStart] = useState<number | null>(null);
@@ -153,10 +161,11 @@ function DocumentView({
   useLayoutEffect(() => {
     if (mode === "read" && body.current) body.current.scrollTop = read.current;
   }, [mode]);
-  useMarks(body, comments, document);
+  const edited = useEdited(folder, document);
+  useMarks(body, comments, edited?.edits ?? null, excel || pdf, mode === "read" && document);
   useEffect(() => {
     api.comments(folder, name).then(setComments, () => undefined);
-  }, [folder, name]);
+  }, [folder, name, change]);
   const note = (comments: Comment[]) =>
     attempt(async () => {
       await api.saveComments(folder, name, comments);
@@ -195,10 +204,10 @@ function DocumentView({
       const pages = [...box.querySelectorAll(".page-sheet")];
       if (pdf && (pages.length === 0 || pages.some((page) => !page.firstChild))) return;
       setSought(null);
-      const range = seek(box, sought.place.split(" · ")[0]!, sought.text);
-      if (!range) return;
-      reveal(range);
-      flash(range);
+      const spot = sought.find(box);
+      if (!spot) return;
+      reveal(spot);
+      flash(spot);
     };
     // Another sheet can only be opened when this one is drawn.
     const wait = setTimeout(look);
@@ -238,6 +247,21 @@ function DocumentView({
       await api.exportLatex(folder, name, version, file);
       setExported(file);
     });
+  /** Asks the agent about the document right away. Returns whether that went well. */
+  const send = (text: string, more?: Partial<Message>) => attempt(() => onSend(text, more));
+  /** The words as they stand in the text. Lines of a PDF end where the paper does. */
+  const joined = (text: string) => (pdf ? text.replace(/\s+/g, " ") : text);
+  const findEdit = (unit: number) => {
+    const { places, ...text } = edited!.edits;
+    setSought({
+      find: (box) =>
+        spotsOf(
+          box,
+          places.filter((place) => place.unit === unit),
+          text,
+        ).find((spot) => spot !== null) ?? null,
+    });
+  };
   const show = (version: number) => onShow({ kind: "document", name, version: version === document?.latest ? null : version });
   const newest = { kind: "document" as const, name, version: null };
   const edit = () => {
@@ -254,6 +278,16 @@ function DocumentView({
     setSince(since);
     turn("compare");
   };
+  /** The user has a new text without the agent. */
+  const save = (text: string, version: number) =>
+    attempt(async () => {
+      await api.saveDocument(folder, name, version, text);
+      edits.keep(place, null);
+      setMode("read");
+      setAgain((count) => count + 1);
+      onShow(newest);
+      await onChange();
+    });
   const setStage = (stage: Stage | null) =>
     void attempt(async () => {
       await api.setStage(folder, name, stage);
@@ -303,26 +337,12 @@ function DocumentView({
       icon: "copy",
       act: () => void copyRich(body.current!.querySelector(".rich:not([hidden])")!),
     }),
+    ...item(document && !old, { group: "Xem lại", text: "Nhờ AI review", icon: "review", act: () => setReviewing(true) }),
     ...item(points.length > 0, { group: "Xem lại", text: `Điểm cần xác nhận (${points.length})`, icon: "question", act: () => turn("points") }),
     { group: "Xem lại", text: "Kiểm tra tài liệu", icon: "inspect", act: () => turn("check") },
     ...item(document, { group: "Xem lại", text: "Lịch sử phiên bản", icon: "history", act: () => setPast(true) }),
     ...item(document && document.latest > 1, { group: "Xem lại", text: "So sánh các bản", icon: "compare", act: () => compare(null) }),
     ...(document ? stages(document, listed, setStage) : []),
-    // Customers do not have the files of the project.
-    { group: "File", text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
-    ...item(pdf, { group: "File", text: "Xuất mã LaTeX", icon: "code", act: () => void exportCode() }),
-    ...item(pdf, {
-      group: "File",
-      text: "Chuyển sang Word",
-      icon: "word",
-      act: () => onAsk(`Viết lại ${name} thành ${stem}.docx, giữ nguyên nội dung và nguồn.`, false),
-    }),
-    ...item(end === ".docx", {
-      group: "File",
-      text: "Chuyển sang bản chuyên nghiệp",
-      icon: "professional",
-      act: () => onAsk(`Viết lại ${name} thành bản chuyên nghiệp ${stem}.pdf, giữ nguyên nội dung và nguồn.`, true),
-    }),
     { group: "File", text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
     {
       group: "File",
@@ -335,6 +355,23 @@ function DocumentView({
         }),
     },
     ...item(document, { group: "File", text: "Thông tin", icon: "info", act: () => setAsked(true) }),
+  ];
+  const exports: Item[] = [
+    // Customers do not have the files of the project.
+    { text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
+    ...item(pdf, { text: "Xuất mã LaTeX", icon: "code", act: () => void exportCode() }),
+    ...item(pdf, {
+      group: "Viết lại thành",
+      text: "Tài liệu Word",
+      icon: "word",
+      act: () => onAsk(`Viết lại ${name} thành ${stem}.docx, giữ nguyên nội dung và nguồn.`, false),
+    }),
+    ...item(end === ".docx", {
+      group: "Viết lại thành",
+      text: "Bản chuyên nghiệp (LaTeX)",
+      icon: "professional",
+      act: () => onAsk(`Viết lại ${name} thành bản chuyên nghiệp ${stem}.pdf, giữ nguyên nội dung và nguồn.`, true),
+    }),
   ];
   const headings = (): Item[] =>
     [...(paper.current?.querySelectorAll("h1, h2, h3, h4") ?? [])].map((heading) => ({
@@ -386,12 +423,27 @@ function DocumentView({
         <Menu label="Thêm việc với tài liệu" items={items}>
           <Icon name="more" />
         </Menu>
-        <button className="primary" disabled={!document} onClick={() => void exportIt(withSources)}>
-          Xuất {KINDS[end]}
-        </button>
+        <span className="split">
+          <button className="primary" disabled={!document} onClick={() => void exportIt(withSources)}>
+            Xuất {KINDS[end]}
+          </button>
+          <Menu label="Cách xuất khác" className="primary" items={exports}>
+            <Icon name="down" />
+          </Menu>
+        </span>
         <Corner expanded={expanded} onExpand={onExpand} onShow={onShow} />
       </header>
       {asked && document && <Facts folder={folder} document={document} onShow={(path) => onShow({ kind: "file", path, from: shown })} onClose={() => setAsked(false)} />}
+      {reviewing && (
+        <AskReview
+          name={name}
+          onSend={(text) => {
+            setReviewing(false);
+            void send(text, { skill: REVIEW });
+          }}
+          onClose={() => setReviewing(false)}
+        />
+      )}
       {past && document && (
         <History
           folder={folder}
@@ -439,16 +491,7 @@ function DocumentView({
         <Editor
           place={place}
           start={start}
-          onSave={(text, version) =>
-            void attempt(async () => {
-              await api.saveDocument(folder, name, version, text);
-              edits.keep(place, null);
-              setMode("read");
-              setAgain((count) => count + 1);
-              onShow(newest);
-              await onChange();
-            })
-          }
+          onSave={(text, version) => void save(text, version)}
           onCancel={() => {
             edits.keep(place, null);
             setProblem("");
@@ -456,7 +499,18 @@ function DocumentView({
           }}
         />
       )}
-      {document && mode === "compare" && <Compare folder={folder} document={document} since={since} onClose={() => setMode("read")} />}
+      {document && mode === "compare" && (
+        <Compare
+          folder={folder}
+          document={document}
+          since={since}
+          onSave={(text, version) => void save(text, version)}
+          onClose={() => {
+            edited?.onSeen();
+            setMode("read");
+          }}
+        />
+      )}
       {document && mode === "check" && (
         <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
       )}
@@ -465,13 +519,16 @@ function DocumentView({
           name={name}
           place={place}
           points={points}
-          onFind={(point) => {
-            setSought(point);
+          onFind={({ place, text }) => {
+            setSought({ find: (box) => seek(box, place.split(" · ")[0]!, text) });
             setMode("read");
           }}
-          onSend={(text) => attempt(() => onSend(text))}
+          onSend={send}
           onClose={() => setMode("read")}
         />
+      )}
+      {document && mode === "read" && edited && (
+        <EditedNotice key={document.version} units={edited.units} onGo={findEdit} onOpen={() => compare(document.version - 1)} onClose={edited.onSeen} />
       )}
       {document && mode === "read" && points.length > 0 && !putOff.has(`${place}\n${document.version}`) && (
         <OpenPoints
@@ -499,18 +556,21 @@ function DocumentView({
           onConfirm={onChange}
         />
       )}
-      {document && mode === "read" && <Comments name={name} comments={comments} body={body} onChange={note} onSend={(text) => attempt(() => onSend(text))} />}
       {document && mode === "read" && (
-        // Lines of a PDF end where the paper does.
+        <Comments name={name} comments={comments} onChange={note} onFind={(quote) => setSought({ find: (box) => rangesWith(box, [quote])[0]! })} onSend={send} />
+      )}
+      {document && mode === "read" && (
         <Quotable
           body={body}
           onRegion={onRegion}
-          onQuote={(text) => onQuote(pdf ? text.replace(/\s+/g, " ") : text)}
+          onSearch={onSearch}
+          onQuote={(text) => onQuote(joined(text))}
+          onQuick={(quote, text) => void send(text, { quote: joined(quote) })}
           onNote={(quote, text) => void note([...comments, { quote, text }])}
         >
           <Finding.Provider value={finding || sought !== null}>
             {excel ? (
-              <Workbook text={document.text} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+              <Workbook text={document.text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
             ) : pdf ? (
               <Pdf
                 folder={folder}
@@ -536,7 +596,7 @@ function DocumentView({
   );
 }
 
-function Workbook({ text, onCite }: { text: string; onCite: Parameters<typeof Rich>[0]["onCite"] }) {
+function Workbook({ text, edits, onCite }: { text: string; edits: Edits | undefined; onCite: Parameters<typeof Rich>[0]["onCite"] }) {
   const all = sheets(text);
   const [chosen, setChosen] = useState(0);
   const sheet = all[Math.min(chosen, all.length - 1)];
@@ -556,18 +616,23 @@ function Workbook({ text, onCite }: { text: string; onCite: Parameters<typeof Ri
     <div className="workbook" ref={book}>
       <div className="grid">
         {all.map((one, index) => (
-          <div key={index} className="rich" hidden={one !== sheet}>
+          <div key={index} className="rich" data-start={one.start} hidden={one !== sheet}>
             {(finding || one === sheet) && <Rich text={one.text} onCite={onCite} />}
           </div>
         ))}
       </div>
       {all.length > 1 && (
         <div className="sheets" role="tablist">
-          {all.map(({ name }, index) => (
-            <button key={index} role="tab" aria-selected={all[index] === sheet} onClick={() => setChosen(index)}>
-              {name}
-            </button>
-          ))}
+          {all.map(({ name, start }, index) => {
+            const end = all[index + 1]?.start ?? Infinity;
+            const changed = edits?.places.some(({ line }) => line > start && line < end);
+            return (
+              <button key={index} role="tab" title={changed ? "AI vừa sửa ở đây" : undefined} aria-selected={all[index] === sheet} onClick={() => setChosen(index)}>
+                {name}
+                {changed && <i className="fresh-dot" />}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
@@ -578,15 +643,18 @@ type QuotableProps = {
   body: RefObject<HTMLDivElement | null>;
   children: React.ReactNode;
   onQuote: (text: string) => void;
+  /** Sends one of the usual requests about some words right away. */
+  onQuick: (quote: string, ask: string) => void;
   onNote: (quote: string, text: string) => void;
   onRegion: () => void;
+  onSearch: (words: string) => void;
 };
 
 /** What the buttons take, in pixels. */
-const ROOM = { width: 460, height: 46 };
+const ROOM = { width: 336, height: 46 };
 
 /** Lets the user select text, and ask about it or note something. */
-function Quotable({ body: box, children, onQuote, onNote, onRegion }: QuotableProps) {
+function Quotable({ body: box, children, onQuote, onQuick, onNote, onRegion, onSearch }: QuotableProps) {
   const [picked, setPicked] = useState<{ text: string; top: number; left: number } | null>(null);
   /** The selection is gone while the user writes, but not what was selected. */
   const [note, setNote] = useState<string | null>(null);
@@ -620,30 +688,51 @@ function Quotable({ body: box, children, onQuote, onNote, onRegion }: QuotablePr
     if (picked && note?.trim()) onNote(picked.text, note);
     done();
   };
+  const quick = (text: string): Item[] =>
+    QUICK.map(({ ask, ...item }) => ({
+      ...item,
+      act: () => {
+        onQuick(text, ask);
+        done();
+      },
+    }));
+  const quote = (text: string) => {
+    onQuote(text);
+    done();
+  };
+  const [showMenu, menu] = useContextMenu("Việc với đoạn đã chọn", () => {
+    const { text } = picked!;
+    return [
+      { text: "Sao chép", icon: "copy", act: () => void copy(text) },
+      { text: "Tìm trong cả dự án", icon: "search", act: () => onSearch(text.replace(/\s+/g, " ")) },
+      { text: "Yêu cầu sửa", icon: "skill", act: () => quote(text) },
+      { text: "Nhận xét", icon: "comment", act: () => setNote("") },
+      ...quick(text),
+    ];
+  });
   return (
-    <div className="body" ref={box}>
+    <div className="body" ref={box} onContextMenu={(event) => picked && note === null && showMenu(event)}>
       <Ask value={onQuote}>{children}</Ask>
+      {menu}
       {picked && note === null && (
         <div className="ask" style={{ top: picked.top, left: picked.left }} onMouseDown={(event) => event.preventDefault()}>
-          <button
-            className="primary"
-            onClick={() => {
-              onQuote(picked.text);
-              done();
-            }}
-          >
-            Yêu cầu sửa đoạn này
+          <button className="primary" onClick={() => quote(picked.text)}>
+            Yêu cầu sửa
           </button>
-          <button onClick={() => setNote("")}>
-            <Icon name="comment" /> Nhận xét
-          </button>
+          <Menu label="Sửa nhanh" title="AI sửa ngay, bạn không phải gõ" className="" items={() => quick(picked.text)}>
+            Sửa nhanh
+          </Menu>
+          <button onClick={() => setNote("")}>Nhận xét</button>
           <button
+            className="icon"
+            aria-label="Khoanh vùng"
+            title="Khoanh vùng để hỏi AI"
             onClick={() => {
               done();
               onRegion();
             }}
           >
-            <Icon name="region" /> Khoanh vùng
+            <Icon name="region" />
           </button>
         </div>
       )}

@@ -3,6 +3,7 @@
 mod agent;
 mod checks;
 mod columns;
+mod comments;
 mod conversation;
 mod documents;
 mod excel;
@@ -31,12 +32,13 @@ use std::{
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 pub use agent::{Chat, Message, Services, User};
+pub use comments::Comment;
 pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
     Step, Undone,
 };
 pub use documents::{
-    Citation, Comment, Document, Documents, Listed, Origin, Preview, Stage, Standing, Version,
+    Citation, Document, Documents, Listed, Origin, Preview, Stage, Standing, Version,
 };
 pub use files::{Files, Found};
 pub use fuku_diagram::Diagram;

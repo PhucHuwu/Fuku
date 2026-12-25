@@ -1,7 +1,8 @@
 // What the user does with a document by themselves: change, compare and check it.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type Document } from "../api";
-import { compare, splitName } from "../logic";
+import { compare, type Piece } from "../changes";
+import { splitName } from "../logic";
 import { Icon, Problem, Rich } from "../ui";
 import { edits } from "../unfinished";
 
@@ -82,10 +83,18 @@ type CompareProps = {
   document: Document;
   /** Compares this version with the newest one, instead of the version in sight with the one before. */
   since: number | null;
+  /** Saves what is left when some of the changes are taken back. */
+  onSave: (text: string, version: number) => void;
   onClose: () => void;
 };
 
-export function Compare({ folder, document, since, onClose }: CompareProps) {
+const Parts = ({ parts }: { parts: Piece[] }) =>
+  parts.map(({ text, mark }, index) => {
+    const Tag = mark === "added" ? "ins" : mark === "removed" ? "del" : Fragment;
+    return <Tag key={index}>{text}</Tag>;
+  });
+
+export function Compare({ folder, document, since, onSave, onClose }: CompareProps) {
   const { name, latest } = document;
   const [from, setFrom] = useState(since ?? Math.max(1, document.version - 1));
   const [to, setTo] = useState(since ? latest : Math.max(2, document.version));
@@ -99,7 +108,14 @@ export function Compare({ folder, document, since, onClose }: CompareProps) {
     );
     return () => void (current = false);
   }, [folder, name, from, to]);
-  const changes = useMemo(() => texts && compare(...texts, name.endsWith(".pdf")), [texts, name]);
+  const comparison = useMemo(() => texts && compare(...texts, name.endsWith(".pdf")), [texts, name]);
+  /** What the user does not want, by its number. Only the newest version can be changed. */
+  const [dropped, setDropped] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => setDropped(new Set()), [comparison]);
+  const open = to === latest && from < to;
+  const turn = (unit: number) => setDropped((dropped) => new Set(dropped.has(unit) ? [...dropped].filter((one) => one !== unit) : [...dropped, unit]));
+  const changes = comparison?.changes ?? [];
+  const firsts = new Map(changes.flatMap(({ unit }, index) => (unit === null ? [] : [[unit, index] as const])).reverse());
   const versions = (label: string, value: number, change: (version: number) => void) => (
     <select aria-label={label} value={value} onChange={(event) => change(Number(event.target.value))}>
       {Array.from({ length: latest }, (_, index) => (
@@ -117,26 +133,40 @@ export function Compare({ folder, document, since, onClose }: CompareProps) {
         </span>
         <Close onClose={onClose} />
       </div>
+      {open && comparison && dropped.size > 0 && (
+        <div className="band">
+          <span>
+            Đang bỏ {dropped.size}/{comparison.units} chỗ
+          </span>
+          <button onClick={() => setDropped(new Set())}>Giữ lại hết</button>
+          <button className="primary" onClick={() => onSave(comparison.without(dropped), latest)}>
+            Lưu bản mới
+          </button>
+        </div>
+      )}
       {problem && <Problem>{problem}</Problem>}
       <div className="body changes">
-        {changes?.length === 0 && <p className="muted">Hai bản giống nhau.</p>}
-        {changes?.map(({ mark, parts }, index) =>
-          parts.length === 0 ? (
-            <hr key={index} />
-          ) : (
-            <p key={index} className={mark ?? undefined}>
-              {parts.map((part, index) =>
-                part.mark === "added" ? (
-                  <ins key={index}>{part.text}</ins>
-                ) : part.mark === "removed" ? (
-                  <del key={index}>{part.text}</del>
-                ) : (
-                  <span key={index}>{part.text}</span>
-                ),
-              )}
-            </p>
-          ),
+        {comparison && (
+          <small className="muted">
+            {comparison.units === 0
+              ? "Hai bản giống nhau."
+              : `${comparison.units} chỗ khác nhau.${open ? " Không ưng chỗ nào thì bấm Bỏ, chỗ đó về như bản trước." : ""}`}
+          </small>
         )}
+        {changes.map(({ mark, parts, unit }, index) => {
+          if (parts.length === 0) return <hr key={index} />;
+          const off = unit !== null && dropped.has(unit);
+          return (
+            <p key={index} className={mark ? (off ? `${mark} dropped` : mark) : undefined}>
+              {open && unit !== null && firsts.get(unit) === index && (
+                <button aria-label={`${off ? "Giữ lại" : "Bỏ"} chỗ sửa ${unit + 1}`} onClick={() => turn(unit)}>
+                  {off ? "Giữ lại" : "Bỏ"}
+                </button>
+              )}
+              <Parts parts={parts} />
+            </p>
+          );
+        })}
       </div>
     </>
   );

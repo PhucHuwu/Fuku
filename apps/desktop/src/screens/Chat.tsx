@@ -800,6 +800,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
   reread: ["Đọc lại", "read"],
   write: ["Viết", "write"],
   edit: ["Sửa", "write"],
+  comment: ["Ghi nhận xét vào", "comment"],
   check: ["Kiểm tra", "check"],
   trace: ["Đối chiếu", "check"],
   boundary: ["Tính boundary value của", "check"],
@@ -822,7 +823,7 @@ function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) =
         <ul className="tools">
           {tools.map(({ action, target, ok }, index) => {
             const [name, icon] = ACTIONS[action] ?? [action, "check" as const];
-            const document = action === "write" || action === "edit" || action === "reread";
+            const document = ["write", "edit", "reread", "comment"].includes(action);
             const opens = ok && target && (document || action === "read");
             const show = () => onShow(document ? { kind: "document", name: target, version: null } : { kind: "file", path: target });
             return (

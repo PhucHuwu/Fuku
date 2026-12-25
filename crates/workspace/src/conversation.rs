@@ -172,6 +172,10 @@ pub enum Event {
     Document {
         name: String,
     },
+    /// Something was noted beside a document.
+    Comments {
+        name: String,
+    },
     Context {
         context: Memory,
     },
@@ -224,7 +228,7 @@ impl Conversation {
                 }
             }
             Event::Context { context } => self.context = Some(context.clone()),
-            Event::Document { .. } | Event::Compacting => {}
+            Event::Document { .. } | Event::Comments { .. } | Event::Compacting => {}
         }
         if let Event::Entry {
             entry: Entry::Summary { .. },

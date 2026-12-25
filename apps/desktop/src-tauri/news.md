@@ -1,5 +1,8 @@
 ## Có gì mới
 
+- **Sửa nhanh đoạn bôi đen.** Ngắn gọn hơn, chi tiết hơn, sửa chính tả, viết cho test được, thành bảng, thêm sơ đồ… Chỉ một cú bấm, không phải gõ.
+- **Thấy ngay AI vừa sửa chỗ nào.** Chỗ mới có nền xanh. Không ưng chỗ nào thì bỏ riêng chỗ đó, giữ các chỗ khác.
+- **AI review như người sẽ đọc tài liệu.** Chọn góc nhìn khách hàng, developer, tester, bảo mật… AI ghi nhận xét ngay trong tài liệu, bạn chọn nhận xét nào được sửa.
 - **Giao diện theo ý bạn.** 12 bộ màu sáng và tối, 9 màu nhấn và màu riêng, tương phản cao. Đổi tới đâu thấy ngay tới đó.
 - **Chọn font.** 8 font đủ dấu tiếng Việt. Tin nhắn có font, cỡ chữ và giãn dòng riêng.
 - **Sắp xếp lại cửa sổ.** Độ thoáng, góc bo, chiều rộng khung trò chuyện, thanh bên ở trái hoặc phải và những mục hiện trên đó.

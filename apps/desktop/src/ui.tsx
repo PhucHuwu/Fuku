@@ -145,6 +145,13 @@ import {
   Info,
   Maximize2,
   Minimize2,
+  Languages,
+  List as ListIcon,
+  ListMinus,
+  ListPlus,
+  Quote,
+  Smile,
+  SpellCheck,
 } from "lucide-react";
 import { Diagram, DIAGRAMS } from "./Diagram";
 import { api } from "./api";
@@ -229,6 +236,18 @@ const ICONS = {
   close: X,
   code: FileCode,
   comment: MessageSquarePlus,
+  review: MessageSquareQuote,
+  shorter: ListMinus,
+  longer: ListPlus,
+  simple: Smile,
+  formal: Landmark,
+  spelling: SpellCheck,
+  testable: FlaskConical,
+  table: Table2,
+  list: ListIcon,
+  diagram: Workflow,
+  translate: Languages,
+  source: Quote,
   region: SquareDashedMousePointer,
   compare: GitCompare,
   contents: TableOfContents,
@@ -311,6 +330,7 @@ const SKILL_ICONS: Record<string, LucideIcon> = {
   "change-impact": GitCompare,
   "code-to-spec": FileCode,
   "review-requirements": SearchCheck,
+  "review-document": MessageSquareQuote,
   "test-plan": ClipboardList,
   "test-cases": ListChecks,
   "test-data": Table2,
@@ -441,9 +461,9 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
       },
       img: ({ src, alt }) => <Picture path={decoded(String(src ?? ""))} text={alt ?? ""} />,
       pre: ({ children }) => {
-        const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children.props : {};
+        const code = isValidElement<{ className?: string; children?: ReactNode; "data-lines"?: string }>(children) ? children.props : {};
         const kind = code.className?.replace("language-", "") ?? "";
-        return kind in DIAGRAMS ? <Diagram kind={kind} text={String(code.children).trimEnd()} /> : <pre>{children}</pre>;
+        return kind in DIAGRAMS ? <Diagram kind={kind} text={String(code.children).trimEnd()} lines={code["data-lines"]} /> : <pre>{children}</pre>;
       },
       table: ({ node, children }) => (
         <div className="scroll">
@@ -502,12 +522,22 @@ type PopupProps = {
   children: ReactNode;
 };
 
+/** Puts the focus on a button. WebKit would forget what the user has marked on the page. */
+function focusOn(one: HTMLElement | null | undefined) {
+  const selection = getSelection();
+  const marked = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+  one?.focus();
+  if (!marked || marked.collapsed || one?.matches("input, textarea") || !selection!.isCollapsed) return;
+  selection!.removeAllRanges();
+  selection!.addRange(marked);
+}
+
 /** Lies above everything else until the user clicks beside it. */
 function Popup({ label, role, className, place, steady, onClose, children }: PopupProps) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = document.activeElement;
-    box.current?.querySelector<HTMLElement>("input, textarea, select, .primary, button")?.focus();
+    focusOn(box.current?.querySelector<HTMLElement>("input, textarea, select, .primary, button"));
     return () => {
       // What was done here may have put it somewhere else.
       if (role === "dialog" && document.activeElement === document.body && before instanceof HTMLElement) before.focus();
@@ -519,7 +549,7 @@ function Popup({ label, role, className, place, steady, onClose, children }: Pop
     else if (step && role === "menu") {
       const all = [...box.current!.querySelectorAll("button")];
       const at = all.indexOf(document.activeElement as HTMLButtonElement);
-      all.at((at < 0 && step < 0 ? step : at + step) % all.length)?.focus();
+      focusOn(all.at((at < 0 && step < 0 ? step : at + step) % all.length));
     } else return event.stopPropagation();
     event.preventDefault();
     event.stopPropagation();
@@ -527,7 +557,12 @@ function Popup({ label, role, className, place, steady, onClose, children }: Pop
   return createPortal(
     <div
       className={place ? "veil" : "veil dim"}
-      onMouseDown={(event) => event.target === event.currentTarget && !steady && onClose()}
+      onMouseDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        // What is marked on the page stays marked.
+        event.preventDefault();
+        if (!steady) onClose();
+      }}
       onContextMenu={(event) => {
         if (!(event.target as Element).closest("input, textarea")) event.preventDefault();
       }}
@@ -611,7 +646,7 @@ export function Menu({ label, title = label, className = "icon", items, children
   };
   const close = () => {
     setOpen(null);
-    button.current?.focus();
+    focusOn(button.current);
   };
   return (
     <>
