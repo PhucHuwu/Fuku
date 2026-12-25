@@ -331,6 +331,10 @@ impl Documents {
             };
             touched |= by_user.is_some();
             notes.extend(by_user);
+            let comments = self.comments(&name).len();
+            if comments > 0 {
+                notes.push(format!("có {comments} nhận xét"));
+            }
             if notes.is_empty() {
                 name
             } else {
@@ -1192,6 +1196,7 @@ mod tests {
             quote: "B".into(),
             text: "Đổi tên".into(),
             by: None,
+            correction: None,
         }];
         assert_eq!(documents.comments("a.docx"), []);
         documents.save_comments("a.docx", &comments).unwrap();

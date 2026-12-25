@@ -6,6 +6,7 @@ import { askWhere, loadSettings } from "../settings";
 import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type IconName, type Item } from "../ui";
 import { Shelf, Tabs } from "../shelf";
 import type { Shown } from "./Preview";
+import { Returned } from "./Returned";
 import { isEdited, moveUnfinished, placeOf } from "../unfinished";
 
 type Part = "documents" | "files" | "references" | "trash";
@@ -22,9 +23,11 @@ type Props = {
   /** Something can no longer be brought back. */
   onForget: () => void;
   onChat: (id: string) => void;
+  /** Tells what was done, and how to take it back. */
+  onUndo: (text: string, act: () => Promise<unknown>) => void;
 };
 
-export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onChat }: Props) {
+export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onChat, onUndo }: Props) {
   const [files, setFiles] = useState<Found[] | null>(null);
   const [references, setReferences] = useState<Reference[]>([]);
   /** The folder for reference whose files are shown. */
@@ -36,6 +39,8 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   const [byName, setByName] = useState(false);
   const [problem, setProblem] = useState("");
   const [naming, setNaming] = useState<string | null>(null);
+  /** The document for which the user has a file with notes. */
+  const [bringing, setBringing] = useState<string | null>(null);
   const [outdated, setOutdated] = useState<Record<string, number>>({});
   const [trash, setTrash] = useState<Deleted[]>([]);
   const [exported, setExported] = useState<{ file: string; problems: string[] } | null>(null);
@@ -241,6 +246,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                 items={[
                   { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
                   { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
+                  { text: "Nhập góp ý từ file", icon: "receive", act: () => setBringing(name) },
                   { text: "Xóa", icon: "trash", act: () => void change(name, () => onDelete(name).then(() => null)) },
                 ]}
               >
@@ -346,6 +352,19 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
             )}
           </Shelf>
         </section>
+      )}
+      {bringing && (
+        <Returned
+          folder={folder}
+          name={bringing}
+          onTaken={(text, back) => {
+            setBringing(null);
+            onUndo(text, back);
+            onShow({ kind: "document", name: bringing, version: null });
+            void onChange();
+          }}
+          onClose={() => setBringing(null)}
+        />
       )}
     </div>
   );

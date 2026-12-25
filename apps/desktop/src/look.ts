@@ -72,7 +72,14 @@ export const CHOICES = {
 type Choices = { [Name in keyof typeof CHOICES]: keyof (typeof CHOICES)[Name] };
 
 /** Pages that can be moved from the sidebar into its menu. */
-export const PAGES = { library: "Tài liệu", trace: "Traceability", instructions: "Quy ước dự án", skills: "Skill", market: "Marketplace" };
+export const PAGES = {
+  library: "Tài liệu",
+  questions: "Q&A",
+  trace: "Traceability",
+  instructions: "Quy ước dự án",
+  skills: "Skill",
+  market: "Marketplace",
+};
 export type MovablePage = keyof typeof PAGES;
 
 export type Look = Choices & {

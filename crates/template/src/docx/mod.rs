@@ -5,4 +5,4 @@ mod normalize;
 pub mod read;
 pub mod render;
 mod styles;
-mod text;
+pub(crate) mod text;

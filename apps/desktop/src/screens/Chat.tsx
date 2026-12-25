@@ -801,6 +801,8 @@ const ACTIONS: Record<string, [string, IconName]> = {
   write: ["Viết", "write"],
   edit: ["Sửa", "write"],
   comment: ["Ghi nhận xét vào", "comment"],
+  feedback: ["Đọc góp ý trong", "comment"],
+  questions: ["Xem các câu hỏi của", "question"],
   check: ["Kiểm tra", "check"],
   trace: ["Đối chiếu", "check"],
   boundary: ["Tính boundary value của", "check"],
@@ -825,7 +827,7 @@ function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) =
           {tools.map(({ action, target, ok }, index) => {
             const [name, icon] = ACTIONS[action] ?? [action, "check" as const];
             const document = ["write", "edit", "reread", "comment"].includes(action);
-            const opens = ok && target && (document || action === "read");
+            const opens = ok && target && (document || action === "read" || action === "feedback");
             const show = () => onShow(document ? { kind: "document", name: target, version: null } : { kind: "file", path: target });
             return (
               <li key={index} className={ok ? undefined : "failed"}>

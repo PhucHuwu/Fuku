@@ -14,9 +14,9 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
-    Change, Comment, Confirmed, Conversation, Deleted, Diagram, Document, Facts, Found, Heading,
-    Hit, Kind, Listed, Mention, Message, Outdated, Point, Reading, Skill, Stage, Tracing,
-    write_sample,
+    Answered, Change, Comment, Confirmed, Conversation, Deleted, Diagram, Document, Facts, Filled,
+    Found, Heading, Hit, Kind, Listed, Mention, Message, Outdated, Point, Posed, Questions,
+    Reading, Replies, Returned, Skill, Stage, Tracing, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -643,6 +643,83 @@ pub fn save_comments(
         .save_comments(&name, &comments)
 }
 
+/// Writes the corrections in these comments into the document. Returns how many could be written.
+#[tauri::command]
+pub async fn take_corrections(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    comments: Vec<Comment>,
+) -> Answer<usize> {
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    blocking(move || project.correct(&name, &comments)).await
+}
+
+/// What somebody has noted and changed in a file that was made from a document.
+#[tauri::command]
+pub async fn returned(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    file: PathBuf,
+) -> Answer<Returned> {
+    let project = desk.project(folder)?;
+    blocking(move || project.returned(&name, &whole(&file)?)).await
+}
+
+/// Keeps what the user has chosen of it.
+#[tauri::command]
+pub async fn take_returned(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    comments: Vec<Comment>,
+    filled: Vec<Filled>,
+) -> Answer {
+    let project = desk.project(folder)?;
+    if !filled.is_empty() {
+        desk.take_documents()?;
+    }
+    blocking(move || project.take_returned(&name, comments, &filled).map(drop)).await
+}
+
+/// What is open in all documents, and what has been answered.
+#[tauri::command]
+pub async fn questions(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Questions> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.questions())).await
+}
+
+#[tauri::command]
+pub fn keep_answers(desk: OnDesk, folder: PathBuf, answers: Vec<Answered>) -> Answer {
+    desk.project(folder)?.keep_answers(answers)
+}
+
+#[tauri::command]
+pub fn forget_answer(desk: OnDesk, folder: PathBuf, answer: Answered) -> Answer {
+    desk.project(folder)?.forget_answer(&answer)
+}
+
+/// Saves questions as an Excel file in which the customer writes the answers.
+#[tauri::command]
+pub async fn export_questions(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    posed: Vec<Posed>,
+    file: PathBuf,
+) -> Answer {
+    let project = desk.project(folder)?;
+    blocking(move || write(&file, &project.export_questions(&posed)?)).await
+}
+
+/// The answers in a file that the customer has sent back.
+#[tauri::command]
+pub async fn read_replies(desk: OnDesk<'_>, folder: PathBuf, file: PathBuf) -> Answer<Replies> {
+    let project = desk.project(folder)?;
+    blocking(move || project.read_replies(&whole(&file)?)).await
+}
+
 #[tauri::command]
 pub async fn documents(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Listed>> {
     let project = desk.project(folder)?;
@@ -740,7 +817,7 @@ pub fn save_document(
 pub fn rename_document(desk: OnDesk, folder: PathBuf, name: String, new: String) -> Answer {
     let project = desk.project(folder)?;
     desk.take_documents()?;
-    project.documents.rename(&name, &new)
+    project.rename_document(&name, &new)
 }
 
 /// Returns the name of the copy.

@@ -4,6 +4,9 @@
 - **Thấy ngay AI vừa sửa chỗ nào.** Chỗ mới có nền xanh. Không ưng chỗ nào thì bỏ riêng chỗ đó, giữ các chỗ khác.
 - **AI review như người sẽ đọc tài liệu.** Chọn góc nhìn khách hàng, developer, tester, bảo mật… AI ghi nhận xét ngay trong tài liệu, bạn chọn nhận xét nào được sửa.
 - **Trang Traceability.** Thấy ngay yêu cầu nào chưa có test. Khi một yêu cầu đổi, Fuku chỉ ra mọi chỗ ở tài liệu khác viết theo yêu cầu cũ.
+- **Trang Q&A.** Mọi câu hỏi và chỗ AI tự giả định của cả dự án nằm ở một nơi. Xuất ra Excel cho khách điền, nhận file về thì Fuku tự ghép câu trả lời, rồi AI cập nhật tài liệu.
+- **Nhập góp ý từ file.** Khách nhận xét hoặc sửa thẳng vào file Word, Excel, PDF bạn đã gửi: Fuku so với bản đã gửi, chỉ ra từng chỗ để bạn nhận hoặc bỏ.
+- **Skill "Tiếp thu, giải trình góp ý".** AI lập bảng tổng hợp góp ý, nêu tiếp thu hay giải trình từng ý và sửa tài liệu.
 - **Giao diện theo ý bạn.** 12 bộ màu sáng và tối, 9 màu nhấn và màu riêng, tương phản cao. Đổi tới đâu thấy ngay tới đó.
 - **Chọn font.** 8 font đủ dấu tiếng Việt. Tin nhắn có font, cỡ chữ và giãn dòng riêng.
 - **Sắp xếp lại cửa sổ.** Độ thoáng, góc bo, chiều rộng khung trò chuyện, thanh bên ở trái hoặc phải và những mục hiện trên đó.

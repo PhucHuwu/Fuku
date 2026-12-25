@@ -184,9 +184,37 @@ export type Added = { keys: string[]; titles: string[]; left_out: string[] };
 /** `description` says in words what `svg` shows. */
 export type Drawing = { svg: string; description: string };
 
-/** Something the user has noted about a part of a document. */
-/** `by` is missing for what the user has noted. No quote when it is about the whole document. */
-export type Comment = { quote: string; text: string; by?: string };
+/** Something noted about a part of a document. `by` is missing for what the user has noted. No quote when it is about
+ * the whole document. The `correction` is what somebody wrote instead of some words. */
+export type Comment = { quote: string; text: string; by?: string; correction?: { before: string; after: string } };
+
+/** An answer to something that is open in a document. */
+export type Reply = { question: string; answer: string; by: string | null };
+/** Something in a cell that was empty, with the row that it stands in and the name of the column. */
+export type Filled = { row: string; column: string; text: string };
+/** What is in a file that was made from a document and has come back. No version when it cannot be compared. */
+export type Returned = { version: number | null; comments: Comment[]; replies: Reply[]; filled: Filled[] };
+
+/** An answer that has been given, and the documents with the question. */
+export type Answered = { question: string; answer: string; by: string | null; documents: string[]; place: string; time: number };
+/** Something open, with all documents that have it. The first one is that of the place. */
+export type Asked = Point & { documents: string[]; before: Answered | null };
+export type Questions = { open: Asked[]; answered: Answered[] };
+/** A question as it stands in the file for the customer. One with a date has been answered. */
+export type Posed = {
+  question: string;
+  options: string[];
+  /** What can be picked as the answer. */
+  choices: string[];
+  proposal: string | null;
+  answer: string;
+  by: string | null;
+  documents: string[];
+  place: string;
+  date: string | null;
+};
+/** The answers in a file: to what is open, in its words, and to something else. */
+export type Replies = { known: Reply[]; unknown: Reply[] };
 
 /** A source that is no longer what it was when the document was written. */
 export type Outdated = {
@@ -329,6 +357,17 @@ export const api = {
   exportTracing: (folder: string, file: string) => invoke<void>("export_tracing", { folder, file }),
   comments: (folder: string, name: string) => invoke<Comment[]>("comments", { folder, name }),
   saveComments: (folder: string, name: string, comments: Comment[]) => invoke<void>("save_comments", { folder, name, comments }),
+  /** Writes the corrections in these comments into the document. Returns how many could be written. */
+  takeCorrections: (folder: string, name: string, comments: Comment[]) => invoke<number>("take_corrections", { folder, name, comments }),
+  /** What somebody has noted and changed in a file that was made from a document. */
+  returned: (folder: string, name: string, file: string) => invoke<Returned>("returned", { folder, name, file }),
+  takeReturned: (folder: string, name: string, comments: Comment[], filled: Filled[]) => invoke<void>("take_returned", { folder, name, comments, filled }),
+  /** What is open in all documents, and what has been answered. */
+  questions: (folder: string) => invoke<Questions>("questions", { folder }),
+  keepAnswers: (folder: string, answers: Answered[]) => invoke<void>("keep_answers", { folder, answers }),
+  forgetAnswer: (folder: string, answer: Answered) => invoke<void>("forget_answer", { folder, answer }),
+  exportQuestions: (folder: string, posed: Posed[], file: string) => invoke<void>("export_questions", { folder, posed, file }),
+  readReplies: (folder: string, file: string) => invoke<Replies>("read_replies", { folder, file }),
   documents: (folder: string) => invoke<Listed[]>("documents", { folder }),
   openPoints: (folder: string, name: string) => invoke<Point[]>("open_points", { folder, name }),
   facts: (folder: string, name: string) => invoke<Facts>("facts", { folder, name }),

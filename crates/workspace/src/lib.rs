@@ -12,13 +12,17 @@ mod latex;
 mod markdown;
 mod mind;
 mod open;
+mod pdf_notes;
 mod pictures;
+mod questions;
 mod reading;
+mod returned;
 mod revert;
 mod sample;
 mod search;
 mod skills;
 mod sources;
+mod spelled;
 mod test_data;
 mod trace;
 mod trash;
@@ -33,7 +37,7 @@ use std::{
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 pub use agent::{Chat, Message, Services, User};
-pub use comments::Comment;
+pub use comments::{Comment, Correction};
 pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
     Step, Undone,
@@ -41,12 +45,14 @@ pub use conversation::{
 pub use documents::{
     Citation, Document, Documents, Listed, Origin, Preview, Stage, Standing, Version,
 };
-pub use files::{Files, Found};
+pub use files::{Files, Found, whole};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
 pub use mind::{Memory, Mind, Part, Portion};
 pub use open::{Facts, Point};
+pub use questions::{Answered, Asked, Posed, Questions, Replies};
 pub use reading::{Passage, Reading, ReadingError};
+pub use returned::{Filled, Reply, Returned};
 pub use revert::Change;
 pub use sample::write_sample;
 pub use search::Mention;

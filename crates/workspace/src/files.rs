@@ -382,11 +382,13 @@ impl Files {
         self.read_file(&self.resolve(path)?)
     }
 
+    /// A file as it is.
+    pub(crate) fn content(&self, path: &str) -> Result<Vec<u8>> {
+        whole(&self.resolve(path)?)
+    }
+
     fn read_file(&self, file: &Path) -> Result<Arc<Reading>> {
-        let data = fs::metadata(file).map_err(|error| format!("Không đọc được file: {error}"))?;
-        if data.len() > LARGEST {
-            return Err("File lớn hơn 50 MB.".into());
-        }
+        let data = small(file)?;
         let stamp = (data.len(), data.modified().ok());
         let known = |files: &Known| {
             files
@@ -559,6 +561,21 @@ impl Files {
         }
         Ok((text, matches))
     }
+}
+
+/// What is known about a file, unless it is too large to be read.
+fn small(file: &Path) -> Result<Metadata> {
+    let data = fs::metadata(file).map_err(|error| format!("Không đọc được file: {error}"))?;
+    if data.len() > LARGEST {
+        return Err("File lớn hơn 50 MB.".into());
+    }
+    Ok(data)
+}
+
+/// All of a file, wherever the user has it.
+pub fn whole(file: &Path) -> Result<Vec<u8>> {
+    small(file)?;
+    fs::read(file).map_err(|error| format!("Không đọc được file: {error}"))
 }
 
 /// The files in a folder, or what lies directly in it when they are too many.

@@ -691,6 +691,7 @@ impl Project {
             .map(|(name, rows)| Sheet {
                 name: name.into(),
                 rows,
+                ..Sheet::default()
             })
             .collect()
     }
