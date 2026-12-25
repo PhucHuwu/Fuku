@@ -25,10 +25,34 @@ use crate::{
 
 pub struct Documents {
     folder: PathBuf,
-    /// Documents changed since the user's last message. More changes belong to the same version.
-    changed: Mutex<Vec<String>>,
+    turn: Mutex<Turn>,
     printer: Printer,
     look: Mutex<Look>,
+}
+
+/// Everything since the user's last message.
+#[derive(Default)]
+struct Turn {
+    /// Documents changed so far. More changes belong to the same version.
+    changed: Vec<String>,
+    /// Where new versions come from, if that is known.
+    origin: Option<Origin>,
+}
+
+/// Where a version comes from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "by", rename_all = "lowercase")]
+pub enum Origin {
+    /// The agent wrote it, because of a message in a conversation.
+    Agent {
+        conversation: String,
+        message: String,
+    },
+    User,
+    /// The user brought an old version back.
+    Restored {
+        from: u32,
+    },
 }
 
 /// Kinds of documents by the end of their name.
@@ -39,6 +63,9 @@ const PDF: &str = ".pdf";
 const SOURCES: &str = "json";
 const COMMENTS: &str = "comments.json";
 const STANDING: &str = "standing.json";
+const ORIGINS: &str = "origins.json";
+/// Characters of a message that are kept with a version.
+const LONGEST_MESSAGE: usize = 160;
 const LONGEST_TITLE: usize = 80;
 /// Bytes of a document the agent gets at once. More would be cut off on the way.
 const PAGE: usize = 36_000;
@@ -73,11 +100,13 @@ pub struct Standing {
     pub since: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Version {
     pub version: u32,
     /// Seconds since 1970, or 0 when the system does not tell.
     pub changed: u64,
+    /// Nothing for what was written before Fuku kept this.
+    pub origin: Option<Origin>,
 }
 
 /// A document in a list.
@@ -239,7 +268,7 @@ impl Documents {
         Self {
             folder,
             printer,
-            changed: Mutex::default(),
+            turn: Mutex::default(),
             look: Mutex::default(),
         }
     }
@@ -288,21 +317,39 @@ impl Documents {
 
     /// All documents for the agent, with how far they have come, and what that means for its work.
     pub(crate) fn describe(&self) -> String {
-        let mut approved = false;
+        let (mut approved, mut touched) = (false, false);
         let one = |(name, latest): (String, u32)| {
-            let Some(Standing { stage, version, .. }) = self.standing(&name, latest) else {
-                return name;
+            let mut notes = Vec::new();
+            if let Some(Standing { stage, version, .. }) = self.standing(&name, latest) {
+                approved |= stage == Stage::Approved;
+                notes.push(match stage {
+                    Stage::Review => "chờ duyệt".into(),
+                    Stage::Approved if version == latest => "đã duyệt".into(),
+                    Stage::Approved => format!("đã sửa sau khi duyệt bản {version}"),
+                });
+            }
+            let by_user = match self.origins(&name).get(&latest) {
+                Some(Origin::User) => Some("người dùng đã tự sửa".into()),
+                Some(Origin::Restored { from }) => Some(format!("người dùng đã đưa về bản {from}")),
+                _ => None,
             };
-            approved |= stage == Stage::Approved;
-            match stage {
-                Stage::Review => format!("{name} (chờ duyệt)"),
-                Stage::Approved if version == latest => format!("{name} (đã duyệt)"),
-                Stage::Approved => format!("{name} (đã sửa sau khi duyệt bản {version})"),
+            touched |= by_user.is_some();
+            notes.extend(by_user);
+            if notes.is_empty() {
+                name
+            } else {
+                format!("{name} ({})", notes.join(", "))
             }
         };
         let names: Vec<String> = self.newest().into_iter().map(one).collect();
         let rule = "\nTài liệu đã duyệt thì chỉ sửa khi người dùng yêu cầu sửa chính nó. Sửa xong thì nhắc họ duyệt lại bản mới.";
-        names.join(", ") + if approved { rule } else { "" }
+        let read = "\nTài liệu người dùng đã tự sửa hoặc đưa về bản cũ thì khác với lần cuối bạn viết. Đọc lại trước khi sửa, và không tự đưa phần họ đã bỏ trở lại.";
+        [
+            &names.join(", ")[..],
+            if approved { rule } else { "" },
+            if touched { read } else { "" },
+        ]
+        .concat()
     }
 
     /// The newest version of every document.
@@ -330,8 +377,10 @@ impl Documents {
 
     /// All versions, with the oldest one first.
     pub fn history(&self, name: &str) -> Vec<Version> {
+        let mut origins = self.origins(name);
         let version = |version| Version {
             version,
+            origin: origins.remove(&version),
             changed: fs::metadata(self.file(name, version)).map_or(0, |data| changed(&data)),
         };
         self.versions(name).into_iter().map(version).collect()
@@ -378,7 +427,39 @@ impl Documents {
 
     /// The user has sent a message. What the agent changes from here on is a new version.
     pub fn next_turn(&self) {
-        self.lock().clear();
+        self.begin(None);
+    }
+
+    /// The same, when it is known which message it was.
+    pub fn next_message(&self, conversation: &str, message: &str) {
+        let line = message.trim().lines().next().unwrap_or_default();
+        self.begin(Some(Origin::Agent {
+            conversation: conversation.into(),
+            message: line.chars().take(LONGEST_MESSAGE).collect(),
+        }));
+    }
+
+    fn begin(&self, origin: Option<Origin>) {
+        *self.lock() = Turn {
+            changed: Vec::new(),
+            origin,
+        };
+    }
+
+    fn origins(&self, name: &str) -> BTreeMap<u32, Origin> {
+        let data = fs::read(self.folder.join(name).join(ORIGINS));
+        data.ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default()
+    }
+
+    /// Without it only the history tells less.
+    fn save_origin(&self, name: &str, version: u32, origin: &Origin) {
+        let mut origins = self.origins(name);
+        origins.insert(version, origin.clone());
+        if let Ok(data) = serde_json::to_vec(&origins) {
+            let _ = fs::write(self.folder.join(name).join(ORIGINS), data);
+        }
     }
 
     /// Saves the whole text. Returns what the agent should correct, if anything.
@@ -404,9 +485,9 @@ impl Documents {
         } else {
             text.into()
         };
-        let mut changed = self.lock();
+        let mut turn = self.lock();
         let latest = self.versions(name).last().copied().unwrap_or(0);
-        let same_turn = changed.iter().any(|known| known == name);
+        let same_turn = turn.changed.iter().any(|known| known == name);
         let version = if same_turn { latest } else { latest + 1 };
         let (from, base) = base.unwrap_or((name, latest));
         let before = self.load(from, Some(base)).ok();
@@ -428,7 +509,10 @@ impl Documents {
             .map_err(|error| format!("Không lưu được tài liệu: {error}"))?;
         self.save_sources(name, version, &sources);
         if !same_turn {
-            changed.push(name.into());
+            turn.changed.push(name.into());
+            if let Some(origin) = &turn.origin {
+                self.save_origin(name, version, origin);
+            }
         }
         let mut problems = Vec::new();
         for found in CITATION.captures_iter(text) {
@@ -489,7 +573,7 @@ impl Documents {
     /// Brings an old version back, as a new version.
     pub fn restore(&self, name: &str, version: u32, files: &Files) -> Result<()> {
         let text = self.load(name, Some(version))?.text;
-        self.next_turn();
+        self.begin(Some(Origin::Restored { from: version }));
         self.save_from(name, &text, files, Some((name, version)))?;
         self.next_turn();
         Ok(())
@@ -600,7 +684,7 @@ impl Documents {
                     .into(),
             );
         }
-        self.next_turn();
+        self.begin(Some(Origin::User));
         self.save(name, text, files)?;
         self.next_turn();
         Ok(())
@@ -733,8 +817,8 @@ impl Documents {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Vec<String>> {
-        self.changed.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, Turn> {
+        self.turn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -816,6 +900,31 @@ mod tests {
             (3, "# SRS\n\nHủy lịch [[a.txt:2]]\n")
         );
         assert_eq!(documents.list(), [name]);
+    }
+
+    #[test]
+    fn every_version_tells_where_it_comes_from() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let documents = open(&folder);
+        documents.save("a.docx", "không rõ", &files).unwrap();
+        documents.next_message("c1", "  Viết SRS\ncho dự án");
+        documents.save("a.docx", "một", &files).unwrap();
+        documents.save("a.docx", "một nữa", &files).unwrap();
+        documents.rewrite("a.docx", 2, "hai", &files).unwrap();
+        documents.restore("a.docx", 2, &files).unwrap();
+        documents.rename("a.docx", "b.docx").unwrap();
+        let history = documents.history("b.docx").into_iter();
+        let origins: Vec<_> = history.map(|version| version.origin).collect();
+        let agent = Origin::Agent {
+            conversation: "c1".into(),
+            message: "Viết SRS".into(),
+        };
+        let restored = Origin::Restored { from: 2 };
+        assert_eq!(
+            origins,
+            [None, Some(agent), Some(Origin::User), Some(restored)]
+        );
     }
 
     #[test]

@@ -140,6 +140,7 @@ import {
   Headset,
   BadgeCheck,
   FilePen,
+  History as HistoryIcon,
   Hourglass,
   Info,
   Maximize2,
@@ -284,6 +285,7 @@ const ICONS = {
   question: MessageCircleQuestionMark,
   quote: TextQuote,
   undo: Undo2,
+  history: HistoryIcon,
   shrink: FoldVertical,
   wait: Hourglass,
   warning: TriangleAlert,
@@ -539,8 +541,9 @@ function Popup({ label, role, className, place, steady, onClose, children }: Pop
   );
 }
 
-/** More items than this get a field to search them. */
-const MANY = 14;
+/** More items than this get a field to search them. What can be done with a document has to stay below: the field would
+ * take away what the user has marked there. */
+const MANY = 16;
 
 /** Things to do or to choose from. Nothing while they are being loaded. */
 function List({ items, onClose }: { items: Item[] | null; onClose: () => void }) {

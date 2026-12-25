@@ -110,6 +110,10 @@ export type Standing = { stage: Stage; version: number; since: number };
 /** Something that the user has to decide. A `remark` only stands somewhere in the text, and not in a list that was made for them. */
 export type Point = { place: string; text: string; options: string[]; proposal: string | null; remark: boolean };
 
+/** Where a version comes from: the AI wrote it because of a message, the user did, or they brought an old one back. */
+export type Origin = { by: "agent"; conversation: string; message: string } | { by: "user" } | { by: "restored"; from: number };
+export type Version = { version: number; changed: number; origin: Origin | null };
+
 /** What a document consists of. `sources` are the files that it cites, and how often. */
 export type Facts = {
   words: number;
@@ -118,7 +122,7 @@ export type Facts = {
   rows: number;
   diagrams: number;
   sources: [string, number][];
-  versions: { version: number; changed: number }[];
+  versions: Version[];
 };
 
 export type Reading = { lines: boolean; passages: { text: string; heading: boolean; place: string | null }[] };
@@ -252,8 +256,8 @@ export const api = {
   forkConversation: (folder: string, id: string, index: number) => invoke<string>("fork_conversation", { folder, id, index }),
   exportConversation: (folder: string, id: string, file: string) => invoke<void>("export_conversation", { folder, id, file }),
   changesSince: (folder: string, id: string, index: number) => invoke<Change[]>("changes_since", { folder, id, index }),
-  /** Takes the message at `index` and everything after it back. */
-  revert: (folder: string, id: string, index: number, documents: boolean) => invoke<void>("revert", { folder, id, index, documents }),
+  /** Goes back to the moment before the message at `index`, with the messages, with some documents, or with both. */
+  revert: (folder: string, id: string, index: number, messages: boolean, documents: string[]) => invoke<void>("revert", { folder, id, index, messages, documents }),
   unrevert: (folder: string, id: string) => invoke<void>("unrevert", { folder, id }),
   compact: (folder: string, id: string) => invoke<void>("compact", { folder, id }),
   keepAnswer: (folder: string, title: string, text: string) => invoke<string>("keep_answer", { folder, title, text }),

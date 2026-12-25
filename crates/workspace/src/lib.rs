@@ -36,7 +36,7 @@ pub use conversation::{
     Step, Undone,
 };
 pub use documents::{
-    Citation, Comment, Document, Documents, Listed, Preview, Stage, Standing, Version,
+    Citation, Comment, Document, Documents, Listed, Origin, Preview, Stage, Standing, Version,
 };
 pub use files::{Files, Found};
 pub use fuku_diagram::Diagram;
