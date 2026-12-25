@@ -18,4 +18,6 @@ Kết quả: một skill mới, lưu bằng `save_skill`.
 3. Tóm tắt cho người dùng và hỏi điểm chưa chắc.
 4. Người dùng đồng ý thì lưu. Hướng dẫn trong skill viết cho người chưa từng thấy mẫu: trình tự, cấu trúc, cột, quy tắc, và một ví dụ ngắn với dữ liệu bịa. Ghi `output` là tên file mà skill làm ra, ví dụ `SRS.docx`, để người dùng chọn được skill này trong hộp "Tạo tài liệu".
 
+Skill giữ cấu trúc và cách viết. Mẫu là file Word và người dùng muốn file xuất ra giống mẫu cả bìa, header, kiểu chữ và kiểu bảng thì chỉ họ mở tài liệu, bấm mũi tên cạnh nút Xuất, chọn "Bìa và mẫu Word" rồi thêm chính file đó.
+
 Không đưa tên khách hàng, tên người, số liệu hoặc nội dung thật của mẫu vào skill.

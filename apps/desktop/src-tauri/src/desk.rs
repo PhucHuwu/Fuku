@@ -13,7 +13,7 @@ use std::{
 use fuku_engine::{Engine, Limit, News, Options, Usage};
 use fuku_extensions::Extensions;
 use fuku_workspace::{
-    Chat, Conversation, Entry, Event, Latex, Message, Project, Services, Skills, Spent,
+    Chat, Conversation, Entry, Event, Latex, Message, Project, Services, Skills, Spent, Templates,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -33,6 +33,8 @@ pub struct Desk {
     pub engines: PathBuf,
     pub skills: Arc<Skills>,
     pub extensions: Extensions,
+    /// Word files of companies, for all projects.
+    templates: Arc<Templates>,
     latex: Arc<Latex>,
     projects: Mutex<HashMap<PathBuf, Arc<Project>>>,
     /// The one thing the AI is doing. Two at once would only use up the account faster.
@@ -62,6 +64,7 @@ impl Desk {
         Self {
             extensions: Extensions::new(&data, Arc::clone(&skills)),
             skills,
+            templates: Arc::new(Templates::new(data.join("templates"))),
             latex: Arc::new(Latex::new(&engines, data.join("latex"))),
             data,
             engines,
@@ -101,8 +104,9 @@ impl Desk {
             return Ok(Arc::clone(project));
         }
         let project = Project::open(&folder, Some(Arc::clone(&self.latex)))?;
-        let Preferences { word, private, .. } = Preferences::load(&self.data);
-        project.configure(&word, &private);
+        project.share_templates(Arc::clone(&self.templates));
+        let known = Preferences::load(&self.data);
+        project.configure(&known.word, &known.private, &known.about.name);
         project.files.set_references(&references);
         projects.insert(folder, Arc::clone(&project));
         Ok(project)
@@ -110,8 +114,14 @@ impl Desk {
 
     /// The projects and the next agent follow what the user has chosen.
     pub fn configure(&self, preferences: &Preferences) {
+        let Preferences {
+            word,
+            private,
+            about,
+            ..
+        } = preferences;
         for project in lock(&self.projects).values() {
-            project.configure(&preferences.word, &preferences.private);
+            project.configure(word, private, &about.name);
         }
         self.forget();
     }

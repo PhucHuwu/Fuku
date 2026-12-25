@@ -9,7 +9,10 @@ use super::{
 use crate::{
     compile::{Compiled, Range, RepeatInfo},
     model::{Item, Kind, ListKind, Paragraph, Result, paragraphs},
-    ooxml::dom::{Dom, Node},
+    ooxml::{
+        dom::{Dom, Node},
+        package::Package,
+    },
     segments::{Segment, Segments},
     tags::{TagKind, Tags, UPPER, variant_of},
     template::{BlockKind, Manifest, Template},
@@ -127,7 +130,7 @@ impl Builder<'_, '_> {
             self.wrap_rows(repeat);
         }
         self.repair_cells(body);
-        self.drop_unused_notes(body)?;
+        drop_unused_notes(&mut self.file.package, &self.file.main, body)?;
         self.file.package.prune();
         Ok(manifest)
     }
@@ -303,34 +306,30 @@ impl Builder<'_, '_> {
             end_with_paragraph(self.dom(), cell);
         }
     }
+}
 
-    /// Notes of removed content live in a separate part and must be removed as well.
-    fn drop_unused_notes(&mut self, body: Node) -> Result<()> {
-        for kind in ["footnote", "endnote"] {
-            let Some(part) = self
-                .file
-                .package
-                .related(&self.file.main, &format!("{kind}s"))
-            else {
-                continue;
-            };
-            let root = self.file.package.root(&part)?;
-            let dom = self.dom();
-            let references = dom.find(body, &[&format!("{kind}Reference")]);
-            let used: HashSet<String> = references
-                .into_iter()
-                .filter_map(|reference| dom.attr(reference, "id").map(String::from))
-                .collect();
-            for note in dom.children_named(root, kind) {
-                // Separators have a type and are always needed.
-                let normal = dom.attr(note, "type").is_none_or(|kind| kind == "normal");
-                if normal && !dom.attr(note, "id").is_some_and(|id| used.contains(id)) {
-                    dom.detach(note);
-                }
+/// Notes of removed content live in a separate part and must be removed as well.
+pub fn drop_unused_notes(package: &mut Package, main: &str, body: Node) -> Result<()> {
+    for kind in ["footnote", "endnote"] {
+        let Some(part) = package.related(main, &format!("{kind}s")) else {
+            continue;
+        };
+        let root = package.root(&part)?;
+        let dom = &mut package.dom;
+        let references = dom.find(body, &[&format!("{kind}Reference")]);
+        let used: HashSet<String> = references
+            .into_iter()
+            .filter_map(|reference| dom.attr(reference, "id").map(String::from))
+            .collect();
+        for note in dom.children_named(root, kind) {
+            // Separators have a type and are always needed.
+            let normal = dom.attr(note, "type").is_none_or(|kind| kind == "normal");
+            if normal && !dom.attr(note, "id").is_some_and(|id| used.contains(id)) {
+                dom.detach(note);
             }
         }
-        Ok(())
     }
+    Ok(())
 }
 
 pub fn end_with_paragraph(dom: &mut Dom, cell: Node) {

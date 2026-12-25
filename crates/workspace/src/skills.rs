@@ -279,6 +279,7 @@ fn read_folder(folder: &Path) -> Result<Loaded> {
         entry.depth() == 0 || !name.starts_with('.') || TELLING.contains(&&*name)
     };
     for entry in WalkDir::new(folder)
+        .sort_by_file_name()
         .into_iter()
         .filter_entry(visible)
         .flatten()

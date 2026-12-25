@@ -87,7 +87,7 @@ Người dùng thêm skill từ thư mục, từ file .zip, hoặc nhờ AI **h�
 | Vẽ biểu đồ số liệu, Gantt chart, mind map, ma trận | Cùng cách làm: AI khai báo con số, ngày hoặc ý, code chọn thang đo, màu và vẽ. Người dùng tự vẽ được từ một bảng có sẵn |
 | Kiểm tra tài liệu | Mã trùng, mã được nhắc mà không tồn tại, sơ đồ lệch với tài liệu, chương và biểu đồ SRS còn thiếu, từ mơ hồ, ô trống, điểm cần xác nhận |
 | Đối chiếu yêu cầu với test | Yêu cầu nào chưa có test, test nào không thuộc yêu cầu nào |
-| Xuất file | Word có mục lục, đánh số chương, danh sách nguồn (có thể bỏ nguồn khi gửi khách); Excel mỗi mục một sheet; PowerPoint mỗi đề mục một slide, Fuku tự xếp chỗ và chọn cỡ chữ; PDF dựng từ LaTeX |
+| Xuất file | Word có bìa hoặc theo file mẫu của công ty, mục lục, đánh số chương, danh sách nguồn (có thể bỏ nguồn khi gửi khách); Excel mỗi mục một sheet; PowerPoint mỗi đề mục một slide, Fuku tự xếp chỗ và chọn cỡ chữ; PDF dựng từ LaTeX |
 | Dựng thử PDF | Ở chế độ chuyên nghiệp, mỗi lần lưu là một lần dựng thử. AI nhận lỗi kèm số dòng để tự sửa, kể cả chữ tràn lề và ký tự thiếu |
 
 **Sẽ làm thêm:** bản mẫu giao diện đơn giản.
@@ -96,9 +96,24 @@ Người dùng thêm skill từ thư mục, từ file .zip, hoặc nhờ AI **h�
 
 ## 5. Trích xuất template
 
-Skill "Học mẫu tài liệu" đã giữ được cấu trúc, tên cột và cách viết của mẫu. Phần dưới đây để giữ luôn **định dạng** của file mẫu: logo, đầu trang, kiểu chữ. Lõi đã có, chưa nối vào ứng dụng.
+Có hai phần, dùng cùng nhau được:
 
-Nguyên tắc: **agent chỉ gán nhãn, code dựng file.** Agent không bao giờ tự viết file Word hay Excel, nên định dạng không bị hỏng.
+- **Cấu trúc và cách viết:** skill "Học mẫu tài liệu" ghi lại các mục, tên cột, cách đánh mã và cách viết của mẫu thành một skill riêng.
+- **Định dạng của file Word:** người dùng đưa file của công ty vào "Bìa và mẫu Word". Fuku giữ bìa, header, footer, kiểu chữ, kiểu bảng và kiểu đánh số, bỏ nội dung cũ, rồi đưa tài liệu của dự án vào.
+
+Phần định dạng làm hoàn toàn bằng code, không cần AI:
+
+| Bước | Việc |
+|---|---|
+| 1. Tìm chỗ nội dung bắt đầu | Bìa, trang ký, lịch sử thay đổi và mục lục được giữ; chương đầu tiên trở đi được thay |
+| 2. Nhận ra chữ thay đổi theo tài liệu | Theo nhãn đứng trước ("Mã tài liệu:", "Document Code"), chỗ trống trong ngoặc (`<Project Name>`), hoặc chữ lớn nhất trên bìa. Tên tìm được một chỗ thì tìm luôn trong header và footer |
+| 3. Đọc kiểu của từng loại chữ | Từng cấp đề mục, chữ thường, danh sách, bảng, chú thích hình, kể cả khi file không dùng style của Word |
+| 4. Ghép | Tài liệu mới mang đúng các kiểu đó; bảng lịch sử thay đổi được điền theo đúng cột của mẫu |
+| 5. Duyệt | Người dùng xem từng trang, bấm vào chữ nhận sai để sửa. Fuku nhớ theo từng file mẫu |
+
+Chỗ đã nhận ra mà chưa có thông tin mới thì hiện nền vàng, để tên của dự án cũ không lọt qua. Chỗ Fuku không nhận ra thì vẫn còn như trong file mẫu, nên bước 5 cho xem đủ các trang đầu trước khi xuất.
+
+Phần dưới đây dành cho mẫu mà từng ô, từng đoạn phải điền đúng chỗ, như biểu mẫu nhiều ô trống. Lõi đã có, chưa nối vào ứng dụng. Nguyên tắc: **agent chỉ gán nhãn, code dựng file.** Agent không bao giờ tự viết file Word hay Excel, nên định dạng không bị hỏng.
 
 | Bước | Ai làm | Việc |
 |---|---|---|
@@ -192,7 +207,7 @@ Mỗi giai đoạn có điều kiện nghiệm thu, không có thời hạn.
 |---|---|---|
 | 0. Loại bỏ rủi ro | Thử engine, template, bộ cài. Còn thiếu: đăng nhập tài khoản thật trên Windows, gán nhãn tài liệu thật | Hai engine chạy trên Windows; 4/5 file mẫu mỗi loại vượt bước tự kiểm |
 | **1. Trò chuyện để tạo tài liệu** (phần mềm đã xong, xem [phase-1.md](phase-1.md)) | Mở dự án, trò chuyện, xem trước, skill và công cụ cho BA/Tester, xuất Word/Excel | Một BA chưa từng dùng tự cài được và làm ra tài liệu mà không cần trợ giúp |
-| 2. Theo đúng mẫu công ty | Xuất theo file Word/Excel mẫu, giữ nguyên định dạng; màn hình duyệt mẫu | File xuất ra được đội chấp nhận mà không phải chỉnh định dạng |
+| 2. Theo đúng mẫu công ty (Word đã xong, Excel đang làm) | Xuất theo file Word/Excel mẫu, giữ nguyên định dạng; màn hình duyệt mẫu | File xuất ra được đội chấp nhận mà không phải chỉnh định dạng |
 | 3. Skill sâu hơn | Các mục "Sẽ làm thêm" ở mục 4, bộ chấm chất lượng cho từng skill | 3–5 BA/Tester dùng cho một dự án thật và muốn dùng tiếp |
 | 4. Phát hành mã nguồn mở | Codex, Antigravity; tự cập nhật; ký số qua [SignPath Foundation](https://signpath.org/terms.html); hướng dẫn viết skill | Người ngoài cài được và đóng góp được skill |
 | 5. Mở rộng | macOS, skill cho PM, kết nối Jira và Confluence | |

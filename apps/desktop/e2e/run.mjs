@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { openApp } from "./driver.mjs";
 import { KEY, startFakeModel } from "./fake-model.mjs";
 import { NEWER, startFakeService, TOKEN } from "./fake-service.mjs";
@@ -1731,6 +1732,73 @@ try {
   await page.find('//summary[contains(., "Dàn ý của Test plan.docx")]');
   await page.find('//aside//h2[contains(., "Chiến lược test")]');
   await picture("outline-written");
+
+  step("give a document a cover, then the file of a company");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.gone("Hoàn tác");
+  await page.type('//input[@aria-label="Tìm file"]', "SRS.docx");
+  await page.clickOn('//main//button[contains(@class, "open")][contains(., "SRS.docx")]');
+  const dress = async () => {
+    await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+    await item("Bìa và mẫu Word");
+  };
+  const choice = (name) => page.clickOn(`//${dialog}//*[@role="radio"][starts-with(normalize-space(.), "${name}")]`);
+  const onPaper = (text) => `//${dialog}//*[@class="sight"]//*[contains(text(), "${text}")]`;
+  const exported = async (name) => {
+    const file = join(folder, name);
+    await page.command("export_document", { folder: project, name: "SRS.docx", version: null, sources: false, file });
+    return readFileSync(file);
+  };
+  const latest = async () => (await page.command("documents", { folder: project })).find(({ name }) => name === "SRS.docx").version;
+  const without = await exported("without cover.docx");
+  const unchanged = await latest();
+  await dress();
+  await choice("Hiện đại");
+  await page.find(onPaper("Đặt lịch khám An Tâm"));
+  await page.type(`//${dialog}//label[contains(., "Mã tài liệu")]//input`, "PK-SRS-01");
+  await page.find(onPaper("PK-SRS-01"));
+  await choice("Lịch sử");
+  await page.click("Thêm dòng đầu tiên");
+  await page.find(onPaper("Tạo mới"));
+  await choice("Trình bày");
+  await choice("BẢN NHÁP");
+  await until('return document.querySelector(".leaf .behind text")?.textContent === "BẢN NHÁP";');
+  await picture("cover");
+  await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
+  await until('return !document.querySelector(".veil")');
+  assert.equal(await latest(), unchanged, "nothing of this stands in the text");
+  assert((await exported("with cover.docx")).length > without.length, "the file has a cover");
+
+  const companyFile = fileURLToPath(new URL("../../../fixtures/srs-use-case.docx", import.meta.url));
+  await page.command("add_template", { folder: project, file: companyFile });
+  await dress();
+  await choice("srs-use-case.docx");
+  await page.find(onPaper("ĐẶT LỊCH KHÁM AN TÂM"));
+  await choice("Thông tin");
+  await page.see("Người duyệt");
+  await picture("company-file");
+  // The user says what a text of the file is.
+  await page.clickOn(`${onPaper("BỆNH VIỆN AN TÂM")}/self::button`);
+  await page.clickOn('//*[@aria-label="Chữ này là gì"]//select/option[@value="text"]');
+  const shownHere = '//*[@aria-label="Chữ này là gì"]//input';
+  await page.type(shownHere, "\uE009a\uE000\uE003");
+  await page.type(shownHere, "PHÒNG KHÁM SAO MAI");
+  await page.find(onPaper("PHÒNG KHÁM SAO MAI"));
+  await picture("company-text");
+  await page.drag({ x: 4, y: 4 }, { x: 4, y: 4 });
+  await until('return document.querySelectorAll(".veil").length === 1');
+  await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
+  await until('return !document.querySelector(".veil")');
+  assert((await exported("company.docx")).includes("word/header1.xml"), "the header of the company is there");
+  await dress();
+  await choice("Không có bìa");
+  await page.gone("PHÒNG KHÁM SAO MAI");
+  await page.clickOn(`//${dialog}//*[@role="radio"][normalize-space(.)="Không"]`);
+  await until('return !document.querySelector(".leaf .behind")');
+  await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
+  await until('return !document.querySelector(".veil")');
+  await page.command("delete_template", { folder: project, name: "srs-use-case.docx" });
+  assert.equal((await exported("without cover again.docx")).length, without.length, "the document has kept its own look");
 
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf", "SRS.pptx", "Báo cáo test.docx"]) {

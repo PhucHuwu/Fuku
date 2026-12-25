@@ -385,7 +385,7 @@ impl Documents {
         let version = |version| Version {
             version,
             origin: origins.remove(&version),
-            changed: fs::metadata(self.file(name, version)).map_or(0, |data| changed(&data)),
+            changed: self.written(name, version),
         };
         self.versions(name).into_iter().map(version).collect()
     }
@@ -421,6 +421,16 @@ impl Documents {
             None => Ok(()),
         };
         done.map_err(|error| format!("Không lưu được trạng thái: {error}"))
+    }
+
+    /// Where everything about a document is kept.
+    pub(crate) fn folder(&self, name: &str) -> PathBuf {
+        self.folder.join(name)
+    }
+
+    /// When a version was saved last, in seconds since 1970.
+    pub(crate) fn written(&self, name: &str, version: u32) -> u64 {
+        fs::metadata(self.file(name, version)).map_or(0, |data| changed(&data))
     }
 
     fn file(&self, name: &str, version: u32) -> PathBuf {

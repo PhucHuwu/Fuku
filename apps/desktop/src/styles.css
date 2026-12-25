@@ -1215,6 +1215,80 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 .basis li .option { width: 100%; padding: 5px 6px; border-radius: calc(7px * var(--round)); }
 .basis li .option:hover { background: var(--hover); }
 .basis li .option small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Pages of Word. They are paper in every theme. */
+.leaves { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 14px; }
+.leaves > div { background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.1), 0 4px 16px rgb(0 0 0 / 0.1); }
+.leaf { position: relative; display: flex; flex-direction: column; color: #000; font-variant-ligatures: none; text-rendering: geometricPrecision; white-space: pre-wrap; overflow-wrap: anywhere; }
+.leaf[data-last] { overflow: hidden; }
+.leaf[data-last] > section { min-height: 0; overflow: hidden; mask-image: linear-gradient(#000 82%, transparent); }
+.leaf > :is(header, section, footer) { position: relative; box-sizing: border-box; }
+.leaf > section { flex: 1; }
+.leaf > footer { display: flex; flex-direction: column; justify-content: flex-end; }
+.leaf .line, .leaf .line > div { position: relative; }
+.leaf .label { display: inline-block; text-indent: 0; }
+.leaf .spread { display: flex; flex-wrap: wrap; }
+.leaf .spread > span { flex: 0 1 0; min-width: fit-content; text-align: start; }
+.leaf .spread > [data-align="right"] { text-align: end; }
+.leaf .dots { flex: 1; min-width: 12pt; margin: 0 2pt 0.3em; border-bottom: 1px dotted #000; }
+.leaf table { border-collapse: collapse; table-layout: fixed; }
+.leaf td { text-align: start; }
+.leaf .thing { position: relative; text-indent: 0; text-align: start; }
+.leaf .thing > img { width: 100%; height: 100%; object-fit: fill; }
+.leaf .boxed { position: absolute; inset: 0; padding: 3.6pt 7.2pt; overflow: hidden; }
+.leaf .frame { position: absolute; pointer-events: none; }
+.leaf .behind { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+.leaf .behind text { fill: #c0c0c0; opacity: 0.5; text-anchor: middle; dominant-baseline: central; }
+.leaf .slot, .leaf .slot:hover:not(:disabled) { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 1px; background: none; font: inherit; line-height: inherit; text-align: inherit; white-space: inherit; color: inherit; cursor: pointer; }
+.leaf .slot[data-state="known"] { box-shadow: 0 var(--hair) 0 rgb(37 99 235 / 0.35); }
+.leaf .slot[data-state="missing"] { background: rgb(245 158 11 / 0.28); box-shadow: 0 0 0 var(--hair) rgb(245 158 11 / 0.28); }
+.leaf .slot:hover:not(:disabled) { background: rgb(37 99 235 / 0.13); box-shadow: 0 0 0 var(--hair) rgb(37 99 235 / 0.13); }
+.leaf .slot[data-chosen] { background: rgb(37 99 235 / 0.2); box-shadow: 0 0 0 var(--hair) rgb(37 99 235 / 0.2); }
+/* The cover of a Word file. */
+.question:has(> .dressing) { width: min(1220px, 100%); }
+.dressing { display: grid; grid-template: minmax(0, 1fr) / 196px 318px minmax(0, 1fr); gap: 20px; height: min(620px, 66vh); }
+.dressing.dropping { outline: 2px solid var(--blue); outline-offset: 6px; border-radius: calc(8px * var(--round)); }
+.dressing h3 { font-size: 12.5px; font-weight: 500; color: var(--soft); }
+.covers { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.covers > .groups { flex: 1; min-height: 0; overflow: auto; align-content: start; margin-right: -8px; padding-right: 8px; }
+.covers h3 { margin: 12px 0 3px 9px; }
+.covers p { margin: 2px 9px; font-size: 13px; }
+.covers .groups button { justify-content: flex-start; min-height: 44px; min-width: 0; padding: 5px 9px; font-weight: 450; text-align: left; }
+.covers .groups > div { display: flex; align-items: center; min-width: 0; }
+.covers .groups > div > button:first-child { flex: 1; min-height: 36px; }
+.covers .groups > div > button:first-child > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.covers .groups > div > .icon { width: 28px; min-height: 28px; padding: 0; justify-content: center; opacity: 0; }
+.covers .groups > div:is(:hover, :focus-within) > .icon { opacity: 1; }
+.covers .groups > div > .danger { flex: none; min-height: 30px; }
+.covers > .quiet { justify-content: flex-start; }
+.mini { flex: none; width: 25px; height: 34px; }
+.told { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.told > .roles { flex: none; align-self: flex-start; }
+.told > p { flex: none; margin: 0; font-size: 13px; }
+.told > :is(.filled, .looks) { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; margin: -3px -10px -3px -3px; padding: 3px 10px 3px 3px; }
+.told > .filled { gap: 7px; }
+.filled > label { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 8px; font-weight: 450; }
+.filled > label > span { color: var(--soft); }
+.filled input { min-height: 32px; padding: 4px 9px; }
+.filled > h3 { margin-top: 9px; }
+.told > .looks { gap: 17px; }
+.looks .field > :is(p, input) { font-weight: 400; }
+.looks .roles { justify-self: start; }
+.emblem { display: flex; align-items: center; gap: 8px; }
+.emblem > img { height: 44px; max-width: 130px; object-fit: contain; padding: 5px; border: 1px solid var(--line); border-radius: calc(7px * var(--round)); background: #fff; }
+.logbook { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.logbook > ul { flex: 0 1 auto; min-height: 0; overflow: auto; align-content: start; gap: 8px; margin-right: -8px; padding-right: 8px; }
+.logbook li { display: grid; grid-template-columns: 58px 94px minmax(0, 1fr) 26px; align-items: center; gap: 2px 4px; padding: 6px 5px 6px 7px; border: 1px solid var(--line); border-radius: calc(9px * var(--round)); }
+.logbook li > :is(.growing, div) { grid-column: 1 / -1; }
+.logbook li > div { display: grid; grid-template-columns: 94px minmax(0, 1fr) minmax(0, 1fr); gap: 4px; }
+.logbook :is(input, select, .growing) { min-height: 28px; padding: 3px 6px; border-color: transparent; background: none; font-size: 13.5px; font-weight: 400; }
+.logbook :is(input, select, .growing):is(:hover, :focus, :focus-within) { border-color: var(--line); }
+.logbook .icon { width: 26px; min-height: 26px; }
+.logbook > .quiet { flex: none; align-self: flex-start; }
+.sight { min-width: 0; overflow: auto; padding: 16px 12px; border-radius: calc(11px * var(--round)); background: light-dark(#e8e9ec, #17181a); }
+.sight > .loading { justify-content: center; height: 100%; }
+.spotted { width: 310px; gap: 11px; padding: 13px; }
+.spotted .field { gap: 5px; }
+.spotted .field > :is(input, select) { font-weight: 400; }
 @media (max-width: 860px) {
   .ordering { grid-template: auto auto minmax(180px, auto) / minmax(0, 1fr); overflow: auto; }
   .makers > .groups { max-height: 150px; }
@@ -1222,4 +1296,6 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
   .drawing { grid-row: 2; }
   .handover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
   .handover h3 { display: none; }
+  .dressing { grid-template: auto auto minmax(320px, auto) / minmax(0, 1fr); overflow: auto; }
+  .covers > .groups { max-height: 130px; }
 }

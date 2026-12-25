@@ -6,7 +6,9 @@ use std::{
     sync::LazyLock,
 };
 
-use fuku_template::{Item, Kind, Outline, Remark, Remarks, Spot, read_outline, read_remarks};
+use fuku_template::{
+    Item, Kind, Outline, Remark, Remarks, Spot, house::begin_of, read_outline, read_remarks,
+};
 use regex::Regex;
 use rust_xlsxwriter::utility::column_number_to_name;
 use serde::{Deserialize, Serialize};
@@ -18,6 +20,7 @@ use crate::{
     comments::{Reader, seen, tokens, written},
     markdown::{self, without_sources},
     pdf_notes,
+    preface::without_front,
     spelled::{Spelled, letters},
 };
 
@@ -116,6 +119,26 @@ pub(crate) fn pieces(outline: &Outline) -> Vec<Piece> {
         }
     }
     found
+}
+
+/// The pieces from where the document begins in a file, and whether something else stands before it, such as the cover
+/// of a company.
+fn content(mut outline: Outline, data: &[u8]) -> (Vec<Piece>, bool) {
+    let begin = begin_of(data);
+    if let Some(begin) = &begin {
+        let items = &mut outline.parts[0].items;
+        let at = items.iter().position(|item| item.id() == begin);
+        items.drain(..at.unwrap_or_default());
+    }
+    (pieces(&outline), begin.is_some())
+}
+
+/// Lines that can stand on the first pages. By their letters.
+fn front_lines(text: &str) -> HashSet<String> {
+    let left = without_front(text);
+    let left: HashSet<&str> = left.lines().collect();
+    let lines = text.lines().filter(|line| !left.contains(line));
+    lines.map(letters).filter(|line| !line.is_empty()).collect()
 }
 
 /// Whether two pieces are the same one, before and after a change.
@@ -589,14 +612,15 @@ impl Project {
             });
         }
         let outline = read_outline(data);
-        let new = outline.as_ref().map(pieces).unwrap_or_default();
+        let new = outline.as_ref().ok().cloned();
+        let (mut new, covered) = new.map_or_else(Default::default, |new| content(new, data));
         let kind = |kind| match kind {
             Kind::Docx => ".docx",
             Kind::Xlsx => ".xlsx",
         };
         let comparable = matches!(&outline, Ok(outline) if name.ends_with(kind(outline.kind)));
         let version = if comparable {
-            Some(self.made_from(name, &new)?)
+            Some(self.made_from(name, &new, covered)?)
         } else if remarks.comments.is_empty() {
             return Err(match outline {
                 Err(error) => error.to_string(),
@@ -612,12 +636,29 @@ impl Project {
         if let Some(version) = version {
             let sources = letters(SOURCES);
             let sources = new.iter().any(|piece| piece.letters == sources);
-            let data = self
-                .documents
-                .export(name, Some(version), &self.files, sources)?;
-            old = pieces(&read_outline(&data).map_err(|error| error.to_string())?);
-            let mut document = self.documents.load(name, Some(version))?;
+            let documents = &self.documents;
+            let data = if covered {
+                self.export(name, Some(version), sources)?
+            } else {
+                documents.export(name, Some(version), &self.files, sources)?
+            };
+            let outline = read_outline(&data).map_err(|error| error.to_string())?;
+            (old, _) = content(outline, &data);
+            let mut document = documents.load(name, Some(version))?;
             document.text = without_sources(&document.text);
+            if covered {
+                // Another cover has places for other facts.
+                let front = front_lines(&document.text);
+                let all = |pieces: &[Piece]| -> HashSet<String> {
+                    pieces.iter().map(|piece| piece.letters.clone()).collect()
+                };
+                let (before, after) = (all(&old), all(&new));
+                let counts = |piece: &Piece, others: &HashSet<String>| {
+                    others.contains(&piece.letters) || !front.contains(&piece.letters)
+                };
+                old.retain(|piece| counts(piece, &after));
+                new.retain(|piece| counts(piece, &before));
+            }
             let lines = lines_of(&document, &self.files);
             heads = lines.iter().map(|line| letters(&line.head)).collect();
         }
@@ -663,8 +704,9 @@ impl Project {
         Ok(found)
     }
 
-    /// The version that has the most in common with a file. The newest one of several.
-    fn made_from(&self, name: &str, pieces: &[Piece]) -> Result<u32> {
+    /// The version that has the most in common with a file. The newest one of several. `covered` says that names,
+    /// facts and the history can stand on a cover instead.
+    fn made_from(&self, name: &str, pieces: &[Piece], covered: bool) -> Result<u32> {
         let cells = pieces.iter().flat_map(|piece| &piece.cells);
         let known: HashSet<String> = cells.map(|cell| letters(cell)).collect();
         let (mut most, mut found) = (0, 0);
@@ -672,6 +714,9 @@ impl Project {
         for version in history.iter().rev().take(MOST_VERSIONS) {
             let mut document = self.documents.load(name, Some(version.version))?;
             document.text = without_sources(&document.text);
+            if covered {
+                document.text = without_front(&document.text);
+            }
             let lines = lines_of(&document, &self.files);
             let cells = lines.iter().flat_map(|line| line.text.split(" | "));
             let cells: HashSet<String> =
@@ -855,6 +900,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::{Chosen, NewFront};
 
     struct Desk {
         project: Arc<Project>,
@@ -884,6 +930,33 @@ mod tests {
             let data = documents.export(&copy, None, &self.project.files, sources);
             self.project.delete_document(&copy).unwrap();
             data.unwrap()
+        }
+
+        /// The same with the cover of the project.
+        fn covered(&self, name: &str, text: &str) -> Vec<u8> {
+            let copy = format!("copy{name}");
+            let Project {
+                documents, files, ..
+            } = &*self.project;
+            documents.save(&copy, text, files).unwrap();
+            let data = self.project.export(&copy, None, false);
+            self.project.delete_document(&copy).unwrap();
+            data.unwrap()
+        }
+
+        fn choose_cover(&self, name: &str, design: &str) {
+            let front = self.project.front(name).unwrap();
+            let new = NewFront {
+                chosen: Chosen {
+                    design: design.into(),
+                    ..front.chosen
+                },
+                everywhere: true,
+                values: front.values,
+                changes: front.changes,
+                ..NewFront::default()
+            };
+            self.project.save_front(name, &new).unwrap();
         }
     }
 
@@ -1052,6 +1125,23 @@ mod tests {
         let refused = |data: &[u8]| desk.project.returned("a.docx", data).unwrap_err();
         assert!(refused(&other).contains("không giống"));
         assert!(refused(&desk.file("a.xlsx", TESTS, false)).contains("khác loại"));
+    }
+
+    #[test]
+    fn a_cover_is_no_part_of_what_comes_back() {
+        let text = "# SRS đặt lịch – Phòng khám\n\n| Thông tin | Nội dung |\n|---|---|\n| Phiên bản | 0.1 |\n| Người lập | Hoa |\n\n\
+            ## Đặt lịch\n\nBệnh nhân đặt lịch trên web, chọn bác sĩ và giờ khám.\n\nMỗi ca khám 20 phút.\n";
+        let desk = desk("a.docx", &[text]);
+        desk.choose_cover("a.docx", "plain");
+        let file = desk.covered("a.docx", &text.replace("20 phút", "30 phút"));
+        // The project can have another cover since, or none.
+        for design in ["plain", "modern", ""] {
+            desk.choose_cover("a.docx", design);
+            let found = desk.project.returned("a.docx", &file).unwrap();
+            let change = ("Mỗi ca khám 20 phút.", "Đổi “20 phút” thành “30 phút”");
+            assert_eq!(notes(&found), [change], "{design}");
+            assert_eq!(found.filled, []);
+        }
     }
 
     #[test]

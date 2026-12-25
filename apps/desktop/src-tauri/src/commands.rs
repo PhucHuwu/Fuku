@@ -1,6 +1,7 @@
 //! What the user interface can ask for. Errors are messages for the user.
 
 use std::{
+    collections::BTreeMap,
     fs,
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -15,9 +16,9 @@ use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, 
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
     Answered, Change, Comment, Confirmed, Conversation, Deck, Deleted, Diagram, Document, Facts,
-    Filled, Found, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message, Outdated, Point,
-    Posed, Program, Questions, Reading, Replies, Returned, Skill, Stage, Tracing, Wishes, whole,
-    write_sample,
+    Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message, NewFront,
+    Outdated, Point, Posed, Program, Questions, Reading, Replies, Returned, Shown, Skill, Stage,
+    Template, Tracing, Wishes, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -838,7 +839,7 @@ pub fn rename_document(desk: OnDesk, folder: PathBuf, name: String, new: String)
 pub fn duplicate_document(desk: OnDesk, folder: PathBuf, name: String) -> Answer<String> {
     let project = desk.project(folder)?;
     desk.take_documents()?;
-    project.documents.duplicate(&name, &project.files)
+    project.duplicate(&name)
 }
 
 /// The same checks that the agent uses, without the agent.
@@ -902,12 +903,77 @@ pub async fn export_document(
     file: PathBuf,
 ) -> Answer {
     let project = desk.project(folder)?;
+    blocking(move || write(&file, &project.export(&name, version, sources)?)).await
+}
+
+/// What the Word file of a document has besides its text.
+#[tauri::command]
+pub async fn front(desk: OnDesk<'_>, folder: PathBuf, name: String) -> Answer<Front> {
+    let project = desk.project(folder)?;
+    blocking(move || project.front(&name)).await
+}
+
+#[derive(Serialize)]
+pub struct ShownView {
+    #[serde(flatten)]
+    shown: Shown,
+    /// As addresses that the web view can show.
+    pictures: BTreeMap<String, String>,
+}
+
+/// The first pages of that file, before anything is saved.
+#[tauri::command]
+pub async fn show_front(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    front: NewFront,
+) -> Answer<ShownView> {
+    let project = desk.project(folder)?;
     blocking(move || {
-        let (documents, files) = (&project.documents, &project.files);
-        let data = documents.export(&name, version, files, sources)?;
-        write(&file, &data)
+        let mut shown = project.show_front(&name, &front)?;
+        let pictures = std::mem::take(&mut shown.front.pictures);
+        let pictures = pictures.into_iter().map(|(part, data)| {
+            let kind = match part.rsplit('.').next().unwrap_or_default() {
+                "jpg" | "jpeg" => "jpeg",
+                "svg" => "svg+xml",
+                kind => kind,
+            };
+            let data = BASE64_STANDARD.encode(data);
+            (part.clone(), format!("data:image/{kind};base64,{data}"))
+        });
+        let pictures = pictures.collect();
+        Ok(ShownView { shown, pictures })
     })
     .await
+}
+
+/// Says whether the document has a new version, because its text names the same facts.
+#[tauri::command]
+pub async fn save_front(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    front: NewFront,
+) -> Answer<bool> {
+    let project = desk.project(folder)?;
+    desk.idle()?;
+    let rewritten = blocking(move || project.save_front(&name, &front)).await?;
+    if rewritten {
+        desk.forget();
+    }
+    Ok(rewritten)
+}
+
+#[tauri::command]
+pub async fn add_template(desk: OnDesk<'_>, folder: PathBuf, file: PathBuf) -> Answer<Template> {
+    let project = desk.project(folder)?;
+    blocking(move || project.add_template(&file)).await
+}
+
+#[tauri::command]
+pub fn delete_template(desk: OnDesk, folder: PathBuf, name: String) -> Answer {
+    desk.project(folder)?.delete_template(&name)
 }
 
 /// What a document has for other programs.

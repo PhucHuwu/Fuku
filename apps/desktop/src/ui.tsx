@@ -316,6 +316,7 @@ const ICONS = {
   compare: GitCompare,
   contents: TableOfContents,
   copy: Copy,
+  cover: BookText,
   duplicate: CopyPlus,
   edit: Pencil,
   download: Download,
@@ -819,6 +820,15 @@ export function Panel({ label, className, face, children }: { label: string; cla
         </Popup>
       )}
     </>
+  );
+}
+
+/** Something small to fill in, next to what it is about. */
+export function Bubble({ label, at, onClose, children }: { label: string; at: DOMRect; onClose: () => void; children: ReactNode }) {
+  return (
+    <Popup label={label} role="dialog" className="menu spotted" place={beside(at)} onClose={onClose}>
+      {children}
+    </Popup>
   );
 }
 
