@@ -1676,6 +1676,7 @@ name = "fuku-workspace"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "calamine",
  "fuku-diagram",
  "fuku-engine",

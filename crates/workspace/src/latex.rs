@@ -5,7 +5,6 @@ use std::{
     fmt::Write as _,
     fs,
     hash::{DefaultHasher, Hash as _, Hasher as _},
-    io::{Cursor, Write as _},
     path::PathBuf,
     sync::{Arc, LazyLock, Mutex, PoisonError},
     time::SystemTime,
@@ -14,11 +13,10 @@ use std::{
 use fuku_diagram::Diagram;
 use fuku_latex::{Latex, Outside, Pdf, Problem, STYLE, Source, escape, main_file, prepare};
 use regex::Regex;
-use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{
     Citation, Files, Result, checks::Line, documents::CITATION, files::whereabouts,
-    markdown::Drawing,
+    markdown::Drawing, packed::packed,
 };
 
 /// What the agent has to know before it writes such a document.
@@ -105,7 +103,6 @@ pub fn read(text: &str, files: &Files) -> Result<Prepared, Vec<Problem>> {
 
 /// A project for another LaTeX program, as a zip file.
 pub fn archive(prepared: &Prepared) -> Result<Vec<u8>> {
-    let failed = |error: std::io::Error| format!("Không tạo được file nén: {error}");
     let Prepared { source, end, .. } = prepared;
     let main = format!("% !TEX program = xelatex\n{}", main_file(source, end));
     let mut files: Vec<(&str, &[u8])> = vec![
@@ -119,14 +116,7 @@ pub fn archive(prepared: &Prepared) -> Result<Vec<u8>> {
             .iter()
             .map(|file| (&file.name[..], &file.data[..])),
     );
-    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, data) in files {
-        zip.start_file(name, SimpleFileOptions::default())
-            .map_err(|error| failed(error.into()))?;
-        zip.write_all(data).map_err(failed)?;
-    }
-    let data = zip.finish().map_err(|error| failed(error.into()))?;
-    Ok(data.into_inner())
+    packed(&files).map_err(|error| format!("Không tạo được file nén: {error}"))
 }
 
 type Made = Result<Arc<Pdf>, Vec<Problem>>;
@@ -569,7 +559,7 @@ mod tests {
         let text = "\\includegraphics{x.png}\\begin{usecase}\nA -> UC01\nUC01: Mượn sách\n\\end{usecase}\n\\begin{flowchart}\n1 -> 2\n1: A\n2: B\n\\end{flowchart}";
         let prepared = read(text, &files).unwrap();
         let data = archive(&prepared).unwrap();
-        let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).unwrap();
         let names: Vec<_> = (0..zip.len())
             .map(|index| zip.by_index(index).unwrap().name().unwrap().to_string())
             .collect();

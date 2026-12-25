@@ -1,6 +1,7 @@
 //! A project folder the user chats about: its files, the documents written from them, and the conversations.
 
 mod agent;
+mod cases;
 mod checks;
 mod columns;
 mod comments;
@@ -8,10 +9,14 @@ mod conversation;
 mod documents;
 mod excel;
 mod files;
+mod handover;
+mod html;
 mod latex;
+mod layout;
 mod markdown;
 mod mind;
 mod open;
+mod packed;
 mod pdf_notes;
 mod pictures;
 mod questions;
@@ -28,13 +33,7 @@ mod trace;
 mod trash;
 mod word;
 
-use std::{
-    io::{self, Cursor, Write as _},
-    path::Path,
-    sync::Arc,
-};
-
-use zip::{ZipWriter, write::SimpleFileOptions};
+use std::{io, path::Path, sync::Arc};
 
 pub use agent::{Chat, Message, Services, User};
 pub use comments::{Comment, Correction};
@@ -48,6 +47,7 @@ pub use documents::{
 pub use files::{Files, Found, whole};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
+pub use handover::{Handed, Holds, Kinds, Process, Program, Wishes};
 pub use mind::{Memory, Mind, Part, Portion};
 pub use open::{Facts, Point};
 pub use questions::{Answered, Asked, Posed, Questions, Replies};
@@ -63,6 +63,7 @@ pub use trash::{Deleted, Kind, Trash};
 pub use word::{Look, Margins};
 
 use latex::Printer;
+use packed::packed;
 
 /// Folder inside the project where Fuku keeps its own files.
 const OWN: &str = ".fuku";
@@ -146,19 +147,14 @@ impl Project {
 
     /// All documents as Word, Excel and PDF files in one zip file, and what is wrong with those that are left out.
     pub fn export_all(&self, sources: bool) -> Result<(Vec<u8>, Vec<String>)> {
-        let failed = |error: &dyn std::fmt::Display| format!("Không tạo được file zip: {error}");
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-        let mut problems = Vec::new();
+        let (mut written, mut problems) = (Vec::new(), Vec::new());
         for name in self.documents.list() {
             match self.documents.export(&name, None, &self.files, sources) {
-                Ok(data) => zip
-                    .start_file(&name[..], SimpleFileOptions::default())
-                    .map_err(|error| failed(&error))
-                    .and_then(|()| zip.write_all(&data).map_err(|error| failed(&error)))?,
+                Ok(data) => written.push((name, data)),
                 Err(problem) => problems.push(format!("{name}: {problem}")),
             }
         }
-        let data = zip.finish().map_err(|error| failed(&error))?.into_inner();
+        let data = packed(&written).map_err(|error| format!("Không tạo được file zip: {error}"))?;
         Ok((data, problems))
     }
 
@@ -194,7 +190,7 @@ mod tests {
     use super::*;
 
     fn unzipped_bytes(data: &[u8], name: &str) -> Vec<u8> {
-        let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).unwrap();
         let mut found = Vec::new();
         let mut file = zip.by_name(name).unwrap();
         file.read_to_end(&mut found).unwrap();
@@ -278,7 +274,7 @@ mod tests {
             assert_eq!(text.contains("notes.txt"), sources);
         }
         let (data, problems) = project.export_all(false).unwrap();
-        let zip = zip::ZipArchive::new(Cursor::new(&data)).unwrap();
+        let zip = zip::ZipArchive::new(std::io::Cursor::new(&data)).unwrap();
         let mut names: Vec<_> = zip.file_names().map(Result::unwrap).collect();
         names.sort_unstable();
         assert_eq!(names, ["a.docx", "b.xlsx"]);
@@ -319,7 +315,7 @@ mod tests {
         let data = project
             .documents
             .export("a.xlsx", None, &project.files, true);
-        let zip = zip::ZipArchive::new(Cursor::new(data.unwrap())).unwrap();
+        let zip = zip::ZipArchive::new(std::io::Cursor::new(data.unwrap())).unwrap();
         assert!(
             zip.file_names()
                 .any(|name| name.unwrap() == "xl/media/image1.png")

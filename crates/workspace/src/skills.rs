@@ -4,15 +4,15 @@
 use std::{
     collections::HashSet,
     fs,
-    io::{Cursor, Read as _, Write as _},
+    io::{Cursor, Read as _},
     path::{Component, Path, PathBuf},
 };
 
 use serde::Serialize;
 use walkdir::WalkDir;
-use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+use zip::ZipArchive;
 
-use crate::Result;
+use crate::{Result, packed::packed};
 
 const MAIN: &str = "SKILL.md";
 const LARGEST: u64 = 20 * 1024 * 1024;
@@ -168,18 +168,15 @@ impl Skills {
         if skill.own {
             for file in std::iter::once(MAIN.to_string()).chain(self.files(id)) {
                 let data = fs::read(self.folder.join(id).join(&file));
-                files.push((file, data.map_err(|error| failed(&error))?));
+                files.push((
+                    format!("{id}/{file}"),
+                    data.map_err(|error| failed(&error))?,
+                ));
             }
         } else if let Some((_, text)) = built_in {
-            files.push((MAIN.into(), text.as_bytes().into()));
+            files.push((format!("{id}/{MAIN}"), text.as_bytes().into()));
         }
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-        for (file, data) in files {
-            zip.start_file(format!("{id}/{file}"), SimpleFileOptions::default())
-                .map_err(|error| failed(&error))?;
-            zip.write_all(&data).map_err(|error| failed(&error))?;
-        }
-        Ok(zip.finish().map_err(|error| failed(&error))?.into_inner())
+        packed(&files).map_err(|error| failed(&error))
     }
 
     pub fn save(&self, title: &str, description: &str, instructions: &str) -> Result<Skill> {

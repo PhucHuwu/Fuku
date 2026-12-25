@@ -15,8 +15,9 @@ use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, 
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
     Answered, Change, Comment, Confirmed, Conversation, Deleted, Diagram, Document, Facts, Filled,
-    Found, Heading, Hit, Kind, Listed, Mention, Message, Outdated, Point, Posed, Questions,
-    Reading, Replies, Returned, Skill, Stage, Tracing, whole, write_sample,
+    Found, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message, Outdated, Point, Posed,
+    Program, Questions, Reading, Replies, Returned, Skill, Stage, Tracing, Wishes, whole,
+    write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -897,6 +898,40 @@ pub async fn export_document(
     .await
 }
 
+/// What a document has for other programs.
+#[tauri::command]
+pub async fn holds(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    version: Option<u32>,
+) -> Answer<Holds> {
+    let project = desk.project(folder)?;
+    blocking(move || project.holds(&name, version)).await
+}
+
+/// Writes a document for another program. Without a file, this only shows what would be in it.
+#[tauri::command]
+pub async fn hand_over(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    version: Option<u32>,
+    program: Program,
+    wishes: Wishes,
+    file: Option<PathBuf>,
+) -> Answer<Handed> {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let handed = project.hand_over(&name, version, program, &wishes)?;
+        if let Some(file) = file {
+            write(&file, &handed.data)?;
+        }
+        Ok(handed)
+    })
+    .await
+}
+
 /// Saves all documents in one zip file. Returns what is wrong with those that are left out.
 #[tauri::command]
 pub async fn export_all(
@@ -1288,13 +1323,15 @@ pub fn open_folder(app: AppHandle, desk: OnDesk, project: Option<PathBuf>) -> An
 
 const LOCKED: &str = "Không ghi được file. Nếu file đang mở trong chương trình khác, hãy đóng lại hoặc lưu với tên khác.";
 
-/// Opens an exported document in Word, Excel or a PDF reader.
+/// Opens an exported document in Word, Excel, a PDF reader or a browser.
 #[tauri::command]
 pub fn open_file(app: AppHandle, file: PathBuf) -> Answer {
     // Nothing else may be started from the user interface.
-    let allowed = file
-        .extension()
-        .is_some_and(|end| end == "docx" || end == "xlsx" || end == "pdf");
+    let allowed = file.extension().is_some_and(|end| {
+        ["docx", "xlsx", "pdf", "html"]
+            .iter()
+            .any(|known| end == *known)
+    });
     if !allowed || !file.is_file() {
         return Err("Không tìm thấy file.".into());
     }

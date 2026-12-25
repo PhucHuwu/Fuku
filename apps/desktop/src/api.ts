@@ -252,6 +252,16 @@ export type Loose = Subject & { test: boolean; missing: string[] };
 
 export type Tracing = { items: Traced[]; loose: Loose[]; tests: number };
 
+/** What a document can be written for. */
+export type Program = "azure_tests" | "testrail" | "xray" | "zephyr" | "steps" | "jira" | "azure_boards" | "gherkin" | "web" | "markdown";
+export type Process = "agile" | "scrum" | "basic" | "cmmi";
+/** What the user has chosen for the file. `ids`: titles begin with the id. `area`: where new tests belong in Azure DevOps. */
+export type Wishes = { area: string; process: Process; kinds: string[]; ids: boolean; vietnamese: boolean; sources: boolean };
+/** What a document has for other programs. `kinds` are those of its ids, `usual` the ones that Fuku would take. */
+export type Holds = { tests: number; criteria: number; kinds: { name: string; count: number; usual: boolean }[] };
+/** A file for another program: its first rows, or how its text starts. */
+export type Handed = { size: number; ending: string; counts: string; rows: string[][]; text: string; remarks: string[] };
+
 export type Deleted = { id: string; kind: "document" | "conversation"; name: string; deleted: number };
 
 export type About = { name: string; role: string; organisation: string; wishes: string };
@@ -389,6 +399,10 @@ export const api = {
   saveDiagram: (kind: string, text: string, file: string) => invoke<void>("save_diagram", { kind, text, file }),
   exportDocument: (folder: string, name: string, version: number | null, sources: boolean, file: string) =>
     invoke<void>("export_document", { folder, name, version, sources, file }),
+  holds: (folder: string, name: string, version: number | null) => invoke<Holds>("holds", { folder, name, version }),
+  /** Writes a document for another program. Without a file, this only shows what would be in it. */
+  handOver: (folder: string, name: string, version: number | null, program: Program, wishes: Wishes, file: string | null = null) =>
+    invoke<Handed>("hand_over", { folder, name, version, program, wishes, file }),
   exportLatex: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_latex", { folder, name, version, file }),
   /** The skills that a project uses. */
   skills: (folder: string | null) => invoke<Skill[]>("skills", { folder }),
