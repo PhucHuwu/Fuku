@@ -9,6 +9,7 @@ use rust_xlsxwriter::{
 use crate::{
     Files, Result,
     columns::{Column, share},
+    grid::{Cell, Grid, Row},
     markdown::{Block, Parsed, Span, parse, plain},
 };
 
@@ -162,16 +163,154 @@ fn cell(text: &str) -> Vec<Span> {
     }]
 }
 
+/// What the texts of all sheets look like.
+struct Looks {
+    text: Format,
+    cell: Format,
+    /// For the names of columns, tables and groups, but without a color.
+    name: Format,
+}
+
+fn shaded(format: &Format, row: &Row) -> Format {
+    match row.shade() {
+        Some(color) => format.clone().set_background_color(Color::RGB(color)),
+        None => format.clone(),
+    }
+}
+
+/// A sheet that is written from above.
+struct Page<'a> {
+    sheet: &'a mut Worksheet,
+    looks: &'a Looks,
+    /// The next empty row.
+    row: u32,
+    /// The rows that the widths of the columns come from.
+    cells: Vec<Vec<String>>,
+}
+
+impl Page<'_> {
+    /// `alone` tells that the sheet has no other table, so that its names can stay in sight and filter it.
+    fn table(&mut self, grid: &Grid, alone: bool) -> std::result::Result<(), XlsxError> {
+        let first = self.row;
+        let last = grid.width.saturating_sub(1) as u16;
+        let mut names = None;
+        // The groups around a row, with the numbers of their first rows.
+        let mut open: Vec<(usize, u32)> = Vec::new();
+        for row in &grid.rows {
+            let look = shaded(&self.looks.name, row);
+            match row {
+                Row::Title(name) if last > 0 => {
+                    let (row, name) = (self.row, plain(name));
+                    self.sheet.merge_range(row, 0, row, last, &name, &look)?;
+                }
+                Row::Title(name) => {
+                    write_cell(self.sheet, self.row, 0, &plain(name), &look)?;
+                }
+                Row::Group(level, name) => {
+                    self.close(&mut open, *level)?;
+                    open.push((*level, self.row + 1));
+                    self.group(*level, &plain(name), last, &look)?;
+                }
+                Row::Head(cells) | Row::Cells(cells) => {
+                    let named = matches!(row, Row::Head(_));
+                    if named {
+                        names = Some(self.row);
+                    }
+                    let look = if named { &look } else { &self.looks.cell };
+                    let cells: Vec<String> = cells.iter().map(|cell| plain(cell)).collect();
+                    for (column, text) in cells.iter().enumerate() {
+                        write_cell(self.sheet, self.row, column as u16, text, look)?;
+                    }
+                    self.cells.push(cells);
+                }
+            }
+            self.row += 1;
+        }
+        self.close(&mut open, 0)?;
+        if let Some(names) = names.filter(|names| alone && names + 1 < self.row) {
+            self.sheet
+                .set_freeze_panes(names + 1, 0)?
+                .set_repeat_rows(first, names)?
+                .autofilter(names, 0, self.row - 1, last)?;
+        }
+        self.row += 1;
+        Ok(())
+    }
+
+    /// Its name runs over the cells beside it. They are not joined, as Excel sorts and filters no such rows.
+    fn group(
+        &mut self,
+        level: usize,
+        name: &str,
+        last: u16,
+        look: &Format,
+    ) -> std::result::Result<(), XlsxError> {
+        for column in 0..=last {
+            let mut look = look
+                .clone()
+                .unset_text_wrap()
+                .set_align(FormatAlign::Left)
+                .set_indent(level as u8);
+            if column > 0 {
+                look = look.set_border_left(FormatBorder::None);
+            }
+            if column < last {
+                look = look.set_border_right(FormatBorder::None);
+            }
+            if column == 0 {
+                self.sheet
+                    .write_string_with_format(self.row, column, name, &look)?;
+            } else {
+                self.sheet.write_blank(self.row, column, &look)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Ends the groups that cannot go around one of this level. Their rows can be folded away.
+    fn close(
+        &mut self,
+        open: &mut Vec<(usize, u32)>,
+        level: usize,
+    ) -> std::result::Result<(), XlsxError> {
+        while let Some((_, first)) = open.pop_if(|(other, _)| *other >= level) {
+            if first < self.row {
+                self.sheet.group_rows(first, self.row - 1)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn write(&mut self, block: &Block) -> std::result::Result<(), XlsxError> {
+        let look = self.looks.text.clone().unset_text_wrap();
+        for line in lines(block) {
+            self.sheet
+                .write_string_with_format(self.row, 0, line, &look)?;
+            self.row += 1;
+        }
+        Ok(())
+    }
+}
+
+/// The same steps as rows of texts.
+fn step_rows(head: &[Cell], start: u64, items: &[Vec<Block>]) -> Vec<Vec<Cell>> {
+    let row = |(item, step): (&Vec<Block>, u64)| {
+        let texts: Vec<String> = item.iter().flat_map(lines).collect();
+        vec![cell(&step.to_string()), cell(&texts.join("\n"))]
+    };
+    let rows = items.iter().zip(start..).map(row);
+    std::iter::once(head.to_vec()).chain(rows).collect()
+}
+
 fn build(
     sheets: &[(String, Vec<Block>)],
     files: &Files,
 ) -> std::result::Result<Workbook, XlsxError> {
-    let (base, body) = (base(), body());
-    let head = body
-        .clone()
-        .set_bold()
-        .set_background_color(Color::RGB(0xEE_F0_F3))
-        .set_align(FormatAlign::VerticalCenter);
+    let looks = Looks {
+        text: base(),
+        cell: body(),
+        name: body().set_bold().set_align(FormatAlign::VerticalCenter),
+    };
     let mut book = Workbook::new();
     let mut names = Vec::new();
     for (title, blocks) in sheets {
@@ -180,35 +319,24 @@ fn build(
         sheet
             .set_landscape()
             .set_paper_size(9)
-            .set_print_fit_to_pages(1, 0);
-        let mut row = 0;
-        let mut texts: Vec<Vec<String>> = Vec::new();
-        let tables = blocks
-            .iter()
-            .filter(|block| matches!(block, Block::Table(_)))
-            .count();
+            .set_print_fit_to_pages(1, 0)
+            .group_symbols_above(true);
+        let mut page = Page {
+            sheet,
+            looks: &looks,
+            row: 0,
+            cells: Vec::new(),
+        };
+        let is_table = |block: &&Block| matches!(block, Block::Table(_) | Block::Steps { .. });
+        let alone = blocks.iter().filter(is_table).count() == 1;
         for block in blocks {
             match block {
-                Block::Table(rows) => {
-                    let first = row;
-                    for (index, cells) in rows.iter().enumerate() {
-                        let cells: Vec<String> = cells.iter().map(|cell| plain(cell)).collect();
-                        for (column, text) in cells.iter().enumerate() {
-                            let format = if index == 0 { &head } else { &body };
-                            write_cell(sheet, row, column as u16, text, format)?;
-                        }
-                        texts.push(cells);
-                        row += 1;
-                    }
-                    if tables == 1 && rows.len() > 1 {
-                        sheet.set_freeze_panes(first + 1, 0)?;
-                        let last = rows[0].len().saturating_sub(1) as u16;
-                        sheet.autofilter(first, 0, row - 1, last)?;
-                    }
-                    row += 1;
+                Block::Table(rows) => page.table(&Grid::of(rows), alone)?,
+                Block::Steps { head, start, items } => {
+                    page.table(&Grid::of(&step_rows(head, *start, items)), alone)?;
                 }
                 Block::Diagram((kind, text)) if Diagram::parse(kind, text).is_ok() => {
-                    row += insert(sheet, row, kind, text)? + 1;
+                    page.row += insert(page.sheet, page.row, kind, text)? + 1;
                 }
                 Block::Picture { path, text } if files.picture(path).is_ok() => {
                     let (_, data) = files.picture(path).map_err(XlsxError::ParameterError)?;
@@ -218,24 +346,14 @@ fn build(
                     let image = image
                         .set_scale_to_size(width, height, true)
                         .set_alt_text(text);
-                    sheet.insert_image(row, 0, &image)?;
-                    row += (height / f64::from(ROW)).ceil() as u32 + 1;
+                    page.sheet.insert_image(page.row, 0, &image)?;
+                    page.row += (height / f64::from(ROW)).ceil() as u32 + 1;
                 }
-                block => {
-                    for line in lines(block) {
-                        sheet.write_string_with_format(
-                            row,
-                            0,
-                            line,
-                            &base.clone().unset_text_wrap(),
-                        )?;
-                        row += 1;
-                    }
-                }
+                block => page.write(block)?,
             }
         }
-        for (column, width) in columns(&texts).into_iter().enumerate() {
-            sheet.set_column_width(column as u16, width)?;
+        for (column, width) in columns(&page.cells).into_iter().enumerate() {
+            page.sheet.set_column_width(column as u16, width)?;
         }
     }
     Ok(book)
@@ -322,22 +440,34 @@ fn lines(block: &Block) -> Vec<String> {
         Block::Code(text) | Block::Diagram((_, text)) => text.lines().map(Into::into).collect(),
         Block::Picture { text, .. } => vec![text.clone()],
         Block::Quote(blocks) => blocks.iter().flat_map(lines).collect(),
-        Block::List { start, items } => {
-            let mut all = Vec::new();
-            for (index, item) in items.iter().enumerate() {
-                let mark = start.map_or("- ".into(), |start| format!("{}. ", start + index as u64));
-                for (index, line) in item.iter().flat_map(lines).enumerate() {
-                    all.push(if index == 0 {
-                        format!("{mark}{line}")
-                    } else {
-                        format!("   {line}")
-                    });
-                }
-            }
-            all
+        Block::Steps { start, items, .. } => numbered(Some(*start), items),
+        Block::List { start, items } => numbered(*start, items),
+        // Only those inside of others come here.
+        Block::Table(rows) => {
+            let row = |row: &Vec<Cell>| {
+                let cells = row.iter().map(|cell| plain(cell).replace('\n', " "));
+                cells.collect::<Vec<_>>().join(" | ")
+            };
+            rows.iter().map(row).collect()
         }
-        Block::Heading(..) | Block::Table(_) | Block::Contents | Block::PageBreak => Vec::new(),
+        Block::Heading(_, spans) => vec![plain(spans)],
+        Block::Contents | Block::PageBreak => Vec::new(),
     }
+}
+
+fn numbered(start: Option<u64>, items: &[Vec<Block>]) -> Vec<String> {
+    let mut all = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let mark = start.map_or("- ".into(), |start| format!("{}. ", start + index as u64));
+        for (index, line) in item.iter().flat_map(lines).enumerate() {
+            all.push(if index == 0 {
+                format!("{mark}{line}")
+            } else {
+                format!("   {line}")
+            });
+        }
+    }
+    all
 }
 
 /// Excel allows 31 characters, not these ones, and no name twice.
@@ -398,6 +528,68 @@ mod tests {
         assert!(widths[1] < WIDEST && widths[3] > WIDEST, "{widths:?}");
         assert!(widths.iter().sum::<f64>() <= 2.0 * WIDEST + widths[0] + widths[2] + 1.0);
         assert!(columns(&[]).is_empty());
+    }
+
+    /// The parts of the first sheet and the look of its cells.
+    fn sheet_of(text: &str) -> (String, String) {
+        let folder = tempfile::tempdir().unwrap();
+        let data = write(text, &Files::open(folder.path()).unwrap()).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).unwrap();
+        let mut part = |name: &str| {
+            let mut text = String::new();
+            let mut part = zip.by_name(name).unwrap();
+            std::io::Read::read_to_string(&mut part, &mut text).unwrap();
+            text
+        };
+        (part("xl/worksheets/sheet1.xml"), part("xl/styles.xml"))
+    }
+
+    #[test]
+    fn groups_can_be_folded_and_the_names_stay_in_sight() {
+        let (sheet, styles) = sheet_of(
+            "# Đăng ký\n\n| Màn hình đăng ký | | |\n|---|---|---|\n| **Mã** | **Mục đích** | **Kết quả** |\n| ## Giao diện |\n| ### Email |\n| TC_01 | Bỏ trống | Báo lỗi |\n| TC_02 | Sai dạng | Báo lỗi |\n| ### Nút Lưu |\n| TC_03 | Bấm | Lưu |\n| ## Bảo mật |\n| TC_04 | Mã script | Hiện như chữ |\n",
+        );
+        assert!(sheet.contains(r#"<mergeCell ref="A1:C1"/>"#), "{sheet}");
+        assert!(sheet.contains(r#"topLeftCell="A3""#), "{sheet}");
+        assert!(sheet.contains(r#"<autoFilter ref="A2:C10"/>"#), "{sheet}");
+        assert!(sheet.contains(r#"summaryBelow="0""#), "{sheet}");
+        // How deep every row lies, from the first one on.
+        let rows = sheet.split("<row ").skip(1);
+        let level = |row: &str| {
+            let tag = row.split('>').next().unwrap();
+            let level = tag.split_once(r#"outlineLevel=""#);
+            level.map_or(0, |(_, rest)| rest[..1].parse().unwrap())
+        };
+        let levels: Vec<usize> = rows.map(level).collect();
+        assert_eq!(levels, [0, 0, 0, 1, 2, 2, 1, 2, 0, 1]);
+        for color in ["FFDDE1E7", "FFEEF0F3", "FFDCE6F2", "FFE8EFF7"] {
+            assert!(styles.contains(color), "{color}: {styles}");
+        }
+        // A sheet with two tables has nothing that could filter both.
+        let table = "| Mã | Tên |\n|---|---|\n| 1 | A |\n";
+        let (sheet, _) = sheet_of(&format!("# A\n\n{table}\n{table}"));
+        assert!(!sheet.contains("autoFilter") && !sheet.contains("<pane"));
+    }
+
+    #[test]
+    fn steps_become_rows_with_all_of_their_text() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let text = "# Luồng\n\n| STT | Xử lý |\n|---|---|\n\n1. Tìm lịch\n\n   ```sql\n   SELECT 1\n   ```\n\n   - Không có: báo lỗi\n\n   | Mã | Ý nghĩa |\n   |---|---|\n   | 01 | Trùng |\n2. Lưu\n";
+        let data = write(text, &files).unwrap();
+        let rows = crate::reading::read("a.xlsx", &data).unwrap().passages;
+        let texts: Vec<_> = rows.iter().map(|row| &row.text[..]).collect();
+        let first = "1 | Tìm lịch SELECT 1 - Không có: báo lỗi Mã | Ý nghĩa 01 | Trùng";
+        assert_eq!(texts[0], "STT | Xử lý");
+        assert_eq!(
+            texts[1]
+                .split([' ', '\n', '⏎'])
+                .filter(|word| !word.is_empty())
+                .collect::<Vec<_>>()
+                .join(" "),
+            first
+        );
+        assert_eq!(texts[2], "2 | Lưu");
     }
 
     #[test]

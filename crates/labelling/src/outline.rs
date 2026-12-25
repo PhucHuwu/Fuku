@@ -250,15 +250,11 @@ mod tests {
         };
         let cell = |column: &str| {
             let id = format!("s1!{column}{number}");
-            Cell {
-                items: vec![paragraph(id.clone())],
-                id,
-                columns: 1,
-                rows: 1,
-            }
+            Cell::new(id.clone(), vec![paragraph(id)])
         };
         Item::Row(Row {
             id: format!("s1!{number}"),
+            level: 0,
             cells: vec![cell("A"), cell("B")],
         })
     }

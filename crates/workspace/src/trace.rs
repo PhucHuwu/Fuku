@@ -215,6 +215,9 @@ fn parts(lines: &[Line]) -> Vec<Part> {
                 ..Part::default()
             };
             part.add(line);
+            let groups = ID.find_iter(&line.group).map(|id| id.as_str());
+            let groups = groups.filter(|other| *other != id);
+            part.named.extend(groups.map(Into::into));
             let section = &parts[around].id;
             if !section.is_empty() && section != id {
                 part.named.insert(section.clone());
@@ -440,9 +443,9 @@ fn owners(reads: &[Read]) -> BTreeMap<&str, Place> {
 
 /// The lines of a file, one for each passage. Those that start with an id, such as `UC01: Đặt lịch`, tell what it is,
 /// although the file does not say that they are headings.
-fn lines_in(reading: &Reading, markdown: bool) -> Vec<Line> {
+pub(crate) fn lines_in(reading: &Reading, markdown: bool) -> Vec<Line> {
     static STATED: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^[\s\d.)]*([\w.-]+)\s*[:–—-]\s").unwrap());
+        LazyLock::new(|| Regex::new(r"^[\s\d.)*•–-]*([\w.-]+)\s*[:.–—-]\s").unwrap());
     let mut lines = from_reading(reading);
     for line in &mut lines {
         if markdown {
@@ -1070,7 +1073,7 @@ mod tests {
             rows,
             [
                 "Mã | Tên | Tài liệu | Test case.xlsx | Số test | Tình trạng",
-                "BR01 | Mỗi ca 20 phút | SRS.docx | 0",
+                "BR01 | Mỗi ca 20 phút | SRS.docx |  | 0",
                 "UC01 | Đặt lịch | SRS.docx | TC_01 | 1 | Đã có test",
                 "UC02 | Hủy lịch | SRS.docx | TC_02 | 1 | Cần xem lại",
                 "Mã | Chỗ cần xem lại | Trong tài liệu | Trước | Nay",
@@ -1153,7 +1156,7 @@ mod tests {
     #[test]
     fn requirements_can_stand_in_a_file_of_the_project() {
         let sample = Sample::new();
-        let file = "Yêu cầu của khách\n1. UC01: Đặt lịch\nChọn ca rồi xác nhận theo UTF-8.\nUC02 - Hủy lịch\n";
+        let file = "Yêu cầu của khách\n1. UC01: Đặt lịch\nChọn ca rồi xác nhận theo UTF-8.\n- UC02. Hủy lịch\n";
         std::fs::write(sample.folder.path().join("Yêu cầu.txt"), file).unwrap();
         let tests = TESTS.replace("Có mã", "Có mã [[Yêu cầu.txt:2]]");
         // The tests are sorted by requirements, which does not make them the place of these.
@@ -1177,6 +1180,8 @@ mod tests {
             tracing.items.iter().map(|item| item.about.place).collect()
         };
         assert_eq!(places(&sample.project.tracing()), [Some(2), Some(4)]);
+        let covered = sample.project.trace("Yêu cầu.txt", "Test case.xlsx");
+        assert!(covered.unwrap().contains("UC02"));
         // Once Fuku has written them down, their changes can be followed.
         sample.save("SRS.docx", &SRS.replace("BR01", "R1"), 4);
         assert_eq!(found("SRS.docx").lines().count(), 2);

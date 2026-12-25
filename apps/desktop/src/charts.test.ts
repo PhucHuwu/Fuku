@@ -43,6 +43,17 @@ test("cells are read without marks and sources", () => {
   expect(tableIn("| A |\n| B |", 1, 2)).toBeNull();
 });
 
+test("only rows with cells count, not the names of the table and of groups", () => {
+  const { head, rows } = table(lines("| Kết quả | |", "|---|---|", "| **Module** | **Pass** |", "| # Đợt 1 | |", "| A | 12 |", "| ## Bổ sung |", "| B | 7 |"));
+  expect(head).toEqual(["Module", "Pass"]);
+  expect(rows).toEqual([
+    ["A", "12"],
+    ["B", "7"],
+  ]);
+  // The first column of a comparison has no name.
+  expect(table(lines("| | Bản cũ |", "|---|---|", "| **Tổng** | **3** |")).rows).toEqual([["Tổng", "3"]]);
+});
+
 test("figures are read as the whole column writes them", () => {
   expect(figures("1.250", "980", "2.100")).toEqual([1250, 980, 2100]);
   expect(figures("1,250", "980", "2,100")).toEqual([1250, 980, 2100]);

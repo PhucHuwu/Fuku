@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Files, Result,
     columns::{Column, share},
+    grid::{Cell, Grid, Row},
     layout::{Frame, is_caption, is_numbered_caption, is_signature, signed},
     markdown::{Block, Parsed, Span, parse, plain},
     packed::packed,
@@ -35,6 +36,8 @@ const NARROWEST: f64 = 700.0;
 const MARGIN: f64 = 240.0;
 /// Longer ones, such as paths of files, may break. In characters.
 const LONGEST_WORD: usize = 20;
+/// Room for `TC_LOGIN_001`, but not for `SMS_WELCOME_TEMPLATE` where there is little of it.
+const WIDEST_NAME: f64 = 2400.0;
 /// Tallest picture in points, so that its heading and caption fit on the same page.
 const TALLEST: f32 = 600.0;
 /// The same as a part of the room for text on a page.
@@ -43,6 +46,8 @@ const TALLEST_PART: f32 = 0.84;
 const TALLEST_PICTURE: f32 = 380.0;
 /// Pixels for every unit of a drawing, enough for sharp prints.
 const SHARPNESS: f32 = 3.0;
+/// How much further in than the group around it the name of a group stands.
+const DEEPER: usize = 170;
 /// Empty lines to sign on.
 const SIGNATURE_LINES: usize = 3;
 const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
@@ -157,6 +162,7 @@ fn scale(font: &str, size: f64) -> f64 {
 }
 
 /// The room for the text of a document.
+#[derive(Clone, Copy)]
 struct Space {
     /// In twentieths of a point.
     width: usize,
@@ -170,7 +176,7 @@ struct Space {
 
 pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
     let look = look.checked();
-    compose(text, files, &look, &look.space())
+    compose(text, files, &look, look.space())
 }
 
 /// The same for the pages of another file. Only the first ones are needed to show how it looks.
@@ -194,10 +200,10 @@ pub(crate) fn content(
             ..look.space()
         },
     };
-    compose(text, files, &look, &space)
+    compose(text, files, &look, space)
 }
 
-fn compose(text: &str, files: &Files, look: &Look, space: &Space) -> Result<Vec<u8>> {
+fn compose(text: &str, files: &Files, look: &Look, space: Space) -> Result<Vec<u8>> {
     let Parsed {
         mut blocks,
         sources,
@@ -233,6 +239,7 @@ fn compose(text: &str, files: &Files, look: &Look, space: &Space) -> Result<Vec<
         pictures: Vec::new(),
         files,
         space,
+        cell: false,
         xml: String::new(),
     };
     writer.headings = blocks
@@ -364,9 +371,14 @@ struct Writer<'a> {
     /// End of the file name, and the content.
     pictures: Vec<(&'static str, Vec<u8>)>,
     files: &'a Files,
-    space: &'a Space,
+    space: Space,
+    /// Whether this is the text of a cell, which is smaller than that of a page.
+    cell: bool,
     xml: String,
 }
+
+/// How the text of cells looks.
+const IN_CELL: &str = r#"<w:pStyle w:val="TableText"/>"#;
 
 impl Writer<'_> {
     fn blocks(&mut self, blocks: &[Block], indent: usize) {
@@ -389,11 +401,18 @@ impl Writer<'_> {
                 }
                 // Signatures do not stand on a page of their own.
                 (_, Block::Paragraph(spans)) if signs => {
-                    self.paragraph(&format!("<w:keepNext/>{}", left(indent)), spans);
+                    self.paragraph(&self.text(true, indent), spans);
                 }
                 _ => self.block(block, indent),
             }
         }
+    }
+
+    /// What a paragraph of text is written with. `next` keeps it on the page of the one below.
+    fn text(&self, next: bool, indent: usize) -> String {
+        let style = if self.cell { IN_CELL } else { "" };
+        let next = if next { "<w:keepNext/>" } else { "" };
+        format!("{style}{next}{}", left(indent))
     }
 
     /// A drawing in the size of a page at most. Text that cannot be drawn stays text.
@@ -452,6 +471,16 @@ impl Writer<'_> {
 
     fn block(&mut self, block: &Block, indent: usize) {
         match block {
+            // Neither chapters nor pages begin in a cell.
+            Block::Heading(_, spans) if self.cell => {
+                let bold = |span: &Span| Span {
+                    bold: true,
+                    ..span.clone()
+                };
+                let spans: Vec<Span> = spans.iter().map(bold).collect();
+                self.paragraph(&self.text(true, indent), &spans);
+            }
+            Block::Contents | Block::PageBreak if self.cell => {}
             Block::Heading(level, spans) if *level <= self.shift => {
                 self.paragraph(r#"<w:pStyle w:val="Title"/>"#, spans)
             }
@@ -473,8 +502,7 @@ impl Writer<'_> {
             Block::Paragraph(spans) => {
                 // A line in bold introduces what follows it.
                 let label = !spans.is_empty() && spans.iter().all(|span| span.bold);
-                let next = if label { "<w:keepNext/>" } else { "" };
-                self.paragraph(&format!("{next}{}", left(indent)), spans);
+                self.paragraph(&self.text(label, indent), spans);
             }
             Block::List { start, items } => {
                 let list = start.map_or(1, |start| {
@@ -487,6 +515,7 @@ impl Writer<'_> {
             }
             Block::Table(rows) if signed(rows) => self.signatures(rows),
             Block::Table(rows) => self.table(rows),
+            Block::Steps { head, start, items } => self.steps(head, *start, items),
             Block::Code(text) => {
                 let span = Span {
                     text: text.clone(),
@@ -506,8 +535,13 @@ impl Writer<'_> {
 
     fn item(&mut self, blocks: &[Block], list: usize, indent: usize) {
         let level = indent.min(8);
+        let style = if self.cell {
+            IN_CELL
+        } else {
+            r#"<w:pStyle w:val="ListParagraph"/>"#
+        };
         let mark = format!(
-            r#"<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{list}"/></w:numPr>"#
+            r#"{style}<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{list}"/></w:numPr>"#
         );
         let mut rest = blocks;
         if let Some((Block::Paragraph(spans), others)) = blocks.split_first() {
@@ -569,57 +603,116 @@ impl Writer<'_> {
             .push_str(r#"</w:tbl><w:p><w:pPr><w:pStyle w:val="TableText"/></w:pPr></w:p>"#);
     }
 
-    fn table(&mut self, rows: &[Vec<Vec<Span>>]) {
-        let page = self.space.width;
-        let widths = widths(rows, page, self.space.scale);
-        self.xml
-            .push_str(r#"<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/>"#);
+    fn table(&mut self, rows: &[Vec<Cell>]) {
+        let grid = Grid::of(rows);
+        let widths = widths(&grid, self.space.width, self.space.scale);
+        self.open_table(&widths);
+        let tops = grid.rows.iter().take_while(|row| row.on_top()).count();
+        for (index, row) in grid.rows.iter().enumerate() {
+            // The start of a table stays on one page, together with the heading above it, and so does that of a group.
+            let starts = index <= tops || matches!(row, Row::Group(..));
+            self.row(row, &widths, starts && index + 1 < grid.rows.len());
+        }
+        self.close_table();
+    }
+
+    fn open_table(&mut self, widths: &[usize]) {
         let _ = write!(
             self.xml,
-            r#"<w:tblW w:w="{page}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>"#
+            r#"<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="{}" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>"#,
+            self.space.width
         );
-        for width in &widths {
+        for width in widths {
             let _ = write!(self.xml, r#"<w:gridCol w:w="{width}"/>"#);
         }
         self.xml.push_str("</w:tblGrid>");
-        for (index, row) in rows.iter().enumerate() {
-            let head = index == 0;
-            self.xml.push_str(if head {
-                "<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>"
-            } else {
-                "<w:tr><w:trPr><w:cantSplit/></w:trPr>"
+    }
+
+    /// Word joins tables that follow each other directly.
+    fn close_table(&mut self) {
+        let _ = write!(self.xml, "</w:tbl><w:p><w:pPr>{IN_CELL}</w:pPr></w:p>");
+    }
+
+    /// `next` keeps the row on the page of the one below.
+    fn row(&mut self, row: &Row, widths: &[usize], next: bool) {
+        let top = if row.on_top() { "<w:tblHeader/>" } else { "" };
+        let _ = write!(self.xml, "<w:tr><w:trPr><w:cantSplit/>{top}</w:trPr>");
+        let next = if next { "<w:keepNext/>" } else { "" };
+        let shade = row.shade().map_or(String::new(), |color| {
+            format!(r#"<w:shd w:val="clear" w:color="auto" w:fill="{color:06X}"/>"#)
+        });
+        let bold = !matches!(row, Row::Cells(_));
+        let mut cell = |width: usize, span: &str, further: &str, words: &[Span]| {
+            let _ = write!(
+                self.xml,
+                r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{span}{shade}</w:tcPr>"#
+            );
+            let words = words.iter().map(|span| Span {
+                bold: span.bold || bold,
+                ..span.clone()
             });
-            // The start of a table stays on one page, together with the heading above it.
-            let style = if index < 2 && index + 1 < rows.len() {
-                r#"<w:pStyle w:val="TableText"/><w:keepNext/>"#
-            } else {
-                r#"<w:pStyle w:val="TableText"/>"#
-            };
-            for (width, cell) in widths.iter().zip(row) {
-                let _ = write!(
-                    self.xml,
-                    r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>"#
-                );
-                if head {
-                    self.xml
-                        .push_str(r#"<w:shd w:val="clear" w:color="auto" w:fill="EEF0F3"/>"#);
-                }
-                self.xml.push_str("</w:tcPr>");
-                let cell: Vec<Span> = cell
-                    .iter()
-                    .map(|span| Span {
-                        bold: span.bold || head,
-                        ..span.clone()
-                    })
-                    .collect();
-                self.paragraph(style, &cell);
-                self.xml.push_str("</w:tc>");
+            let words: Vec<Span> = words.collect();
+            self.paragraph(&format!("{IN_CELL}{next}{further}"), &words);
+            self.xml.push_str("</w:tc>");
+        };
+        let all = format!(r#"<w:gridSpan w:val="{}"/>"#, widths.len());
+        match row {
+            Row::Title(name) => cell(widths.iter().sum(), &all, "", name),
+            Row::Group(level, name) => {
+                let further = match level * DEEPER {
+                    0 => String::new(),
+                    left => format!(r#"<w:ind w:left="{left}"/>"#),
+                };
+                cell(widths.iter().sum(), &all, &further, name);
             }
-            self.xml.push_str("</w:tr>");
+            Row::Head(cells) | Row::Cells(cells) => {
+                for (width, words) in widths.iter().zip(*cells) {
+                    cell(*width, "", "", words);
+                }
+            }
         }
-        // Word joins tables that follow each other directly.
-        self.xml
-            .push_str(r#"</w:tbl><w:p><w:pPr><w:pStyle w:val="TableText"/></w:pPr></w:p>"#);
+        self.xml.push_str("</w:tr>");
+    }
+
+    /// A row for every step. A long one goes on on the next page.
+    fn steps(&mut self, head: &[Cell], start: u64, items: &[Vec<Block>]) {
+        let page = self.space.width;
+        let last = (start + items.len() as u64).to_string();
+        let texts = [plain(&head[0]), last];
+        let number = texts.iter().map(|text| line_width(text));
+        let number = number.fold(NARROWEST, f64::max) * self.space.scale;
+        let number = (number as usize).min(page / 4);
+        let widths = [number, page - number];
+        self.open_table(&widths);
+        self.row(&Row::Head(head), &widths, true);
+        let outside = (self.space, self.cell);
+        for (item, step) in items.iter().zip(start..) {
+            let [number, rest] = widths;
+            let _ = write!(
+                self.xml,
+                r#"<w:tr><w:tc><w:tcPr><w:tcW w:w="{number}" w:type="dxa"/></w:tcPr>"#
+            );
+            let words = Span {
+                text: step.to_string(),
+                ..Span::default()
+            };
+            self.paragraph(&format!(r#"{IN_CELL}<w:jc w:val="center"/>"#), &[words]);
+            let _ = write!(
+                self.xml,
+                r#"</w:tc><w:tc><w:tcPr><w:tcW w:w="{rest}" w:type="dxa"/></w:tcPr>"#
+            );
+            self.space.width = rest.saturating_sub(MARGIN as usize);
+            self.cell = true;
+            let before = self.xml.len();
+            self.blocks(item, 0);
+            // A cell without a paragraph is none for Word.
+            if self.xml.len() == before {
+                self.paragraph(IN_CELL, &[]);
+            }
+            (self.space, self.cell) = outside;
+            self.xml.push_str("</w:tc></w:tr>");
+        }
+        self.close_table();
     }
 
     /// Word fills in the page numbers when it updates the field. Until then the entries are links.
@@ -716,10 +809,9 @@ pub(crate) fn escape(text: &str) -> String {
 
 /// Every column has room for its longest word, such as `TC_LOGIN_001`. What is left goes where it makes the table
 /// lowest, so that a column of ids does not take half the page.
-fn widths(rows: &[Vec<Vec<Span>>], page: usize, scale: f64) -> Vec<usize> {
-    let count = rows.first().map_or(0, Vec::len).max(1);
+fn widths(grid: &Grid, page: usize, scale: f64) -> Vec<usize> {
     let column = |column: usize| {
-        let texts = rows.iter().filter_map(|row| row.get(column));
+        let texts = grid.cells().filter_map(|row| row.get(column));
         let texts: Vec<String> = texts.map(|cell| plain(cell)).collect();
         let words = texts.iter().flat_map(|text| text.split_whitespace());
         let words = words.filter(|word| word.chars().count() <= LONGEST_WORD);
@@ -733,15 +825,23 @@ fn widths(rows: &[Vec<Vec<Span>>], page: usize, scale: f64) -> Vec<usize> {
             cells,
         }
     };
-    let mut columns: Vec<Column> = (0..count).map(column).collect();
+    let mut columns: Vec<Column> = (0..grid.width.max(1)).map(column).collect();
     let whole = page as f64;
     let page = whole / scale;
-    let needed: f64 = columns.iter().map(|column| column.width).sum();
+    let sum = |columns: &[Column]| columns.iter().map(|column| column.width).sum::<f64>();
+    let mut needed = sum(&columns);
+    // Rather break a long name than leave no room for the sentences beside it.
+    if page - needed < page / 5.0 {
+        for column in &mut columns {
+            column.width = column.width.min(WIDEST_NAME);
+        }
+        needed = sum(&columns);
+    }
     if needed < page {
         share(&mut columns, page - needed, 100.0, MARGIN);
     }
     // The table is as wide as the page, whether the words need less or more than that.
-    let total: f64 = columns.iter().map(|column| column.width).sum();
+    let total = sum(&columns);
     let part = |column: &Column| (column.width / total * whole) as usize;
     columns.iter().map(part).collect()
 }
@@ -992,15 +1092,99 @@ mod tests {
                 cell(&long),
             ],
         ];
-        let found = widths(&rows, 9354, 1.0);
+        let found = widths(&Grid::of(&rows), 9354, 1.0);
         // What the id needs and hardly more, and the long texts share the rest.
         let needed = line_width("TC_DANGNHAP_001") as usize;
         assert!((needed..needed + 100).contains(&found[0]), "{found:?}");
         assert!(found[1..].iter().all(|width| *width > 2000), "{found:?}");
         // Too many words that do not fit share the page.
         let row = vec![cell("TC_DANGNHAP_001"); 12];
-        let found = widths(&[row], 9354, 1.0);
+        let found = widths(&Grid::of(&[row]), 9354, 1.0);
         assert!(found.iter().sum::<usize>() <= 9354, "{found:?}");
+        // A long name leaves room for the sentences beside it.
+        let head = [
+            "STT",
+            "Nội dung",
+            "Đề xuất",
+            "Ảnh hưởng tới",
+            "Người trả lời",
+        ];
+        let ask = "Số điện thoại trùng hồ sơ cũ chưa có tài khoản thì xử lý thế nào?";
+        let row = [
+            "1",
+            ask,
+            "Có, cột terms_accepted_at",
+            "SMS_WELCOME_TEMPLATE",
+            "Phòng khám",
+        ];
+        let rows = [head.map(cell).to_vec(), row.map(cell).to_vec()];
+        let found = widths(&Grid::of(&rows), 9354, 1.0);
+        assert!(found[1] > 2000, "{found:?}");
+    }
+
+    fn document_of(text: &str) -> String {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let data = write(text, &files, &Look::default()).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).unwrap();
+        let mut document = String::new();
+        let mut part = zip.by_name("word/document.xml").unwrap();
+        part.read_to_string(&mut document).unwrap();
+        document
+    }
+
+    #[test]
+    fn names_of_groups_and_tables_take_a_whole_row() {
+        let document = document_of(
+            "| Request body | | |\n|---|---|---|\n| **STT** | **Trường** | **Kiểu** |\n| ## Người dùng |\n| ### Email |\n| 1 | email | String |\n",
+        );
+        let rows: Vec<&str> = document.split("<w:tr>").skip(1).collect();
+        let [title, head, group, deeper, cells] = rows[..] else {
+            panic!("{document}")
+        };
+        for row in [title, group, deeper] {
+            assert!(row.contains(r#"<w:gridSpan w:val="3"/>"#), "{row}");
+            assert_eq!(row.matches("<w:tc>").count(), 1, "{row}");
+        }
+        for row in [title, head] {
+            assert!(row.contains("<w:tblHeader/>"), "{row}");
+        }
+        assert!(
+            !group.contains("<w:tblHeader/>") && !group.contains('#'),
+            "{group}"
+        );
+        assert!(deeper.contains(r#"<w:ind w:left="170"/>"#), "{deeper}");
+        assert!(group.contains("<w:keepNext/>") && deeper.contains("<w:keepNext/>"));
+        assert_eq!(cells.matches("<w:tc>").count(), 3);
+        assert!(
+            !cells.contains("w:shd") && !cells.contains("<w:b/>"),
+            "{cells}"
+        );
+    }
+
+    #[test]
+    fn a_step_can_hold_everything_that_a_page_can() {
+        let document = document_of(
+            "| STT | Xử lý |\n|---|---|\n\n1. **Tìm lịch**\n\n   ```sql\n   SELECT 1\n   ```\n\n   - Không có: báo lỗi\n\n   | Trường | Kiểu |\n   |---|---|\n   | id | Số |\n2. ## Lưu\n",
+        );
+        let body = document.split_once("<w:tbl>").unwrap().1;
+        // The table inside of the first step is written before the second one begins.
+        assert_eq!(body.matches("<w:tbl>").count(), 1, "{body}");
+        let (first, second) = body.split_once(">2</w:t>").unwrap();
+        assert!(first.contains("SELECT 1") && first.contains("Không có: báo lỗi"));
+        assert!(first.contains(r#"<w:numId w:val="1"/>"#), "{first}");
+        assert_eq!(first.matches("</w:tbl>").count(), 1);
+        // A heading in a cell is no chapter.
+        assert!(!second.contains("Heading"), "{second}");
+        // The room for the inner table is that of its cell.
+        let widths: Vec<usize> = body
+            .split(r#"<w:tblW w:w=""#)
+            .skip(1)
+            .map(|rest| rest.split('"').next().unwrap().parse().unwrap())
+            .collect();
+        assert!(widths[1] < widths[0], "{widths:?}");
+        // Cells end with a paragraph.
+        assert!(!document.contains("</w:tbl></w:tc>"));
     }
 
     #[test]

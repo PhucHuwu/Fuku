@@ -45,6 +45,31 @@ fn table(rows: &[&[&str]]) -> String {
     format!("<w:tbl><w:tblPr/><w:tblGrid/>{rows}</w:tbl>")
 }
 
+/// A row as Word writes it: every cell with its colour, how many columns it covers and what is in it.
+fn row(on_top: bool, cells: &[(&str, usize, &str)]) -> String {
+    let cell = |(color, span, inside): &(&str, usize, &str)| {
+        let span = match span {
+            1 => String::new(),
+            span => format!(r#"<w:gridSpan w:val="{span}"/>"#),
+        };
+        let shade = match *color {
+            "" => String::new(),
+            color => format!(r#"<w:shd w:val="clear" w:color="auto" w:fill="{color}"/>"#),
+        };
+        format!("<w:tc><w:tcPr>{span}{shade}</w:tcPr>{inside}</w:tc>")
+    };
+    let cells: String = cells.iter().map(cell).collect();
+    let top = if on_top { "<w:tblHeader/>" } else { "" };
+    format!("<w:tr><w:trPr>{top}</w:trPr>{cells}</w:tr>")
+}
+
+fn grid(rows: &[String]) -> String {
+    format!(
+        r#"<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/></w:tblPr><w:tblGrid/>{}</w:tbl>"#,
+        rows.concat()
+    )
+}
+
 /// Gives all pages a header.
 fn with_header(file: &[u8], inside: &str) -> Vec<u8> {
     let word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -222,6 +247,74 @@ fn a_form_says_in_brackets_what_belongs_there() {
         [Some(Role::Code)],
         "the user sees what nobody has said yet"
     );
+}
+
+#[test]
+fn names_of_tables_and_groups_take_the_colours_of_the_file() {
+    let bold =
+        |text: &str| format!(r#"<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>{text}</w:t></w:r></w:p>"#);
+    let small = |text: &str| styled("TableText", text);
+    let form = file(&format!(
+        "{}{}",
+        heading("Đăng ký"),
+        grid(&[
+            row(false, &[("F8CBAD", 2, &bold("Request body"))]),
+            row(
+                false,
+                &[("9DC3E6", 1, &bold("Tên")), ("9DC3E6", 1, &bold("Kiểu"))]
+            ),
+            row(false, &[("", 1, &line("email")), ("", 1, &line("String"))]),
+        ])
+    ));
+    let point = r#"<w:p><w:pPr><w:pStyle w:val="TableText"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Báo lỗi</w:t></w:r></w:p>"#;
+    let inner = grid(&[
+        row(true, &[("EEF0F3", 1, &small("Mã"))]),
+        row(false, &[("", 1, &small("01"))]),
+    ]);
+    let step = format!(
+        "{}{point}{}{inner}<w:p/>",
+        small("Tìm"),
+        styled("Code", "SELECT 1")
+    );
+    let content = file(&format!(
+        "{}{}",
+        heading("Đặt lịch"),
+        grid(&[
+            row(true, &[("DDE1E7", 2, &small("Đầu vào"))]),
+            row(
+                true,
+                &[("EEF0F3", 1, &small("STT")), ("EEF0F3", 1, &small("Xử lý"))]
+            ),
+            row(false, &[("DCE6F2", 2, &small("Người dùng"))]),
+            row(false, &[("E8EFF7", 2, &small("Liên hệ"))]),
+            row(false, &[("", 1, &small("1")), ("", 1, &step)]),
+        ])
+    ));
+    let written = open(&form).write(&content, &library()).unwrap();
+    let xml = part(&written, "word/document.xml");
+    let rows: Vec<&str> = xml.split("<w:tr>").skip(1).collect();
+    let fills = |row: &str| -> Vec<String> {
+        let found = row.split(r#"w:fill=""#).skip(1);
+        found.map(|rest| rest[..6].to_string()).collect()
+    };
+    assert_eq!(fills(rows[0]), ["F8CBAD"], "{}", rows[0]);
+    assert_eq!(fills(rows[1]), ["9DC3E6", "9DC3E6"]);
+    // As light as they were, but blue like the names of the columns.
+    let light = |color: &str| {
+        let part = |at: usize| u32::from_str_radix(&color[at..at + 2], 16).unwrap();
+        (part(0), part(4))
+    };
+    let (group, deeper) = (&fills(rows[2])[0], &fills(rows[3])[0]);
+    assert_eq!((light(group).0, light(deeper).0), (0xDC, 0xE8));
+    assert!(light(group).1 > 0xF0, "{group}");
+    // What stands in a step keeps its kind, and the table in it looks like the others.
+    let step = rows[4..].concat();
+    assert!(
+        step.contains("<w:numPr>") && step.contains("SELECT 1"),
+        "{step}"
+    );
+    assert_eq!(fills(rows[5]), ["9DC3E6"], "{step}");
+    assert!(xml.contains("Đặt lịch") && !xml.contains("Request body"));
 }
 
 #[test]

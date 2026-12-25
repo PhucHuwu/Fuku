@@ -1,6 +1,6 @@
 //! Splits an Excel file into items with ids: sheets are s1, s2..., rows s1!5 and cells s1!B5.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{
     clean::merged,
@@ -49,7 +49,11 @@ impl XlsxFile {
             }
             lines.extend(read_rows(&workbook, sheet, &id));
             notes.extend(note(&mut workbook, sheet, &id)?);
-            items.push(Item::Table(Table { id, rows: lines }));
+            items.push(Item::Table(Table {
+                id,
+                rows: lines,
+                hidden: sheet.hidden,
+            }));
         }
         let outline = Outline {
             kind: Kind::Xlsx,
@@ -75,7 +79,10 @@ pub fn place_of(id: &str) -> (usize, &str) {
 fn read_rows(workbook: &Workbook, sheet: &Sheet, id: &str) -> Vec<Item> {
     let dom = &workbook.package.dom;
     let mut lines: Vec<(u32, Vec<(u32, Paragraph)>)> = Vec::new();
+    let mut levels = HashMap::new();
     for (row, line) in rows(dom, sheet.root) {
+        let level = dom.attr(line, "outlineLevel");
+        levels.insert(row, level.and_then(|level| level.parse().ok()).unwrap_or(0));
         let filled = cells(dom, line).into_iter().filter_map(|(column, cell)| {
             let paragraph = read_cell(workbook, cell)?;
             Some((column, paragraph))
@@ -91,13 +98,16 @@ fn read_rows(workbook: &Workbook, sheet: &Sheet, id: &str) -> Vec<Item> {
         .filter(|&column| column <= WIDEST_TABLE)
         .max()
         .unwrap_or_default();
-    let sizes: HashMap<(u32, u32), (u32, u32)> = merged(dom, sheet.root)
-        .into_iter()
-        .filter_map(|area| {
-            let ((left, right), (top, bottom)) = (area.columns?, area.rows?);
-            Some(((left, top), (right - left + 1, bottom - top + 1)))
-        })
-        .collect();
+    let mut sizes: HashMap<(u32, u32), (u32, u32)> = HashMap::new();
+    let mut covered = HashSet::new();
+    let bottom = lines.last().map_or(0, |&(row, _)| row);
+    for area in merged(dom, sheet.root) {
+        let (Some((left, right)), Some((top, end))) = (area.columns, area.rows) else {
+            continue;
+        };
+        sizes.insert((left, top), (right - left + 1, end - top + 1));
+        covered.extend((top + 1..=end.min(bottom)).map(|row| (left, row)));
+    }
     let row_item = |row: u32, filled: Vec<(u32, Paragraph)>| {
         let last = filled.last().map_or(0, |&(column, _)| column);
         let mut filled: HashMap<u32, Paragraph> = filled.into_iter().collect();
@@ -109,12 +119,14 @@ fn read_rows(workbook: &Workbook, sheet: &Sheet, id: &str) -> Vec<Item> {
             Cell {
                 columns,
                 rows,
+                covered: covered.contains(&(column, row)),
                 ..Cell::new(id, vec![Item::Paragraph(paragraph)])
             }
         });
         Item::Row(Row {
             id: format!("{id}!{row}"),
             cells: cells.collect(),
+            level: levels.get(&row).copied().unwrap_or(0),
         })
     };
     let mut out = Vec::new();
@@ -160,6 +172,7 @@ fn read_cell(workbook: &Workbook, cell: Node) -> Option<Paragraph> {
         look: words.join(", "),
         bold,
         fixed: formula.is_some().then_some(Fixed::Formula),
+        pending: formula.is_some() && dom.child(cell, "v").is_none(),
         formula,
         format: is_number.then_some(look.format),
         ..Paragraph::default()

@@ -38,6 +38,8 @@ th, td {
 }
 th { background: #eef0f3; }
 .many table { min-width: 74rem; font-size: 0.88em; }
+.numbered :is(th, td):first-child { width: 3rem; min-width: 0; text-align: center; }
+.numbered td > pre { margin: 0.5em 0; }
 .signatures th, .signatures td { border: 0; background: none; text-align: center; }
 .signatures td { padding-bottom: 5rem; }
 figure { margin: 1.4em 0; text-align: center; }

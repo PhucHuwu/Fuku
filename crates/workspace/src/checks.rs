@@ -11,10 +11,13 @@ use fuku_diagram::{
 use regex::Regex;
 
 use crate::{
-    Document, Files, Now, Outdated, Project, Reading, Result, Source,
+    Document, Files, Now, Outdated, Passage, Project, Reading, Result, Source,
     documents::SLIDES,
+    grid::{Grid, Row},
     latex,
     markdown::{Block, Drawing, Parsed, parse, plain},
+    reading::SAME,
+    trace::lines_in,
 };
 
 /// Ids such as UC01, NFR-02 or TC_LOGIN_001.
@@ -66,6 +69,7 @@ const PARTS: [(&str, &[&str]); 14] = [
 ];
 
 /// One heading, table row or paragraph.
+#[derive(Default)]
 pub(crate) struct Line {
     pub text: String,
     /// Depth of a heading, from 1. Nothing else has any.
@@ -74,10 +78,14 @@ pub(crate) struct Line {
     pub item: bool,
     /// Number of the table it belongs to.
     pub table: Option<usize>,
-    /// The first row of that table, when it is known.
+    /// The names of the columns of that table, when they are known.
     pub head: String,
+    /// The names of the groups of rows around it.
+    pub group: String,
 }
 
+/// Columns that only count the rows.
+const COUNTS: [&str; 6] = ["stt", "tt", "số tt", "#", "no", "no."];
 /// Columns for others to fill in, or for remarks.
 const OPTIONAL: [&str; 4] = ["trả lời", "đáp án", "đề xuất", "ghi chú"];
 
@@ -87,7 +95,7 @@ impl Line {
     }
 
     /// A row with an empty cell that should have something in it.
-    fn lacks_something(&self) -> bool {
+    pub(crate) fn lacks_something(&self) -> bool {
         let optional = |name: &str| {
             !name.starts_with("người") && OPTIONAL.iter().any(|word| name.contains(word))
         };
@@ -106,9 +114,8 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
             found.push(Line {
                 text,
                 level,
-                item: false,
                 table,
-                head: String::new(),
+                ..Line::default()
             })
         };
         match block {
@@ -116,20 +123,31 @@ fn lines(blocks: &[Block], tables: &mut usize, found: &mut Vec<Line>) {
             Block::Paragraph(spans) => add(plain(spans), 0, None),
             Block::Table(rows) => {
                 *tables += 1;
-                let mut rows = rows.iter().map(|row| {
-                    let cells: Vec<_> = row.iter().map(|cell| plain(cell)).collect();
-                    cells.join(" | ")
-                });
-                let head = rows.next().unwrap_or_default();
-                found.extend(rows.map(|text| Line {
-                    text,
-                    level: 0,
-                    item: false,
-                    table: Some(*tables),
-                    head: head.clone(),
-                }));
+                let grid = Grid::of(rows);
+                let head = grid.head().map(|names| Row::Head(names).text());
+                let mut around = grid
+                    .grouped()
+                    .into_iter()
+                    .map(|(names, _)| names.join(" > "));
+                for row in &grid.rows {
+                    let text = row.text();
+                    found.push(match row {
+                        Row::Head(_) => continue,
+                        Row::Title(_) | Row::Group(..) => Line {
+                            text,
+                            ..Line::default()
+                        },
+                        Row::Cells(_) => Line {
+                            text,
+                            table: Some(*tables),
+                            head: head.clone().unwrap_or_default(),
+                            group: around.next().unwrap_or_default(),
+                            ..Line::default()
+                        },
+                    });
+                }
             }
-            Block::List { items, .. } => {
+            Block::List { items, .. } | Block::Steps { items, .. } => {
                 let start = found.len();
                 for item in items {
                     lines(item, tables, found);
@@ -160,26 +178,68 @@ pub(crate) fn lines_of(document: &Document, files: &Files) -> Vec<Line> {
 
 /// One line for each passage.
 pub(crate) fn from_reading(reading: &Reading) -> Vec<Line> {
-    let mut lines: Vec<Line> = Vec::new();
-    let (mut tables, mut head, mut place) = (0, None::<&String>, None);
+    let mut lines = Vec::new();
+    let (mut tables, mut head) = (0, None::<String>);
+    let mut groups: Vec<(u8, &str)> = Vec::new();
+    let mut above: Vec<String> = Vec::new();
+    let mut last: Option<&Passage> = None;
     for passage in &reading.passages {
-        let row = passage.text.contains(" | ");
-        if !row || place != passage.place.as_ref() {
-            head = None;
-        }
-        place = passage.place.as_ref();
-        lines.push(Line {
-            text: passage.text.clone(),
-            level: usize::from(passage.heading),
-            item: false,
-            table: None,
-            head: head.cloned().unwrap_or_default(),
+        let text = &passage.text[..];
+        let name = match passage.row {
+            Some(_) => (passage.level > 0).then_some(text),
+            None if reading.lines => None,
+            None => text
+                .strip_prefix("| ")
+                .and_then(|text| text.strip_suffix(" |"))
+                .filter(|text| !text.contains(" | ")),
+        };
+        let row = name.is_none() && text.contains(" | ");
+        let goes_on = last.is_some_and(|last| {
+            // An empty row can end a table in a sheet. Anything else ends one in a text.
+            let next = passage.row.zip(last.row).map(|(row, last)| row <= last + 1);
+            last.place == passage.place && (row || name.is_some() || next == Some(true))
         });
-        if row {
-            tables += usize::from(head.is_none());
-            head = head.or(Some(&passage.text));
-            lines.last_mut().expect("it was just added").table = Some(tables);
+        if passage.head || !goes_on {
+            head = None;
+            groups.clear();
+            above.clear();
         }
+        last = Some(passage);
+        if let Some(name) = name {
+            groups.retain(|(outer, _)| *outer < passage.level);
+            groups.push((passage.level, name.lines().next().unwrap_or(name)));
+        }
+        if !row {
+            lines.push(Line {
+                text: name.unwrap_or(text).into(),
+                level: if name.is_some() {
+                    0
+                } else {
+                    passage.level.into()
+                },
+                ..Line::default()
+            });
+            continue;
+        }
+        let mut cells: Vec<String> = text.split(" | ").map(Into::into).collect();
+        // A row that begins with a merged cell goes on with what stands above.
+        let own = cells.iter().position(|cell| cell != SAME);
+        for (cell, above) in cells.iter_mut().zip(&above).skip(own.unwrap_or(0)) {
+            if cell == SAME {
+                cell.clone_from(above);
+            }
+        }
+        tables += usize::from(head.is_none());
+        let names: Vec<&str> = groups.iter().map(|(_, name)| *name).collect();
+        lines.push(Line {
+            text: cells.join(" | "),
+            table: Some(tables),
+            head: head.clone().unwrap_or_default(),
+            group: names.join(" > "),
+            ..Line::default()
+        });
+        head.get_or_insert_with(|| text.into());
+        above = cells;
     }
     lines
 }
@@ -190,7 +250,9 @@ impl Project {
         if let Ok(document) = self.documents.load(name, None) {
             return Ok(lines_of(&document, &self.files));
         }
-        self.files.read(name).map(|reading| from_reading(&reading))
+        let markdown = name.to_lowercase().ends_with(".md");
+        let reading = self.files.read(name)?;
+        Ok(lines_in(&reading, markdown))
     }
 
     /// What is wrong with a document.
@@ -219,7 +281,7 @@ impl Project {
             undefined(&lines),
         );
         let text = self.documents.load(name, None);
-        let drawings = text.map(|document| document.diagrams());
+        let drawings = text.as_ref().map(|document| document.diagrams());
         let drawings = drawings.unwrap_or_default();
         section("Sơ đồ cần xem lại", compare(&drawings, &lines));
         if specification(name) {
@@ -232,7 +294,9 @@ impl Project {
         if !slides {
             section("Từ mơ hồ, khó test", vague(&lines));
         }
-        let empty = lines.iter().filter(|line| line.lacks_something());
+        // Files of others have columns that are not for this check.
+        let own = text.is_ok();
+        let empty = lines.iter().filter(|line| own && line.lacks_something());
         section(
             "Dòng bảng có ô trống",
             empty.map(|line| short(&line.text)).collect(),
@@ -267,7 +331,9 @@ impl Project {
             .filter(|line| line.table.is_some())
             .filter_map(|line| {
                 let id = defined(line).filter(|id| !known.contains(id))?;
-                let used = ID.find_iter(&line.text).map(|found| found.as_str());
+                // The name of a group can tell what all of its tests are for.
+                let used = ID.find_iter(&line.text).chain(ID.find_iter(&line.group));
+                let used = used.map(|found| found.as_str());
                 Some((id, used.filter(|id| known.contains(id)).collect()))
             })
             .collect();
@@ -338,9 +404,20 @@ impl Project {
 pub(crate) fn defined(line: &Line) -> Option<&str> {
     let found = ID.find(&line.text)?;
     let before = &line.text[..found.start()];
+    let words = |text: &str| text.chars().any(char::is_alphabetic);
     let fits = if line.heading() {
-        !before.chars().any(char::is_alphabetic)
+        !words(before)
     } else {
+        let counted = || {
+            let headers = line.headers();
+            headers
+                .first()
+                .is_some_and(|name| COUNTS.contains(&name.trim()))
+        };
+        let before = match before.split_once(" | ") {
+            Some((number, before)) if !words(number) && counted() => before,
+            _ => before,
+        };
         line.table.is_some() && !before.contains(" | ") && before.trim().is_empty()
     };
     fits.then_some(found.as_str())

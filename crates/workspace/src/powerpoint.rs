@@ -7,6 +7,7 @@ use fuku_diagram::Diagram;
 
 use crate::{
     Files, Look, Result,
+    grid::{Cell, Grid, Row},
     markdown::{Block, Span, plain},
     packed::packed,
     slides::{
@@ -461,29 +462,45 @@ impl Sheet {
             emu(CELL.1)
         );
         let none = |side: &str| format!(r#"<a:{side} w="0"><a:noFill/></a:{side}>"#);
-        for (index, (row, height)) in rows.iter().zip(&part.heights).enumerate() {
-            let head = index == 0;
+        let count = part.widths.len();
+        for (row, height) in Grid::of(rows).rows.iter().zip(&part.heights) {
             let _ = write!(self.xml, r#"<a:tr h="{}">"#, emu(*height));
-            for cell in 0..part.widths.len() {
+            let (words, level): (&[Cell], usize) = match row {
+                Row::Head(cells) | Row::Cells(cells) => (cells, 0),
+                Row::Title(name) => (std::slice::from_ref(name), 0),
+                Row::Group(level, name) => (std::slice::from_ref(name), *level),
+            };
+            let whole = matches!(row, Row::Title(_) | Row::Group(..)) && count > 1;
+            let fill = match row {
+                Row::Title(_) | Row::Head(_) => color("tx2"),
+                Row::Group(..) => color("bg2"),
+                Row::Cells(_) => "<a:noFill/>".into(),
+            };
+            let further = match emu(level as f32 * part.size) {
+                0 => String::new(),
+                left => format!(r#"<a:pPr marL="{left}" indent="0"/>"#),
+            };
+            for cell in 0..count {
                 let mut text = Text::new(part.size);
-                text.bold = head;
-                text.color = if head { "bg1" } else { "" };
+                text.bold = !matches!(row, Row::Cells(_));
+                text.color = if row.on_top() { "bg1" } else { "" };
                 let empty = Vec::new();
-                let text = text.paragraph(row.get(cell).unwrap_or(&empty), "");
-                let line = if head {
+                let text = text.paragraph(words.get(cell).unwrap_or(&empty), &further);
+                let line = if row.on_top() {
                     none("lnB")
                 } else {
                     r#"<a:lnB w="9525"><a:solidFill><a:srgbClr val="D4D4D8"/></a:solidFill></a:lnB>"#
                         .into()
                 };
-                let fill = if head {
-                    color("tx2")
-                } else {
-                    "<a:noFill/>".into()
+                // The cells below a name that goes over all columns are there, but nobody sees them.
+                let span = match cell {
+                    0 if whole => format!(r#" gridSpan="{count}""#),
+                    _ if whole => r#" hMerge="1""#.into(),
+                    _ => String::new(),
                 };
                 let _ = write!(
                     self.xml,
-                    r#"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr {edges} anchor="ctr">{}{}{}{line}{fill}</a:tcPr></a:tc>"#,
+                    r#"<a:tc{span}><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr {edges} anchor="ctr">{}{}{}{line}{fill}</a:tcPr></a:tc>"#,
                     text.xml(),
                     none("lnL"),
                     none("lnR"),
@@ -600,7 +617,12 @@ impl Text {
                     self.push(spans, &plain_text, size);
                     (self.bold, self.color) = before;
                 }
-                Block::List { start, items } => {
+                Block::List { .. } | Block::Steps { .. } => {
+                    let (start, items) = match block {
+                        Block::List { start, items } => (*start, items),
+                        Block::Steps { start, items, .. } => (Some(*start), items),
+                        _ => continue,
+                    };
                     let left = emu(step * (depth + 1) as f32);
                     let mut from = start.unwrap_or(1);
                     for (item, number) in items.iter().zip(from..) {
@@ -656,10 +678,9 @@ impl Text {
                     self.push(&[span], &plain_text, self.size * CODE);
                 }
                 Block::Table(rows) => {
-                    for row in rows {
-                        let cells: Vec<String> = row.iter().map(|cell| plain(cell)).collect();
+                    for row in Grid::of(rows).rows {
                         let span = Span {
-                            text: cells.join(" – "),
+                            text: row.text().replace(" | ", " – "),
                             ..Span::default()
                         };
                         self.push(&[span], &plain_text, self.size);

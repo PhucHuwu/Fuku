@@ -7,7 +7,7 @@ mod body;
 mod changes;
 mod dates;
 mod looks;
-mod numbers;
+pub(in crate::docx) mod numbers;
 mod pages;
 mod places;
 mod roles;

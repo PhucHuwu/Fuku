@@ -1,6 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Component, createContext, isValidElement, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -34,6 +34,7 @@ import {
   Ellipsis,
   EyeOff,
   File,
+  DraftingCompass,
   FileCode,
   FileDown,
   GripVertical,
@@ -100,6 +101,7 @@ import {
   Laptop,
   TextQuote,
   Undo2,
+  UnfoldVertical,
   Shapes,
   BriefcaseBusiness,
   Braces,
@@ -171,7 +173,9 @@ import {
 import { Diagram, DIAGRAMS, Drawable } from "./Diagram";
 import { api } from "./api";
 import { isDrawable, tableIn } from "./charts";
-import { citationOf, documentMarks, fileName, fold, isSigned, kindOf, withPictures, type Citation } from "./logic";
+import { REVEAL } from "./find";
+import { fold as foldRows, groupsAround, groupsOf, hasGroups, isSigned, isSteps, tableRows } from "./grid";
+import { citationOf, documentMarks, fileName, fold, kindOf, withPictures, type Citation } from "./logic";
 import { linesAt } from "./marks";
 
 export function Problem({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
@@ -373,6 +377,7 @@ const ICONS = {
   undo: Undo2,
   history: HistoryIcon,
   shrink: FoldVertical,
+  unfold: UnfoldVertical,
   wait: Hourglass,
   warning: TriangleAlert,
   word: FileText,
@@ -396,6 +401,7 @@ const SKILL_ICONS: Record<string, LucideIcon> = {
   "process-description": Workflow,
   "state-diagram": Route,
   "change-impact": GitCompare,
+  "solution-design": DraftingCompass,
   "code-to-spec": FileCode,
   "review-requirements": SearchCheck,
   "review-document": MessageSquareQuote,
@@ -507,26 +513,60 @@ type Cite = (citation: Citation) => void;
 /** The text that something on the screen was made from. */
 const Source = createContext("");
 
+type TableProps = { first: number; last: number; kind: "signed" | "numbered" | undefined; grouped: boolean; children: ReactNode };
+
 /** A table. One with figures, days or levels can become a picture where the user may change the document. */
-function Table({ first, last, signed, children }: { first: number; last: number; signed: boolean; children: ReactNode }) {
+function Table({ first, last, kind, grouped, children }: TableProps) {
   const { onTable } = useContext(Drawable);
   const source = useContext(Source);
   const box = useRef<HTMLDivElement>(null);
-  const able = useMemo(() => Boolean(onTable) && isDrawable(tableIn(source, first, last)), [Boolean(onTable), source, first, last]);
-  const table = (
+  const table = useRef<HTMLTableElement>(null);
+  const able = useMemo(() => Boolean(onTable) && !kind && isDrawable(tableIn(source, first, last)), [Boolean(onTable), kind, source, first, last]);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  // The rows are drawn elsewhere.
+  useLayoutEffect(() => {
+    if (grouped) foldRows(table.current!, folded);
+  });
+  // What the user is brought to may lie in a folded group. With buttons above it, the table is another element.
+  useEffect(() => {
+    const shown = table.current!;
+    const open = ({ target }: Event) => {
+      const around = groupsAround(shown, target as Node);
+      flushSync(() => setFolded((folded) => (around.some((group) => folded.has(group)) ? new Set([...folded].filter((one) => !around.includes(one))) : folded)));
+    };
+    shown.addEventListener(REVEAL, open);
+    return () => shown.removeEventListener(REVEAL, open);
+  }, [able, grouped]);
+  const press = ({ target }: React.MouseEvent) => {
+    const button = (target as Element).closest(".fold");
+    if (!button) return;
+    const own = groupsAround(table.current!, button).at(-1)!;
+    setFolded((folded) => new Set(folded.has(own) ? [...folded].filter((group) => group !== own) : [...folded, own]));
+  };
+  const rows = (
     <div className="scroll">
-      <table className={signed ? "signed" : undefined}>{children}</table>
+      <table ref={table} className={kind} onClick={grouped ? press : undefined}>
+        {children}
+      </table>
     </div>
   );
-  if (!able) return table;
+  if (!able && !grouped) return rows;
+  const all = folded.size > 0 ? "Mở các nhóm" : "Thu gọn các nhóm";
   return (
     <div className="tabled" ref={box}>
       <div className="over">
-        <button title="Vẽ biểu đồ từ bảng này, không cần AI" onClick={() => onTable!(linesAt(box.current!, first, last))}>
-          <Icon name="chart" /> <span>Vẽ biểu đồ</span>
-        </button>
+        {grouped && (
+          <button title={all} onClick={() => setFolded(new Set(folded.size > 0 ? [] : groupsOf(table.current!)))}>
+            <Icon name={folded.size > 0 ? "unfold" : "shrink"} /> <span>{all}</span>
+          </button>
+        )}
+        {able && (
+          <button title="Vẽ biểu đồ từ bảng này, không cần AI" onClick={() => onTable!(linesAt(box.current!, first, last))}>
+            <Icon name="chart" /> <span>Vẽ biểu đồ</span>
+          </button>
+        )}
       </div>
-      {table}
+      {rows}
     </div>
   );
 }
@@ -541,6 +581,7 @@ export function Rich({ text, onCite }: { text: string; onCite: Cite }) {
 }
 
 const PLUGINS = [remarkGfm, documentMarks];
+const ROWS = [tableRows];
 
 /** Drawn again only when the text changes. Otherwise text that the user has selected would be lost. */
 const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }) {
@@ -562,17 +603,26 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
         const kind = code.className?.replace("language-", "") ?? "";
         return kind in DIAGRAMS ? <Diagram kind={kind} text={String(code.children).trimEnd()} lines={code["data-lines"]} /> : <pre>{children}</pre>;
       },
-      table: ({ node, children }) => (
-        <Table first={node?.position?.start.line ?? 0} last={node?.position?.end.line ?? 0} signed={Boolean(node && isSigned(node))}>
-          {children}
-        </Table>
+      table: ({ node, children }) => {
+        const kind = node && isSteps(node) ? "numbered" : node && isSigned(node) ? "signed" : undefined;
+        return (
+          <Table first={node?.position?.start.line ?? 0} last={node?.position?.end.line ?? 0} kind={kind} grouped={Boolean(node && hasGroups(node))}>
+            {children}
+          </Table>
+        );
+      },
+      // Text has none of its own. This one stands before the name of a group of rows.
+      button: () => (
+        <button className="fold" aria-label="Thu gọn hoặc mở nhóm này">
+          <Icon name="down" />
+        </button>
       ),
     }),
     [onCite],
   );
   return (
     <Source value={text}>
-      <Markdown remarkPlugins={PLUGINS} urlTransform={(url) => (citationOf(url) ? url : defaultUrlTransform(url))} components={components}>
+      <Markdown remarkPlugins={PLUGINS} rehypePlugins={ROWS} urlTransform={(url) => (citationOf(url) ? url : defaultUrlTransform(url))} components={components}>
         {withPictures(text)}
       </Markdown>
     </Source>
@@ -908,7 +958,12 @@ export async function copyRich(shown: Element) {
   page.querySelectorAll("button").forEach((button) => button.replaceWith(...button.querySelectorAll("img")));
   // The lines of tables only come from the style of the app.
   page.querySelectorAll("table").forEach((table) => (table.style.borderCollapse = "collapse"));
-  page.querySelectorAll<HTMLElement>("th, td").forEach((cell) => (cell.style.cssText = "border: 1px solid #a1a1aa; padding: 4px 8px; vertical-align: top"));
+  page.querySelectorAll<HTMLElement>("th, td").forEach((cell) => {
+    const { dataset } = cell.closest("tr")!;
+    const shade = dataset.row ? "#dde1e7" : dataset.level && "#e8eff7";
+    cell.style.cssText = `border: 1px solid #a1a1aa; padding: 4px 8px; vertical-align: top${shade ? `; background: ${shade}` : ""}`;
+  });
+  page.querySelectorAll("tr[hidden]").forEach((row) => row.removeAttribute("hidden"));
   const blob = (type: string, text: string) => new Blob([text], { type });
   // The buttons above diagrams and tables are no part of the text.
   shown.classList.add("bare");

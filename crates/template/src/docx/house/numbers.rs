@@ -1,10 +1,14 @@
 //! The lists of a file, and new ones.
 
-use std::fmt::Write as _;
+use std::{
+    collections::{HashMap, HashSet},
+    fmt::Write as _,
+    rc::Rc,
+};
 
 use super::start::{Form, Typed};
 use crate::{
-    docx::styles::definition,
+    docx::styles::{definition, is_on},
     model::Result,
     ooxml::{
         dom::{Dom, Node},
@@ -22,6 +26,14 @@ pub struct Numbers {
 }
 
 impl Numbers {
+    /// The lists of a file, if it has any.
+    pub fn existing(package: &mut Package, main: &str) -> Result<Option<Self>> {
+        match package.related(main, "numbering") {
+            Some(_) => Self::open(package, main).map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// The lists of a file, which gets the part for them if it has none.
     pub fn open(package: &mut Package, main: &str) -> Result<Self> {
         let part = package.related(main, "numbering").unwrap_or_else(|| {
@@ -133,15 +145,6 @@ impl Numbers {
         dom.value(list, &["abstractNumId"]).map(Into::into)
     }
 
-    /// Where a list begins to count again, if it does not go on.
-    pub fn restart(&self, dom: &Dom, list: &str, level: usize) -> Option<u32> {
-        let changes = dom.children_named(self.find(dom, list)?, "lvlOverride");
-        let level = level.to_string();
-        let mut changes = changes.into_iter();
-        let change = changes.find(|&change| dom.attr(change, "ilvl") == Some(&level))?;
-        dom.value(change, &["startOverride"])?.parse().ok()
-    }
-
     /// How a level of a list writes its numbers: the format and the text.
     pub fn level(&self, dom: &Dom, list: &str, level: usize) -> Option<(String, String)> {
         let found = self.place(dom, list, level)?;
@@ -160,6 +163,179 @@ impl Numbers {
             let levels = dom.children_named(definition(dom, self.root, list)?, "lvl");
             levels.into_iter().find(is)
         })
+    }
+}
+
+/// How a level of a list writes its numbers.
+struct Level {
+    start: u32,
+    format: String,
+    text: String,
+    /// All numbers in it are written in digits.
+    legal: bool,
+    /// It begins again after this level or one above it, counted from 1. After none if this is 0.
+    again: usize,
+}
+
+struct List {
+    definition: String,
+    levels: [Option<Level>; LEVELS],
+    /// Levels that begin again with this list, whatever stands before it.
+    fresh: [bool; LEVELS],
+}
+
+impl List {
+    fn read(dom: &Dom, numbers: &Numbers, list: &str) -> Option<Self> {
+        let list = numbers.find(dom, list)?;
+        let changes = dom.children_named(list, "lvlOverride");
+        let places = dom.children_named(definition(dom, numbers.root, list)?, "lvl");
+        let at = |nodes: &[Node], level: usize| {
+            let level = level.to_string();
+            let mut nodes = nodes.iter().copied();
+            nodes.find(|&node| dom.attr(node, "ilvl") == Some(&level))
+        };
+        let fresh: [Option<u32>; LEVELS] = std::array::from_fn(|level| {
+            let start = dom.value(at(&changes, level)?, &["startOverride"]);
+            start?.parse().ok()
+        });
+        let levels = std::array::from_fn(|level| {
+            let changed = at(&changes, level).and_then(|change| dom.child(change, "lvl"));
+            let place = changed.or_else(|| at(&places, level))?;
+            let value = |name: &str| dom.value(place, &[name]);
+            let start = value("start").and_then(|start| start.parse().ok());
+            let legal = dom.child(place, "isLgl");
+            Some(Level {
+                start: fresh[level].or(start).unwrap_or(1),
+                format: value("numFmt").unwrap_or("decimal").into(),
+                text: value("lvlText").unwrap_or_default().into(),
+                legal: legal.is_some_and(|legal| dom.attr(legal, "val").is_none_or(is_on)),
+                again: value("lvlRestart")
+                    .and_then(|again| again.parse().ok())
+                    .unwrap_or(level),
+            })
+        });
+        Some(Self {
+            definition: dom.value(list, &["abstractNumId"])?.into(),
+            levels,
+            fresh: fresh.map(|start| start.is_some()),
+        })
+    }
+
+    fn start(&self, level: usize) -> u32 {
+        self.levels[level].as_ref().map_or(1, |level| level.start)
+    }
+}
+
+/// Counts through the lists of a text as Word does.
+#[derive(Default)]
+pub struct Counts {
+    lists: HashMap<String, Option<Rc<List>>>,
+    /// How far each definition has counted. Lists with the same one go on from each other.
+    counts: HashMap<String, [Option<u32>; LEVELS]>,
+    begun: HashSet<String>,
+}
+
+impl Counts {
+    /// The number or the sign of the next paragraph in a list.
+    pub fn next(
+        &mut self,
+        dom: &Dom,
+        numbers: &Numbers,
+        list: &str,
+        level: usize,
+    ) -> Option<String> {
+        let known = self.lists.entry(list.into());
+        let known = known.or_insert_with(|| List::read(dom, numbers, list).map(Rc::new));
+        let known = known.clone()?;
+        let level = level.min(LEVELS - 1);
+        let own = known.levels[level].as_ref()?;
+        let counts = self.counts.entry(known.definition.clone());
+        let counts = counts.or_insert([None; LEVELS]);
+        if self.begun.insert(list.into()) && known.fresh[level] {
+            counts[level..].fill(None);
+        }
+        for (outer, count) in counts.iter_mut().enumerate().take(level) {
+            count.get_or_insert_with(|| known.start(outer));
+        }
+        counts[level] = Some(counts[level].map_or(own.start, |count| count + 1));
+        for (deeper, count) in counts.iter_mut().enumerate().skip(level + 1) {
+            let again = known.levels[deeper].as_ref();
+            if again.is_none_or(|deeper| level < deeper.again) {
+                *count = None;
+            }
+        }
+        if own.format == "bullet" {
+            return Some(own.text.chars().map(sign).collect());
+        }
+        let mut text = own.text.clone();
+        for (outer, count) in counts.iter().enumerate().take(level + 1) {
+            let format = known.levels[outer].as_ref().map(|level| &level.format[..]);
+            let format = format.filter(|_| !own.legal).unwrap_or("decimal");
+            let number = numeral(count.unwrap_or(1), format);
+            text = text.replace(&format!("%{}", outer + 1), &number);
+        }
+        Some(text)
+    }
+}
+
+/// Signs of the fonts Symbol and Wingdings, which lists use as bullets.
+pub fn sign(char: char) -> char {
+    match char {
+        '\u{f0b7}' => '•',
+        '\u{f0a7}' | '\u{f06e}' => '▪',
+        '\u{f0fc}' => '✓',
+        '\u{f0d8}' => '➢',
+        '\u{f076}' => '❖',
+        '\u{f0e0}' => '→',
+        '\u{f0fe}' => '☒',
+        '\u{f0a8}' | '\u{f06f}' => '☐',
+        '\u{f02d}' => '–',
+        'o' => '○',
+        '\u{f000}'..='\u{f0ff}' => '•',
+        _ => char,
+    }
+}
+
+fn numeral(number: u32, kind: &str) -> String {
+    const ROMAN: [(u32, &str); 13] = [
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ];
+    let roman = || {
+        let mut left = number;
+        let mut text = String::new();
+        for (value, sign) in ROMAN {
+            while left >= value {
+                text.push_str(sign);
+                left -= value;
+            }
+        }
+        text
+    };
+    let letter = || {
+        let char = char::from_u32('a' as u32 + number.saturating_sub(1) % 26).unwrap_or('a');
+        char.to_string()
+            .repeat((number.saturating_sub(1) / 26 + 1) as usize)
+    };
+    match kind {
+        "upperRoman" => roman().to_uppercase(),
+        "lowerRoman" => roman(),
+        "upperLetter" => letter().to_uppercase(),
+        "lowerLetter" => letter(),
+        "decimalZero" => format!("{number:02}"),
+        "none" => String::new(),
+        _ => number.to_string(),
     }
 }
 
@@ -257,6 +433,75 @@ mod tests {
         let levels = dom.find(root, &["lvlText"]).into_iter();
         let texts = levels.map(|text| dom.attr(text, "val").unwrap().to_string());
         texts.take(4).collect()
+    }
+
+    #[test]
+    fn writes_numbers_like_word() {
+        let all = [
+            (4, "upperRoman"),
+            (14, "lowerRoman"),
+            (28, "lowerLetter"),
+            (3, "upperLetter"),
+        ];
+        let all = all.map(|(number, kind)| numeral(number, kind));
+        assert_eq!(all, ["IV", "xiv", "bb", "C"]);
+        assert_eq!(numeral(7, "decimalZero"), "07");
+    }
+
+    /// The numbers of paragraphs in these lists and levels.
+    fn counted(levels: &str, lists: &str, order: &[(&str, usize)]) -> Vec<String> {
+        let mut dom = Dom::default();
+        let xml = format!(
+            r#"<w:numbering xmlns:w="{SPACE}"><w:abstractNum w:abstractNumId="7">{levels}</w:abstractNum>{lists}</w:numbering>"#
+        );
+        let root = dom.parse(&xml).unwrap();
+        let (numbers, mut counts) = (Numbers { root }, Counts::default());
+        let order = order.iter();
+        let texts = order.map(|&(list, level)| counts.next(&dom, &numbers, list, level).unwrap());
+        texts.collect()
+    }
+
+    #[test]
+    fn lists_count_on_until_they_begin_again() {
+        let level = |level: usize, format: &str, text: &str, more: &str| {
+            format!(
+                r#"<w:lvl w:ilvl="{level}"><w:start w:val="1"/><w:numFmt w:val="{format}"/>{more}<w:lvlText w:val="{text}"/></w:lvl>"#
+            )
+        };
+        let list = |id: &str, more: &str| {
+            format!(r#"<w:num w:numId="{id}"><w:abstractNumId w:val="7"/>{more}</w:num>"#)
+        };
+        let levels = [
+            level(0, "upperRoman", "%1.", ""),
+            level(1, "decimal", "%1.%2", "<w:isLgl/>"),
+            level(2, "lowerLetter", "%3)", r#"<w:lvlRestart w:val="0"/>"#),
+        ]
+        .concat();
+        let fresh = r#"<w:lvlOverride w:ilvl="0"><w:startOverride w:val="4"/></w:lvlOverride>"#;
+        let lists = [list("1", ""), list("2", ""), list("3", fresh)].concat();
+        let order = [
+            ("1", 0),
+            ("1", 1),
+            ("1", 2),
+            ("1", 1),
+            ("1", 2),
+            // Another list with the same definition goes on.
+            ("2", 0),
+            ("2", 1),
+            // This one says where it begins.
+            ("3", 0),
+            ("3", 0),
+        ];
+        assert_eq!(
+            counted(&levels, &lists, &order),
+            ["I.", "1.1", "a)", "1.2", "b)", "II.", "2.1", "IV.", "V."]
+        );
+        // Levels that were left out count as begun.
+        assert_eq!(counted(&levels, &lists, &[("1", 1)]), ["1.1"]);
+        let zero =
+            level(0, "decimal", "%1", "").replace(r#"start w:val="1""#, r#"start w:val="0""#);
+        let order = [("1", 0), ("1", 0)];
+        assert_eq!(counted(&zero, &list("1", ""), &order), ["0", "1"]);
     }
 
     #[test]

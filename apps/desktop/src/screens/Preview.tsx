@@ -962,13 +962,16 @@ function FileView({ folder, shown, onShow, onFind, onRegion, expanded, onExpand 
             {start > 0 && <li>…</li>}
             {rows.map((passage, index) => {
               const number = start + index + 1;
+              // Formulas without a result say nothing.
+              if (!reading?.lines && !passage.text) return null;
               const chosen = first !== undefined && number >= first && number <= last!;
               const place = passage.place !== rows[index - 1]?.place && passage.place;
               return (
                 <li key={number} ref={number === first ? cited : undefined} className={chosen ? "chosen" : undefined}>
                   <small>{number}</small>
-                  <span className={passage.heading ? "strong" : undefined}>
+                  <span className={passage.level > 0 ? "strong" : undefined}>
                     {place && <em>{place}</em>}
+                    {passage.mark}
                     {passage.text}
                   </span>
                 </li>

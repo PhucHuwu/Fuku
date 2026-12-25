@@ -36,6 +36,7 @@ const BUILT_IN: &[(&str, &str)] = &[
     built_in!("process-description"),
     built_in!("state-diagram"),
     built_in!("change-impact"),
+    built_in!("solution-design"),
     built_in!("code-to-spec"),
     built_in!("review-requirements"),
     built_in!("review-document"),
@@ -157,7 +158,7 @@ impl Skills {
         let lines: Vec<_> = reading
             .passages
             .into_iter()
-            .map(|passage| passage.text)
+            .map(|passage| passage.line())
             .collect();
         Ok(lines.join("\n"))
     }

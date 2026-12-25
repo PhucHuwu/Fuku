@@ -12,6 +12,7 @@ use crate::{
     columns::{Column, share},
     documents::CITATION,
     files::whereabouts,
+    grid::{Grid, Row},
     layout::is_caption,
     markdown::{Block, Span, options, parse, plain, without_sources},
     pictures,
@@ -577,7 +578,7 @@ fn drawing(block: &Block, files: &Files) -> Option<Sort> {
 fn hides_drawing(block: &Block) -> bool {
     let drawn = |block: &Block| matches!(block, Block::Diagram(_) | Block::Picture { .. });
     match block {
-        Block::List { items, .. } => items
+        Block::List { items, .. } | Block::Steps { items, .. } => items
             .iter()
             .flatten()
             .any(|block| drawn(block) || hides_drawing(block)),
@@ -593,7 +594,9 @@ impl Draft {
             let words = |spans: &[Span]| plain(spans).split_whitespace().count();
             let counts = blocks.iter().map(|block| match block {
                 Block::Heading(_, spans) | Block::Paragraph(spans) => words(spans),
-                Block::List { items, .. } => items.iter().map(|item| count(item)).sum(),
+                Block::List { items, .. } | Block::Steps { items, .. } => {
+                    items.iter().map(|item| count(item)).sum()
+                }
                 Block::Quote(blocks) => count(blocks),
                 _ => 0,
             });
@@ -724,7 +727,7 @@ impl Ruler<'_> {
                 self.text(spans, width, heading(*level, &plain(spans), size), true)
             }
             Block::Paragraph(spans) => self.text(spans, width, size, false),
-            Block::List { items, .. } => {
+            Block::List { items, .. } | Block::Steps { items, .. } => {
                 let width = width - size * INDENT;
                 let gaps = items.len().saturating_sub(1) as f32 * size * AFTER_ITEM * loose;
                 let heights = items
@@ -747,14 +750,14 @@ impl Ruler<'_> {
         }
     }
 
-    /// The widths of the columns and the heights of the rows.
+    /// The widths of the columns and the heights of the rows that are drawn.
     fn table(&self, rows: &[Vec<Vec<Span>>], width: f32, size: f32) -> (Vec<f32>, Vec<f32>) {
-        let count = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+        let grid = Grid::of(rows);
         let edges = 2.0 * CELL.0;
         let line = |text: &str| f64::from(self.width(text, size, true) + edges);
         let column = |at: usize| {
-            let texts: Vec<String> = rows
-                .iter()
+            let texts: Vec<String> = grid
+                .cells()
                 .filter_map(|row| row.get(at))
                 .map(|cell| plain(cell))
                 .collect();
@@ -769,7 +772,7 @@ impl Ruler<'_> {
                 cells,
             }
         };
-        let mut columns: Vec<Column> = (0..count).map(column).collect();
+        let mut columns: Vec<Column> = (0..grid.width.max(1)).map(column).collect();
         let needed: f64 = columns.iter().map(|column| column.width).sum();
         let whole = f64::from(width);
         if needed < whole {
@@ -780,11 +783,22 @@ impl Ruler<'_> {
             .iter()
             .map(|column| (column.width / total * whole) as f32)
             .collect();
-        let heights = rows.iter().enumerate().map(|(index, row)| {
-            let cells = row.iter().zip(&widths);
-            let heights =
-                cells.map(|(cell, width)| self.text(cell, width - edges, size, index == 0));
-            heights.fold(size * LEADING, f32::max) + 2.0 * CELL.1
+        let heights = grid.rows.iter().map(|row| {
+            let text = |words: &[Span], width: f32| {
+                let bold = !matches!(row, Row::Cells(_));
+                self.text(words, width - edges, size, bold)
+            };
+            let height = match row {
+                Row::Title(name) => text(name, width),
+                Row::Group(level, name) => text(name, width - *level as f32 * size),
+                Row::Head(cells) | Row::Cells(cells) => {
+                    let cells = cells.iter().zip(&widths);
+                    cells
+                        .map(|(cell, width)| text(cell, *width))
+                        .fold(0.0, f32::max)
+                }
+            };
+            height.max(size * LEADING) + 2.0 * CELL.1
         });
         let heights = heights.collect();
         (widths, heights)

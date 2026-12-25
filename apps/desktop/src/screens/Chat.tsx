@@ -828,6 +828,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
   trace: ["Đối chiếu", "check"],
   boundary: ["Tính boundary value của", "check"],
   combine: ["Lập tổ hợp của", "check"],
+  screen: ["Lập test cho màn hình", "check"],
   confirm: ["Xác nhận nguồn của", "check"],
   fits: ["Xác nhận vẫn đúng:", "check"],
   skill: ["Dùng skill", "skill"],

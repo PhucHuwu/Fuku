@@ -264,10 +264,9 @@ pub fn lines(text: &str) -> Vec<Line> {
         for text in rows {
             found.push(Line {
                 text,
-                level: 0,
-                item: false,
                 table: Some(tables),
                 head: head.clone(),
+                ..Line::default()
             });
         }
         let after = begin + stop + format!("\\end{{{name}}}").len();
@@ -398,8 +397,7 @@ fn paragraphs(text: &str, found: &mut Vec<Line>) {
                 text,
                 level,
                 item,
-                table: None,
-                head: String::new(),
+                ..Line::default()
             });
         }
     };

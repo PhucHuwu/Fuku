@@ -17,7 +17,10 @@ use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 use walkdir::{DirEntry, WalkDir};
 
-use crate::{OWN, Reading, Result, pictures, reading};
+use crate::{
+    OWN, Reading, Result, pictures,
+    reading::{self, SAME},
+};
 
 /// Folders that programs fill by themselves.
 const SKIPPED: [&str; 16] = [
@@ -495,13 +498,11 @@ impl Files {
                 let _ = writeln!(text, "[{}]", place.as_deref().unwrap_or("-"));
             }
             if !passage.text.trim().is_empty() {
-                let mark = if passage.heading { "# " } else { "" };
-                let _ = writeln!(
-                    text,
-                    "{last}| {mark}{}",
-                    shorten(&passage.text, LONGEST_LINE)
-                );
+                let _ = writeln!(text, "{last}| {}", shorten(&passage.line(), LONGEST_LINE));
             }
+        }
+        if text.contains(SAME) {
+            let _ = writeln!(text, "({SAME} là ô gộp với ô ở dòng trên)");
         }
         let unit = unit(&reading);
         let more = if last < count {
@@ -534,8 +535,8 @@ impl Files {
                 continue;
             };
             for (index, passage) in reading.passages.iter().enumerate() {
-                if passage
-                    .text
+                let line = format!("{}{}", passage.mark, passage.text);
+                if line
                     .nfc()
                     .collect::<String>()
                     .to_lowercase()
@@ -543,7 +544,7 @@ impl Files {
                 {
                     matches += 1;
                     if matches <= MOST_MATCHES {
-                        let line = shorten(passage.text.trim(), 300).replace('\n', " ");
+                        let line = shorten(line.trim(), 300).replace('\n', " ");
                         let _ = writeln!(text, "{}:{}| {line}", file.path, index + 1);
                     }
                 }

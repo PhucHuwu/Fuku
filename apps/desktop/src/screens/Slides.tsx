@@ -27,7 +27,8 @@ function Spot({ part, onCite }: { part: Piece; onCite: Cite }) {
   const { size, loose, lift, look, text, start, drawing, widths, heights } = part;
   // The columns and rows of a table are as large as in the file.
   useLayoutEffect(() => {
-    box.current!.querySelectorAll("th").forEach((cell, index) => (cell.style.width = points(widths[index] ?? 0)));
+    const columns = box.current!.querySelectorAll<HTMLElement>("col");
+    (columns.length > 0 ? columns : box.current!.querySelectorAll("th")).forEach((column, index) => (column.style.width = points(widths[index] ?? 0)));
     box.current!.querySelectorAll("tr").forEach((row, index) => (row.style.height = points(heights[index] ?? 0)));
   });
   const drawn = { ...drawing, left: drawing.left - part.left, top: drawing.top - part.top };

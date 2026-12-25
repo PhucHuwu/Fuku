@@ -11,6 +11,7 @@ use crate::{
     comments::AGENT,
     latex::GUIDE,
     mind::{Mind, Part},
+    screen_tests::{self, Screen},
     test_data::{self, Choice, Cover, Factor, Field, Table},
     trace::Confirmed,
 };
@@ -606,6 +607,14 @@ struct CombineConditions {
     target: Target,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct ScreenTests {
+    #[serde(flatten)]
+    screen: Screen,
+    #[serde(flatten)]
+    target: Target,
+}
+
 /// Where a computed table goes, so that nobody has to copy it.
 #[derive(Deserialize, JsonSchema)]
 struct Target {
@@ -673,8 +682,16 @@ fn tools(
             _ => Ok(table),
         });
         tell(report, action, what, result.is_ok());
-        let Table { table, notes } = result?;
-        let mut answer = format!("{table}\n{}", notes.join("\n"));
+        let Table {
+            table,
+            notes,
+            written,
+        } = result?;
+        let shown = match (name, &written[..]) {
+            ("", _) | (_, "") => &table,
+            _ => &written,
+        };
+        let mut answer = format!("{shown}\n{}", notes.join("\n"));
         if !name.is_empty() {
             let known = project.documents.newest().contains_key(name);
             let before = if known {
@@ -931,6 +948,26 @@ fn tools(
                     &input.target,
                     "boundary",
                     &names.join(", "),
+                    result,
+                )
+            }
+        ),
+        tool!(
+            "screen_tests",
+            "Lập test case cho từng thành phần của một màn hình: giao diện chung, giá trị mặc định, bắt buộc, độ dài, sai kiểu, lựa chọn, nút… theo những gì đã biết về màn hình",
+            |input: ScreenTests, project, report| {
+                let name = input.target.document.trim();
+                let known = match project.documents.newest().contains_key(name) {
+                    true => project.documents.load(name, None)?.text,
+                    false => String::new(),
+                };
+                let result = screen_tests::tests(&input.screen, &known);
+                computed(
+                    &project,
+                    &report,
+                    &input.target,
+                    "screen",
+                    &input.screen.screen,
                     result,
                 )
             }
