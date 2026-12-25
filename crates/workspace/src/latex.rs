@@ -454,7 +454,7 @@ fn after_option(text: &str) -> &str {
 }
 
 /// The words that a reader sees.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let mut words = String::new();
     let mut rest = text;
     while let Some(char) = rest.chars().next() {

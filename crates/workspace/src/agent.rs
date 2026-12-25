@@ -7,7 +7,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::{
-    Entry, Event, Project, Question, Result, Skills, Step,
+    Comment, Entry, Event, Project, Question, Result, Skills, Step,
+    comments::AGENT,
     latex::GUIDE,
     mind::{Mind, Part},
     test_data::{self, Choice, Cover, Factor, Field, Table},
@@ -18,6 +19,7 @@ const FILES_SHOWN: usize = 80;
 const FILES_LISTED: usize = 400;
 const MOST_QUESTIONS: usize = 4;
 const MOST_OPTIONS: usize = 6;
+const MOST_COMMENTS: usize = 30;
 /// Characters of an earlier conversation that are repeated for a new session.
 const REMEMBERED: usize = 40_000;
 
@@ -81,7 +83,7 @@ Bắt đầu -> Đã đặt trước: Bạn đọc đặt
   Mỗi dòng một mũi tên, hai đầu là tên trạng thái, sau dấu hai chấm là việc làm đổi trạng thái, ngắn dưới 8 chữ, kèm điều kiện trong ngoặc vuông nếu cần, ví dụ "Trả sách [có người đặt]". Việc không làm đổi trạng thái thì hai đầu giống nhau. Có Bắt đầu và Kết thúc, không ghi nguồn, có chú thích in nghiêng ngay dưới. Mỗi đối tượng một sơ đồ, tối đa 12 trạng thái.
 - Fuku còn vẽ chín loại nữa: context diagram (context), functional decomposition diagram (functions), DFD (dataflow), sequence diagram (sequence), ERD (entities), class diagram (classes), screen flow (screens), deployment diagram (deployment) và wireframe (wireframe). Mỗi loại có cách khai báo riêng: chưa đọc trong cuộc trò chuyện này thì gọi use_skill với name = "diagrams" trước khi viết. Đừng vẽ bằng ký tự hay thay bằng danh sách chữ.
 - Chèn ảnh của dự án bằng một dòng riêng ![mô tả ảnh](đường dẫn ảnh), ngay dưới là một dòng chú thích in nghiêng, ví dụ *Hình 2. Màn hình đăng nhập*. Hướng dẫn sử dụng và báo lỗi nên có ảnh nếu dự án có. Chỉ chèn ảnh đã xem.
-- Không bịa. Mỗi yêu cầu, con số, quy tắc lấy từ dự án phải ghi nguồn ngay sau nó dạng [[đường dẫn file:số]] hoặc [[đường dẫn file:từ-đến]], trong đó số là số đoạn hoặc số dòng mà read_file và search hiển thị. Điều người dùng nói trong cuộc trò chuyện thì không cần ghi nguồn. Người dùng cần bản không có nguồn để gửi khách hoặc để ký thì chỉ họ mục "Xuất không kèm nguồn" trong menu của tài liệu, đừng xóa nguồn trong tài liệu.
+- Không bịa. Mỗi yêu cầu, con số, quy tắc lấy từ dự án phải ghi nguồn ngay sau nó dạng [[đường dẫn file:số]] hoặc [[đường dẫn file:từ-đến]], trong đó số là số đoạn hoặc số dòng mà read_file và search hiển thị. Điều người dùng nói trong cuộc trò chuyện thì không cần ghi nguồn. Đừng xóa nguồn vì khách hàng không cần thấy chúng: file xuất ra vốn không có nguồn, ai cần thì chọn "Xuất kèm nguồn" ở mũi tên cạnh nút Xuất.
 - Điều cần có mà không nguồn nào nói thì ghi rõ "(Giả định, cần xác nhận)".
 - Danh sách điểm cần xác nhận viết thành bảng, mỗi dòng một câu hỏi ở cột Nội dung, kèm cột Đề xuất ghi câu trả lời nên chọn, dưới 10 chữ. Fuku cho người dùng bấm chọn luôn đề xuất đó. Không đề xuất được thì để trống ô.
 - Các nguồn mâu thuẫn nhau thì nói cho người dùng biết và hỏi, đừng tự chọn trong im lặng.
@@ -90,6 +92,7 @@ Bắt đầu -> Đã đặt trước: Bạn đọc đặt
 Skill
 - Trước khi viết một loại tài liệu, tìm trong danh sách skill bên dưới. Có skill hợp thì gọi use_skill rồi làm theo hướng dẫn của nó. Skill do người dùng thêm được ưu tiên hơn skill có sẵn.
 - Viết xong một tài liệu có mã yêu cầu hoặc mã test thì chạy check_document và sửa lỗi trước khi báo xong. Nếu nó báo nguồn đã đổi thì đọc lại nguồn và sửa chỗ không còn đúng, rồi gọi confirm_sources. Đối chiếu yêu cầu với test case bằng trace_coverage, không tự đếm. Boundary value lấy từ boundary_values, tổ hợp điều kiện lấy từ combine_conditions, không tự liệt kê.
+- Người dùng nhờ review hoặc góp ý cho một tài liệu thì ghi nhận xét bằng comment_document để họ quyết định, không tự sửa tài liệu.
 - Người dùng đưa mẫu và muốn dùng lại về sau thì đề nghị lưu thành skill.
 - Giữ nguyên thuật ngữ chuyên ngành tiếng Anh như actor, use case, acceptance criteria, wireframe, sequence diagram, test case, regression, stakeholder, skill, MCP, context, không dịch gượng ra tiếng Việt, cả khi trò chuyện lẫn trong tài liệu. Riêng khi người dùng, tài liệu mẫu hoặc quy ước dự án dùng từ tiếng Việt thì theo từ đó."#;
 
@@ -476,6 +479,22 @@ struct Change {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct CommentOn {
+    name: String,
+    /// Vấn đề lớn trước, nhiều nhất 30 nhận xét mỗi lần
+    comments: Vec<Note>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Note {
+    /// Đoạn được nhận xét, chép đúng từng chữ trong tài liệu, ngắn mà đủ để tìm ra, không lấy [[nguồn]]. Để trống khi nói về cả tài liệu
+    #[serde(default)]
+    quote: String,
+    /// Vấn đề và cách sửa đề nghị, một đến ba câu
+    text: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct Ask {
     /// 1 đến 4 câu hỏi
     questions: Vec<Question>,
@@ -755,6 +774,18 @@ fn tools(
             }
         ),
         tool!(
+            "comment_document",
+            "Ghi nhận xét bên lề tài liệu để người dùng xem và quyết định, như khi review. Không đổi nội dung tài liệu",
+            |input: CommentOn, project, report| {
+                let CommentOn { name, comments } = input;
+                let result = noted(&project, &name, comments);
+                tell(&report, "comment", &name, result.is_ok());
+                let answer = result?;
+                report(Event::Comments { name });
+                Ok(answer)
+            }
+        ),
+        tool!(
             "check_document",
             "Kiểm tra tài liệu trong Fuku hoặc file của dự án: mã trùng, mã không tồn tại, sơ đồ lệch với tài liệu, SRS còn thiếu chương hay biểu đồ nào, từ mơ hồ, ô trống, điểm cần xác nhận",
             |input: Name, project, report| {
@@ -875,6 +906,30 @@ fn offered(input: &SuggestService, known: &[(String, String)]) -> Result<Entry> 
         address: address.into(),
         reason: input.reason.trim().into(),
     })
+}
+
+/// Puts the agent's comments beside a document.
+fn noted(project: &Project, name: &str, notes: Vec<Note>) -> Result<String> {
+    if notes.is_empty() || notes.len() > MOST_COMMENTS {
+        return Err(format!("Mỗi lần ghi từ 1 đến {MOST_COMMENTS} nhận xét."));
+    }
+    let count = notes.len();
+    let comments = notes.into_iter().map(|Note { quote, text }| Comment {
+        quote,
+        text,
+        by: Some(AGENT.into()),
+    });
+    let missing = project.comment(name, comments.collect())?;
+    let mut answer = format!("Đã ghi {} nhận xét.", count - missing.len());
+    if !missing.is_empty() {
+        let quotes = missing.iter().map(|quote| format!("\n- {quote}"));
+        let _ = write!(
+            answer,
+            " Các đoạn sau không có trong tài liệu nên chưa ghi, hãy chép lại đúng từng chữ:{}",
+            quotes.collect::<String>()
+        );
+    }
+    Ok(answer)
 }
 
 /// Questions that the user can answer with a few clicks.

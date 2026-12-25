@@ -36,6 +36,7 @@ import { SettingsScreen, type Tab } from "./screens/Settings";
 import { Skills, type Part } from "./screens/Skills";
 import { applySettings, askWhere, callUser, changeSettings, isProfessional, loadSettings, setProfessional, type Act } from "./settings";
 import { copy, Icon, Problem, ProjectFolder, useContextMenu } from "./ui";
+import { placeOf, unseen } from "./unfinished";
 
 /** More than this is no longer something to look for. */
 const LONGEST_SEARCH = 100;
@@ -248,12 +249,13 @@ export function App() {
   const hear = useRef<(progress: Progress) => void>(() => undefined);
   hear.current = ({ folder: where, conversation, number, event }) => {
     const call = () => void callUser({ folder: where, conversation }).catch(console.warn);
+    if (event?.kind === "document") unseen.add(placeOf(where, event.name));
     if (where !== folder) {
       if (event) return;
       keepUnread(where, conversation);
       return call();
     }
-    if (event?.kind === "document") {
+    if (event?.kind === "document" || event?.kind === "comments") {
       setChange((count) => count + 1);
       if ((conversation === chat || chat === null) && loadSettings().follow) setShown({ kind: "document", name: event.name, version: null });
     }
@@ -767,7 +769,8 @@ export function App() {
                       if (professional !== undefined) changeProfessional(professional);
                       write(chat, text);
                     }}
-                    onSend={(text) => sendAbout({ text })}
+                    onSend={(text, more) => sendAbout({ text, ...more })}
+                    onSearch={(words) => setSearching(words.slice(0, LONGEST_SEARCH))}
                     onPicture={async (picture, quote, text) => {
                       if (text) return sendAbout({ text, quote, files: [picture] });
                       setDraft((draft) => ({ ...draft, quote, files: [...draft.files, picture] }));

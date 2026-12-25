@@ -39,6 +39,8 @@ export type Settings = Look & {
   enter: boolean;
   /** Opens a document as soon as the agent writes in it. */
   follow: boolean;
+  /** Marks what the agent has just changed in a document. */
+  showEdits: boolean;
   /** Shows each step of the agent without a click. */
   steps: boolean;
   /** Writes the documents of new projects in LaTeX. */
@@ -86,6 +88,7 @@ export const USUAL: Settings = {
   updates: true,
   enter: true,
   follow: true,
+  showEdits: true,
   steps: false,
   professional: false,
   withSources: false,

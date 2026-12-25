@@ -1,5 +1,3 @@
-import { diffArrays } from "diff";
-import type { Extension } from "./api";
 import type {
   AboutApp,
   Comment,
@@ -9,6 +7,7 @@ import type {
   Effort,
   Entry,
   Event,
+  Extension,
   Limits,
   Model,
   Outdated,
@@ -25,6 +24,7 @@ import type {
   ToolEntry,
   Usage,
 } from "./api";
+import { readable } from "./changes";
 
 export function addEvent(entries: Entry[], event: Event): Entry[] {
   if (event.kind === "entry") {
@@ -160,10 +160,31 @@ export const amount = (number: number) => number.toLocaleString("vi-VN");
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** How the comments of the agent are signed. */
+const AI = "AI";
+
 /** Asks the agent to work through the comments on a document. */
 export function commentsText(name: string, comments: Comment[]): string {
-  const list = comments.map(({ quote, text }, index) => `${index + 1}. Đoạn “${oneLine(quote)}”: ${text.trim()}`);
-  return `Sửa ${name} theo các nhận xét sau:\n${list.join("\n")}`;
+  const one = ({ quote, text, by }: Comment, index: number) => {
+    const from = by && by !== AI ? ` (${by} nhận xét)` : "";
+    return `${index + 1}. ${quote ? `Đoạn “${oneLine(quote)}”` : "Cả tài liệu"}${from}: ${text.trim()}`;
+  };
+  return `Sửa ${name} theo các nhận xét sau:\n${comments.map(one).join("\n")}`;
+}
+
+/** How many comments wait beside a document, and whose they are. */
+export function commentCount(comments: Comment[]): string {
+  const own = comments.filter(({ by }) => !by).length;
+  if (own === comments.length) return `${own} nhận xét chưa gửi`;
+  const others = [...new Set(comments.flatMap(({ by }) => by ?? []))];
+  const from = others.length > 2 ? "người khác" : others.join(" và ");
+  return `${comments.length - own} nhận xét của ${from}${own > 0 ? `, ${own} của bạn` : ""}`;
+}
+
+/** Asks the agent for comments, seen with the eyes of those who will read the document. */
+export function reviewText(name: string, readers: string[], more: string): string {
+  const eyes = readers.length > 0 ? ` theo góc nhìn: ${readers.join(", ")}` : "";
+  return [`Review ${name}${eyes}.`, more.trim()].filter(Boolean).join("\n");
 }
 
 export const AGREED = "Đồng ý";
@@ -256,6 +277,7 @@ export function summary(tools: ToolEntry[]): string {
     !has("read", "reread") && has("search", "list") && "xem qua dự án",
     some("viết", named("write")),
     some("sửa", named("edit")),
+    some("ghi nhận xét vào", named("comment")),
     has("service") && `tra cứu ${[...new Set(done.filter((tool) => tool.action === "service").map((tool) => tool.target.split(": ")[0]))].join(", ")}`,
     has("boundary", "combine") && "tính dữ liệu test",
     has("check", "trace", "confirm") && "kiểm tra lại",
@@ -274,7 +296,17 @@ export type Citation = { path: string; first: number; last: number };
 
 const CITATION = /\[\[([^[\]\n]+?):(\d+)(?:\s*[-–]\s*(\d+))?\]\]/g;
 
-type Node = { type: string; value?: string; url?: string; children?: Node[] };
+type Node = {
+  type: string;
+  value?: string;
+  url?: string;
+  children?: Node[];
+  position?: { start: { line: number }; end: { line: number } };
+  data?: { hProperties?: Record<string, string> };
+};
+
+/** What is drawn on its own, with the lines of the text that it comes from. */
+const LINED = new Set(["paragraph", "heading", "listItem", "tableRow", "code"]);
 
 /** Splits text at its citations. */
 export function splitCitations(text: string): (string | Citation)[] {
@@ -301,9 +333,12 @@ export function citationOf(link: string | undefined): Citation | null {
   return link?.startsWith(CITE) ? (JSON.parse(decodeURIComponent(link.slice(CITE.length))) as Citation) : null;
 }
 
-/** For react-markdown: citations become links, and <br> a line break. All other HTML stays out. */
+/** For react-markdown: citations become links, and <br> a line break. All other HTML stays out. Every line of the text can
+ * be found again by the attribute `data-lines`. */
 export function documentMarks() {
   const walk = (node: Node) => {
+    const { type, position } = node;
+    if (position && LINED.has(type)) node.data = { ...node.data, hProperties: { dataLines: `${position.start.line}-${position.end.line}` } };
     node.children = node.children?.flatMap((child): Node[] => {
       walk(child);
       if (child.type === "html" && /^<br\s*\/?>$/i.test(child.value ?? "")) return [{ type: "break" }];
@@ -318,7 +353,8 @@ export function documentMarks() {
   return walk;
 }
 
-export type Sheet = { name: string; text: string };
+/** `start` is the line of the document below which its text begins, from 1. */
+export type Sheet = { name: string; text: string; start: number };
 
 type Written = { type: string; tagName?: string; value?: string; children?: Written[] };
 
@@ -338,11 +374,11 @@ export function isSigned(table: Written): boolean {
 /** Every heading of an Excel document starts a sheet. */
 export function sheets(text: string): Sheet[] {
   const found: Sheet[] = [];
-  for (const line of text.split("\n")) {
+  for (const [at, line] of text.split("\n").entries()) {
     const heading = /^#{1,6}\s+(.*)$/.exec(line);
-    if (heading) found.push({ name: heading[1]!.trim(), text: "" });
+    if (heading) found.push({ name: heading[1]!.trim(), text: "", start: at + 1 });
     else if (found.length > 0) found.at(-1)!.text += `${line}\n`;
-    else if (line.trim()) found.push({ name: "Sheet1", text: `${line}\n` });
+    else if (line.trim()) found.push({ name: "Sheet1", text: `${line}\n`, start: at });
   }
   return found.filter((sheet) => sheet.text.trim());
 }
@@ -555,10 +591,6 @@ export function zoomed(zoom: number, event: Pick<KeyboardEvent, "key" | "ctrlKey
   return event.key === "-" ? (ZOOMS.findLast((one) => one < zoom) ?? zoom) : null;
 }
 
-export type Piece = { text: string; mark: "added" | "removed" | null };
-/** No parts for lines that are left out because nothing changed there. */
-export type Change = { mark: "added" | "removed" | "changed" | null; parts: Piece[] };
-
 /** Whether a version such as 0.10.0 is newer than another. */
 export const isNewer = (one: string, other: string) => one.localeCompare(other, "en", { numeric: true }) > 0;
 
@@ -585,73 +617,6 @@ export function supportText({ version, system, web_view }: AboutApp, connection:
   const name = connection && knownName(connection, services);
   const account = name ? [name, connection?.model].filter(Boolean).join(", ") : connection ? "custom provider" : "chưa kết nối";
   return [`Fuku ${version}`, `${system}, web view ${web_view}`, `Cửa sổ ${width} × ${height}, cỡ chữ ${Math.round(zoom * 100)}%`, `AI: ${account}`].join("\n");
-}
-
-/** A line of Markdown or LaTeX as people read it. */
-function readable(line: string, latex: boolean): string {
-  if (latex) {
-    return line
-      .replace(/\\(?:sub)*(?:section|paragraph)\*?\{(.*?)\}(?:\\label\{.*?\})?/g, "$1")
-      .replace(/\\(?:textbf|textit|emph|texttt)\{([^{}]*)\}/g, "$1")
-      .replace(/\s*\\\\(?:\s*\\hline)?\s*$/, "")
-      .replace(/^\s*\\item\s*/, "• ")
-      .replace(/([^\\])\s*&\s*/g, "$1 | ")
-      .replace(/\\([%&_#$])/g, "$1")
-      .replace(/\[\[([^\]]+)\]\]/g, "($1)")
-      .trim();
-  }
-  return line
-    .replace(/^#+\s+/, "")
-    .replace(/^\s*\|\s*|\s*\|\s*$/g, "")
-    .replace(/<br\s*\/?>/gi, " / ")
-    .replace(/\*\*/g, "")
-    .replace(/\[\[([^\]]+)\]\]/g, "($1)")
-    .trim();
-}
-
-const NEAR = 2;
-
-/** What is different between two versions of a document. Empty when nothing is. */
-export function compare(before: string, after: string, latex = false): Change[] {
-  const lines = (text: string) =>
-    text
-      .split("\n")
-      .filter((line) => !/^([\s|:-]*|\[TOC\]|```\w*)$/i.test(line))
-      .map((line) => readable(line, latex));
-  const words = (line: string) => line.split(/(\s+)/);
-  const all: Change[] = [];
-  const whole = (mark: Change["mark"], text: string) => all.push({ mark, parts: [{ text, mark: null }] });
-  const steps = diffArrays(lines(before), lines(after));
-  for (let at = 0; at < steps.length; at += 1) {
-    const step = steps[at]!;
-    const next = steps[at + 1];
-    if (!step.added && !step.removed) step.value.forEach((line) => whole(null, line));
-    else if (step.removed && next?.added) {
-      at += 1;
-      // Lines at the same place are one changed line when they have much in common.
-      const added: string[] = [];
-      for (let row = 0; row < Math.max(step.value.length, next.value.length); row += 1) {
-        const [old, now] = [step.value[row], next.value[row]];
-        if (old !== undefined && now !== undefined) {
-          const parts = diffArrays(words(old), words(now)).map(
-            (part): Piece => ({ text: part.value.join(""), mark: part.added ? "added" : part.removed ? "removed" : null }),
-          );
-          const kept = parts.filter((part) => !part.mark).reduce((sum, part) => sum + part.text.length, 0);
-          if (kept * 3 > Math.min(old.length, now.length)) {
-            added.splice(0).forEach((line) => whole("added", line));
-            all.push({ mark: "changed", parts });
-            continue;
-          }
-        }
-        if (old !== undefined) whole("removed", old);
-        if (now !== undefined) added.push(now);
-      }
-      added.forEach((line) => whole("added", line));
-    } else step.value.forEach((line) => whole(step.added ? "added" : "removed", line));
-  }
-  if (!all.some((change) => change.mark)) return [];
-  const near = all.map((_, index) => all.slice(Math.max(0, index - NEAR), index + NEAR + 1).some((change) => change.mark));
-  return all.flatMap((change, index): Change[] => (near[index] ? [change] : near[index - 1] || index === 0 ? [{ mark: null, parts: [] }] : []));
 }
 
 /** What a plugin consists of. */

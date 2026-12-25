@@ -91,6 +91,7 @@ export type Event =
   | { kind: "text"; text: string }
   | { kind: "entry"; entry: Entry }
   | { kind: "document"; name: string }
+  | { kind: "comments"; name: string }
   | { kind: "context"; context: Memory }
   | { kind: "compacting" };
 
@@ -127,7 +128,8 @@ export type Facts = {
 
 export type Reading = { lines: boolean; passages: { text: string; heading: boolean; place: string | null }[] };
 
-export type Document = { name: string; text: string; version: number; latest: number; standing: Standing | null };
+/** `origin` is about this version, and missing when nobody knows. */
+export type Document = { name: string; text: string; version: number; latest: number; standing: Standing | null; origin: Origin | null };
 
 /** `pdf` is in Base64, and missing when there are problems. */
 export type Preview = { pdf: string | null; sources: string[]; problems: string[] };
@@ -183,7 +185,8 @@ export type Added = { keys: string[]; titles: string[]; left_out: string[] };
 export type Drawing = { svg: string; description: string };
 
 /** Something the user has noted about a part of a document. */
-export type Comment = { quote: string; text: string };
+/** `by` is missing for what the user has noted. No quote when it is about the whole document. */
+export type Comment = { quote: string; text: string; by?: string };
 
 /** A source that is no longer what it was when the document was written. */
 export type Outdated = {

@@ -27,8 +27,8 @@ export const DIAGRAMS: Record<string, string> = {
 const drawings = new Map<string, Drawing>();
 const MOST = 100;
 
-/** The app draws a diagram from its text, the same as in the exported file. */
-export function Diagram({ kind, text }: { kind: string; text: string }) {
+/** The app draws a diagram from its text, the same as in the exported file. `lines` tells where that stands in a document. */
+export function Diagram({ kind, text, lines }: { kind: string; text: string; lines?: string }) {
   const ask = useContext(Ask);
   const key = `${kind}\n${text}`;
   const [drawing, setDrawing] = useState(drawings.get(key) ?? null);
@@ -71,10 +71,10 @@ export function Diagram({ kind, text }: { kind: string; text: string }) {
       </>
     );
   }
-  if (!drawing) return <div className="diagram" />;
+  if (!drawing) return <div className="diagram" data-lines={lines} />;
   const picture = <img src={`data:image/svg+xml,${encodeURIComponent(drawing.svg)}`} alt={drawing.description} />;
   return (
-    <div className="diagram">
+    <div className="diagram" data-lines={lines}>
       <button className="picture" title="Phóng to" onClick={() => setLarge(true)}>
         {picture}
       </button>

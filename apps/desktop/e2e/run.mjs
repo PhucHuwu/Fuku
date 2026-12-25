@@ -198,7 +198,7 @@ try {
   await page.script(
     'const item = [...document.querySelectorAll("aside li")].find((one) => one.textContent.includes("chọn ca và xác nhận")); getSelection().selectAllChildren(item);',
   );
-  await page.click("Yêu cầu sửa đoạn này");
+  await page.clickOn('//*[@class="ask"]//button[contains(., "Yêu cầu sửa")]');
   await page.see("Đoạn đã chọn");
   await page.type(message, "Thêm email xác nhận");
   await picture("quote");
@@ -286,7 +286,7 @@ try {
   await page.script(
     'const words = [...document.querySelectorAll("aside .textLayer span")].filter((one) => one.textContent.includes("đặt lịch khám") && one.getBoundingClientRect().bottom < innerHeight); getSelection().selectAllChildren(words.at(-1));',
   );
-  await page.click("Yêu cầu sửa đoạn này");
+  await page.clickOn('//*[@class="ask"]//button[contains(., "Yêu cầu sửa")]');
   await page.see("Đoạn đã chọn: “Quy trình đặt lịch khám”");
   await page.clickOn('//div[@class="attached"]//button');
 
@@ -1330,6 +1330,84 @@ try {
   await page.clickOn('//*[@role="menuitem"][contains(., "Bỏ khỏi dự án này")]');
   await page.see("AI chỉ đọc được thư mục dự án");
   assert(existsSync(join(rules, "luu-tru.txt")), "the folder itself stays");
+
+  step("let the AI change a part with one click, and take back some of it");
+  await page.clickOn('//nav//button[contains(., "Cuộc trò chuyện mới")]');
+  await page.type(message, "Viết quy tắc hủy lịch");
+  await page.clickOn(send);
+  await page.find('//aside//*[contains(@class, "paper")]//p[contains(., "Khách hàng nên hủy")]');
+  await page.see("Đã viết quy tắc.");
+  await page.find(send);
+  const select = (selector, words) =>
+    page.script(`
+      const one = [...document.querySelectorAll("aside .paper ${selector}")].find((one) => one.textContent.includes("${words}"));
+      getSelection().selectAllChildren(one);`);
+  const paragraph = '//aside//*[contains(@class, "paper")]//p[contains(., "Khách hàng nên hủy")]';
+  await select("p", "Khách hàng nên hủy");
+  await page.find('//*[@class="ask"]');
+  await rightClick(paragraph);
+  await page.find('//*[@role="menu"][@aria-label="Việc với đoạn đã chọn"]//*[@role="menuitem"][contains(., "Thành bảng")]');
+  assert(!(await page.script('return Boolean(document.querySelector(".menu input"));')), "a field would take away what is marked");
+  await picture("marked-menu");
+  await closeMenu();
+  await page.clickOn('//*[@class="ask"]//button[@aria-label="Sửa nhanh"]');
+  await page.find('//*[@role="menuitem"][contains(., "Viết cho test được")]');
+  await picture("quick-edits");
+  await item("Ngắn gọn hơn");
+  await page.see("AI vừa sửa 2 chỗ");
+  assert(JSON.stringify(model.requests.at(-1)).includes("Khách hàng nên hủy lịch sớm nhất có thể"), "the agent knows which part");
+  await page.find('//aside//p[contains(@class, "edited")][contains(., "Hủy càng sớm càng tốt.")]');
+  await page.find('//aside//tr[contains(@class, "edited")][contains(., "BR02")]');
+  await page.find(send);
+  await picture("edited");
+  await page.clickOn('//aside//button[@aria-label="Chỗ sửa sau"]');
+  await page.clickOn('//aside//button[@aria-label="Chỗ sửa sau"]');
+  await page.see("Chỗ sửa 2/2");
+  await until('return document.getAnimations().some((one) => one.effect.target?.textContent.startsWith("BR02"));');
+  await page.clickOn('//aside//*[contains(@class, "edits")]//button[text()="So sánh"]');
+  await page.clickOn('//aside//button[@aria-label="Bỏ chỗ sửa 2"]');
+  await page.see("Đang bỏ 1/2 chỗ");
+  await picture("take-back");
+  await page.click("Lưu bản mới");
+  await page.see("Bản 3/3");
+  await page.find('//aside//p[contains(., "Hủy càng sớm càng tốt.")]');
+  await page.find('//aside//tr[contains(., "BR02")][contains(., "Hủy muộn mất cọc")]');
+  await page.gone("AI vừa sửa");
+
+  step("let the AI review a document");
+  await page.clickOn(document);
+  await item("Nhờ AI review");
+  await page.clickOn('//*[@role="dialog"]//label[contains(., "Khách hàng")]');
+  await page.type('//textarea[@aria-label="Cần soi kỹ gì thêm"]', "Soi kỹ phần hoàn cọc");
+  await picture("ask-review");
+  await page.click("Bắt đầu review");
+  await page.see("3 nhận xét của AI");
+  await page.see("Có 3 chỗ cần xem lại.");
+  const review = JSON.stringify(model.requests.at(-1));
+  assert(
+    review.includes("Review Quy tắc.docx theo góc nhìn: Khách hàng, Developer, Tester.") && review.includes("Soi kỹ phần hoàn cọc"),
+    "the agent knows who will read it",
+  );
+  await page.find('//aside//*[contains(@class, "comment")][contains(., "Cả tài liệu")][contains(., "Thiếu quy tắc hoàn cọc")]');
+  await page.find(send);
+  await picture("reviewed");
+  await page.clickOn('//aside//button[@title="Tới chỗ này"][contains(., "BR01")]');
+  await until('return document.getAnimations().some((one) => one.effect.target?.textContent.startsWith("BR01"));');
+  await page.clickOn('//aside//input[@aria-label="Gửi nhận xét 3"]');
+  await page.clickOn('//aside//button[@aria-label="Viết lại nhận xét 1"]');
+  await page.type('//aside//textarea[@aria-label="Sửa nhận xét 1"]', " Tính theo giờ Việt Nam.\uE007");
+  await page.see("2 nhận xét của AI, 1 của bạn");
+  await page.click("Gửi AI sửa 2 nhận xét");
+  await page.see("Đã sửa theo 2 nhận xét.");
+  await page.see("1 nhận xét của AI");
+  assert(JSON.stringify(model.requests.at(-1)).includes("Tính theo giờ Việt Nam."), "the agent gets what the user has added");
+  assert(!JSON.stringify(model.requests.at(-1).messages.at(-3)).includes("Thiếu quy tắc hoàn cọc"), "the agent does not get what the user has left out");
+  await page.clickOn('//aside//button[@aria-label="Bỏ nhận xét 1"]');
+  await page.gone("1 nhận xét của AI");
+  await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+  await page.find('//*[@role="menuitem"][contains(., "Xuất kèm nguồn")]');
+  await picture("exports");
+  await closeMenu();
 
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf"]) {

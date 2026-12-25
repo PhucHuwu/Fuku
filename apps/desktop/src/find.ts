@@ -95,23 +95,61 @@ export function read(root: Element): Sight {
   return { nodes, index: indexed(pieces) };
 }
 
-export function rangesOf({ nodes, index }: Sight, wanted: string): Range[] {
-  const { pieces, places } = index;
-  return placesOf(index, wanted).map(([first, last]) => {
-    const end = nodes[pieces[last]!]!;
-    const range = document.createRange();
-    range.setStart(nodes[pieces[first]!]!, places[first]!);
-    range.setEnd(end, pieces[last + 1] === pieces[last] ? places[last + 1]! : end.length);
-    return range;
+function rangeOf({ nodes, index: { pieces, places } }: Sight, first: number, last: number): Range {
+  const end = nodes[pieces[last]!]!;
+  const range = document.createRange();
+  range.setStart(nodes[pieces[first]!]!, places[first]!);
+  range.setEnd(end, pieces[last + 1] === pieces[last] ? places[last + 1]! : end.length);
+  return range;
+}
+
+export const rangesOf = (sight: Sight, wanted: string): Range[] => placesOf(sight.index, wanted).map(([first, last]) => rangeOf(sight, first, last));
+
+/** Only the letters and digits, with their places. Spaces and signs are not the same in a table, in what was copied from it, and in its text. */
+export type Letters = { text: string; places: number[] };
+
+const LETTER = /^[\p{L}\p{N}]$/u;
+const lettersOf = (text: string) =>
+  text
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+export function spelled({ written }: Index): Letters {
+  const places = written.flatMap((letter, place) => (LETTER.test(letter) ? [place] : []));
+  return { text: places.map((place) => written[place]).join(""), places };
+}
+
+/** The first and the last letter of the first place with these words, from one of the letters on. */
+export function placeWith({ text }: Letters, words: string, from = 0): [number, number] | null {
+  const wanted = lettersOf(words);
+  const first = wanted ? text.indexOf(wanted, from) : -1;
+  return first < 0 ? null : [first, first + wanted.length - 1];
+}
+
+/** Where each of these stands. The next one is looked for below the last one when they are in order. */
+export function rangesWith(root: Element, all: string[], ordered = false): (Range | null)[] {
+  const sight = read(root);
+  const letters = spelled(sight.index);
+  let from = 0;
+  return all.map((words) => {
+    const place = placeWith(letters, words, from);
+    if (!place) return null;
+    if (ordered) from = place[1] + 1;
+    return rangeOf(sight, letters.places[place[0]]!, letters.places[place[1]]!);
   });
 }
+
+/** Some words on the screen, or all that was made of a line. */
+export type Spot = Range | Element;
+const elementAt = (spot: Spot): Element => (spot instanceof Range ? spot.startContainer.parentElement! : spot);
 
 /** Tells a view that something which it hides is wanted. */
 export const REVEAL = "reveal";
 
 /** Brings a place into sight, and opens what hides it. */
-export function reveal(range: Range) {
-  const at = range.startContainer.parentElement!;
+export function reveal(spot: Spot) {
+  const at = elementAt(spot);
   for (let box = at.closest("details"); box; box = box.parentElement!.closest("details")) {
     if (!box.querySelector(":scope > summary")?.contains(at)) box.open = true;
   }
@@ -120,7 +158,7 @@ export function reveal(range: Range) {
   // A paragraph can be longer than the window.
   const box = at.closest(".grid, .body, .messages");
   if (!box) return;
-  const [place, frame] = [range.getBoundingClientRect(), box.getBoundingClientRect()];
+  const [place, frame] = [spot.getBoundingClientRect(), box.getBoundingClientRect()];
   if (place.top < frame.top || place.bottom > frame.bottom) box.scrollBy({ top: place.top - frame.top - frame.height / 2 });
 }
 
@@ -138,8 +176,8 @@ export function seek(root: Element, chapter: string, words: string): Range | nul
 }
 
 /** Shows for a moment where the user has been brought. */
-export function flash(range: Range) {
-  const at = range.startContainer.parentElement!;
+export function flash(spot: Spot) {
+  const at = elementAt(spot);
   const line = at.closest("tr, li, p, h1, h2, h3, h4, h5, h6") ?? at;
   line.animate([{ backgroundColor: "#ffd85c99" }, { backgroundColor: "#ffd85c00" }], { duration: 2500, easing: "ease-in" });
 }

@@ -31,7 +31,10 @@ Cập nhật: 24/12/2026
 | Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, lịch sử phiên bản (ai viết, ở tin nhắn nào, xem, so sánh, dùng lại), đổi tên, nhân bản, xuất file. File xuất ra không kèm nguồn, bật được trong Cài đặt hoặc chọn riêng cho từng lần xuất |
 | Điểm cần xác nhận | Fuku gom các chỗ tài liệu ghi "cần xác nhận" thành danh sách có sẵn ô trả lời, kèm đề xuất của AI để bấm chọn. Trả lời xong thì gửi một lần, AI ghi vào tài liệu và bỏ chỗ đánh dấu |
 | Trạng thái tài liệu | Bản nháp, chờ duyệt hoặc đã duyệt, gắn với đúng bản lúc duyệt; sửa tiếp thì hiện "Đã sửa sau khi duyệt", bấm vào để so với bản đã duyệt. Trang Tài liệu hiện trạng thái của từng tài liệu |
-| Nhận xét | Ghi nhận xét ở nhiều chỗ trong tài liệu, rồi gửi AI sửa một lần |
+| Sửa nhanh | Bôi đen một đoạn rồi chọn trong 12 việc có sẵn: ngắn gọn hơn, chi tiết hơn, dễ hiểu hơn, trang trọng hơn, sửa chính tả, viết cho test được, dịch sang tiếng Anh, thành bảng, thành danh sách, thêm sơ đồ, giải thích, kiểm tra với nguồn. Có cả trong menu chuột phải |
+| Chỗ AI vừa sửa | AI sửa xong thì chỗ mới có nền xanh, có nút tới từng chỗ. Màn hình so sánh cho bỏ riêng từng chỗ không ưng rồi lưu thành bản mới. Tắt được trong Cài đặt |
+| Nhận xét | Ghi nhận xét ở nhiều chỗ trong tài liệu, chọn nhận xét nào gửi AI sửa, sửa lại lời nhận xét trước khi gửi |
+| Nhờ AI review | Chọn góc nhìn (khách hàng, developer, tester, bảo mật, người dùng cuối, PM, câu chữ), AI đọc như người đó và ghi nhận xét vào đúng chỗ trong tài liệu, không tự sửa. Đưa checklist của công ty vào cũng được |
 | Khoanh vùng | Kéo chuột khoanh một chỗ trong tài liệu, sơ đồ, PDF hoặc ảnh; Fuku chụp đúng vùng đó và gửi AI kèm yêu cầu |
 | Nguồn đã đổi | Khi file nguồn đổi sau lúc viết, Fuku chỉ ra đoạn cũ và đoạn mới. Người dùng nhờ AI cập nhật, bấm "Vẫn đúng", hoặc cập nhật vị trí nếu đoạn đó chỉ dời chỗ |
 | Thùng rác | Tài liệu và cuộc trò chuyện đã xóa giữ 30 ngày, có nút hoàn tác ngay lúc xóa. Xuất mọi tài liệu thành một file .zip |
@@ -42,7 +45,7 @@ Cập nhật: 24/12/2026
 | Biểu đồ khác của SRS | Context, functional decomposition, DFD, sequence, ERD, class, screen flow, deployment và wireframe có đánh số. Cùng cách làm: AI khai báo, Fuku xếp chỗ và vẽ, dùng được trong Word, Excel, PDF và xem trước |
 | SRS đầy đủ | Skill "Viết SRS" có 14 chương theo ISO/IEC/IEEE 29148 và 12 loại biểu đồ. Fuku tự đối chiếu và báo chương hoặc biểu đồ nào còn thiếu; không cần thì tài liệu phải ghi lý do |
 | Dữ liệu test | Giá trị quanh giới hạn của từng trường (số, chữ, dãy số, ngày, giờ) và tổ hợp điều kiện: mọi tổ hợp cho decision table, hoặc pairwise với ít dòng. Fuku tính bằng code rồi ghi thẳng vào Excel, AI chỉ khai báo giới hạn và điều kiện |
-| Skill | 19 skill có sẵn cho BA và Tester; thêm từ Marketplace hoặc từ tài liệu mẫu; gửi skill của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
+| Skill | 20 skill có sẵn cho BA và Tester; thêm từ Marketplace hoặc từ tài liệu mẫu; gửi skill của mình cho người khác bằng file .zip. Lưu câu hay nhắn để dùng lại bằng `/` |
 | Marketplace | 40 skill, 12 MCP và 10 plugin để cài bằng một nút, **riêng cho dự án đang mở hoặc cho mọi dự án**. Thêm được từ GitHub, thư mục, file .zip và plugin theo dạng của Claude Code; kết nối MCP server bằng URL, hoặc nhờ AI đề xuất rồi tự bấm đồng ý |
 | MCP | Jira, Confluence, Trello, Linear, ClickUp, monday.com, Notion, Canva (đăng nhập bằng trình duyệt); Microsoft Learn, Context7, DeepWiki (không cần tài khoản). AI chỉ được dùng việc "chỉ đọc", việc thay đổi dữ liệu phải do người dùng bật từng cái |
 | Công cụ kiểm tra | Nguồn trích dẫn, mã trùng hoặc thiếu, sơ đồ lệch với tài liệu hoặc lệch nhau, SRS còn thiếu mục nào, từ mơ hồ, ô trống; đối chiếu yêu cầu với test case. AI tự dùng, và người dùng cũng bấm được mà không tốn lượt AI |

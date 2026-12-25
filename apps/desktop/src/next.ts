@@ -53,6 +53,10 @@ const NEXT: Record<string, Next[]> = {
     { title: "Sửa theo kết quả rà soát", skill: null, text: "Sửa tài liệu yêu cầu theo kết quả vừa rà. Điểm nào cần người quyết định thì hỏi tôi trước." },
     { title: "Soạn câu hỏi cho khách hàng", skill: "clarify-requirements", text: "Soạn câu hỏi gửi khách hàng cho những điểm vừa rà mà chỉ họ quyết định được" },
   ],
+  "review-document": [
+    { title: "Review bằng góc nhìn khác", skill: "review-document", text: "Review lại tài liệu vừa rồi bằng hai góc nhìn chưa dùng. Không nhắc lại điều đã ghi." },
+    { title: "Soạn câu hỏi cho khách hàng", skill: "clarify-requirements", text: "Soạn câu hỏi gửi khách hàng cho những nhận xét vừa ghi mà chỉ họ quyết định được" },
+  ],
   "change-impact": [
     { title: "Cập nhật tài liệu bị ảnh hưởng", skill: null, text: "Cập nhật các tài liệu bị ảnh hưởng theo kết quả phân tích vừa rồi. Kể lại những chỗ đã sửa." },
     { title: "Viết thêm test case", skill: "test-cases", text: "Viết thêm test case cho phần thay đổi vừa phân tích" },

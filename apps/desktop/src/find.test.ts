@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { indexed, placesOf, type Piece } from "./find";
+import { indexed, placesOf, placeWith, spelled, type Piece } from "./find";
 
 const line = (text: string): Piece => ({ text, before: "\n" });
 /** The places as the letters of their pieces. */
@@ -33,4 +33,20 @@ test("a long text is searched at once", () => {
   const start = performance.now();
   expect(found(pieces, "hồ sơ")).toHaveLength(2000);
   expect(performance.now() - start).toBeLessThan(1500);
+});
+
+test("what was copied is found by its letters", () => {
+  const index = indexed([line("BR01"), line("Hủy trước "), { text: "24 giờ", before: "" }, { text: "a.txt · 12", before: "" }, line("Hủy trước 24 giờ!")]);
+  const letters = spelled(index);
+  const at = (words: string, from = 0) => {
+    const place = placeWith(letters, words, from);
+    return place && place.map((letter) => index.pieces[letters.places[letter]!]);
+  };
+  expect(at("BR01 | Hủy trước **24 giờ**")).toEqual([0, 2]);
+  expect(at("hủy trước 24 giờ")).toEqual([1, 2]);
+  expect(at("Hủy trước 24 giờ", 10)).toEqual([4, 4]);
+  expect(at("Hu\u0309y tru\u031bo\u031b\u0301c")).toEqual([1, 1]);
+  // Accents make another word, and signs alone are none.
+  expect(at("huy truoc")).toBeNull();
+  expect(at(" | ")).toBeNull();
 });

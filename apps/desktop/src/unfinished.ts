@@ -33,6 +33,9 @@ export const isEdited = (place: string) => Boolean(edits.of(place) && changed(ed
 export type Answers = Record<string, string>;
 export const answers = unfinished<Answers>("answers", (given) => Object.values(given).some((answer) => answer.trim()));
 
+/** Documents whose last changes come from the agent and have not been seen, by their place. Only since Fuku was started. */
+export const unseen = new Set<string>();
+
 /** A document has another name now, or none when it is gone. */
 export function moveUnfinished(folder: string, name: string, next: string | null) {
   const [from, to] = [placeOf(folder, name), next === null ? null : placeOf(folder, next)];
@@ -44,4 +47,5 @@ export function moveUnfinished(folder: string, name: string, next: string | null
   };
   move(edits);
   move(answers);
+  if (unseen.delete(from) && to !== null) unseen.add(to);
 }
