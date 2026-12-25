@@ -1,12 +1,12 @@
 //! Shows what the pages of a file look like without Word. They only have to be close enough to recognise them.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 
 use super::{
     looks::{fill, has_head_style},
-    numbers::{LEVELS, Numbers},
+    numbers::{Counts, LEVELS, Numbers, sign},
     places::Mark,
     roles::Role,
 };
@@ -209,9 +209,7 @@ pub struct Viewer<'f> {
     aligned: bool,
     ids: HashMap<Node, String>,
     marks: HashMap<String, Vec<Mark>>,
-    /// How far every list has counted.
-    counts: HashMap<String, [u32; LEVELS]>,
-    begun: HashSet<String>,
+    counts: Counts,
     pub pictures: BTreeMap<String, Vec<u8>>,
     /// Where the text that is read now belongs.
     links: Vec<Relationship>,
@@ -230,10 +228,7 @@ impl<'f> Viewer<'f> {
         marks: HashMap<String, Vec<Mark>>,
     ) -> crate::model::Result<Self> {
         let sheet = Sheet::load(package, main)?;
-        let numbers = match package.related(main, "numbering") {
-            Some(_) => Some(Numbers::open(package, main)?),
-            None => None,
-        };
+        let numbers = Numbers::existing(package, main)?;
         let mut stories = HashMap::new();
         for link in package.relationships(main) {
             if matches!(&link.kind[..], "header" | "footer") && package.has(&link.target) {
@@ -264,8 +259,7 @@ impl<'f> Viewer<'f> {
             aligned,
             ids,
             marks,
-            counts: HashMap::new(),
-            begun: HashSet::new(),
+            counts: Counts::default(),
             pictures: BTreeMap::new(),
             links: package.relationships(main),
             section: None,
@@ -549,50 +543,8 @@ impl<'f> Viewer<'f> {
             .find_map(|&place| dom.value(place, &["numPr", "ilvl"]));
         let level = level.and_then(|level| level.parse().ok()).unwrap_or(0);
         let level = usize::min(level, LEVELS - 1);
-        let definition = numbers.definition(dom, list)?;
+        let text = self.counts.next(dom, numbers, list, level)?;
         let place = numbers.place(dom, list, level)?;
-        let start = |level: usize| {
-            let place = numbers.place(dom, list, level);
-            let start = place.and_then(|place| dom.value(place, &["start"])?.parse().ok());
-            start.unwrap_or(1)
-        };
-        let counts = self.counts.entry(definition).or_insert([0; LEVELS]);
-        if self.begun.insert(list.to_string())
-            && let Some(start) = numbers.restart(dom, list, level)
-        {
-            counts[level] = start.saturating_sub(1);
-            counts[level + 1..].fill(0);
-        }
-        for (outer, count) in counts.iter_mut().enumerate().take(level) {
-            if *count == 0 {
-                *count = start(outer);
-            }
-        }
-        counts[level] = if counts[level] == 0 {
-            start(level)
-        } else {
-            counts[level] + 1
-        };
-        counts[level + 1..].fill(0);
-        let kind = |level: usize| {
-            let place = numbers.place(dom, list, level);
-            place
-                .and_then(|place| dom.value(place, &["numFmt"]))
-                .unwrap_or("decimal")
-        };
-        let mut text = dom
-            .value(place, &["lvlText"])
-            .unwrap_or_default()
-            .to_string();
-        if kind(level) == "bullet" {
-            text = text.chars().map(sign).collect();
-        } else {
-            let plain = dom.child(place, "isLgl").is_some();
-            for (outer, count) in counts.iter().enumerate().take(level + 1) {
-                let kind = if plain { "decimal" } else { kind(outer) };
-                text = text.replace(&format!("%{}", outer + 1), &numeral(*count, kind));
-            }
-        }
         if let Some(format) = dom.child(place, "pPr") {
             places.insert(at + 1, format);
         }
@@ -1372,83 +1324,4 @@ fn css_length(value: &str) -> Option<f32> {
         "px" => number * 0.75,
         _ => number,
     })
-}
-
-/// Signs of the fonts Symbol and Wingdings, which lists use as bullets.
-fn sign(char: char) -> char {
-    match char {
-        '\u{f0b7}' => '•',
-        '\u{f0a7}' | '\u{f06e}' => '▪',
-        '\u{f0fc}' => '✓',
-        '\u{f0d8}' => '➢',
-        '\u{f076}' => '❖',
-        '\u{f0e0}' => '→',
-        '\u{f0fe}' => '☒',
-        '\u{f0a8}' | '\u{f06f}' => '☐',
-        '\u{f02d}' => '–',
-        'o' => '○',
-        '\u{f000}'..='\u{f0ff}' => '•',
-        _ => char,
-    }
-}
-
-fn numeral(number: u32, kind: &str) -> String {
-    const ROMAN: [(u32, &str); 13] = [
-        (1000, "m"),
-        (900, "cm"),
-        (500, "d"),
-        (400, "cd"),
-        (100, "c"),
-        (90, "xc"),
-        (50, "l"),
-        (40, "xl"),
-        (10, "x"),
-        (9, "ix"),
-        (5, "v"),
-        (4, "iv"),
-        (1, "i"),
-    ];
-    let roman = || {
-        let mut left = number;
-        let mut text = String::new();
-        for (value, sign) in ROMAN {
-            while left >= value {
-                text.push_str(sign);
-                left -= value;
-            }
-        }
-        text
-    };
-    let letter = || {
-        let char = char::from_u32('a' as u32 + number.saturating_sub(1) % 26).unwrap_or('a');
-        char.to_string()
-            .repeat((number.saturating_sub(1) / 26 + 1) as usize)
-    };
-    match kind {
-        "upperRoman" => roman().to_uppercase(),
-        "lowerRoman" => roman(),
-        "upperLetter" => letter().to_uppercase(),
-        "lowerLetter" => letter(),
-        "decimalZero" => format!("{number:02}"),
-        "none" => String::new(),
-        _ => number.to_string(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn writes_numbers_like_word() {
-        let all = [
-            (4, "upperRoman"),
-            (14, "lowerRoman"),
-            (28, "lowerLetter"),
-            (3, "upperLetter"),
-        ];
-        let all = all.map(|(number, kind)| numeral(number, kind));
-        assert_eq!(all, ["IV", "xiv", "bb", "C"]);
-        assert_eq!(numeral(7, "decimalZero"), "07");
-    }
 }

@@ -323,6 +323,25 @@ Nghiệm thu: 19/01/2026
 `;
 
 /** What the AI does for each request of the test: calls of tools, then an answer. */
+const SOLUTION = `# API tra cứu lịch
+
+| Dữ liệu vào | |
+|---|---|
+| **Tên trường** | **Mô tả** |
+| phone | Số điện thoại |
+
+| STT | Xử lý |
+|---|---|
+
+1. Kiểm tra số điện thoại:
+   - Sai độ dài: trả lỗi.
+2. Tìm lịch:
+
+   \`\`\`sql
+   SELECT id FROM appointment WHERE phone = :phone
+   \`\`\`
+`;
+
 const SCRIPTS = [
   [
     "Viết SRS",
@@ -349,6 +368,27 @@ const SCRIPTS = [
     ],
     ["trace_coverage", { requirements: "SRS.docx", tests: "Test case.xlsx" }],
     "Đã viết 3 test case. Mọi yêu cầu đều có test.",
+  ],
+  [
+    "Lập kịch bản cho màn hình",
+    ["use_skill", { name: "solution-design" }],
+    [
+      "screen_tests",
+      {
+        screen: "Tra cứu lịch",
+        code: "TC_TC",
+        submit: "Tra cứu",
+        controls: [
+          { name: "Số điện thoại", kind: "digits", required: true, min: "10", max: "10", message: "Số điện thoại gồm 10 chữ số" },
+          { name: "Trạng thái", kind: "select", options: ["Đã đặt", "Đã hủy"] },
+          { name: "Tra cứu", kind: "button", effect: "Hiện các lịch của số điện thoại" },
+        ],
+        document: "Kịch bản tra cứu.xlsx",
+        sheet: "Tra cứu lịch",
+      },
+    ],
+    ["write_document", { name: "Giải pháp.docx", content: SOLUTION }],
+    "Đã lập kịch bản cho màn hình Tra cứu lịch.",
   ],
   [
     "Viết quy trình",

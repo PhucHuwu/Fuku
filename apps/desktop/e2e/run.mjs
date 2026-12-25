@@ -1800,8 +1800,29 @@ try {
   await page.command("delete_template", { folder: project, name: "srs-use-case.docx" });
   assert.equal((await exported("without cover again.docx")).length, without.length, "the document has kept its own look");
 
+  step("test each part of a screen, and describe an interface step by step");
+  await page.click("Cuộc trò chuyện mới");
+  await page.type(message, "Lập kịch bản cho màn hình Tra cứu lịch");
+  await page.clickOn(send);
+  await page.see("Đã lập kịch bản cho màn hình Tra cứu lịch.");
+  await page.find('//table[@class="numbered"]//li[contains(., "Sai độ dài")]');
+  await page.find('//table[@class="numbered"]//code[contains(., "SELECT id")]');
+  await page.find('//tr[@data-row="title"][contains(., "Dữ liệu vào")]');
+  await picture("solution");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.type('//input[@aria-label="Tìm file"]', "Kịch bản tra cứu");
+  await page.clickOn('//main//button[contains(@class, "open")][contains(., "Kịch bản tra cứu.xlsx")]');
+  await page.see("Textbox Số điện thoại");
+  await page.see("Ngay dưới mức nhỏ nhất: 9 chữ số");
+  await picture("screen-tests");
+  await page.clickOn('//tr[@data-level][contains(., "Giao diện")]//button[@class="fold"]');
+  await page.gone("Textbox Số điện thoại");
+  await picture("screen-tests-folded");
+  await page.clickOn('//tr[@data-level][contains(., "Giao diện")]//button[@class="fold"]');
+  await page.see("Textbox Số điện thoại");
+
   step("export");
-  for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf", "SRS.pptx", "Báo cáo test.docx"]) {
+  for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf", "SRS.pptx", "Báo cáo test.docx", "Giải pháp.docx", "Kịch bản tra cứu.xlsx"]) {
     const file = join(folder, name);
     await page.command("export_document", { folder: project, name, version: null, sources: true, file });
     assert.equal(readFileSync(file).subarray(0, 2).toString(), name.endsWith(".pdf") ? "%P" : "PK");

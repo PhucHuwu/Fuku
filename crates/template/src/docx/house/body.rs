@@ -845,34 +845,27 @@ impl<'f> Tailor<'f> {
 
     fn table(&mut self, table: Node) {
         let dom = &self.file.package.dom;
-        let paragraphs = dom.find(table, &["p"]);
         // People sign in a table without lines.
         if dom.path(table, &["tblPr", "tblStyle"]).is_none() {
             let look = self.text();
-            for paragraph in paragraphs {
+            for paragraph in dom.find(table, &["p"]) {
                 self.dress(paragraph, look, true);
             }
             return;
         }
-        let (head, cell) = (self.looks.get(Kind::Head), self.looks.get(Kind::Cell));
-        let known = self
-            .looks
-            .table
-            .as_ref()
-            .map(|look| (look.table, look.head, look.cell, look.bold));
-        let Some((format, head_cell, body_cell, bold)) = known else {
-            let style = self.style("TableGrid", "table", "Table Grid");
-            let text = self.style("TableText", "paragraph", "Table Text");
-            let look = self.styled(&text);
-            let dom = self.dom();
-            if let Some(format) = dom.child(table, "tblPr") {
-                set(dom, format, "tblStyle", &[("w:val", &style)]);
-            }
-            for paragraph in paragraphs {
-                self.dress(paragraph, look, true);
-            }
+        if self.looks.table.is_none() {
+            return self.plain_table(table);
+        }
+        let cell = self.looks.get(Kind::Cell).or(self.looks.get(Kind::Text));
+        let cell = cell.unwrap_or_default();
+        let head = self.looks.get(Kind::Head).unwrap_or(cell);
+        let title = self.looks.get(Kind::Title).unwrap_or(head);
+        let Some(known) = &self.looks.table else {
             return;
         };
+        let (format, bold, first) = (known.table, known.bold, known.first);
+        let [title_cell, head_cell, body_cell] =
+            [known.title.or(known.head), known.head, known.cell];
         let dom = self.dom();
         let own = properties(dom, table, "tblPr");
         let format = dom.copy(format);
@@ -883,34 +876,166 @@ impl<'f> Tailor<'f> {
         }
         dom.insert_before(format, own);
         dom.detach(own);
-        let cell = cell.or(self.looks.get(Kind::Text)).unwrap_or_default();
-        for (index, row) in dom_rows(self.dom(), table).into_iter().enumerate() {
-            let is_head = index == 0;
-            let like = if is_head { head_cell } else { body_cell };
-            for place in self.dom().children_named(row, "tc") {
+        let color = head_cell.and_then(|_| self.head_color());
+        for (index, row) in self
+            .dom()
+            .children_named(table, "tr")
+            .into_iter()
+            .enumerate()
+        {
+            let dom = &self.file.package.dom;
+            let on_top = dom.path(row, &["trPr", "tblHeader"]).is_some();
+            for place in dom.children_named(row, "tc") {
                 let dom = self.dom();
                 let own = properties(dom, place, "tcPr");
+                // The name of the table or of a group of rows goes over all columns.
+                let whole = dom.child(own, "gridSpan").is_some();
+                let (like, look) = match (on_top, whole) {
+                    (true, true) => (title_cell, title),
+                    (true, false) => (head_cell, head),
+                    (false, _) => (body_cell, cell),
+                };
+                let shade = dom.child(own, "shd").filter(|_| whole && !on_top);
+                let shade = shade.and_then(|shade| dom.attr(shade, "fill").map(String::from));
                 unset(dom, own, &["shd"]);
                 for property in like.map_or(Vec::new(), |like| dom.children(like)) {
                     let copy = dom.copy(property);
                     put(dom, own, copy);
                 }
-                for paragraph in dom.find(place, &["p"]) {
-                    if is_head && !bold {
-                        for format in self.dom().find(paragraph, &["rPr"]) {
+                if let Some(shade) = shade {
+                    let fill = tinted(&shade, color.as_deref());
+                    let clear = [("w:val", "clear"), ("w:color", "auto"), ("w:fill", &*fill)];
+                    set(dom, own, "shd", &clear);
+                }
+                for line in dom.children_named(place, "p") {
+                    if on_top && !bold {
+                        for format in self.dom().find(line, &["rPr"]) {
                             unset(self.dom(), format, &["b"]);
                         }
                     }
-                    let look = if is_head { head.unwrap_or(cell) } else { cell };
-                    self.dress(paragraph, look, true);
+                }
+                self.cell(place, look);
+                // The style of the table only knows the first row.
+                if let (Some(first), true) = (first, on_top && index > 0) {
+                    self.like_first(place, first);
+                }
+            }
+        }
+    }
+
+    /// A table when the file has none that could be a sample.
+    fn plain_table(&mut self, table: Node) {
+        let style = self.style("TableGrid", "table", "Table Grid");
+        let text = self.style("TableText", "paragraph", "Table Text");
+        let look = self.styled(&text);
+        let dom = self.dom();
+        if let Some(format) = dom.child(table, "tblPr") {
+            set(dom, format, "tblStyle", &[("w:val", &style)]);
+        }
+        for row in dom.children_named(table, "tr") {
+            for place in self.dom().children_named(row, "tc") {
+                self.cell(place, look);
+            }
+        }
+    }
+
+    /// Dresses what stands in a cell: mostly words, but a step can hold lists, code, pictures and tables.
+    fn cell(&mut self, place: Node, look: Look) {
+        for inner in self.dom().children(place) {
+            let dom = &self.file.package.dom;
+            if dom.is(inner, "tbl") {
+                self.table(inner);
+            } else if dom.is(inner, "p") {
+                let value = |names: &[&str]| dom.value(inner, names).map(String::from);
+                let plain = value(&["pPr", "pStyle"]).as_deref() == Some("TableText");
+                let list = value(&["pPr", "numPr", "numId"]);
+                let level = value(&["pPr", "numPr", "ilvl"]).and_then(|level| level.parse().ok());
+                if dom.has(inner, &["drawing"]) || !plain {
+                    self.block(inner);
+                } else if let Some(list) = list {
+                    let look = self.list_in_cell(&list, level.unwrap_or(0), look);
+                    self.dress(inner, look, true);
+                } else {
+                    self.dress(inner, look, true);
+                }
+            }
+        }
+    }
+
+    /// The bullets and numbers of lists outside of tables, with the letters of a cell.
+    fn list_in_cell(&mut self, list: &str, level: u8, cell: Look) -> Look {
+        let outside = self.list(list, level);
+        let look = self.copied(cell);
+        let dom = self.dom();
+        if let (Some(format), Some(outside)) = (look.paragraph, outside.paragraph) {
+            unset(dom, format, &["ind"]);
+            for name in ["numPr", "ind"] {
+                if let Some(place) = dom.child(outside, name) {
+                    let copy = dom.copy(place);
+                    put(dom, format, copy);
+                }
+            }
+        }
+        look
+    }
+
+    /// The colour behind the names of the columns.
+    fn head_color(&self) -> Option<String> {
+        let known = self.looks.table.as_ref()?;
+        let dom = &self.file.package.dom;
+        let color = |format: Node| {
+            let shade = dom.child(format, "shd")?;
+            dom.attr(shade, "fill").map(String::from)
+        };
+        let first = known.first.and_then(|first| dom.child(first, "tcPr"));
+        known.head.and_then(color).or(first.and_then(color))
+    }
+
+    fn like_first(&mut self, place: Node, first: Node) {
+        let dom = self.dom();
+        let own = properties(dom, place, "tcPr");
+        let part = dom.child(first, "tcPr");
+        for property in part.map_or(Vec::new(), |part| dom.children(part)) {
+            let known = dom.name(property).to_string();
+            if dom.child(own, &known).is_none() {
+                let copy = dom.copy(property);
+                put(dom, own, copy);
+            }
+        }
+        let Some(part) = dom.child(first, "rPr") else {
+            return;
+        };
+        for run in dom.find(place, &["r"]) {
+            let own = properties(dom, run, "rPr");
+            for word in dom.children(part) {
+                let known = dom.name(word).to_string();
+                if dom.child(own, &known).is_none() {
+                    let copy = dom.copy(word);
+                    put(dom, own, copy);
                 }
             }
         }
     }
 }
 
-fn dom_rows(dom: &Dom, table: Node) -> Vec<Node> {
-    dom.children_named(table, "tr")
+/// As light as `own`, but in the tone of the file. Without a colour it becomes grey.
+fn tinted(own: &str, tone: Option<&str>) -> String {
+    let parts = |color: &str| -> Option<[u32; 3]> {
+        let all = u32::from_str_radix(color, 16)
+            .ok()
+            .filter(|_| color.len() == 6)?;
+        Some([all >> 16 & 0xFF, all >> 8 & 0xFF, all & 0xFF])
+    };
+    let darkest = |[red, green, blue]: [u32; 3]| 255 - red.min(green).min(blue);
+    let Some(strength) = parts(own).map(darkest) else {
+        return own.into();
+    };
+    let tone = tone.and_then(parts).filter(|tone| darkest(*tone) > 0);
+    let tone = tone.unwrap_or([0; 3]);
+    let most = darkest(tone);
+    let mixed = tone.map(|part| 255 - (255 - part) * strength / most);
+    let [red, green, blue] = mixed;
+    format!("{red:02X}{green:02X}{blue:02X}")
 }
 
 /// The number that most headings of a level have, if they were typed.

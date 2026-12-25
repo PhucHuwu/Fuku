@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::{
+    house::numbers::{Counts, Numbers},
     normalize::{field_type, normalize_package, normalize_story},
     styles::{self, Numbering, Styles, heading_level, is_on},
     text::{DETACHED, read_text},
@@ -41,6 +42,7 @@ impl DocxFile {
         check_dialect(&package.dom, root)?;
         normalize_package(&mut package, &main)?;
         let (styles, numbering) = styles::load(&mut package, &main)?;
+        let numbers = Numbers::existing(&mut package, &main)?;
 
         let mut stories = Vec::new();
         let body = package
@@ -90,6 +92,8 @@ impl DocxFile {
             dom: &package.dom,
             styles,
             numbering,
+            numbers,
+            counts: Counts::default(),
             outline,
             nodes: HashMap::new(),
         };
@@ -150,6 +154,8 @@ struct Reader<'d> {
     dom: &'d Dom,
     styles: Styles,
     numbering: Numbering,
+    numbers: Option<Numbers>,
+    counts: Counts,
     outline: Outline,
     nodes: HashMap<String, Node>,
 }
@@ -242,6 +248,7 @@ impl Reader<'_> {
     }
 
     fn table(&mut self, element: Node, id: &str) -> Table {
+        let dom = self.dom;
         let mut rows = Vec::new();
         for (index, row) in self
             .dom
@@ -255,18 +262,32 @@ impl Reader<'_> {
                 let cell_id = format!("{row_id}.c{}", index + 1);
                 let items = self.blocks(cell, &format!("{cell_id}."), 0);
                 self.nodes.insert(cell_id.clone(), cell);
-                cells.push(Cell::new(cell_id, items));
+                let format = dom.child(cell, "tcPr");
+                let value = |name: &str| dom.value(format?, &[name]);
+                let merged = format.and_then(|format| dom.child(format, "vMerge"));
+                cells.push(Cell {
+                    span: value("gridSpan")
+                        .and_then(|span| span.parse().ok())
+                        .unwrap_or(1),
+                    covered: merged.is_some() && value("vMerge") != Some("restart"),
+                    ..Cell::new(cell_id, items)
+                });
             }
             self.nodes.insert(row_id.clone(), row);
-            rows.push(Item::Row(Row { id: row_id, cells }));
+            rows.push(Item::Row(Row {
+                id: row_id,
+                cells,
+                level: 0,
+            }));
         }
         Table {
             id: id.into(),
             rows,
+            hidden: false,
         }
     }
 
-    fn paragraph(&self, element: Node, id: &str) -> Paragraph {
+    fn paragraph(&mut self, element: Node, id: &str) -> Paragraph {
         let dom = self.dom;
         let property = |names: &[&str]| {
             dom.child(element, "pPr")
@@ -283,13 +304,20 @@ impl Reader<'_> {
         let level = property(&["numPr", "ilvl"])
             .and_then(|level| level.parse().ok())
             .unwrap_or(style.level);
+        let kind = list_id.and_then(|list| self.numbering.kind(list, level));
         let list = list_id.filter(|_| heading.is_none()).and_then(|list| {
             Some(List {
-                kind: self.numbering.kind(list, level)?,
+                kind: kind?,
                 level,
                 id: list.into(),
             })
         });
+        let number = list_id
+            .zip(self.numbers.as_ref())
+            .and_then(|(list, numbers)| {
+                let number = self.counts.next(dom, numbers, list, level)?;
+                (kind == Some(ListKind::Number) && !number.trim().is_empty()).then_some(number)
+            });
         let text = read_text(dom, element);
         let bold = is_bold(dom, element, style.bold);
         let fixed = if text.trim().is_empty() {
@@ -316,6 +344,7 @@ impl Reader<'_> {
             look: look.join(", "),
             heading,
             list,
+            number,
             bold,
             fixed,
             ..Paragraph::default()

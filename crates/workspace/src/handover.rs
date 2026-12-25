@@ -13,6 +13,7 @@ use crate::{
     cases::{Case, Criterion, Item, Scene, Work, family, items, tests},
     checks::ID,
     excel::{Sheet, write_sheets},
+    grid::{Grid, Row},
     html,
     layout::is_caption,
     markdown::{Block, Span, linked, options, parse, plain, without_sources},
@@ -352,6 +353,14 @@ fn title(id: &str, name: &str, wishes: &Wishes) -> String {
     start(&whole, LONGEST_TITLE - 1)
 }
 
+/// Where a program has no sections, a title such as `Bỏ trống` needs the name of the field with it.
+fn alone(case: &Case) -> String {
+    match case.path.last() {
+        Some(group) if !case.title.contains(group) => format!("{group} – {}", case.title),
+        _ => case.title.clone(),
+    }
+}
+
 /// What is done in each step, what with, and what is expected. No program takes a step without an action.
 fn actions(case: &Case) -> impl Iterator<Item = [String; 3]> {
     case.steps.iter().map(|step| {
@@ -385,7 +394,7 @@ fn strings<const N: usize>(cells: [&str; N]) -> Vec<String> {
 fn azure_tests(tests: &[Case], wishes: &Wishes) -> Table {
     let mut rows = Vec::new();
     for case in tests {
-        let title = title(&case.id, &case.title, wishes);
+        let title = title(&case.id, &alone(case), wishes);
         let before = conditions(case).map(|text| [text, String::new()]);
         let steps = before.into_iter().chain(actions(case).map(with_data));
         for ([action, expected], number) in steps.zip(1..) {
@@ -464,7 +473,7 @@ fn testrail_type(words: &str) -> &'static str {
 fn testrail(tests: &[Case], wishes: &Wishes) -> Table {
     let fields = |case: &Case| {
         [
-            case.group.clone(),
+            case.places().join(" > "),
             title(&case.id, &case.title, wishes),
             testrail_type(&case.sort).into(),
             urgency(&case.priority, ["Critical", "High", "Medium", "Low"]),
@@ -493,7 +502,7 @@ fn xray(tests: &[Case], wishes: &Wishes) -> Table {
         let lines: Vec<String> = about.into_iter().chain(conditions(case)).collect();
         [
             "Manual".into(),
-            title(&case.id, &case.title, wishes),
+            title(&case.id, &alone(case), wishes),
             urgency(&case.priority, JIRA_PRIORITIES),
             lines.join("\n"),
         ]
@@ -527,17 +536,14 @@ fn zephyr(tests: &[Case], wishes: &Wishes) -> Table {
         } else {
             format!("Yêu cầu: {}", case.about)
         };
-        let folder = case.group.replace('/', "-");
+        let folders = case.places().into_iter();
+        let folders = folders.map(|name| format!("/{}", name.replace('/', "-")));
         [
             title(&case.id, &case.title, wishes),
             "Draft".into(),
             case.before.clone(),
             about,
-            if folder.is_empty() {
-                folder
-            } else {
-                format!("/{folder}")
-            },
+            folders.collect(),
             urgency(&case.priority, ["High", "High", "Normal", "Low"]),
         ]
     };
@@ -569,7 +575,7 @@ fn steps(tests: &[Case]) -> Table {
             let number = number.to_string();
             rows.push(strings([
                 &case.id,
-                &case.group,
+                &case.places().join(" > "),
                 &case.title,
                 &case.about,
                 &case.before,
@@ -796,6 +802,14 @@ fn without_drawings(blocks: &[Block]) -> Vec<Block> {
                 found.push(Block::List { start, items });
                 continue;
             }
+            Block::Steps { head, start, items } => {
+                found.push(Block::Steps {
+                    head: head.clone(),
+                    start: *start,
+                    items: items.iter().map(|item| without_drawings(item)).collect(),
+                });
+                continue;
+            }
             Block::Quote(blocks) => {
                 found.push(Block::Quote(without_drawings(blocks)));
                 continue;
@@ -825,22 +839,9 @@ fn wiki(blocks: &[Block]) -> String {
         let part = match block {
             Block::Heading(_, spans) => format!("h4. {}", flat(&wiki_words(spans))),
             Block::Paragraph(spans) => wiki_words(spans),
-            Block::List { .. } => wiki_list(block, ""),
-            Block::Table(rows) => {
-                let row = |(at, cells): (usize, &Vec<Vec<Span>>)| {
-                    let line = if at == 0 { "||" } else { "|" };
-                    let cells = cells.iter().map(|cell| {
-                        let text = flat(&wiki_words(cell)).replace('|', "\\|");
-                        if text.is_empty() { " ".into() } else { text }
-                    });
-                    format!("{line}{}{line}", cells.collect::<Vec<_>>().join(line))
-                };
-                rows.iter()
-                    .enumerate()
-                    .map(row)
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            }
+            Block::List { start, items } => wiki_list(start.is_some(), items, ""),
+            Block::Steps { items, .. } => wiki_list(true, items, ""),
+            Block::Table(rows) => wiki_table(&Grid::of(rows)),
             Block::Code(code) => format!("{{noformat}}\n{code}\n{{noformat}}"),
             Block::Quote(blocks) => format!("{{quote}}\n{}\n{{quote}}", wiki(blocks).trim_end()),
             _ => continue,
@@ -851,18 +852,42 @@ fn wiki(blocks: &[Block]) -> String {
     text
 }
 
-fn wiki_list(list: &Block, around: &str) -> String {
-    let Block::List { start, items } = list else {
-        return String::new();
+fn wiki_table(grid: &Grid) -> String {
+    let words = |cell: &[Span]| flat(&wiki_words(cell)).replace('|', "\\|");
+    let row = |row: &Row| {
+        let line = if matches!(row, Row::Head(_)) {
+            "||"
+        } else {
+            "|"
+        };
+        let cells: Vec<String> = match row {
+            // Cells cannot be joined here.
+            Row::Title(name) | Row::Group(_, name) => {
+                let mut cells = vec![String::new(); grid.width];
+                cells[0] = format!("*{}*", words(name).replace('*', ""));
+                cells
+            }
+            Row::Head(cells) | Row::Cells(cells) => cells.iter().map(|cell| words(cell)).collect(),
+        };
+        let cells = cells.into_iter();
+        let cells = cells.map(|text| if text.is_empty() { " ".into() } else { text });
+        format!("{line}{}{line}", cells.collect::<Vec<_>>().join(line))
     };
-    let mark = format!("{around}{}", if start.is_some() { '#' } else { '*' });
+    let rows: Vec<String> = grid.rows.iter().map(row).collect();
+    rows.join("\n")
+}
+
+fn wiki_list(numbered: bool, items: &[Vec<Block>], around: &str) -> String {
+    let mark = format!("{around}{}", if numbered { '#' } else { '*' });
     let mut lines = Vec::new();
     for item in items {
         let mut words = Vec::new();
         let mut inner = Vec::new();
         for block in item {
             match block {
-                Block::List { .. } => inner.push(wiki_list(block, &mark)),
+                Block::List { start, items } => {
+                    inner.push(wiki_list(start.is_some(), items, &mark));
+                }
                 block => words.push(flat(&wiki(std::slice::from_ref(block)))),
             }
         }
@@ -1130,7 +1155,7 @@ impl Words {
             parts.push((self.when, vec![action]));
             parts.push((self.then, lines(&expected)));
         }
-        self.scenario(&tags, &case.title, &parts)
+        self.scenario(&tags, &alone(case), &parts)
     }
 
     /// `all` belong together, so that their names have to differ.
@@ -1456,6 +1481,36 @@ mod tests {
         let steps = handed("Test case.xlsx", TESTS, Program::Steps, &ids());
         assert_eq!(steps.rows[4][11], "Ghi chú: Máy số 2");
         assert_eq!(steps.remarks.len(), 2);
+    }
+
+    #[test]
+    fn groups_of_tests_become_sections_or_part_of_the_title() {
+        const SCREEN: &str = "# Đăng ký\n\n| Mã | Mục đích | Các bước | Kết quả mong đợi |\n|---|---|---|---|\n\
+            | # Giao diện |\n| ## Textbox Họ/tên |\n| TC_01 | Bỏ trống | Bấm Lưu | Báo lỗi |\n";
+        let rows = |program| handed("Test case.xlsx", SCREEN, program, &ids()).rows;
+        assert_eq!(
+            rows(Program::Testrail)[1][..2],
+            ["Đăng ký > Giao diện > Textbox Họ/tên", "TC_01 – Bỏ trống"]
+        );
+        assert_eq!(
+            rows(Program::Zephyr)[1][4],
+            "/Đăng ký/Giao diện/Textbox Họ-tên"
+        );
+        let title = "TC_01 – Textbox Họ/tên – Bỏ trống";
+        assert_eq!(rows(Program::AzureTests)[1][2], title);
+        assert_eq!(rows(Program::Xray)[1][2], title);
+    }
+
+    #[test]
+    fn jira_shows_groups_and_steps_in_its_own_way() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let text = "| Đầu vào | |\n|---|---|\n| **Trường** | **Kiểu** |\n| # Người dùng |\n| email | String |\n\n\
+            | STT | Xử lý |\n|---|---|\n\n1. Tìm lịch\n   - Không có: báo lỗi\n2. Lưu\n";
+        assert_eq!(
+            wiki(&parse(text, &files).blocks).trim(),
+            "|*Đầu vào*| |\n||*Trường*||*Kiểu*||\n|*Người dùng*| |\n|email|String|\n\n# Tìm lịch\n#* Không có: báo lỗi\n# Lưu"
+        );
     }
 
     #[test]

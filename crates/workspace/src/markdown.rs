@@ -19,8 +19,16 @@ pub enum Block {
         start: Option<u64>,
         items: Vec<Vec<Block>>,
     },
-    /// The first row is the header.
+    /// The first row is mostly the header, see `grid`.
     Table(Vec<Vec<Vec<Span>>>),
+    /// A numbered list right below a table with nothing but two names of columns. It is one table with a row for each
+    /// step, as the cells of Markdown have no room for the paragraphs, lists and code that a step may need.
+    Steps {
+        head: Vec<Vec<Span>>,
+        /// Number of the first step.
+        start: u64,
+        items: Vec<Vec<Block>>,
+    },
     Code(String),
     Diagram(Drawing),
     /// A picture of the project, on a line of its own.
@@ -86,13 +94,19 @@ pub fn without_sources(text: &str) -> String {
 }
 
 fn table_without_sources(lines: &[&str]) -> String {
-    // The first line names the columns, and the second one only has dashes.
-    const HEAD: usize = 2;
     let rows: Vec<Vec<&str>> = lines.iter().map(|line| cells(line)).collect();
     let columns = rows.first().map_or(0, Vec::len);
+    // The first line names the columns, and the second one only has dashes. Below the name of a table comes a line of
+    // names in bold.
+    let filled = |row: &&Vec<&str>| row.iter().filter(|cell| !cell.trim().is_empty()).count();
+    let bold = |cell: &&str| cell.trim().is_empty() || cell.trim().starts_with("**");
+    let named = rows.first().filter(|row| filled(row) == 1).is_some();
+    let names = rows.get(2).filter(|row| filled(row) > 1);
+    let named = named && names.is_some_and(|row| row.iter().all(bold));
+    let head = if named { 3 } else { 2 };
     let kept: Vec<usize> = (0..columns)
         .filter(|&column| {
-            let mut cells = rows.iter().skip(HEAD).filter_map(|row| row.get(column));
+            let mut cells = rows.iter().skip(head).filter_map(|row| row.get(column));
             let cited = cells.clone().any(|cell| CITATION.is_match(cell));
             let words = |cell: &&str| {
                 let rest = CITATIONS.replace_all(cell, "").replace("<br>", "");
@@ -104,14 +118,17 @@ fn table_without_sources(lines: &[&str]) -> String {
     if kept.is_empty() {
         return CITATIONS.replace_all(&lines.join("\n"), "").into_owned();
     }
-    let line = |row: Vec<&str>| {
+    let line = |(line, row): (&&str, Vec<&str>)| {
         let cells = kept.iter().map(|&column| {
             let cell = row.get(column).copied().unwrap_or_default();
             CITATIONS.replace_all(cell, "").trim().to_string()
         });
-        format!("| {} |", cells.collect::<Vec<_>>().join(" | "))
+        // A table in a list stands further in.
+        let indent = &line[..line.len() - line.trim_start().len()];
+        format!("{indent}| {} |", cells.collect::<Vec<_>>().join(" | "))
     };
-    rows.into_iter().map(line).collect::<Vec<_>>().join("\n")
+    let lines = lines.iter().zip(rows).map(line);
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// The cells of a line of a table. `\|` is a character of the text.
@@ -173,7 +190,7 @@ pub fn figures(text: &str) -> Figures {
                 Block::Diagram(drawing) => found.diagrams.push(drawing),
                 Block::Picture { path, .. } => found.pictures.push(path),
                 Block::Quote(blocks) => collect(blocks, found),
-                Block::List { items, .. } => {
+                Block::List { items, .. } | Block::Steps { items, .. } => {
                     items.into_iter().for_each(|item| collect(item, found));
                 }
                 _ => {}
@@ -230,6 +247,29 @@ fn blocks(events: &mut Parser) -> Vec<Block> {
     }
     if !loose.spans.is_empty() {
         found.push(Block::Paragraph(loose.spans));
+    }
+    with_steps(found)
+}
+
+fn with_steps(blocks: Vec<Block>) -> Vec<Block> {
+    let mut found: Vec<Block> = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let names = match (found.last_mut(), &block) {
+            (Some(Block::Table(rows)), Block::List { start: Some(_), .. })
+                if rows.len() == 1 && rows[0].len() == 2 =>
+            {
+                rows.pop()
+            }
+            _ => None,
+        };
+        match (names, block) {
+            (Some(head), Block::List { start, items }) => {
+                found.pop();
+                let start = start.unwrap_or(1);
+                found.push(Block::Steps { head, start, items });
+            }
+            (_, block) => found.push(block),
+        }
     }
     found
 }
@@ -439,6 +479,12 @@ mod tests {
             without_sources(latex),
             "\\section{A}\nMột & Hai \\\\\\hline\n"
         );
+        // In a step it stays there, and the names below the name of a table do not keep a column.
+        let steps = "2. Trả lỗi:\n\n   | Lỗi | | |\n   |---|---|---|\n   | **Mã** | **Câu báo** | **Nguồn** |\n   | # Trùng |\n   | 409 | Đã có người đặt [[a.txt:2]] | [[a.txt:3]] |\n3. Lưu.";
+        assert_eq!(
+            without_sources(steps),
+            "2. Trả lỗi:\n\n   | Lỗi |  |\n   | --- | --- |\n   | **Mã** | **Câu báo** |\n   | # Trùng |  |\n   | 409 | Đã có người đặt |\n3. Lưu."
+        );
     }
 
     #[test]
@@ -490,6 +536,36 @@ mod tests {
             figures("```flowchart\n1 -> 2\n```\n\n```mermaid\nA\n```").diagrams,
             [("flowchart", "1 -> 2".into())]
         );
+    }
+
+    #[test]
+    fn a_list_below_two_names_of_columns_is_a_table_of_steps() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let names = "| STT | Xử lý |\n|---|---|\n";
+        let text = format!(
+            "{names}\n2. Tìm lịch:\n\n   ```sql\n   SELECT 1\n   ```\n\n   - Không có: báo lỗi\n3. Lưu\n\nHết"
+        );
+        let blocks = parse(&text, &files).blocks;
+        let [Block::Steps { head, start, items }, Block::Paragraph(_)] = &blocks[..] else {
+            panic!("{blocks:?}")
+        };
+        assert_eq!((plain(&head[1]), *start), ("Xử lý".into(), 2));
+        assert!(matches!(
+            &items[0][..],
+            [Block::Paragraph(_), Block::Code(code), Block::List { start: None, .. }] if code == "SELECT 1"
+        ));
+        assert_eq!(items.len(), 2);
+        // Anything else stays what it is.
+        for text in [
+            format!("{names}| 1 | Tìm |\n\n1. Ghi chú"),
+            format!("{names}\n- Tìm"),
+            format!("{names}\nCác bước:\n\n1. Tìm"),
+            "| STT | Xử lý | Lỗi |\n|---|---|---|\n\n1. Tìm".into(),
+        ] {
+            let blocks = parse(&text, &files).blocks;
+            assert!(matches!(blocks[0], Block::Table(_)), "{blocks:?}");
+        }
     }
 
     #[test]

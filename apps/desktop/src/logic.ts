@@ -24,6 +24,7 @@ import type {
   ToolEntry,
   Usage,
 } from "./api";
+import { withSteps, type Node } from "./grid";
 import { readable } from "./changes";
 
 export function addEvent(entries: Entry[], event: Event): Entry[] {
@@ -288,6 +289,7 @@ export function summary(tools: ToolEntry[]): string {
     some("ghi nhận xét vào", named("comment")),
     has("service") && `tra cứu ${[...new Set(done.filter((tool) => tool.action === "service").map((tool) => tool.target.split(": ")[0]))].join(", ")}`,
     has("boundary", "combine") && "tính dữ liệu test",
+    has("screen") && "lập test cho màn hình",
     some("đọc góp ý trong", named("feedback")),
     has("questions") && "xem các câu hỏi của dự án",
     has("check", "trace", "confirm", "fits") && "kiểm tra lại",
@@ -305,15 +307,6 @@ export function written(tools: ToolEntry[]): string[] {
 export type Citation = { path: string; first: number; last: number };
 
 const CITATION = /\[\[([^[\]\n]+?):(\d+)(?:\s*[-–]\s*(\d+))?\]\]/g;
-
-type Node = {
-  type: string;
-  value?: string;
-  url?: string;
-  children?: Node[];
-  position?: { start: { line: number }; end: { line: number } };
-  data?: { hProperties?: Record<string, string> };
-};
 
 /** What is drawn on its own, with the lines of the text that it comes from. */
 const LINED = new Set(["paragraph", "heading", "listItem", "tableRow", "code"]);
@@ -349,7 +342,7 @@ export function documentMarks() {
   const walk = (node: Node) => {
     const { type, position } = node;
     if (position && LINED.has(type)) node.data = { ...node.data, hProperties: { dataLines: `${position.start.line}-${position.end.line}` } };
-    node.children = node.children?.flatMap((child): Node[] => {
+    const children = node.children?.flatMap((child): Node[] => {
       walk(child);
       if (child.type === "html" && /^<br\s*\/?>$/i.test(child.value ?? "")) return [{ type: "break" }];
       if (child.type !== "text") return [child];
@@ -359,27 +352,13 @@ export function documentMarks() {
           : { type: "link", url: CITE + encodeURIComponent(JSON.stringify(part)), children: [{ type: "text", value: fileName(part.path) }] },
       );
     });
+    node.children = children && withSteps(children);
   };
   return walk;
 }
 
 /** `start` is the line of the document below which its text begins, from 1. */
 export type Sheet = { name: string; text: string; start: number };
-
-type Written = { type: string; tagName?: string; value?: string; children?: Written[] };
-
-/** Whether a table is where people sign: one of its rows says so in every cell. */
-export function isSigned(table: Written): boolean {
-  const words = (part: Written): string => part.value ?? (part.children ?? []).map(words).join("");
-  const parts = (part: Written, names: string[]): Written[] =>
-    (part.children ?? []).flatMap((child) => (names.includes(child.tagName ?? "") ? [child] : parts(child, names)));
-  return parts(table, ["tr"])
-    .slice(1)
-    .some((row) => {
-      const cells = parts(row, ["td"]);
-      return cells.length > 0 && cells.every((cell) => /^\(ký/i.test(words(cell).trim()));
-    });
-}
 
 /** Every heading of an Excel document starts a sheet. */
 export function sheets(text: string): Sheet[] {

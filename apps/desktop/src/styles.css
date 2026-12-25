@@ -436,6 +436,13 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .grid .rich th { position: sticky; top: 0; }
 .grid :is(td, th) { max-width: 320px; min-width: 90px; }
 .grid :is(td, th):first-child { white-space: nowrap; }
+.grid .rich [data-row] th { position: static; }
+.grid .rich :is(td, th)[colspan] { max-width: none; white-space: normal; }
+/* In sight when the user looks at the last columns, and no longer than what is in sight. */
+.grid .rich [data-level] td > div { position: sticky; left: 9px; width: max-content; max-width: calc(100cqw - 24px); }
+.grid .rich .numbered { width: 100%; }
+.grid .numbered td { max-width: none; white-space: normal; }
+.grid td p { padding: 0; }
 .pdf-pages { display: flex; flex-direction: column; align-items: safe center; gap: 14px; min-height: 100%; margin: 0 20px; padding: 20px 0 12px; }
 .pdf-pages > .notice { width: 100%; align-items: flex-start; }
 .pdf-pages .notice ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
@@ -474,6 +481,9 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .spot.rich table { table-layout: fixed; }
 .spot.rich :is(td, th) { min-width: 0; padding: 0.521cqw 0.833cqw; border: 0; border-bottom: 1px solid #d4d4d8; background: none; vertical-align: middle; }
 .spot.rich th { border: 0; color: #ffffff; background: var(--main); font-weight: 700; }
+.spot.rich [data-row] th { background: var(--main); font-weight: 700; }
+.spot.rich [data-level] td { background: var(--tint); font-weight: 700; }
+.spot.rich [data-level] td > div { padding-left: calc(var(--level) * 1.1em); text-indent: 0; }
 .spot[data-look="drawing"] > :is(.diagram, p:has(> img)) { position: absolute; left: var(--left); top: var(--top); width: var(--width); height: var(--height); min-height: 0; margin: 0; }
 .spot[data-look="drawing"] > p:not(:has(> img)) { position: absolute; left: 0; right: 0; top: calc(var(--top) + var(--height)); margin: calc(var(--size) * 0.25) 0 0; text-align: center; }
 .spot.rich .picture { height: 100%; }
@@ -497,7 +507,7 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .showing::backdrop { background: #000000; }
 .wall { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; cursor: default; }
 .wall .screen { width: min(100cqw, 177.778cqh); box-shadow: none; }
-.wall .spot :is(.cite, .over) { display: none; }
+.wall .spot :is(.cite, .over), .spot .fold { display: none; }
 .wall .picture { cursor: default; pointer-events: none; }
 .speaker { flex: none; max-height: 30vh; overflow: auto; padding: 14px 24px 52px; border-top: 1px solid #333333; font-size: 18px; line-height: 1.5; }
 .controls { position: absolute; bottom: 12px; right: 14px; display: flex; align-items: center; gap: 4px; padding: 3px 5px; border-radius: 999px; background: #000000b3; font-size: 13px; font-variant-numeric: tabular-nums; opacity: 0.25; transition: opacity 0.15s; }
@@ -544,6 +554,24 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .rich table { border-collapse: collapse; width: 100%; }
 .rich :is(td, th) { border: 1px solid light-dark(#cfcfd4, color-mix(in srgb, var(--ink) 24%, var(--paper))); padding: 6px 9px; text-align: left; vertical-align: top; min-width: 60px; overflow-wrap: break-word; }
 .rich th { background: light-dark(#eef0f3, var(--fill)); font-weight: 600; }
+.rich :is(td, th) > :is(p, ul, ol, pre, .diagram, .scroll, .tabled) + * { margin-top: 6px; }
+/* The name of a table, and those of groups of rows: the deeper, the lighter. */
+.rich [data-row] th { background: light-dark(#dde1e7, color-mix(in srgb, var(--ink) 17%, var(--paper))); font-weight: 650; }
+.rich [data-level] td { --shade: 26%; background: light-dark(#dce6f2, color-mix(in srgb, #7ea9e0 var(--shade), var(--paper))); font-weight: 600; }
+.rich [data-level="1"] td { --shade: 19%; background-color: light-dark(#e8eff7, color-mix(in srgb, #7ea9e0 var(--shade), var(--paper))); }
+.rich [data-level="2"] td { --shade: 13%; background-color: light-dark(#f3f6fa, color-mix(in srgb, #7ea9e0 var(--shade), var(--paper))); }
+.rich [data-level]:not([data-level="0"], [data-level="1"], [data-level="2"]) td { --shade: 8%; background-color: light-dark(#f9fafc, color-mix(in srgb, #7ea9e0 var(--shade), var(--paper))); }
+.rich [data-level] td > div { padding-left: calc(var(--level) * 1.1em + 22px); text-indent: -22px; }
+.rich .fold { width: 18px; min-height: 18px; margin: 0 4px 0 0; padding: 0; vertical-align: -3px; border: 0; border-radius: 5px; background: none; color: inherit; opacity: 0.65; text-indent: 0; user-select: none; }
+.rich .fold:hover { background: var(--hover); opacity: 1; }
+.rich .fold .glyph { width: 15px; height: 15px; transition: rotate 0.12s; }
+.rich .fold[aria-expanded="false"] .glyph { rotate: -90deg; }
+/* A step can hold wide things, which have to stay on the page. */
+.rich .numbered { table-layout: fixed; }
+.rich .numbered > * > tr > :first-child { width: 52px; text-align: center; }
+.rich .numbered pre { white-space: pre-wrap; }
+/* So many columns do not fit into a narrow page, and the last one would have only a word in each line. */
+.paper table:has(> * > tr > :nth-child(6)) { min-width: 620px; }
 .rich hr { border: 0; border-top: 1px dashed var(--line); }
 .cite { display: inline; min-height: 0; font: 500 11.5px/1.5 var(--font); color: light-dark(#2459c9, #8db2ff); background: light-dark(#eaf0fd, #26324d); border: 0; border-radius: calc(5px * var(--round)); padding: 1px 6px; }
 .cite:hover:not(:disabled) { background: light-dark(#d9e4fb, #30406a); }
@@ -721,6 +749,7 @@ kbd { font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1;
 .grid .tabled > .over { order: 2; top: auto; bottom: 0; left: 0; width: calc(100cqw - 12px); }
 .grid .tabled > .over button { margin: 0; translate: 0 6px; }
 .bare .over { display: none; }
+.bare tr[hidden] { display: table-row; }
 .large { width: min(1200px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: calc(14px * var(--round)); background: var(--raised); color: inherit; box-shadow: var(--shadow); overflow: hidden; }
 .large[open] { display: flex; flex-direction: column; }
 .large::backdrop { background: light-dark(#0000004d, #00000080); }

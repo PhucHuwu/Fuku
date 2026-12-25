@@ -65,6 +65,10 @@ const NEXT: Record<string, Next[]> = {
     { title: "Cập nhật tài liệu bị ảnh hưởng", skill: null, text: "Cập nhật các tài liệu bị ảnh hưởng theo kết quả phân tích vừa rồi. Kể lại những chỗ đã sửa." },
     { title: "Viết thêm test case", skill: "test-cases", text: "Viết thêm test case cho phần thay đổi vừa phân tích" },
   ],
+  "solution-design": [
+    { title: "Viết test case", skill: "test-cases", text: "Viết test case cho các API và màn hình trong {}" },
+    { title: "Phân tích ảnh hưởng", skill: "change-impact", text: "Phân tích ảnh hưởng của giải pháp trong {} tới các tài liệu và chức năng hiện có" },
+  ],
   "test-plan": [{ title: "Viết test case", skill: "test-cases", text: "Viết test case cho phạm vi trong {}" }],
   "test-cases": [
     { title: "Sinh dữ liệu test", skill: "test-data", text: "Sinh dữ liệu test cho {}" },

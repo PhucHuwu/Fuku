@@ -47,6 +47,9 @@ pub struct Paragraph {
     pub heading: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub list: Option<List>,
+    /// What Word counts in front of it, such as "2.1." or "a)". It is no part of the text.
+    #[serde(skip)]
+    pub number: Option<String>,
     pub bold: bool,
     /// Content that is not text, such as a picture or an Excel formula.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,6 +57,9 @@ pub struct Paragraph {
     /// The formula of an Excel cell. `text` is its last result.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub formula: Option<String>,
+    /// No program has computed the formula yet, so that the file does not say what comes out.
+    #[serde(skip)]
+    pub pending: bool,
     /// How an Excel cell shows the number or date it holds.
     #[serde(skip)]
     pub(crate) format: Option<Arc<Format>>,
@@ -107,15 +113,23 @@ pub struct Cell {
     /// How many columns and rows a merged Excel cell covers.
     pub columns: u32,
     pub rows: u32,
+    /// How many columns a Word cell takes. Those that it covers do not exist.
+    #[serde(skip)]
+    pub span: u32,
+    /// It is hidden by a merged cell that begins above it.
+    #[serde(skip)]
+    pub covered: bool,
 }
 
 impl Cell {
-    pub(crate) fn new(id: String, items: Vec<Item>) -> Self {
+    pub fn new(id: String, items: Vec<Item>) -> Self {
         Self {
             id,
             items,
             columns: 1,
             rows: 1,
+            span: 1,
+            covered: false,
         }
     }
 }
@@ -124,6 +138,9 @@ impl Cell {
 pub struct Row {
     pub id: String,
     pub cells: Vec<Cell>,
+    /// How deep it lies in groups of rows that Excel can fold. 0 is outermost.
+    #[serde(skip)]
+    pub level: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -131,6 +148,9 @@ pub struct Table {
     pub id: String,
     /// Always `Item::Row`, so that a range of rows is handled like any other range of items.
     pub rows: Vec<Item>,
+    /// Whether Excel hides this sheet.
+    #[serde(skip)]
+    pub hidden: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

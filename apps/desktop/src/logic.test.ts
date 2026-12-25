@@ -27,7 +27,6 @@ import {
   modelName,
   outdatedText,
   resets,
-  isSigned,
   serviceOf,
   sheets,
   splitCitations,
@@ -240,21 +239,6 @@ test("the user is told when the plan is nearly used up", () => {
   // Nobody knows how much is left after that.
   expect(warning([limit("session", 0.9, -1)], now)).toBeNull();
   expect(resets(now / 1000 + 3600, now)).toBe("lúc 10:00");
-});
-
-test("signatures are told from other tables", () => {
-  const row = (tagName: string, ...words: string[]) => {
-    const cells = words.map((value) => ({ type: "element", tagName, children: [{ type: "text", value }] }));
-    return { type: "element", tagName: "tr", children: cells };
-  };
-  const table = (...rows: ReturnType<typeof row>[]) => {
-    const [head, ...body] = rows;
-    const part = (tagName: string, children: typeof rows) => ({ type: "element", tagName, children });
-    return { type: "element", tagName: "table", children: [part("thead", [head!]), part("tbody", body)] };
-  };
-  expect(isSigned(table(row("th", "BÊN A", "BÊN B"), row("td", "(Ký, ghi rõ họ tên)", "(ký tên)")))).toBe(true);
-  expect(isSigned(table(row("th", "Mã", "Tên"), row("td", "(Ký)", "Đặt lịch")))).toBe(false);
-  expect(isSigned(table(row("th", "(Ký)", "(Ký)")))).toBe(false);
 });
 
 test("the user sees how full the model's memory is", () => {

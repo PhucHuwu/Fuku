@@ -6,6 +6,7 @@ use regex::Regex;
 
 use crate::{
     checks::{ID, kind},
+    grid::{Cell, Grid},
     markdown::{Block, Span, plain},
 };
 
@@ -15,6 +16,8 @@ pub(crate) struct Case {
     pub id: String,
     /// The sheet or the chapter that it stands in.
     pub group: String,
+    /// The groups of rows around it, from the outer one on.
+    pub path: Vec<String>,
     pub title: String,
     /// What it tests, mostly ids of requirements.
     pub about: String,
@@ -25,6 +28,14 @@ pub(crate) struct Case {
     pub sort: String,
     /// Columns with other names, and what they say.
     pub more: Vec<(String, String)>,
+}
+
+impl Case {
+    /// Where it belongs, from the chapter to the innermost group.
+    pub(crate) fn places(&self) -> Vec<String> {
+        let chapter = Some(&self.group).filter(|name| !name.is_empty());
+        chapter.into_iter().chain(&self.path).cloned().collect()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -60,8 +71,6 @@ pub(crate) struct Criterion {
     pub id: String,
     pub text: String,
 }
-
-type Cell = Vec<Span>;
 
 /// What a column of a table is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -255,16 +264,18 @@ fn steps(actions: &str, data: &str, expected: &str) -> Vec<Step> {
 struct Rows<'a> {
     head: &'a [Cell],
     columns: Vec<Column>,
-    rows: &'a [Vec<Cell>],
+    /// Those below the names of the columns, each with the names of the groups around it.
+    rows: Vec<(Vec<String>, &'a [Cell])>,
 }
 
 impl<'a> Rows<'a> {
     fn new(rows: &'a [Vec<Cell>]) -> Option<Self> {
-        let (head, rows) = rows.split_first()?;
+        let grid = Grid::of(rows);
+        let head = grid.head()?;
         Some(Self {
             columns: columns(head),
             head,
-            rows,
+            rows: grid.grouped(),
         })
     }
 
@@ -291,6 +302,7 @@ impl<'a> Rows<'a> {
         Case {
             id: cell(Column::Id),
             group: chapter.into(),
+            path: Vec::new(),
             title: cell(Column::Title),
             about: cell(Column::About),
             before: Some(cell(Column::Before))
@@ -393,7 +405,7 @@ fn fill(own: &mut String, other: String) {
 
 /// Adds what a table in the section of a test says about it.
 fn complete(case: &mut Case, rows: &Rows) {
-    for row in rows.rows {
+    for (_, row) in &rows.rows {
         let said = rows.case(row, "");
         fill(&mut case.title, said.title);
         fill(&mut case.about, said.about);
@@ -406,12 +418,17 @@ fn complete(case: &mut Case, rows: &Rows) {
 }
 
 fn read_tests(rows: &Rows, chapter: &str, found: &mut Vec<Case>) {
-    let groups = rows.rows.iter().map(|row| rows.cell(row, Column::Group));
+    let groups = rows.rows.iter();
+    let groups = groups.map(|(_, row)| rows.cell(row, Column::Group));
     let groups: Vec<String> = groups.collect();
     let grouped = groups.windows(2).any(|pair| pair[0] != pair[1]);
     let start = found.len();
-    for (row, group) in rows.rows.iter().zip(groups) {
+    for ((path, row), group) in rows.rows.iter().zip(groups) {
         let mut case = rows.case(row, chapter);
+        case.path = path.clone();
+        if case.about.is_empty() {
+            case.about = about(path);
+        }
         // One test can take several rows, with a step in each.
         let goes_on = |last: &&mut Case| {
             if case.id.is_empty() {
@@ -443,6 +460,17 @@ fn read_tests(rows: &Rows, chapter: &str, found: &mut Vec<Case>) {
             found.push(case);
         }
     }
+}
+
+/// The ids in the names of groups.
+fn about(path: &[String]) -> String {
+    let mut found: Vec<&str> = Vec::new();
+    for id in path.iter().flat_map(|name| ID.find_iter(name)) {
+        if !found.contains(&id.as_str()) {
+            found.push(id.as_str());
+        }
+    }
+    found.join(", ")
 }
 
 fn is_test(id: &str) -> bool {
@@ -661,7 +689,7 @@ fn read_items(rows: &[Vec<Cell>], within: &str) -> Vec<Item> {
     let title = rows.at(Column::Title).filter(free);
     let title = title.or_else(|| find(&|name| name.contains("story")).filter(free));
     let mut found = Vec::new();
-    for row in rows.rows {
+    for (path, row) in &rows.rows {
         let cell = |at: usize| text(row, Some(at));
         let id = cell(id);
         let whole = ID.find(&id).is_some_and(|found| found.as_str() == id);
@@ -674,8 +702,12 @@ fn read_items(rows: &[Vec<Cell>], within: &str) -> Vec<Item> {
         let words = title.map_or(String::new(), cell);
         let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
         let words = if words.is_empty() { &id } else { &words };
-        let epic = epic.map_or(String::new(), cell);
-        let within = if epic.is_empty() { within } else { &epic };
+        let group = path.last().map(|name| {
+            let name = self::epic(name).unwrap_or(name);
+            name.to_string()
+        });
+        let epic = epic.map(cell).filter(|name| !name.is_empty()).or(group);
+        let within = epic.as_deref().unwrap_or(within);
         let mut item = Item::new(&id, work(&id), words, within);
         item.priority = priority.map_or(String::new(), cell);
         item.criteria = criteria_in(&criteria.map_or(String::new(), cell));
@@ -723,8 +755,13 @@ fn words(block: &Block) -> String {
             join(items.collect(), "\n")
         }
         Block::Table(rows) => {
-            let row = |row: &Vec<Cell>| join(row.iter().map(|cell| plain(cell)).collect(), " | ");
-            join(rows.iter().map(row).collect(), "\n")
+            let rows = Grid::of(rows).rows;
+            join(rows.iter().map(|row| row.text()).collect(), "\n")
+        }
+        Block::Steps { start, items, .. } => {
+            let items = items.iter().zip(*start..);
+            let items = items.map(|(item, step)| format!("{step}. {}", all(item)));
+            join(items.collect(), "\n")
         }
         Block::Code(text) | Block::Picture { text, .. } => text.clone(),
         Block::Quote(blocks) => all(blocks),
@@ -834,12 +871,12 @@ fn criteria_in_rows(rows: &[Vec<Cell>]) -> Vec<Criterion> {
     let parted = has(Part::When) && has(Part::Then);
     if !parted
         && !names.iter().any(|name| is_criteria(name))
-        && !rows.rows.iter().any(|row| id(row).is_some())
+        && !rows.rows.iter().any(|(_, row)| id(row).is_some())
     {
         return Vec::new();
     }
     let number = rows.at(Column::Number);
-    let read = |row: &Vec<Cell>| {
+    let read = |(_, row): &(Vec<String>, &[Cell])| {
         let id = id(row);
         let cells = (0..row.len()).filter(|at| Some(*at) != id && Some(*at) != number);
         let lines = cells.map(|at| {
@@ -948,6 +985,7 @@ mod tests {
         let first = Case {
             id: "TC_01".into(),
             group: "UC01 Đăng nhập".into(),
+            path: Vec::new(),
             title: "Đăng nhập đúng".into(),
             about: "UC01, BR11".into(),
             before: "An có tài khoản".into(),
@@ -966,6 +1004,37 @@ mod tests {
             step("Bấm quay lại", "", "Về trang đăng nhập"),
         ];
         assert_eq!(tests[1].steps, steps);
+    }
+
+    #[test]
+    fn tests_know_the_groups_of_rows_around_them() {
+        let blocks = read(
+            "# Đăng ký\n\n| Mã | Mục đích | Các bước | Kết quả mong muốn |\n|---|---|---|---|\n\
+             | # UC01 – Tạo tài khoản |\n| ## Giao diện |\n| ### Textbox Email |\n\
+             | TC_01 | Bỏ trống | Bấm Lưu | Báo lỗi |\n\
+             | ### Nút Lưu |\n| TC_02 | Bấm một lần | Bấm Lưu | Lưu được |\n| TC_02 | | Bấm Lưu lần nữa | Không lưu hai lần |\n",
+        );
+        let tests = tests(&blocks);
+        let [first, second] = &tests[..] else {
+            panic!("{tests:?}");
+        };
+        assert_eq!(
+            first.path,
+            ["UC01 – Tạo tài khoản", "Giao diện", "Textbox Email"]
+        );
+        assert_eq!(first.places()[0], "Đăng ký");
+        // The table has no column for what a test is about.
+        assert_eq!(first.about, "UC01");
+        assert_eq!((second.steps.len(), &*second.path[2]), (2, "Nút Lưu"));
+    }
+
+    #[test]
+    fn stories_can_stand_in_groups_named_after_their_epic() {
+        let items = items(&read(
+            "| Mã | Tên story | Ưu tiên |\n|---|---|---|\n| # Epic 1: Đặt lịch |\n| US01 | Chọn giờ | Cao |\n| # Quầy |\n| US02 | Cho mượn | Thấp |\n",
+        ));
+        let within = items.iter().map(|item| &*item.within);
+        assert_eq!(within.collect::<Vec<_>>(), ["Đặt lịch", "Quầy"]);
     }
 
     #[test]

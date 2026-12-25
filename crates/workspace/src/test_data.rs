@@ -87,6 +87,8 @@ pub enum Cover {
 pub struct Table {
     pub table: String,
     pub notes: Vec<String>,
+    /// What is said about the table once it is written down. Without it, the agent sees the whole table.
+    pub written: String,
 }
 
 /// The values around the limits of each field.
@@ -121,16 +123,20 @@ pub fn boundaries(fields: &[Field]) -> Result<Table> {
             "Trường “{name}” chưa biết {missing}, nên chưa có giá trị quanh đó. Hãy tìm trong nguồn hoặc hỏi người dùng."
         ));
     }
-    Ok(Table { table, notes })
+    Ok(Table {
+        table,
+        notes,
+        written: String::new(),
+    })
 }
 
-struct Case {
-    what: String,
-    value: String,
-    valid: bool,
+pub(crate) struct Case {
+    pub what: String,
+    pub value: String,
+    pub valid: bool,
 }
 
-fn cases(field: &Field) -> Result<Vec<Case>> {
+pub(crate) fn cases(field: &Field) -> Result<Vec<Case>> {
     let scale = Scale::of(field)?;
     let limit = |text: &str| match text.trim() {
         "" => Ok(None),
@@ -495,7 +501,11 @@ pub fn combinations(factors: &[Factor], impossible: &[Vec<Choice>], cover: Cover
             rows.len()
         ),
     );
-    Ok(Table { table, notes })
+    Ok(Table {
+        table,
+        notes,
+        written: String::new(),
+    })
 }
 
 fn too_many() -> String {
@@ -737,7 +747,7 @@ fn whole(row: Partial) -> Whole {
         .collect()
 }
 
-fn row(table: &mut String, cells: &[&str]) {
+pub(crate) fn row(table: &mut String, cells: &[&str]) {
     for cell in cells {
         let cell = cell
             .replace('\\', "\\\\")

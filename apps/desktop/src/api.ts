@@ -297,7 +297,8 @@ export type WordPage = {
 /** `color` is that of the cover and of titles, `tint` that of cards. */
 export type Deck = { slides: Slide[]; font: string; color: string; tint: string; footer: string; numbers: boolean };
 
-export type Reading = { lines: boolean; passages: { text: string; heading: boolean; place: string | null }[] };
+/** `level` is the depth of a heading or of a group of rows, `mark` a number or bullet in front of the text. */
+export type Reading = { lines: boolean; passages: { text: string; level: number; mark: string; place: string | null }[] };
 
 /** `origin` is about this version, and missing when nobody knows. */
 export type Document = { name: string; text: string; version: number; latest: number; standing: Standing | null; origin: Origin | null };

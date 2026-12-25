@@ -41,7 +41,7 @@ pub enum Now {
 fn words(files: &Files, Citation { path, first, last }: &Citation) -> Option<String> {
     let reading = files.read(path).ok()?;
     let passages = reading.passages.get(first.checked_sub(1)?..*last)?;
-    Some(joined(passages.iter().map(|passage| &passage.text[..])))
+    Some(joined(passages.iter().map(|passage| passage.words())))
 }
 
 fn joined<'a>(texts: impl Iterator<Item = &'a str>) -> String {
@@ -95,8 +95,8 @@ fn now(Source { place, text }: &Source, files: &Files) -> Option<Now> {
     if !text.is_empty() && !reading.picture {
         let passages = reading.passages.windows(length).enumerate();
         let fits = passages.filter(|(_, passages)| {
-            text.starts_with(&joined(std::iter::once(&passages[0].text[..])))
-                && joined(passages.iter().map(|passage| &passage.text[..])) == *text
+            text.starts_with(&joined(std::iter::once(passages[0].words())))
+                && joined(passages.iter().map(|passage| passage.words())) == *text
         });
         same = fits.map(|(index, _)| index + 1).collect();
     }

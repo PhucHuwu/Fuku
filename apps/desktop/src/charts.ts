@@ -19,15 +19,24 @@ function plain(cell: string): string {
 function cellsOf(line: string): string[] {
   // A sign with a backslash belongs to the words.
   const parts = line.trim().replaceAll("\\|", "\0").replace(/^\|/, "").replace(/\|$/, "").split("|");
-  return parts.map((part) => plain(part.replaceAll("\0", "|")));
+  return parts.map((part) => part.replaceAll("\0", "|").trim());
 }
+
+/** Whether a row of a table with several columns is the start of a group. */
+const isGroup = (cells: string[]) => cells.filter(Boolean).length === 1 && /^#{1,6}\s+\S/.test(cells.find(Boolean)!);
+/** Whether a first row only holds the name of the table, and the names of the columns come below it. */
+const isAbove = (first: string[], second: string[] = []) =>
+  first.length > 1 && first.findLastIndex(Boolean) === 0 && second.filter(Boolean).length > 1 && second.every((cell) => /^(?:\*\*.+\*\*)?$/.test(cell));
 
 /** The table in some lines of a text. */
 export function tableIn(text: string, first: number, last: number): Table | null {
   const lines = text.split("\n").slice(first - 1, last);
   if (!lines[1] || !/^[\s|:-]+$/.test(lines[1])) return null;
-  const [head, , ...rows] = lines.map(cellsOf);
-  return { first, last, head: head!, rows: rows.map((row) => head!.map((_, at) => row[at] ?? "")) };
+  const [top, , ...rest] = lines.map(cellsOf);
+  const names = isAbove(top!, rest[0]) ? rest.shift()! : top!;
+  const head = top!.map((_, at) => plain(names[at] ?? ""));
+  const rows = rest.filter((row) => head.length < 2 || !isGroup(row));
+  return { first, last, head, rows: rows.map((row) => head.map((_, at) => plain(row[at] ?? ""))) };
 }
 
 /** What stands behind the name of a column when it tells what is counted. Other words there belong to the name. */

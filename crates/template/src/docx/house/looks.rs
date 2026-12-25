@@ -33,7 +33,9 @@ pub enum Kind {
     /// Of a picture or a table.
     Caption,
     Picture,
-    /// In the first row of a table.
+    /// The name of a table, in a row above those of its columns.
+    Title,
+    /// The names of the columns.
     Head,
     Cell,
 }
@@ -46,12 +48,15 @@ pub struct Look {
 }
 
 pub struct TableLook {
-    /// The properties of the table, of a cell in its first row and of one below.
+    /// The properties of the table, of the cell with its name, of one with the name of a column and of one below.
     pub table: Node,
+    pub title: Option<Node>,
     pub head: Option<Node>,
     pub cell: Option<Node>,
     /// Whether the names of the columns are bold.
     pub bold: bool,
+    /// What the style of the table says about its first row.
+    pub first: Option<Node>,
 }
 
 #[derive(Default)]
@@ -136,7 +141,10 @@ fn clean_run(dom: &mut Dom, kind: Kind, format: Node) {
         "del",
     ];
     unset(dom, format, &SINGLE);
-    if !matches!(kind, Kind::Heading(_) | Kind::Caption | Kind::Head) {
+    if !matches!(
+        kind,
+        Kind::Heading(_) | Kind::Caption | Kind::Title | Kind::Head
+    ) {
         // Emphasis belongs to the words of the sample.
         const EMPHASIS: [&str; 9] = [
             "b",
@@ -261,12 +269,15 @@ fn tables(
     tally: &mut Tally,
 ) -> Option<TableLook> {
     let dom = &file.package.dom;
-    let mut groups: BTreeMap<String, (usize, Vec<&Table>)> = BTreeMap::new();
+    // Each with the number of the row that names the columns.
+    type Group<'t> = (usize, Vec<(&'t Table, usize)>);
+    let mut groups: BTreeMap<String, Group> = BTreeMap::new();
     for item in items {
         let Item::Table(table) = item else { continue };
         let node = file.nodes[&table.id];
+        let at = usize::from(has_title(file, table));
         let (Some(Item::Row(first)), Some(Item::Row(second))) =
-            (table.rows.first(), table.rows.get(1))
+            (table.rows.get(at), table.rows.get(at + 1))
         else {
             continue;
         };
@@ -280,7 +291,7 @@ fn tables(
             cells.map(is).collect()
         };
         let head = names(first);
-        let styled = has_head_style(dom, sheet, node);
+        let styled = at == 0 && has_head_style(dom, sheet, node);
         let is_head = head.len() > 1 && (head.iter().all(|is| *is) || styled);
         let below = names(second);
         if !is_head || (below.len() > 1 && below.iter().all(|is| *is)) {
@@ -297,36 +308,52 @@ fn tables(
         let key = format!("{style:?} {shade:?}");
         let group = groups.entry(key).or_default();
         group.0 += table.rows.len().min(10);
-        group.1.push(table);
+        group.1.push((table, at));
     }
+    let titled = |tables: &[(&Table, usize)]| {
+        let found = tables.iter().find(|(_, at)| *at > 0);
+        found.map(|(table, _)| (*table).clone())
+    };
+    let any = groups.values().find_map(|(_, tables)| titled(tables));
     let (_, (_, group)) = groups.into_iter().max_by_key(|(_, (rows, _))| *rows)?;
-    let group: Vec<Table> = group.into_iter().cloned().collect();
+    let title = titled(&group).or(any);
+    let group: Vec<(Table, usize)> = group
+        .into_iter()
+        .map(|(table, at)| (table.clone(), at))
+        .collect();
     let cells = |table: &Table, rows: std::ops::Range<usize>| -> Vec<Paragraph> {
         let rows = table.rows.iter().skip(rows.start).take(rows.len());
         let lines = rows.flat_map(|row| paragraphs(std::slice::from_ref(row)));
         lines.filter(|line| !line.is_blank()).cloned().collect()
     };
     let mut bold = 0isize;
-    for table in &group {
+    for (table, at) in &group {
         let styled = {
             let node = file.nodes[&table.id];
-            has_head_style(&file.package.dom, sheet, node)
+            *at == 0
+                && has_head_style(&file.package.dom, sheet, node)
                 && head_style(&file.package.dom, sheet, node)
                     .is_some_and(|part| file.package.dom.path(part, &["rPr", "b"]).is_some())
         };
-        for line in cells(table, 0..1) {
+        for line in cells(table, *at..at + 1) {
             bold += if line.bold || styled { 1 } else { -1 };
             let node = file.nodes[&line.id];
             tally.add(&mut file.package.dom, Kind::Head, node, 1);
         }
-        for line in cells(table, 1..table.rows.len()) {
+        for line in cells(table, at + 1..table.rows.len()) {
             let node = file.nodes[&line.id];
             let weight = if line.bold { 1 } else { 1000 };
             tally.add(&mut file.package.dom, Kind::Cell, node, weight);
         }
     }
-    let table = group.first()?;
-    let cell = |row: usize| {
+    if let Some(table) = &title {
+        for line in cells(table, 0..1) {
+            let node = file.nodes[&line.id];
+            tally.add(&mut file.package.dom, Kind::Title, node, 1);
+        }
+    }
+    let (table, at) = group.first()?;
+    let cell = |table: &Table, row: usize| {
         let Some(Item::Row(row)) = table.rows.get(row) else {
             return None;
         };
@@ -334,8 +361,12 @@ fn tables(
         let cell = row.cells.last()?;
         file.package.dom.child(file.nodes[&cell.id], "tcPr")
     };
-    let (head, body) = (cell(0), cell(1));
+    let title = title.and_then(|table| cell(&table, 0));
+    let (head, body) = (cell(table, *at), cell(table, at + 1));
     let node = file.nodes[&table.id];
+    let first = has_head_style(&file.package.dom, sheet, node)
+        .then(|| head_style(&file.package.dom, sheet, node))
+        .flatten();
     let dom = &mut file.package.dom;
     let table = dom.child(node, "tblPr")?;
     let table = dom.copy(table);
@@ -370,10 +401,27 @@ fn tables(
     };
     Some(TableLook {
         table,
+        title: copied(title),
         head: copied(head),
         cell: copied(body),
         bold: bold > 0,
+        first,
     })
+}
+
+/// Whether the first row is a single cell over all columns, such as "Request body".
+fn has_title(file: &DocxFile, table: &Table) -> bool {
+    let Some(Item::Row(row)) = table.rows.first() else {
+        return false;
+    };
+    let [cell] = &row.cells[..] else {
+        return false;
+    };
+    let span = file
+        .package
+        .dom
+        .value(file.nodes[&cell.id], &["tcPr", "gridSpan"]);
+    !cell.is_blank() && span.is_some_and(|span| span.parse().is_ok_and(|count: u32| count > 1))
 }
 
 /// Whether something is seen of the table itself. Others only put texts side by side.

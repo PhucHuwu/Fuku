@@ -3,6 +3,9 @@
 - **Tạo tài liệu bằng vài cú bấm.** Chọn loại tài liệu, tên, độ chi tiết và file để dựa vào, Fuku soạn sẵn tin nhắn cho AI. Mở bằng nút "Tạo tài liệu" ở trang Tài liệu hoặc `Ctrl+Shift+N`.
 - **Duyệt dàn ý trước khi viết.** AI đưa danh sách mục trước. Bạn kéo để xếp lại, sửa tên, thêm, bỏ mục, rồi AI viết đúng theo đó.
 - **Word theo mẫu của công ty.** Thêm một tài liệu cũ hoặc biểu mẫu của công ty, Fuku giữ bìa, header, kiểu chữ, kiểu bảng rồi điền tài liệu của bạn vào. Chưa có mẫu thì chọn một trong ba bìa có sẵn, kèm logo, bảng lịch sử thay đổi và watermark. Mở ở mũi tên cạnh nút Xuất.
+- **Skill "Viết tài liệu giải pháp".** Luồng nghiệp vụ, thay đổi cơ sở dữ liệu, từng API với dữ liệu vào, dữ liệu ra, các bước xử lý và mã lỗi.
+- **Test case tới từng ô nhập, từng nút.** AI cho biết màn hình có gì, Fuku lập đủ các test thường gặp cho từng thành phần, chia nhóm gập lại được cả trong Excel.
+- **Đọc file Word, Excel kỹ hơn.** AI thấy đúng cột khi có ô trống, thấy số thứ tự tự động, ô gộp, nhóm dòng và sheet ẩn.
 - **Sửa nhanh đoạn bôi đen.** Ngắn gọn hơn, chi tiết hơn, sửa chính tả, viết cho test được, thành bảng, thêm sơ đồ… Chỉ một cú bấm, không phải gõ.
 - **Thấy ngay AI vừa sửa chỗ nào.** Chỗ mới có nền xanh. Không ưng chỗ nào thì bỏ riêng chỗ đó, giữ các chỗ khác.
 - **AI review như người sẽ đọc tài liệu.** Chọn góc nhìn khách hàng, developer, tester, bảo mật… AI ghi nhận xét ngay trong tài liệu, bạn chọn nhận xét nào được sửa.

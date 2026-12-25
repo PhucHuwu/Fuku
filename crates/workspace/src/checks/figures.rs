@@ -333,10 +333,9 @@ mod tests {
             .iter()
             .map(|row| Line {
                 text: row.to_string(),
-                level: 0,
-                item: false,
                 table: Some(1),
                 head: head.to_string(),
+                ..Line::default()
             })
             .collect();
         let tables = tables(&lines);

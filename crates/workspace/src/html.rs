@@ -7,6 +7,7 @@ use fuku_diagram::Diagram;
 
 use crate::{
     Files,
+    grid::{Cell, Grid, Row},
     layout::{Frame, is_caption, signed},
     markdown::{Block, Parsed, Span, parse, plain},
     word::escape,
@@ -199,19 +200,14 @@ impl Writer<'_> {
                 self.add(&open);
                 for item in items {
                     self.add("<li>");
-                    match &item[..] {
-                        [Block::Paragraph(spans), rest @ ..] => {
-                            self.add(&inline(spans));
-                            self.blocks(rest);
-                        }
-                        blocks => self.blocks(blocks),
-                    }
+                    self.item(item);
                     self.add("</li>");
                 }
                 self.add(close);
                 self.add("\n");
             }
             Block::Table(rows) => self.table(rows),
+            Block::Steps { head, start, items } => self.steps(head, *start, items),
             Block::Code(text) => self.add(&format!("<pre>{}</pre>\n", code(text))),
             Block::Quote(blocks) => {
                 self.add("<blockquote>");
@@ -228,6 +224,17 @@ impl Writer<'_> {
             // A page has its own beside the text.
             Block::Contents => {}
             Block::PageBreak => self.add("<hr>\n"),
+        }
+    }
+
+    /// What stands in a list or in a cell. A single paragraph needs no element of its own there.
+    fn item(&mut self, blocks: &[Block]) {
+        match blocks {
+            [Block::Paragraph(spans), rest @ ..] => {
+                self.add(&inline(spans));
+                self.blocks(rest);
+            }
+            blocks => self.blocks(blocks),
         }
     }
 
@@ -260,33 +267,75 @@ impl Writer<'_> {
         }
     }
 
-    fn table(&mut self, rows: &[Vec<Vec<Span>>]) {
-        let row = |cells: &[Vec<Span>], tag: &str| {
-            let cells = cells
-                .iter()
-                .map(|cell| format!("<{tag}>{}</{tag}>", inline(cell)));
-            format!("<tr>{}</tr>\n", cells.collect::<String>())
-        };
-        let Some((head, rest)) = rows.split_first() else {
-            return;
-        };
-        let class = match head.len() {
+    fn table(&mut self, rows: &[Vec<Cell>]) {
+        let grid = Grid::of(rows);
+        let class = match grid.width {
             _ if signed(rows) => "table signatures",
             MANY.. => "table many",
             _ => "table",
         };
+        let tops = grid.rows.iter().take_while(|row| row.on_top()).count();
+        let (top, rest) = grid.rows.split_at(tops);
+        let html =
+            |rows: &[Row]| -> String { rows.iter().map(|one| row(one, grid.width)).collect() };
+        self.open_table(class);
+        if tops > 0 {
+            self.add(&format!("<thead>{}</thead>", html(top)));
+        }
+        self.add(&format!("<tbody>\n{}", html(rest)));
+        self.close_table();
+    }
+
+    fn open_table(&mut self, class: &str) {
         // Other programs drop the style, and a table without lines is hard to read.
         let table = if self.files.is_some() {
             "<table>"
         } else {
             r#"<table border="1">"#
         };
-        let rest: String = rest.iter().map(|cells| row(cells, "td")).collect();
-        self.add(&format!(
-            "<div class=\"{class}\">{table}<thead>{}</thead><tbody>\n{rest}</tbody></table></div>\n",
-            row(head, "th")
-        ));
+        self.add(&format!("<div class=\"{class}\">{table}"));
     }
+
+    fn close_table(&mut self) {
+        self.add("</tbody></table></div>\n");
+    }
+
+    fn steps(&mut self, head: &[Cell], start: u64, items: &[Vec<Block>]) {
+        self.open_table("table numbered");
+        let head = row(&Row::Head(head), head.len());
+        self.add(&format!("<thead>{head}</thead><tbody>\n"));
+        for (item, step) in items.iter().zip(start..) {
+            self.add(&format!("<tr><td>{step}</td><td>"));
+            self.item(item);
+            self.add("</td></tr>\n");
+        }
+        self.close_table();
+    }
+}
+
+/// `width` is the number of columns that the name of a table or of a group goes over.
+fn row(row: &Row, width: usize) -> String {
+    let shade = row.shade().unwrap_or(0xFF_FF_FF);
+    let cells = match row {
+        Row::Title(name) => format!(
+            r#"<th colspan="{width}" style="background:#{shade:06x}">{}</th>"#,
+            inline(name)
+        ),
+        Row::Group(level, name) => format!(
+            r#"<td colspan="{width}" style="background:#{shade:06x};padding-left:{:.1}em"><strong>{}</strong></td>"#,
+            0.6 + *level as f32 * 0.9,
+            inline(name)
+        ),
+        Row::Head(cells) => cells
+            .iter()
+            .map(|cell| format!("<th>{}</th>", inline(cell)))
+            .collect(),
+        Row::Cells(cells) => cells
+            .iter()
+            .map(|cell| format!("<td>{}</td>", inline(cell)))
+            .collect(),
+    };
+    format!("<tr>{cells}</tr>\n")
 }
 
 fn code(text: &str) -> String {
@@ -343,6 +392,27 @@ mod tests {
         assert!(html.contains(r#"<h1 class="title">Tài liệu</h1>"#));
         assert!(html.contains(r#"<h2 id="muc-0">1. Phạm vi</h2>"#));
         assert!(html.contains(r#"<h3 id="muc-1">1.1. Ngoài phạm vi</h3>"#));
+    }
+
+    #[test]
+    fn names_of_groups_and_steps_have_their_own_rows() {
+        let html = written(
+            "# Giải pháp\n\n| Đầu vào | |\n|---|---|\n| **Trường** | **Kiểu** |\n| # Người dùng |\n| ## Liên hệ |\n| email | String |\n\n\
+             | STT | Xử lý |\n|---|---|\n\n1. Tìm lịch\n\n   ```sql\n   SELECT 1\n   ```\n2. Lưu\n",
+            false,
+        );
+        assert!(html.contains(
+            r#"<thead><tr><th colspan="2" style="background:#dde1e7">Đầu vào</th></tr>"#
+        ));
+        assert!(html.contains(r#"padding-left:1.5em"><strong>Liên hệ</strong></td></tr>"#));
+        assert!(html.contains(
+            "<tr><td>1</td><td>Tìm lịch<pre>SELECT 1</pre>\n</td></tr>\n<tr><td>2</td><td>Lưu</td></tr>"
+        ));
+        // Without a style the lines and the bold words are left.
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let blocks = parse("| A | B |\n|---|---|\n| # Nhóm |\n", &files).blocks;
+        assert!(fragment(&blocks).contains(r#"<table border="1"><thead><tr><th>A</th>"#));
     }
 
     #[test]
