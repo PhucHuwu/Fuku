@@ -21,8 +21,8 @@ const MANY: usize = 7;
 struct Writer<'a> {
     /// Where pictures come from. A field of another program only gets their names.
     files: Option<&'a Files>,
-    /// How many levels the headings of the page are below those of the document.
-    down: usize,
+    /// How many levels of the document stand above its chapters.
+    shift: usize,
     /// The number of the chapter, of the section in it, and so on. Empty when nothing is numbered.
     numbers: Vec<usize>,
     /// Level and text of the headings, for the contents.
@@ -36,13 +36,12 @@ pub(crate) fn page(name: &str, text: &str, files: &Files, sheets: bool, font: &s
     let Parsed { blocks, sources } = parse(text, files);
     let frame = Frame::of(&blocks);
     let named = match blocks.get(frame.above) {
-        Some(Block::Heading(_, spans)) if frame.shift == 1 => plain(spans),
+        Some(Block::Heading(_, spans)) if frame.titled => plain(spans),
         _ => String::new(),
     };
     let mut writer = Writer {
         files: Some(files),
-        // The title is the only heading of the first level.
-        down: 1 - frame.shift,
+        shift: frame.shift,
         numbers: Vec::new(),
         headings: Vec::new(),
         html: String::new(),
@@ -57,7 +56,7 @@ pub(crate) fn page(name: &str, text: &str, files: &Files, sheets: bool, font: &s
     }
     let title = if named.is_empty() { name } else { &named };
     writer.add(&format!("<h1 class=\"title\">{}</h1>\n", escape(title)));
-    writer.blocks(&blocks[frame.above + frame.shift..]);
+    writer.blocks(&blocks[frame.above + usize::from(frame.titled)..]);
     if !sources.is_empty() {
         let list = sources.iter().map(|path| vec![paragraph(path)]);
         let name = Span {
@@ -99,7 +98,7 @@ pub(crate) fn page(name: &str, text: &str, files: &Files, sheets: bool, font: &s
 pub(crate) fn fragment(blocks: &[Block]) -> String {
     let mut writer = Writer {
         files: None,
-        down: 0,
+        shift: 1,
         numbers: Vec::new(),
         headings: Vec::new(),
         html: String::new(),
@@ -239,7 +238,8 @@ impl Writer<'_> {
                 escape(&plain(spans))
             ));
         }
-        let level = (level + self.down).clamp(2, 6);
+        // The title is the only heading of the first level.
+        let level = (level + 1).saturating_sub(self.shift).clamp(2, 6);
         let mut text = inline(spans);
         let mut name = plain(spans);
         if !self.numbers.is_empty() {
@@ -332,6 +332,17 @@ mod tests {
         );
         assert!(html.contains(r#"<h1 class="title">Tài liệu</h1>"#));
         assert!(html.contains(r#"<h2 id="muc-1">Đặt lịch</h2>"#));
+    }
+
+    #[test]
+    fn chapters_without_a_title_above_them_are_the_highest() {
+        let html = written(
+            "## Phạm vi\n\nĐặt lịch.\n\n### Ngoài phạm vi\n\nThanh toán.\n",
+            false,
+        );
+        assert!(html.contains(r#"<h1 class="title">Tài liệu</h1>"#));
+        assert!(html.contains(r#"<h2 id="muc-0">1. Phạm vi</h2>"#));
+        assert!(html.contains(r#"<h3 id="muc-1">1.1. Ngoài phạm vi</h3>"#));
     }
 
     #[test]

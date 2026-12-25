@@ -24,6 +24,7 @@ pub struct Package {
     roots: HashMap<String, Node>,
 }
 
+#[derive(Clone)]
 pub struct Relationship {
     pub id: String,
     /// Last part of the relationship type, e.g. "image" or "header".
@@ -133,7 +134,7 @@ impl Package {
         names
     }
 
-    fn bytes(&self, name: &str) -> Result<&[u8]> {
+    pub fn bytes(&self, name: &str) -> Result<&[u8]> {
         let entry = self.entries.iter().find(|(entry, _)| entry == name);
         entry
             .map(|(_, bytes)| bytes.as_slice())
@@ -350,20 +351,79 @@ impl Package {
             .dom
             .parent(like.element)
             .expect("relationships are in a list");
-        let taken: HashSet<String> = self
-            .dom
-            .children(list)
-            .into_iter()
-            .filter_map(|rel| self.dom.attr(rel, "Id").map(Into::into))
-            .collect();
-        let id = (1..)
-            .map(|number| format!("rId{number}"))
-            .find(|id| !taken.contains(id))
-            .expect("there are more numbers than relationships");
+        let id = self.free_id(list);
         let copy = self.dom.copy(like.element);
         self.dom.set_attr(copy, "Id", id.as_str());
         self.dom.set_attr(copy, "Target", format!("/{target}"));
         self.dom.append(list, copy);
+        id
+    }
+
+    /// An id that no relationship of the list has.
+    fn free_id(&self, list: Node) -> String {
+        let taken: HashSet<&str> = self
+            .dom
+            .children(list)
+            .into_iter()
+            .filter_map(|rel| self.dom.attr(rel, "Id"))
+            .collect();
+        (1..)
+            .map(|number| format!("rId{number}"))
+            .find(|id| !taken.contains(id.as_str()))
+            .expect("there are more numbers than relationships")
+    }
+
+    /// Adds a part. A name that is taken gets another number. Returns the name.
+    pub fn add_part(&mut self, name: &str, content_type: &str, data: Vec<u8>) -> String {
+        let name = if self.has(name) {
+            self.free_name(name)
+        } else {
+            name.to_string()
+        };
+        self.entries.push((name.clone(), data));
+        // Pictures are declared once for all files with the same ending.
+        match name.rsplit_once('.') {
+            Some((_, ending)) if content_type.starts_with("image/") => {
+                self.declare(ending, content_type);
+            }
+            _ => self.set_content_type(&name, content_type),
+        }
+        name
+    }
+
+    fn declare(&mut self, ending: &str, content_type: &str) {
+        let root = self.roots[CONTENT_TYPES];
+        let known = self.dom.children_named(root, "Default");
+        let is = |entry: &Node| self.dom.attr(*entry, "Extension") == Some(ending);
+        if !known.iter().any(is) {
+            let entry = self.dom.create(root, "Default");
+            self.dom.set_attr(entry, "Extension", ending);
+            self.dom.set_attr(entry, "ContentType", content_type);
+            self.dom.prepend(root, entry);
+        }
+    }
+
+    /// Connects a part with another one. Returns the id of the relationship.
+    pub fn relate(&mut self, part: &str, kind: &str, target: &str) -> String {
+        let name = rels_name(part);
+        let list = match self.roots.get(&name) {
+            Some(&list) => list,
+            None => {
+                let list = self.dom.create_named("Relationships");
+                let space = "http://schemas.openxmlformats.org/package/2006/relationships";
+                self.dom.set_attr(list, "xmlns", space);
+                self.entries.push((name.clone(), Vec::new()));
+                self.roots.insert(name, list);
+                list
+            }
+        };
+        let id = self.free_id(list);
+        let rel = self.dom.create(list, "Relationship");
+        let kinds = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        self.dom.set_attr(rel, "Id", id.as_str());
+        self.dom.set_attr(rel, "Type", format!("{kinds}/{kind}"));
+        self.dom.set_attr(rel, "Target", format!("/{target}"));
+        self.dom.append(list, rel);
         id
     }
 

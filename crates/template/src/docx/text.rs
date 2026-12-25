@@ -147,6 +147,12 @@ fn insert(dom: &mut Dom, paragraph: Node, current: &Text, at: usize, text: &str)
     expand_controls(dom, added);
 }
 
+/// The run with most of the text of a paragraph.
+pub fn main_run(dom: &Dom, paragraph: Node) -> Option<Node> {
+    let text = read(dom, paragraph);
+    longest_run(dom, &text, 0, text.raw.len())
+}
+
 /// New text takes the formatting of the longest run in the replaced range.
 fn longest_run(dom: &Dom, text: &Text, start: usize, end: usize) -> Option<Node> {
     let mut lengths: Vec<(Node, usize)> = Vec::new();

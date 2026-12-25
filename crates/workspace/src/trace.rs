@@ -20,6 +20,7 @@ use crate::{
     documents::SLIDES,
     excel::{self, Sheet},
     markdown,
+    preface::without_front,
 };
 
 /// What a part of a document is about.
@@ -250,6 +251,71 @@ fn differences(before: &str, now: &str) -> (Vec<String>, Vec<String>) {
         lines.map(Into::into).collect()
     };
     (only(before, now), only(now, before))
+}
+
+/// What became of a part of a document between two of its versions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Altered {
+    /// Empty for a chapter.
+    pub id: String,
+    /// Empty for what stands before the first chapter.
+    pub name: String,
+    /// What it said. Nothing when it is new.
+    pub before: Option<String>,
+    /// What it says now. Nothing when it is gone.
+    pub now: Option<String>,
+}
+
+/// Something that a document describes.
+struct Described {
+    /// The same in all versions.
+    key: String,
+    id: String,
+    name: String,
+    text: String,
+}
+
+/// Everything that a document describes, in its order. What stands in the row of an id is not told again for the
+/// chapter around it.
+fn described(parts: &[Part]) -> Vec<Described> {
+    let is_main =
+        |part: &Part| main_part(parts, &part.id).is_some_and(|main| std::ptr::eq(main, part));
+    let rows = parts
+        .iter()
+        .filter(|part| !part.id.is_empty() && part.level == 0);
+    let rows: BTreeSet<&str> = rows
+        .filter(|part| is_main(part))
+        .flat_map(|part| part.text.lines())
+        .collect();
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    let mut found = Vec::new();
+    for part in parts {
+        let text = if part.id.is_empty() {
+            let lines = part.text.lines().filter(|line| !rows.contains(line));
+            lines.collect::<Vec<_>>().join("\n")
+        } else {
+            part.text.clone()
+        };
+        if text.is_empty() || (!part.id.is_empty() && !is_main(part)) {
+            continue;
+        }
+        let key = if part.id.is_empty() {
+            // Chapters can have the same name in different places.
+            let name = part.name.to_lowercase();
+            let count = seen.entry(name.clone()).or_default();
+            *count += 1;
+            format!("#{name} {count}")
+        } else {
+            part.id.clone()
+        };
+        found.push(Described {
+            key,
+            id: part.id.clone(),
+            name: part.name.clone(),
+            text,
+        });
+    }
+    found
 }
 
 /// A document or a file, as it is now.
@@ -607,6 +673,49 @@ impl Project {
         (before.join("\n"), now.join("\n"))
     }
 
+    /// What is different between two versions of a document, besides the facts on its first page. What is gone comes
+    /// last.
+    pub(crate) fn altered(&self, name: &str, from: u32, to: Option<u32>) -> Result<Vec<Altered>> {
+        let read = |version| -> Result<Vec<Described>> {
+            let mut document = self.documents.load(name, version)?;
+            document.text = markdown::without_sources(&document.text);
+            if name.ends_with(".docx") {
+                document.text = without_front(&document.text);
+            }
+            Ok(described(&parts(&lines_of(&document, &self.files))))
+        };
+        let (before, now) = (read(Some(from))?, read(to)?);
+        let find = |all: &[Described], key: &str| {
+            let part = all.iter().find(|part| part.key == key);
+            part.map(|part| part.text.clone())
+        };
+        let mut altered = Vec::new();
+        for part in &now {
+            let old = find(&before, &part.key);
+            if old
+                .as_ref()
+                .is_none_or(|old| number(old) != number(&part.text))
+            {
+                altered.push(Altered {
+                    id: part.id.clone(),
+                    name: part.name.clone(),
+                    before: old,
+                    now: Some(part.text.clone()),
+                });
+            }
+        }
+        let gone = before
+            .into_iter()
+            .filter(|part| find(&now, &part.key).is_none());
+        altered.extend(gone.map(|part| Altered {
+            id: part.id,
+            name: part.name,
+            before: Some(part.text),
+            now: None,
+        }));
+        Ok(altered)
+    }
+
     /// These still fit, although the requirement has changed since.
     pub fn confirm_links(&self, links: &[Confirmed]) -> Result<()> {
         let items = self.tracing().items;
@@ -863,6 +972,28 @@ mod tests {
             file.unwrap().set_modified(time).unwrap();
         }
 
+        /// What two versions of a document say differently: its id or name, and what happened to it.
+        fn altered(&self, name: &str, from: u32) -> Vec<(String, &'static str)> {
+            let altered = self.project.altered(name, from, None).unwrap().into_iter();
+            altered
+                .map(|part| {
+                    let what = match (&part.before, &part.now) {
+                        (None, _) => "added",
+                        (_, None) => "gone",
+                        _ => "modified",
+                    };
+                    (
+                        if part.id.is_empty() {
+                            part.name
+                        } else {
+                            part.id
+                        },
+                        what,
+                    )
+                })
+                .collect()
+        }
+
         /// What was written for an old version of a requirement.
         fn stale(&self) -> Vec<(String, String, u32)> {
             let mut found = Vec::new();
@@ -1090,5 +1221,55 @@ mod tests {
         sample.save("Test case.xlsx", TESTS, 8);
         sample.save("SRS.pdf", &text.replace("24", "12"), 7);
         assert_eq!(sample.stale(), [("UC02".into(), "TC_02".into(), 1)]);
+    }
+
+    #[test]
+    fn versions_differ_by_their_parts() {
+        let sample = Sample::new();
+        sample.save("SRS.docx", SRS, 9);
+        assert!(sample.altered("SRS.docx", 1).is_empty());
+        let next = SRS
+            .replace("Hủy trước 24 giờ.", "Hủy trước 12 giờ.")
+            .replace("| UC02 | Hủy lịch | Bệnh nhân |\n", "")
+            .replace(
+                "| BR01 | Lịch | Mỗi ca 20 phút |",
+                "| BR02 | Lịch | Tối đa 3 lịch |",
+            )
+            .replace("## 3. Chức năng", "## 3. Chức năng\n\nCó hai nhóm.");
+        sample.save(
+            "SRS.docx",
+            &format!("{next}\n## 5. Phụ lục\n\nBiểu mẫu.\n"),
+            5,
+        );
+        let altered = sample.altered("SRS.docx", 1);
+        let has = |name: &str, what| altered.contains(&(name.to_string(), what));
+        assert!(
+            has("UC02", "modified") && has("BR02", "added") && has("BR01", "gone"),
+            "{altered:?}"
+        );
+        assert!(
+            has("5. Phụ lục", "added") && has("3. Chức năng", "modified"),
+            "{altered:?}"
+        );
+        assert!(
+            has("", "modified"),
+            "a row is gone before the first chapter"
+        );
+        // What stands in the row of an id is no change of the chapter around it.
+        assert!(
+            !altered
+                .iter()
+                .any(|(name, _)| name == "UC01" || name == "4. Quy tắc"),
+            "{altered:?}"
+        );
+    }
+
+    #[test]
+    fn a_history_and_facts_are_no_changes_of_a_document() {
+        let sample = Sample::new();
+        let text = "# SRS\n\n| Thông tin | Nội dung |\n|---|---|\n| Phiên bản | 0.1 |\n\n## Phạm vi\n\nĐặt lịch.\n";
+        sample.save("SRS.docx", text, 9);
+        sample.save("SRS.docx", &text.replace("| 0.1 |", "| 0.2 |"), 5);
+        assert!(sample.altered("SRS.docx", 1).is_empty());
     }
 }

@@ -3,21 +3,29 @@
 use std::fmt::Write as _;
 
 use fuku_diagram::Diagram;
+use fuku_template::house::Room;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Files, Result,
     columns::{Column, share},
-    layout::{Frame, is_caption, is_signature, signed},
+    layout::{Frame, is_caption, is_numbered_caption, is_signature, signed},
     markdown::{Block, Parsed, Span, parse, plain},
     packed::packed,
     pictures,
 };
 
 /// Width of an A4 page, in twentieths of a point.
-const PAPER: usize = 11906;
+pub(crate) const PAPER: usize = 11906;
 /// Letters are about this much wider than those of Times New Roman, which the widths of columns are made for.
-const WIDER: [(&str, f64); 2] = [("Arial", 1.12), ("Calibri", 1.02)];
+const WIDER: [(&str, f64); 6] = [
+    ("Arial", 1.12),
+    ("Calibri", 1.02),
+    ("Cambria", 1.08),
+    ("Segoe UI", 1.13),
+    ("Tahoma", 1.14),
+    ("Verdana", 1.3),
+];
 /// Fonts that every Word has and that can write Vietnamese.
 const FONTS: [&str; 3] = ["Times New Roman", "Arial", "Calibri"];
 /// List 1 has bullets and list 2 numbers the headings.
@@ -29,20 +37,19 @@ const MARGIN: f64 = 240.0;
 const LONGEST_WORD: usize = 20;
 /// Tallest picture in points, so that its heading and caption fit on the same page.
 const TALLEST: f32 = 600.0;
+/// The same as a part of the room for text on a page.
+const TALLEST_PART: f32 = 0.84;
 /// The same for a picture that is higher than wide, such as a screenshot of a phone.
 const TALLEST_PICTURE: f32 = 380.0;
 /// Pixels for every unit of a drawing, enough for sharp prints.
 const SHARPNESS: f32 = 3.0;
 /// Empty lines to sign on.
 const SIGNATURE_LINES: usize = 3;
-const TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>"#;
-const RELATIONS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-const PARTS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>"#;
-const FOOTER: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve">Trang </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>"#;
+const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
+const WORDS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/// Without this, Word opens the file as one of an older version.
+const SETTINGS: &str = r#"<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>"#;
 
 /// How the user wants Word and PowerPoint files to look.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -105,7 +112,7 @@ impl Look {
     }
 
     /// Top and bottom, left, right.
-    fn sides(&self) -> (usize, usize, usize) {
+    pub(crate) fn sides(&self) -> (usize, usize, usize) {
         match self.margins {
             Margins::Usual => (1276, 1418, 1134),
             Margins::Official => (1134, 1701, 1134),
@@ -114,20 +121,83 @@ impl Look {
     }
 
     /// Width of the text, in twentieths of a point.
-    fn width(&self) -> usize {
+    pub(crate) fn width(&self) -> usize {
         let (_, left, right) = self.sides();
         PAPER - left - right
     }
 
-    /// How much wider the text of tables is than at 12 points.
-    fn scale(&self) -> f64 {
-        let wider = WIDER.iter().find(|(font, _)| *font == self.font);
-        wider.map_or(1.0, |(_, wider)| *wider) * (self.size - 1) as f64 / 12.0
+    /// What stands above and below the text of every page.
+    pub(crate) fn stories(&self) -> Vec<(&'static str, String)> {
+        let header = Span {
+            text: self.header.clone(),
+            ..Span::default()
+        };
+        let number = r#"<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve">Trang </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>"#;
+        let footer = if self.numbers { number } else { "<w:p/>" };
+        vec![
+            ("header1", format!("<w:p>{}</w:p>", runs(&[header]))),
+            ("footer1", footer.into()),
+        ]
     }
+
+    fn space(&self) -> Space {
+        Space {
+            width: self.width(),
+            scale: scale(&self.font, (self.size - 1) as f64),
+            tallest: TALLEST,
+            most: usize::MAX,
+        }
+    }
+}
+
+/// How much wider the text of tables is than that of Times New Roman at 12 points.
+fn scale(font: &str, size: f64) -> f64 {
+    let wider = WIDER.iter().find(|(name, _)| *name == font);
+    wider.map_or(1.0, |(_, wider)| *wider) * size / 12.0
+}
+
+/// The room for the text of a document.
+struct Space {
+    /// In twentieths of a point.
+    width: usize,
+    /// Of the text in tables, compared to 12 points.
+    scale: f64,
+    /// Of pictures, in points.
+    tallest: f32,
+    /// How many paragraphs, tables and so on are written.
+    most: usize,
 }
 
 pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
     let look = look.checked();
+    compose(text, files, &look, &look.space())
+}
+
+/// The same for the pages of another file. Only the first ones are needed to show how it looks.
+pub(crate) fn content(
+    text: &str,
+    files: &Files,
+    look: &Look,
+    room: Option<&Room>,
+    most: usize,
+) -> Result<Vec<u8>> {
+    let look = look.checked();
+    let space = match room {
+        Some(room) => Space {
+            width: room.width,
+            scale: scale(&room.font, room.size.into()),
+            tallest: (room.height as f32 / 20.0 * TALLEST_PART).min(TALLEST),
+            most,
+        },
+        None => Space {
+            most,
+            ..look.space()
+        },
+    };
+    compose(text, files, &look, &space)
+}
+
+fn compose(text: &str, files: &Files, look: &Look, space: &Space) -> Result<Vec<u8>> {
     let Parsed {
         mut blocks,
         sources,
@@ -136,6 +206,7 @@ pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
         above,
         shift,
         numbered,
+        ..
     } = Frame::of(&blocks);
     if !sources.is_empty() {
         let line = |(index, path): (usize, &String)| {
@@ -161,8 +232,7 @@ pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
         numbered,
         pictures: Vec::new(),
         files,
-        page: look.width(),
-        scale: look.scale(),
+        space,
         xml: String::new(),
     };
     writer.headings = blocks
@@ -179,52 +249,106 @@ pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
             writer.paragraph(r#"<w:jc w:val="center"/>"#, spans);
         }
     }
-    writer.blocks(&blocks[above..], 0);
+    let end = blocks.len().min(space.most.saturating_add(above));
+    writer.blocks(&blocks[above..end], 0);
     let (top, left, right) = look.sides();
     let mut edges = String::new();
     if !look.header.is_empty() {
-        edges.push_str(r#"<w:headerReference w:type="default" r:id="rId4"/>"#);
+        edges.push_str(r#"<w:headerReference w:type="default" r:id="header1"/>"#);
     }
     if look.numbers {
-        edges.push_str(r#"<w:footerReference w:type="default" r:id="rId3"/>"#);
+        edges.push_str(r#"<w:footerReference w:type="default" r:id="footer1"/>"#);
     }
-    let document = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>{}<w:sectPr>{edges}<w:pgSz w:w="{PAPER}" w:h="16838"/><w:pgMar w:top="{top}" w:right="{right}" w:bottom="{top}" w:left="{left}" w:header="709" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>"#,
+    let body = format!(
+        r#"{}<w:sectPr>{edges}<w:pgSz w:w="{PAPER}" w:h="16838"/><w:pgMar w:top="{top}" w:right="{right}" w:bottom="{top}" w:left="{left}" w:header="709" w:footer="567" w:gutter="0"/></w:sectPr>"#,
         writer.xml
     );
-    let mut parts = String::from(PARTS);
-    for (index, (kind, _)) in writer.pictures.iter().enumerate() {
-        let number = index + 1;
-        let _ = write!(
-            parts,
-            r#"<Relationship Id="picture{number}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image{number}.{kind}"/>"#
+    File {
+        body: &body,
+        styles: &styles(look, space.width),
+        numbering: &numbering(&writer.lists),
+        stories: &look.stories(),
+        pictures: &writer.pictures,
+    }
+    .packed()
+}
+
+/// The parts of a Word file. Sections call the stories by their names, and pictures are "picture1" and so on.
+pub(crate) struct File<'a> {
+    pub body: &'a str,
+    pub styles: &'a str,
+    pub numbering: &'a str,
+    /// Headers and footers with what they say.
+    pub stories: &'a [(&'a str, String)],
+    /// End of the file name, and the content.
+    pub pictures: &'a [(&'static str, Vec<u8>)],
+}
+
+impl File<'_> {
+    pub fn packed(&self) -> Result<Vec<u8>> {
+        let mut types = format!(
+            r#"{HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>"#
         );
+        let links = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
+        let relation = |id: &str, kind: &str, target: &str| {
+            format!(r#"<Relationship Id="{id}" Type="{OFFICE}/{kind}" Target="{target}"/>"#)
+        };
+        let mut parts = format!("{HEAD}{links}");
+        let mut content = vec![(
+            "_rels/.rels".to_string(),
+            format!(
+                "{HEAD}{links}{}</Relationships>",
+                relation("rId1", "officeDocument", "word/document.xml")
+            ),
+        )];
+        let settings = format!(r#"<w:settings xmlns:w="{WORDS}">{SETTINGS}</w:settings>"#);
+        let document = format!(
+            r#"<w:document xmlns:w="{WORDS}" xmlns:r="{OFFICE}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>{}</w:body></w:document>"#,
+            self.body
+        );
+        let mut texts = vec![
+            ("document", "document.main", document),
+            ("styles", "styles", self.styles.to_string()),
+            ("numbering", "numbering", self.numbering.to_string()),
+            ("settings", "settings", settings),
+        ];
+        for (name, text) in self.stories {
+            let (kind, tag) = if name.starts_with("header") {
+                ("header", "hdr")
+            } else {
+                ("footer", "ftr")
+            };
+            let story = format!(r#"<w:{tag} xmlns:w="{WORDS}">{text}</w:{tag}>"#);
+            texts.push((name, kind, story));
+        }
+        for (name, kind, text) in texts {
+            let _ = write!(
+                types,
+                r#"<Override PartName="/word/{name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#
+            );
+            if name != "document" {
+                parts.push_str(&relation(name, kind, &format!("{name}.xml")));
+            }
+            content.push((format!("word/{name}.xml"), format!("{HEAD}{text}")));
+        }
+        for (index, (kind, _)) in self.pictures.iter().enumerate() {
+            let number = index + 1;
+            let target = format!("media/image{number}.{kind}");
+            parts.push_str(&relation(&format!("picture{number}"), "image", &target));
+        }
+        types.push_str("</Types>");
+        parts.push_str("</Relationships>");
+        content.insert(0, ("[Content_Types].xml".into(), types));
+        content.push(("word/_rels/document.xml.rels".into(), parts));
+        let mut files: Vec<(String, &[u8])> = content
+            .iter()
+            .map(|(name, text)| (name.clone(), text.as_bytes()))
+            .collect();
+        for (index, (kind, data)) in self.pictures.iter().enumerate() {
+            files.push((format!("word/media/image{}.{kind}", index + 1), data));
+        }
+        packed(&files).map_err(|error| format!("Không tạo được file Word: {error}"))
     }
-    parts.push_str("</Relationships>");
-    let (styles, numbering) = (styles(&look), numbering(&writer.lists));
-    let header = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p>{}</w:p></w:hdr>"#,
-        runs(&[Span {
-            text: look.header.clone(),
-            ..Span::default()
-        }])
-    );
-    let mut content = vec![
-        ("[Content_Types].xml".to_string(), TYPES.as_bytes()),
-        ("_rels/.rels".into(), RELATIONS.as_bytes()),
-        ("word/_rels/document.xml.rels".into(), parts.as_bytes()),
-        ("word/document.xml".into(), document.as_bytes()),
-        ("word/styles.xml".into(), styles.as_bytes()),
-        ("word/numbering.xml".into(), numbering.as_bytes()),
-        ("word/footer1.xml".into(), FOOTER.as_bytes()),
-        ("word/header1.xml".into(), header.as_bytes()),
-    ];
-    for (index, (kind, data)) in writer.pictures.iter().enumerate() {
-        content.push((format!("word/media/image{}.{kind}", index + 1), data));
-    }
-    packed(&content).map_err(|error| format!("Không tạo được file Word: {error}"))
 }
 
 struct Writer<'a> {
@@ -233,17 +357,14 @@ struct Writer<'a> {
     next_heading: usize,
     /// First number of every numbered list.
     lists: Vec<u64>,
-    /// 1 when the first heading is the title.
+    /// How many levels stand above the chapters. Only the title can be one of them.
     shift: usize,
     /// Whether Word numbers the headings.
     numbered: bool,
     /// End of the file name, and the content.
     pictures: Vec<(&'static str, Vec<u8>)>,
     files: &'a Files,
-    /// Width of the text, in twentieths of a point.
-    page: usize,
-    /// Of the text in tables, compared to 12 points.
-    scale: f64,
+    space: &'a Space,
     xml: String,
 }
 
@@ -259,7 +380,12 @@ impl Writer<'_> {
                 (Some(Block::Diagram(_) | Block::Picture { .. }), Block::Paragraph(spans))
                     if is_caption(block) =>
                 {
-                    self.paragraph(r#"<w:jc w:val="center"/>"#, spans);
+                    let below = r#"<w:pStyle w:val="Caption"/><w:jc w:val="center"/>"#;
+                    self.paragraph(below, spans);
+                }
+                (_, Block::Paragraph(spans)) if is_numbered_caption(block) => {
+                    let above = r#"<w:pStyle w:val="Caption"/><w:keepNext/>"#;
+                    self.paragraph(&format!("{above}{}", left(indent)), spans);
                 }
                 // Signatures do not stand on a page of their own.
                 (_, Block::Paragraph(spans)) if signs => {
@@ -280,7 +406,7 @@ impl Writer<'_> {
             return self.block(&Block::Code(text.into()), 0);
         };
         let size = (picture.width, picture.height);
-        self.insert("png", data, size, TALLEST, &words, caption);
+        self.insert("png", data, size, self.space.tallest, &words, caption);
     }
 
     /// A picture of the project. One that is missing leaves its description.
@@ -296,7 +422,8 @@ impl Writer<'_> {
             return self.paragraph(r#"<w:jc w:val="center"/>"#, &[span]);
         };
         let size = (width as f32, height as f32);
-        self.insert(kind, data, size, TALLEST_PICTURE, words, caption);
+        let tallest = self.space.tallest.min(TALLEST_PICTURE);
+        self.insert(kind, data, size, tallest, words, caption);
     }
 
     /// `size` has 96 units to the inch, and `tallest` is in points.
@@ -312,17 +439,14 @@ impl Writer<'_> {
         self.pictures.push((kind, data));
         let number = self.pictures.len();
         let (width, height) = (size.0 * 0.75, size.1 * 0.75);
-        // Word counts 12700 to the point.
-        let scale = (self.page as f32 / 20.0 / width)
+        let scale = (self.space.width as f32 / 20.0 / width)
             .min(tallest / height)
-            .min(1.0)
-            * 12700.0;
-        let (width, height) = ((width * scale) as usize, (height * scale) as usize);
+            .min(1.0);
         let next = if caption { "<w:keepNext/>" } else { "" };
         let _ = write!(
             self.xml,
-            r#"<w:p><w:pPr>{next}<w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{width}" cy="{height}"/><wp:docPr id="{number}" name="Picture {number}" descr="{}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="{number}" name="image{number}.{kind}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="picture{number}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{width}" cy="{height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#,
-            escape(words)
+            r#"<w:p><w:pPr>{next}<w:jc w:val="center"/></w:pPr>{}</w:p>"#,
+            drawing(number, (width * scale, height * scale), words)
         );
     }
 
@@ -406,7 +530,7 @@ impl Writer<'_> {
     /// Who signs, side by side and without lines, with room for the signatures.
     fn signatures(&mut self, rows: &[Vec<Vec<Span>>]) {
         let count = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
-        let page = self.page;
+        let page = self.space.width;
         let width = page / count;
         let _ = write!(
             self.xml,
@@ -446,8 +570,8 @@ impl Writer<'_> {
     }
 
     fn table(&mut self, rows: &[Vec<Vec<Span>>]) {
-        let page = self.page;
-        let widths = widths(rows, page, self.scale);
+        let page = self.space.width;
+        let widths = widths(rows, page, self.space.scale);
         self.xml
             .push_str(r#"<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/>"#);
         let _ = write!(
@@ -525,6 +649,16 @@ impl Writer<'_> {
         }
         self.xml.push_str(&xml);
     }
+}
+
+/// One of the pictures of a file in a line of text. Its size is in points.
+pub(crate) fn drawing(number: usize, size: (f32, f32), words: &str) -> String {
+    // Word counts 12700 to the point.
+    let (width, height) = ((size.0 * 12700.0) as usize, (size.1 * 12700.0) as usize);
+    format!(
+        r#"<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{width}" cy="{height}"/><wp:docPr id="{number}" name="Picture {number}" descr="{}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="{number}" name="Picture {number}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="picture{number}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{width}" cy="{height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#,
+        escape(words)
+    )
 }
 
 fn left(indent: usize) -> String {
@@ -623,15 +757,14 @@ fn line_width(text: &str) -> f64 {
     text.chars().map(char).sum::<f64>() + MARGIN
 }
 
-fn styles(look: &Look) -> String {
-    let page = look.width();
+/// `page` is the width of the text.
+pub(crate) fn styles(look: &Look, page: usize) -> String {
     let font = &look.font;
     // Word counts in half points, and in 240ths of a line.
     let (text, line) = (look.size * 2, look.spacing * 240 / 100);
     let (title, cell) = (text + 14, text - 2);
     let mut xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/><w:sz w:val="{text}"/><w:szCs w:val="{text}"/><w:lang w:val="vi-VN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="{line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="240" w:after="360"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="{title}"/><w:szCs w:val="{title}"/></w:rPr></w:style>"#,
+        r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/><w:sz w:val="{text}"/><w:szCs w:val="{text}"/><w:lang w:val="vi-VN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="{line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="240" w:after="360"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="{title}"/><w:szCs w:val="{title}"/></w:rPr></w:style>"#,
     );
     for (level, more) in [(1, 6), (2, 2), (3, 0), (4, 0), (5, 0), (6, 0)] {
         let size = text + more;
@@ -649,7 +782,7 @@ fn styles(look: &Look) -> String {
             (level - 1) * 260
         );
     }
-    xml.push_str(&r#"<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="60"/></w:pPr></w:style><w:style w:type="paragraph" w:customStyle="1" w:styleId="TableText"><w:name w:val="Table Text"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="40" w:after="40" w:line="252" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="CELL"/><w:szCs w:val="CELL"/></w:rPr></w:style><w:style w:type="paragraph" w:customStyle="1" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F3F4EE"/><w:spacing w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style><w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/><w:tblPr><w:tblBorders>"#.replace("CELL", &cell.to_string()));
+    xml.push_str(&r#"<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="60"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:customStyle="1" w:styleId="TableText"><w:name w:val="Table Text"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="40" w:after="40" w:line="252" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="CELL"/><w:szCs w:val="CELL"/></w:rPr></w:style><w:style w:type="paragraph" w:customStyle="1" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F3F4EE"/><w:spacing w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style><w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/><w:tblPr><w:tblBorders>"#.replace("CELL", &cell.to_string()));
     for side in ["top", "left", "bottom", "right", "insideH", "insideV"] {
         let _ = write!(
             xml,
@@ -661,10 +794,9 @@ fn styles(look: &Look) -> String {
 }
 
 /// Definition 0 has bullets, 1 numbers, 2 the numbers of headings. Every numbered list starts again.
-fn numbering(lists: &[u64]) -> String {
+pub(crate) fn numbering(lists: &[u64]) -> String {
     let mut xml = String::from(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#,
+        r#"<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#,
     );
     for kind in 0..3 {
         let _ = write!(
@@ -810,7 +942,7 @@ mod tests {
             })
         };
         let [document, styles, _] = parts(&Look::default());
-        assert!(document.contains(r#"<w:tblW w:w="9354""#) && !document.contains("rId4"));
+        assert!(document.contains(r#"<w:tblW w:w="9354""#) && !document.contains("header1"));
         assert!(styles.contains(r#"w:ascii="Times New Roman""#));
         assert!(styles.contains(r#"<w:sz w:val="26"/>"#) && styles.contains(r#"w:line="288""#));
         let look = Look {
@@ -826,7 +958,7 @@ mod tests {
         assert!(
             document.contains(r#"<w:tblW w:w="9071""#) && document.contains(r#"w:left="1701""#)
         );
-        assert!(document.contains("rId4") && !document.contains("rId3"));
+        assert!(document.contains("header1") && !document.contains("footer1"));
         assert!(header.contains("Công ty A &amp; B"), "{header}");
         assert!(styles.contains(r#"w:ascii="Arial""#) && styles.contains(r#"w:line="360""#));
         assert!(!styles.contains("CELL") && styles.contains(r#"<w:sz w:val="22"/>"#));

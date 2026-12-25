@@ -1,0 +1,587 @@
+// The cover of a Word file, or the file of a company that the document is written into, and what stands there.
+import { open } from "@tauri-apps/plugin-dialog";
+import { useEffect, useRef, useState } from "react";
+import { api, type Behind, type ChangeLine, type FactRole, type Front, type NewFront, type ShownFront, type WordChoice, type WordChoices, type WordSpot } from "../api";
+import { Tabs } from "../shelf";
+import { Bubble, Delete, Dialog, FileIcon, Growing, Icon, Picture, Problem, Spinner, useDropped } from "../ui";
+import { Pages, type Pointed } from "./Pages";
+import { wayBack } from "./Returned";
+import { Colours, SLIDE_COLOURS } from "./Settings";
+
+type Props = {
+  folder: string;
+  name: string;
+  /** With the way back if the document has a new version. */
+  onSaved: (back: (() => Promise<unknown>) | null, exporting: boolean) => void;
+  onClose: () => void;
+};
+
+const FACTS: Record<FactRole, string> = {
+  title: "Tên tài liệu",
+  code: "Mã tài liệu",
+  version: "Phiên bản",
+  date: "Ngày",
+  status: "Trạng thái",
+  author: "Người viết",
+  reviewer: "Người review",
+  approver: "Người duyệt",
+  project: "Tên dự án",
+  projectCode: "Mã dự án",
+  customer: "Khách hàng",
+  company: "Công ty",
+};
+const ALL = Object.keys(FACTS) as FactRole[];
+/** A project has these only once. */
+const SHARED: FactRole[] = ["project", "projectCode", "customer", "company"];
+
+const DESIGNS = [
+  { id: "", name: "Không có bìa", about: "Tài liệu bắt đầu ngay bằng tên và nội dung." },
+  { id: "plain", name: "Cơ bản", about: "Logo, tên và thông tin ở giữa trang." },
+  { id: "modern", name: "Hiện đại", about: "Mảng màu lớn chạy hết chiều ngang trang." },
+  { id: "official", name: "Hành chính", about: "Khung viền, quốc hiệu và tiêu ngữ." },
+];
+const isOwn = (design: string) => DESIGNS.some(({ id }) => id === design);
+
+type Tab = "facts" | "changes" | "look";
+const NOTHING: WordChoices = { texts: {}, start: null, contents: null };
+const DRAWN = ["png", "jpg", "jpeg"];
+const WORD = ["docx", "dotx", "docm", "dotm"];
+const ending = (file: string) => file.split(".").at(-1)!.toLowerCase();
+
+/** A cover in small. */
+function Mini({ design, color }: { design: string; color: string }) {
+  return (
+    <svg className="mini" viewBox="0 0 26 36" aria-hidden="true">
+      <rect x="0.5" y="0.5" width="25" height="35" rx="1.5" fill="#fff" stroke="#0003" />
+      {design === "" && <path d="M5 7h12M5 12h16M5 16h16M5 20h13M5 25h16M5 29h10" stroke="#9aa1ab" strokeWidth="1.3" />}
+      {design === "plain" && (
+        <>
+          <circle cx="13" cy="7" r="2" fill="#9aa1ab" />
+          <path d="M6 15.5h14" stroke={color} strokeWidth="2.4" />
+          <path d="M9 19h8M7 26h12M7 29h12" stroke="#9aa1ab" strokeWidth="1.2" />
+        </>
+      )}
+      {design === "modern" && (
+        <>
+          <path d="M0.6 9h24.8v12H0.6z" fill={color} />
+          <path d="M0.6 21h24.8v5.5H0.6z" fill={color} opacity="0.16" />
+          <path d="M4 15.5h13" stroke="#fff" strokeWidth="2.2" />
+          <path d="M4 18.5h8M4 23.8h5M12 23.8h5" stroke="#fff" strokeWidth="1.1" />
+          <path d="M4 5h6" stroke="#9aa1ab" strokeWidth="1.6" />
+        </>
+      )}
+      {design === "official" && (
+        <>
+          <rect x="3" y="3" width="20" height="30" fill="none" stroke="#333" strokeWidth="1.1" />
+          <path d="M8 7.5h10M10 10h6" stroke="#9aa1ab" strokeWidth="1.1" />
+          <path d="M7 17.5h12M9 20.5h8" stroke="#333" strokeWidth="1.9" />
+          <path d="M10 29.5h6" stroke="#9aa1ab" strokeWidth="1.1" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+export function Cover({ folder, name, onSaved, onClose }: Props) {
+  const [front, setFront] = useState<Front | null>(null);
+  const [own, setOwn] = useState<NewFront | null>(null);
+  const [shown, setShown] = useState<ShownFront | null>(null);
+  const [tab, setTab] = useState<Tab>("facts");
+  const [pointed, setPointed] = useState<Pointed | null>(null);
+  const [problem, setProblem] = useState("");
+  const [saving, setSaving] = useState(false);
+  const before = useRef("");
+  const attempt = async (work: () => Promise<unknown>) => {
+    try {
+      setProblem("");
+      await work();
+    } catch (error) {
+      setProblem(String(error));
+    }
+  };
+  useEffect(
+    () =>
+      void attempt(async () => {
+        const front = await api.front(folder, name);
+        const { chosen, everywhere, values, changes, templates } = front;
+        const choices = templates.find(({ name }) => name === chosen.design)?.choices ?? NOTHING;
+        const own = { chosen, everywhere, values, changes, choices };
+        before.current = JSON.stringify(own);
+        setFront(front);
+        setOwn(own);
+      }),
+    [folder, name],
+  );
+  useEffect(() => {
+    if (!own) return;
+    let late = false;
+    const look = async () => {
+      try {
+        const found = await api.showFront(folder, name, own);
+        if (late) return;
+        setShown(found);
+        setProblem("");
+      } catch (error) {
+        if (!late) setProblem(String(error));
+      }
+    };
+    const wait = setTimeout(() => void look(), shown ? 220 : 0);
+    return () => {
+      late = true;
+      clearTimeout(wait);
+    };
+  }, [own]);
+
+  const add = (file: string) =>
+    attempt(async () => {
+      const added = await api.addTemplate(folder, file);
+      setFront((front) => front && { ...front, templates: [...front.templates.filter(({ name }) => name !== added.name), added] });
+      setOwn((own) => own && { ...own, chosen: { ...own.chosen, design: added.name }, choices: added.choices });
+    });
+  const draw = (file: string) =>
+    attempt(async () => {
+      const logo = await api.attach(folder, file);
+      setOwn((own) => own && { ...own, chosen: { ...own.chosen, logo } });
+    });
+  const dropping = useDropped((files) => {
+    const [template, picture] = [WORD, DRAWN].map((ends) => files.find((file) => ends.includes(ending(file))));
+    if (template) void add(template);
+    else if (picture) void draw(picture);
+    else setProblem("Chỉ thả được file Word (.docx, .dotx) làm mẫu hoặc ảnh (.png, .jpg) làm logo.");
+  });
+
+  if (!front || !own) {
+    return (
+      <Dialog title="Bìa và mẫu Word" onClose={onClose}>
+        {problem ? (
+          <Problem>{problem}</Problem>
+        ) : (
+          <p className="loading">
+            <Spinner /> Đang mở…
+          </p>
+        )}
+      </Dialog>
+    );
+  }
+
+  const { chosen, values, choices } = own;
+  const company = !isOwn(chosen.design);
+  const change = (more: Partial<NewFront>) => setOwn({ ...own, ...more });
+  const dress = (more: Partial<Front["chosen"]>) => change({ chosen: { ...chosen, ...more } });
+  const say = (role: FactRole, text: string) => change({ values: { ...values, [role]: text } });
+  const pick = (design: string) => {
+    if (design === chosen.design) return;
+    // What the user has said about a file stays while they look at another one.
+    const templates = front.templates.map((one) => (one.name === chosen.design ? { ...one, choices } : one));
+    setFront({ ...front, templates });
+    setPointed(null);
+    change({ chosen: { ...chosen, design }, choices: templates.find(({ name }) => name === design)?.choices ?? NOTHING });
+  };
+  const forget = (design: string) =>
+    attempt(async () => {
+      await api.deleteTemplate(folder, design);
+      setFront({ ...front, templates: front.templates.filter(({ name }) => name !== design) });
+      if (design === chosen.design) change({ chosen: { ...chosen, design: "" }, choices: NOTHING });
+    });
+  const choose = (role: "template" | "logo") =>
+    attempt(async () => {
+      const template = role === "template";
+      const file = await open(
+        template
+          ? { title: "Chọn file Word của công ty", filters: [{ name: "Word", extensions: WORD }] }
+          : { title: "Chọn logo", filters: [{ name: "Ảnh", extensions: DRAWN }] },
+      );
+      if (file) await (template ? add(file) : draw(file));
+    });
+  const roles = company ? ALL.filter((role) => shown?.roles.includes(role)) : ALL;
+  const lines = own.changes ?? shown?.history ?? [];
+  const changed = JSON.stringify(own) !== before.current;
+  /** What stands in the text is changed there, too. */
+  const rewrites =
+    front.written.some((role) => (values[role] ?? "").trim() !== (front.values[role] ?? "").trim()) ||
+    (front.history && JSON.stringify(own.changes) !== JSON.stringify(front.changes));
+  const save = (exporting: boolean) =>
+    attempt(async () => {
+      setSaving(true);
+      try {
+        const back = rewrites ? await wayBack(folder, name) : null;
+        const rewritten = changed && (await api.saveFront(folder, name, own));
+        onSaved(rewritten ? back : null, exporting);
+      } finally {
+        setSaving(false);
+      }
+    });
+  const label = (spot: WordSpot) => (spot.role ? FACTS[spot.role] : "Chữ của file mẫu");
+  const fact = (role: FactRole) => (
+    <label key={role}>
+      <span>{FACTS[role]}</span>
+      <input value={values[role] ?? ""} placeholder={role === "status" ? "Bản nháp" : ""} spellCheck={false} onChange={(event) => say(role, event.target.value)} />
+    </label>
+  );
+  const alone = roles.filter((role) => !SHARED.includes(role));
+  const shared = roles.filter((role) => SHARED.includes(role));
+
+  return (
+    <Dialog title="Bìa và mẫu Word" steady={changed} onClose={onClose}>
+      <div className={dropping ? "dressing dropping" : "dressing"}>
+        <div className="covers">
+          <div className="groups" role="radiogroup" aria-label="Bìa">
+            {DESIGNS.map(({ id, name, about }) => (
+              <button key={id} className="quiet" role="radio" aria-checked={id === chosen.design} title={about} onClick={() => pick(id)}>
+                <Mini design={id} color={chosen.color || front.color} />
+                <span>{name}</span>
+              </button>
+            ))}
+            <h3>File của công ty</h3>
+            {front.templates.map(({ name }) => (
+              <div key={name}>
+                <button className="quiet" role="radio" aria-checked={name === chosen.design} title={name} onClick={() => pick(name)}>
+                  <FileIcon path={name} />
+                  <span>{name}</span>
+                </button>
+                <Delete label={`Bỏ file mẫu ${name}`} sure="Bỏ mẫu?" onDelete={() => void forget(name)} />
+              </div>
+            ))}
+            {front.templates.length === 0 && (
+              <p className="muted">Thêm một tài liệu cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, header, kiểu chữ và kiểu bảng rồi điền tài liệu vào.</p>
+            )}
+          </div>
+          <button className="quiet" onClick={() => void choose("template")}>
+            <Icon name="attach" /> Thêm file mẫu
+          </button>
+        </div>
+        <div className="told">
+          {chosen.design !== "" && (
+            <Tabs<Tab>
+              label="Phần cần sửa"
+              tabs={[
+                { id: "facts", name: "Thông tin" },
+                { id: "changes", name: "Lịch sử", count: lines.length },
+                { id: "look", name: "Trình bày" },
+              ]}
+              chosen={tab}
+              onChoose={setTab}
+            />
+          )}
+          {chosen.design !== "" && tab === "facts" && (
+            <div className="filled">
+              {alone.map(fact)}
+              {shared.length > 0 && <h3>Dùng chung cho cả dự án</h3>}
+              {shared.map(fact)}
+              {roles.length === 0 && shown && (
+                <p className="muted">File này không có chỗ nào ghi thông tin tài liệu. Bấm vào chữ trên trang để cho Fuku biết đó là gì.</p>
+              )}
+            </div>
+          )}
+          {chosen.design !== "" && tab === "changes" && (
+            <Changes
+              lines={lines}
+              fields={shown?.fields ?? []}
+              without={company && !!shown && shown.history === null}
+              author={values.author ?? ""}
+              front={front}
+              onChange={(changes, last) => change({ changes, ...(last && { values: { ...values, version: last.version, date: last.date } }) })}
+            />
+          )}
+          {(chosen.design === "" || tab === "look") && (
+            <div className="looks">
+              {chosen.design === "" && (
+                <p className="muted">Tài liệu bắt đầu ngay bằng tên và nội dung. Chọn một bìa ở bên trái để có trang bìa, bảng lịch sử thay đổi và logo.</p>
+              )}
+              {chosen.design !== "" && !company && (
+                <div className="field">
+                  <span>Logo</span>
+                  <div className="emblem">
+                    {chosen.logo && <Picture path={chosen.logo} text="Logo" />}
+                    <button className="quiet" onClick={() => void choose("logo")}>
+                      {chosen.logo ? "Đổi ảnh" : "Chọn ảnh"}
+                    </button>
+                    {chosen.logo && (
+                      <button className="quiet" onClick={() => dress({ logo: "" })}>
+                        Bỏ
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+              {(chosen.design === "plain" || chosen.design === "modern") && (
+                <div className="field">
+                  <span>Màu</span>
+                  <Colours label="Màu của bìa" all={SLIDE_COLOURS} value={chosen.color || front.color} free="#7c5cff" onPick={(color) => dress({ color })} />
+                </div>
+              )}
+              {company && shown && (
+                <>
+                  <label className="field">
+                    <span>Nội dung bắt đầu từ</span>
+                    <select value={shown.start} onChange={(event) => change({ choices: { ...choices, start: event.target.value } })}>
+                      {shown.starts.map(({ id, text }) => (
+                        <option key={id} value={id}>
+                          {text || "Cuối file"}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="muted">Trước dòng này là bìa và các trang đầu. Từ dòng này trở đi được thay bằng tài liệu của bạn.</p>
+                  </label>
+                  <label className="option">
+                    <input type="checkbox" checked={shown.contents} onChange={(event) => change({ choices: { ...choices, contents: event.target.checked } })} />
+                    <span>Có mục lục</span>
+                  </label>
+                </>
+              )}
+              <Watermark behind={chosen.behind} onChange={(behind) => dress({ behind })} />
+            </div>
+          )}
+          {rewrites && <p className="muted">Thông tin này cũng ghi trong tài liệu. Khi lưu, Fuku sửa cả chỗ đó và tạo phiên bản mới.</p>}
+        </div>
+        <section className="sight" aria-label="Xem trước">
+          {shown ? (
+            <Pages
+              pages={shown.pages}
+              behind={shown.behind}
+              pictures={shown.pictures}
+              name={label}
+              chosen={pointed?.spot.id ?? null}
+              onPoint={(pointed) => (company || pointed.spot.role) && setPointed(pointed)}
+            />
+          ) : (
+            !problem && (
+              <p className="loading">
+                <Spinner /> Đang dựng trang…
+              </p>
+            )
+          )}
+        </section>
+      </div>
+      {pointed && (
+        <Spot
+          pointed={pointed}
+          choice={company ? (choices.texts[pointed.spot.id] ?? null) : undefined}
+          values={values}
+          begins={company && shown?.start !== pointed.line && !!shown?.starts.some(({ id }) => id === pointed.line)}
+          onSay={say}
+          onChoose={(choice) => change({ choices: { ...choices, texts: { ...choices.texts, [pointed.spot.id]: choice } } })}
+          onBegin={() => {
+            setPointed(null);
+            change({ choices: { ...choices, start: pointed.line } });
+          }}
+          onClose={() => setPointed(null)}
+        />
+      )}
+      {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
+      {shown?.warnings.map((warning) => (
+        <p key={warning} className="muted">
+          {warning}
+        </p>
+      ))}
+      <div className="actions">
+        <button className="primary" disabled={saving || !changed} onClick={() => void save(false)}>
+          Lưu
+        </button>
+        <button disabled={saving} onClick={() => void save(true)}>
+          {changed ? "Lưu và xuất Word" : "Xuất Word"}
+        </button>
+        <button className="quiet" onClick={onClose}>
+          {changed ? "Hủy" : "Đóng"}
+        </button>
+        {front.paper ? (
+          <span className="muted end">Văn bản này có quốc hiệu riêng nên không theo bìa chung của dự án.</span>
+        ) : (
+          <label className="option end">
+            <input type="checkbox" checked={own.everywhere} onChange={(event) => change({ everywhere: event.target.checked })} />
+            <span>Dùng cho mọi tài liệu Word của dự án</span>
+          </label>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Words behind the text of every page. */
+function Watermark({ behind, onChange }: { behind: Behind; onChange: (behind: Behind) => void }) {
+  const free = typeof behind === "object";
+  const kinds: [Behind, string][] = [
+    ["none", "Không"],
+    ["draft", "BẢN NHÁP"],
+  ];
+  return (
+    <div className="field">
+      <span id="watermark">Watermark</span>
+      <div className="roles" role="radiogroup" aria-labelledby="watermark">
+        {kinds.map(([kind, name]) => (
+          <button key={name} role="radio" aria-checked={kind === behind} onClick={() => onChange(kind)}>
+            {name}
+          </button>
+        ))}
+        <button role="radio" aria-checked={free} onClick={() => !free && onChange({ text: "" })}>
+          Chữ khác
+        </button>
+      </div>
+      {free && (
+        <input
+          aria-label="Chữ watermark"
+          autoFocus
+          maxLength={40}
+          value={behind.text}
+          placeholder="Ví dụ: MẬT, LƯU HÀNH NỘI BỘ"
+          onChange={(event) => onChange({ text: event.target.value })}
+        />
+      )}
+      {behind === "draft" && <p className="muted">Tự mất khi bạn đánh dấu tài liệu là đã duyệt.</p>}
+    </div>
+  );
+}
+
+const KINDS: [NonNullable<ChangeLine["kind"]>, string][] = [
+  ["added", "Thêm mới"],
+  ["modified", "Sửa đổi"],
+  ["deleted", "Xóa bỏ"],
+];
+
+type ChangesProps = {
+  lines: ChangeLine[];
+  fields: ShownFront["fields"];
+  /** The file of the company has no place for it. */
+  without: boolean;
+  author: string;
+  front: Front;
+  /** `last` is a line that says what the version is now. */
+  onChange: (lines: ChangeLine[], last?: ChangeLine) => void;
+};
+
+/** The history of the document, with one line for every version or for every kind of change. */
+function Changes({ lines, fields, without, author, front, onChange }: ChangesProps) {
+  const list = useRef<HTMLUListElement>(null);
+  const count = useRef(lines.length);
+  useEffect(() => {
+    if (lines.length > count.current) list.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
+    count.current = lines.length;
+  }, [lines.length]);
+  const change = (at: number, more: Partial<ChangeLine>) => onChange(lines.map((line, index) => (index === at ? { ...line, ...more } : line)));
+  const add = () => {
+    const { first, next } = front;
+    const more = lines.length === 0 ? [first] : fields.includes("kind") && next.lines.length > 0 ? next.lines : [next.line];
+    onChange([...lines, ...more], more.at(-1));
+  };
+  if (without) return <p className="muted">File mẫu này không có bảng lịch sử thay đổi.</p>;
+  const text = (at: number, field: "version" | "date" | "author" | "part" | "source", name: string, usual = "") => (
+    <input
+      aria-label={name}
+      title={name}
+      placeholder={usual || name}
+      value={lines[at]![field]}
+      spellCheck={false}
+      onChange={(event) => change(at, { [field]: event.target.value })}
+    />
+  );
+  return (
+    <div className="logbook">
+      {lines.length === 0 && <p className="muted">Chưa có dòng nào. Bảng này chỉ hiện trong file khi có ít nhất một dòng.</p>}
+      <ul ref={list}>
+        {lines.map((line, at) => (
+          <li key={at}>
+            {text(at, "version", "Phiên bản")}
+            {text(at, "date", "Ngày")}
+            {text(at, "author", "Người sửa", author)}
+            <button className="icon" aria-label={`Bỏ dòng ${at + 1}`} title="Bỏ dòng này" onClick={() => onChange(lines.filter((_, index) => index !== at))}>
+              <Icon name="close" />
+            </button>
+            <Growing
+              className=""
+              label="Nội dung thay đổi"
+              value={line.content}
+              placeholder="Nội dung thay đổi"
+              disabled={false}
+              onText={(content) => change(at, { content })}
+            />
+            {fields.some((field) => ["kind", "part", "source"].includes(field)) && (
+              <div>
+                {fields.includes("kind") && (
+                  <select
+                    aria-label="Loại thay đổi"
+                    value={line.kind ?? (line.version === lines[0]!.version ? "added" : "modified")}
+                    onChange={(event) => change(at, { kind: event.target.value as ChangeLine["kind"] })}
+                  >
+                    {KINDS.map(([kind, name]) => (
+                      <option key={kind} value={kind}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {fields.includes("part") && text(at, "part", "Vị trí thay đổi")}
+                {fields.includes("source") && text(at, "source", "Nguồn gốc, ví dụ mã yêu cầu")}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      <button className="quiet" onClick={add}>
+        <Icon name="attach" /> {lines.length === 0 ? "Thêm dòng đầu tiên" : "Thêm dòng cho phiên bản này"}
+      </button>
+    </div>
+  );
+}
+
+type SpotProps = {
+  pointed: Pointed;
+  /** Missing for Fuku's own covers, where everybody knows what a text is. Nothing when the user has not said it. */
+  choice?: WordChoice | null;
+  values: Front["values"];
+  /** Whether the content can begin with this line. */
+  begins: boolean;
+  onSay: (role: FactRole, text: string) => void;
+  onChoose: (choice: WordChoice) => void;
+  onBegin: () => void;
+  onClose: () => void;
+};
+
+/** What a text on a page is, and what is to stand there. */
+function Spot({ pointed: { spot, text, at }, choice, values, begins, onSay, onChoose, onBegin, onClose }: SpotProps) {
+  const free = choice && typeof choice === "object" && "text" in choice ? choice : null;
+  const role = choice === "keep" || free ? null : choice && "role" in choice ? choice.role : spot.role;
+  return (
+    <Bubble label="Chữ này là gì" at={at} onClose={onClose}>
+      {choice !== undefined && (
+        <label className="field">
+          <span>Chỗ này là</span>
+          <select
+            value={role ?? (free ? "text" : "keep")}
+            onChange={({ target: { value } }) => onChoose(value === "keep" ? "keep" : value === "text" ? { text } : { role: value as FactRole })}
+          >
+            <option value="keep">Chữ của file mẫu, giữ nguyên</option>
+            <option value="text">Chữ khác do bạn nhập</option>
+            {ALL.map((role) => (
+              <option key={role} value={role}>
+                {FACTS[role]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {role && (
+        <label className="field">
+          <span>{FACTS[role]}</span>
+          <input
+            autoFocus
+            value={values[role] ?? ""}
+            spellCheck={false}
+            onChange={(event) => onSay(role, event.target.value)}
+            onKeyDown={(event) => event.key === "Enter" && onClose()}
+          />
+        </label>
+      )}
+      {free && (
+        <label className="field">
+          <span>Chữ hiện ở đây</span>
+          <input autoFocus value={free.text} onChange={(event) => onChoose({ text: event.target.value })} onKeyDown={(event) => event.key === "Enter" && onClose()} />
+        </label>
+      )}
+      {begins && (
+        <button className="quiet" onClick={onBegin}>
+          <Icon name="down" /> Nội dung tài liệu bắt đầu từ dòng này
+        </button>
+      )}
+    </Bubble>
+  );
+}

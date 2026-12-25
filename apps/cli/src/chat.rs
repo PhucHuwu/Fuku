@@ -170,8 +170,7 @@ fn write(project: &Project, sources: bool, output: &Path) -> Outcome {
     fs::create_dir_all(output)?;
     for name in project.documents.list() {
         let file = output.join(&name);
-        let (documents, files) = (&project.documents, &project.files);
-        let data = documents.export(&name, None, files, sources)?;
+        let data = project.export(&name, None, sources)?;
         fs::write(&file, data)?;
         println!("Đã tạo {}", file.display());
     }

@@ -22,7 +22,7 @@ const SIZES = ZOOMS.map((zoom): [number, string] => [zoom, `${Math.round(zoom * 
 const named = <T extends string>(all: Record<T, string>) => Object.entries(all) as [T, string][];
 /** Every computer with Word has them. */
 const WORD_FONTS = ["Times New Roman", "Arial", "Calibri"].map((one): [string, string] => [one, one]);
-const SLIDE_COLOURS = [
+export const SLIDE_COLOURS = [
   ["#1f3a5f", "Xanh navy"],
   ["#0f766e", "Xanh ngọc"],
   ["#2f6b3a", "Xanh lá"],
@@ -841,7 +841,7 @@ type ColoursProps = {
   onPick: (colour: string) => void;
 };
 
-function Colours({ label, all, value, free, onPick }: ColoursProps) {
+export function Colours({ label, all, value, free, onPick }: ColoursProps) {
   const known = all.some(([one]) => one === value);
   /** The user is still looking for a colour. */
   const [own, setOwn] = useState("");

@@ -6,9 +6,11 @@ mod checks;
 mod columns;
 mod comments;
 mod conversation;
+mod cover;
 mod documents;
 mod excel;
 mod files;
+mod front;
 mod handover;
 mod html;
 mod latex;
@@ -21,6 +23,7 @@ mod packed;
 mod pdf_notes;
 mod pictures;
 mod powerpoint;
+mod preface;
 mod questions;
 mod reading;
 mod returned;
@@ -31,6 +34,7 @@ mod skills;
 mod slides;
 mod sources;
 mod spelled;
+mod templates;
 mod test_data;
 mod trace;
 mod trash;
@@ -48,6 +52,7 @@ pub use documents::{
     Citation, Document, Documents, Listed, Origin, Preview, Stage, Standing, Version,
 };
 pub use files::{Files, Found, whole};
+pub use front::{Behind, Chosen, Front, NewFront, Shown, Words};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
 pub use handover::{Handed, Holds, Kinds, Process, Program, Wishes};
@@ -63,10 +68,12 @@ pub use search::Mention;
 pub use skills::{Loaded, Skill, Skills, id_of, read_bundle, unzip};
 pub use slides::{Area, Deck, Part as SlidePart, PartLook, Slide, SlideKind};
 pub use sources::{Now, Outdated, Source};
+pub use templates::{Template, Templates};
 pub use trace::{Confirmed, Link, Loose, Subject, Traced, Tracing};
 pub use trash::{Deleted, Kind, Trash};
 pub use word::{Look, Margins};
 
+use front::Fronts;
 use latex::Printer;
 use packed::packed;
 
@@ -86,6 +93,7 @@ pub struct Project {
     pub trash: Trash,
     /// What versions of documents say about their ids.
     seen: trace::Seen,
+    fronts: Fronts,
 }
 
 impl Project {
@@ -107,14 +115,22 @@ impl Project {
             conversations: Conversations::new(own.join("conversations")),
             trash: Trash::open(own.join("trash")),
             seen: trace::Seen::default(),
+            fronts: Fronts::new(own),
             files,
         }))
     }
 
-    /// Follows what the user has chosen for all projects: how Word files look, and files the agent must not see.
-    pub fn configure(&self, look: &Look, private: &[String]) {
+    /// Follows what the user has chosen for all projects: how Word files look, files the agent must not see, and the
+    /// name that stands on documents.
+    pub fn configure(&self, look: &Look, private: &[String], author: &str) {
         self.documents.set_look(look.clone());
         self.files.set_private(private);
+        self.fronts.set_author(author);
+    }
+
+    /// Lets the project use the Word files of companies that the user has for all projects.
+    pub fn share_templates(&self, templates: Arc<Templates>) {
+        self.fronts.share(templates);
     }
 
     /// Returns the id to bring it back with.
@@ -154,7 +170,7 @@ impl Project {
     pub fn export_all(&self, sources: bool) -> Result<(Vec<u8>, Vec<String>)> {
         let (mut written, mut problems) = (Vec::new(), Vec::new());
         for name in self.documents.list() {
-            match self.documents.export(&name, None, &self.files, sources) {
+            match self.export(&name, None, sources) {
                 Ok(data) => written.push((name, data)),
                 Err(problem) => problems.push(format!("{name}: {problem}")),
             }

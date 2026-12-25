@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 base64.workspace = true
 calamine.workspace = true
+chrono.workspace = true
 fuku-diagram.workspace = true
 fuku-engine.workspace = true
 fuku-latex.workspace = true

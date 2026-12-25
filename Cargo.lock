@@ -1678,6 +1678,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "calamine",
+ "chrono",
  "fuku-diagram",
  "fuku-engine",
  "fuku-latex",

@@ -1,6 +1,6 @@
 //! Splits a Word file into items with ids.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::{
     normalize::{field_type, normalize_package, normalize_story},
@@ -26,7 +26,12 @@ pub struct DocxFile {
     pub outline: Outline,
     /// Id → element in the file.
     pub nodes: HashMap<String, Node>,
+    /// The item that a document of Fuku begins with, if one was written into this file.
+    pub begin: Option<usize>,
 }
+
+/// Word keeps this hidden bookmark when somebody changes a file. It stands where the content of a document begins.
+pub const BEGIN: &str = "_FukuContent";
 
 impl DocxFile {
     pub fn open(data: &[u8]) -> Result<Self> {
@@ -43,6 +48,8 @@ impl DocxFile {
             .child(root, "body")
             .ok_or_else(|| TemplateError::new("File Word không có nội dung."))?;
         stories.push(("b".to_string(), "Thân tài liệu".to_string(), body));
+        // Bookmarks are dropped with everything else that is not text.
+        let marked = after_mark(&package.dom, body);
         for (kind, prefix, title) in [("header", "h", "Đầu trang"), ("footer", "f", "Chân trang")]
         {
             let targets: Vec<String> = package
@@ -93,13 +100,29 @@ impl DocxFile {
             reader.add_notes(kind, prefix, title, root, body);
         }
         let Reader { outline, nodes, .. } = reader;
+        let items = &outline.parts[0].items;
+        let begin = items
+            .iter()
+            .position(|item| marked.contains(&nodes[item.id()]));
         Ok(Self {
+            begin: begin.filter(|_| !marked.is_empty()),
             package,
             main,
             outline,
             nodes,
         })
     }
+}
+
+/// The block with the bookmark, and all behind it.
+fn after_mark(dom: &Dom, body: Node) -> HashSet<Node> {
+    let marks = dom.find(body, &["bookmarkStart"]).into_iter();
+    let mut marks = marks.filter(|&mark| dom.attr(mark, "name") == Some(BEGIN));
+    let block = marks.next().and_then(|mark| {
+        let mut around = std::iter::successors(Some(mark), |&node| dom.parent(node));
+        around.find(|&node| dom.parent(node) == Some(body))
+    });
+    std::iter::successors(block, |&block| dom.next(block)).collect()
 }
 
 fn check_dialect(dom: &Dom, root: Node) -> Result<()> {

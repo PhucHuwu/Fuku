@@ -11,6 +11,7 @@ import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich
 import { edits, moveUnfinished, placeOf } from "../unfinished";
 import { AskReview, REVIEW } from "./AskReview";
 import { ChartLook, TableChart } from "./Charting";
+import { Cover } from "./Cover";
 import { HandOver } from "./HandOver";
 import { EditedNotice, useEdited } from "./Edited";
 import { Facts, stages } from "./Facts";
@@ -149,6 +150,8 @@ function DocumentView({
   const [problem, setProblem] = useState("");
   const [exported, setExported] = useState("");
   const [handing, setHanding] = useState(false);
+  /** The user looks after the cover of the Word file. */
+  const [covering, setCovering] = useState(false);
   const [again, setAgain] = useState(0);
   const [stem, end] = splitName(name);
   const excel = end === ".xlsx";
@@ -282,9 +285,10 @@ function DocumentView({
     }
   };
   const withSources = loadSettings().withSources;
-  const exportIt = (sources: boolean) =>
+  /** `latest` is the number of the version that has just been made. */
+  const exportIt = (sources: boolean, latest = document?.latest ?? 1) =>
     attempt(async () => {
-      const called = exportName(loadSettings().exportName, name, version ?? document?.latest ?? 1, fileName(folder));
+      const called = exportName(loadSettings().exportName, name, version ?? latest, fileName(folder));
       const file = await askWhere(called, KINDS[end]!);
       if (!file) return;
       await api.exportDocument(folder, name, version, sources, file);
@@ -447,6 +451,12 @@ function DocumentView({
     // Customers do not have the files of the project.
     { text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
     ...item(pdf, { text: "Xuất mã LaTeX", icon: "code", act: () => void exportCode() }),
+    ...item(end === ".docx" && document && !old, {
+      text: "Bìa và mẫu Word",
+      note: "Bìa, file mẫu của công ty, lịch sử thay đổi, watermark",
+      icon: "cover",
+      act: () => setCovering(true),
+    }),
     ...item(!pdf && !slides, {
       text: "Đưa sang công cụ khác",
       note: end === ".xlsx" ? "Azure DevOps, TestRail, Xray, Jira, Gherkin, HTML" : "Jira, Azure Boards, Gherkin, HTML, Markdown",
@@ -541,6 +551,18 @@ function DocumentView({
             void send(text, { skill: REVIEW });
           }}
           onClose={() => setReviewing(false)}
+        />
+      )}
+      {covering && (
+        <Cover
+          folder={folder}
+          name={name}
+          onSaved={(back, exporting) => {
+            setCovering(false);
+            if (back) void took(`Đã ghi thông tin mới vào ${name}`, back);
+            if (exporting) void exportIt(withSources, document!.latest + (back ? 1 : 0));
+          }}
+          onClose={() => setCovering(false)}
         />
       )}
       {handing && (

@@ -158,6 +158,142 @@ export type Slide = {
   /** What makes it hard to follow, to be read after "Slide". */
   remarks: string[];
 };
+/** What a cover says about a document. */
+export type FactRole = "title" | "project" | "customer" | "company" | "code" | "projectCode" | "version" | "date" | "status" | "author" | "reviewer" | "approver";
+/** What the user says about a text in the file of a company: it stays, it is something about the document, or their own words. */
+export type WordChoice = "keep" | { role: FactRole } | { text: string };
+export type WordChoices = { texts: Record<string, WordChoice>; start: string | null; contents: boolean | null };
+/** A Word file of a company that documents are written into. */
+export type WordTemplate = { name: string; choices: WordChoices };
+/** Words behind the text of every page. */
+export type Behind = "none" | "draft" | { text: string };
+/** `design` is empty for no cover, one of Fuku's own, or the name of a template. An empty `color` is the usual one. */
+export type Dress = { design: string; logo: string; color: string; behind: Behind };
+/** A line in the history of a document. */
+export type ChangeLine = {
+  version: string;
+  date: string;
+  author: string;
+  content: string;
+  part: string;
+  kind: "added" | "modified" | "deleted" | null;
+  source: string;
+};
+/** What a Word file has besides the text of the document. */
+export type Front = {
+  chosen: Dress;
+  /** The same for all documents of the project. */
+  everywhere: boolean;
+  values: Partial<Record<FactRole, string>>;
+  /** Nothing until somebody looks after it. */
+  changes: ChangeLine[] | null;
+  /** These stand in the text of the document, too. */
+  written: FactRole[];
+  history: boolean;
+  /** An official paper, which has a form of its own. */
+  paper: boolean;
+  templates: WordTemplate[];
+  color: string;
+  first: ChangeLine;
+  /** What has changed since the last line, in one or with a line for every kind of change. */
+  next: { line: ChangeLine; lines: ChangeLine[] };
+};
+export type NewFront = Pick<Front, "chosen" | "everywhere" | "values" | "changes"> & { choices: WordChoices };
+/** The first pages of the file. */
+export type ShownFront = {
+  pages: WordPage[];
+  /** Lines that the content can begin with. The one without a text is the end of the file. */
+  starts: { id: string; text: string }[];
+  start: string;
+  warnings: string[];
+  /** The facts and the parts of a history that it has places for. */
+  roles: FactRole[];
+  history: ChangeLine[] | null;
+  fields: (keyof ChangeLine)[];
+  contents: boolean;
+  /** Width and height of the words on every page that has them. */
+  behind: { text: string; sizes: ([number, number] | null)[] } | null;
+  pictures: Record<string, string>;
+};
+/** A text on the first pages that is different in every document. */
+export type WordSpot = { id: string; role: FactRole | null; missing: boolean };
+/** Lengths on pages of Word are in points. */
+export type WordText = {
+  text: string;
+  size: number;
+  font: string | null;
+  color: string | null;
+  back: string | null;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  caps: boolean;
+  spot: WordSpot | null;
+};
+/** A picture, a box with text, or several of them. */
+export type WordThing = {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  flow: "inline" | "over" | "block" | "left" | "right";
+  picture: string | null;
+  fill: string | null;
+  line: string | null;
+  blocks: WordBlock[];
+  inside: WordThing[];
+};
+export type WordPiece =
+  | ({ kind: "text" } & WordText)
+  | { kind: "tab"; stop: number | null; align: "left" | "center" | "right"; leader: boolean }
+  | ({ kind: "thing" } & WordThing);
+export type WordLine = {
+  /** Of those that can be the first line of the content. */
+  id: string | null;
+  align: "left" | "center" | "right" | "justify";
+  before: number;
+  after: number;
+  /** Times the height of the letters, or in points if it is fixed. */
+  leading: number;
+  fixed: boolean;
+  left: number;
+  right: number;
+  first: number;
+  label: WordText | null;
+  fill: string | null;
+  rules: [string | null, string | null];
+  size: number;
+  font: string | null;
+  pieces: WordPiece[];
+};
+export type WordCell = {
+  columns: number;
+  rows: number;
+  fill: string | null;
+  /** Top, right, bottom and left. */
+  lines: (string | null)[];
+  align: "top" | "middle" | "bottom";
+  padding: [number, number];
+  blocks: WordBlock[];
+};
+export type WordTable = { widths: number[]; align: "left" | "center" | "right"; indent: number; rows: { height: number; cells: WordCell[] }[] };
+export type WordBlock = ({ kind: "line" } & WordLine) | ({ kind: "table" } & WordTable);
+/** Lines around a page: how far from its edges they are, and the four of them. Both begin at the top and go on to the right. */
+export type WordFrame = { sides: [number, number, number, number]; lines: [string | null, string | null, string | null, string | null] };
+export type WordPage = {
+  width: number;
+  height: number;
+  /** Top, right, bottom and left. */
+  margins: [number, number, number, number];
+  edges: [number, number];
+  header: WordBlock[];
+  body: WordBlock[];
+  footer: WordBlock[];
+  loose: WordThing[];
+  frame: WordFrame | null;
+};
+
 /** `color` is that of the cover and of titles, `tint` that of cards. */
 export type Deck = { slides: Slide[]; font: string; color: string; tint: string; footer: string; numbers: boolean };
 
@@ -458,6 +594,12 @@ export const api = {
   saveDiagram: (kind: string, text: string, file: string) => invoke<void>("save_diagram", { kind, text, file }),
   exportDocument: (folder: string, name: string, version: number | null, sources: boolean, file: string) =>
     invoke<void>("export_document", { folder, name, version, sources, file }),
+  front: (folder: string, name: string) => invoke<Front>("front", { folder, name }),
+  showFront: (folder: string, name: string, front: NewFront) => invoke<ShownFront>("show_front", { folder, name, front }),
+  /** Returns whether this made a new version of the document. */
+  saveFront: (folder: string, name: string, front: NewFront) => invoke<boolean>("save_front", { folder, name, front }),
+  addTemplate: (folder: string, file: string) => invoke<WordTemplate>("add_template", { folder, file }),
+  deleteTemplate: (folder: string, name: string) => invoke<void>("delete_template", { folder, name }),
   holds: (folder: string, name: string, version: number | null) => invoke<Holds>("holds", { folder, name, version }),
   /** Writes a document for another program. Without a file, this only shows what would be in it. */
   handOver: (folder: string, name: string, version: number | null, program: Program, wishes: Wishes, file: string | null = null) =>

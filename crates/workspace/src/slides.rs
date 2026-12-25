@@ -144,11 +144,11 @@ pub struct Deck {
 impl Deck {
     pub(crate) fn of(text: &str, files: &Files, look: &Look) -> Self {
         let look = look.checked();
-        let color = readable(channels(&look.slide_color).unwrap_or(USUAL));
+        let (color, tint) = shades(&look.slide_color);
         Self {
             slides: slides(text, files, &look.slide_font),
-            color: hex(color),
-            tint: hex(color.map(|channel| lighter(channel, TINT))),
+            color,
+            tint,
             font: look.slide_font,
             footer: look.header,
             numbers: look.numbers,
@@ -182,6 +182,13 @@ fn channels(text: &str) -> Option<Color> {
     let digits = text.strip_prefix('#').filter(|digits| digits.len() == 6)?;
     let channel = |at: usize| u8::from_str_radix(digits.get(at..at + 2)?, 16).ok();
     Some([channel(0)?, channel(2)?, channel(4)?])
+}
+
+/// A colour that white letters can be read on, and one for large areas with dark letters.
+pub(crate) fn shades(color: &str) -> (String, String) {
+    let color = readable(channels(color).unwrap_or(USUAL));
+    let tint = color.map(|channel| lighter(channel, TINT));
+    (hex(color), hex(tint))
 }
 
 fn hex([red, green, blue]: Color) -> String {
