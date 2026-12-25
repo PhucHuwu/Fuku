@@ -63,7 +63,8 @@ type Line = {
 const FENCE = /^\s*```/;
 const EMPTY = /^[\s:-]*$/;
 const UNDER_HEAD = /^[\s|:-]+$/;
-const DRAWN = "usecase|flowchart|states|context|functions|dataflow|sequence|entities|classes|screens|deployment|wireframe|tikzpicture|forest|ganttchart|code";
+const DRAWN =
+  "usecase|flowchart|states|context|functions|dataflow|sequence|entities|classes|screens|deployment|wireframe|chart|gantt|mindmap|grid|tikzpicture|forest|ganttchart|code";
 const BEGIN = new RegExp(String.raw`\\begin\{(?:${DRAWN})\}`);
 const END = new RegExp(String.raw`\\end\{(?:${DRAWN})\}`);
 

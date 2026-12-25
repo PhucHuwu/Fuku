@@ -2,12 +2,18 @@
 //! so a picture always agrees with its text and looks the same in the app and in Word.
 
 mod canvas;
+mod chart;
 mod context;
+mod days;
 mod flowchart;
 mod flows;
 mod functions;
+mod gantt;
 mod graph;
+mod grid;
 mod lines;
+mod mindmap;
+mod palette;
 mod sequence;
 mod states;
 mod tables;
@@ -20,11 +26,15 @@ use resvg::{
     usvg::{Options, Resolvers, Tree},
 };
 
+pub use chart::Chart;
 pub use context::Context;
 pub use flowchart::{Flowchart, Step};
 pub use flows::{Flows, Moving};
 pub use functions::Functions;
+pub use gantt::Gantt;
+pub use grid::Grid;
 pub use lines::same;
+pub use mindmap::Mindmap;
 pub use sequence::Sequence;
 pub use states::States;
 pub use tables::{Sort, Tables};
@@ -47,6 +57,10 @@ pub enum Diagram {
     Sequence(Sequence),
     Tables(Tables),
     Wireframe(Wireframe),
+    Chart(Chart),
+    Gantt(Gantt),
+    Mindmap(Mindmap),
+    Grid(Grid),
 }
 
 /// Beyond this, letters become too small on a page of paper.
@@ -63,7 +77,7 @@ pub trait Drawn {
 }
 
 /// The names under which diagrams are written in a document.
-pub const KINDS: [&str; 12] = [
+pub const KINDS: [&str; 16] = [
     "usecase",
     "flowchart",
     "states",
@@ -76,6 +90,10 @@ pub const KINDS: [&str; 12] = [
     "screens",
     "deployment",
     "wireframe",
+    "chart",
+    "gantt",
+    "mindmap",
+    "grid",
 ];
 
 /// What people call a diagram of this kind.
@@ -92,6 +110,10 @@ pub fn title(kind: &str) -> &'static str {
         "screens" => "Screen flow",
         "deployment" => "Deployment diagram",
         "wireframe" => "Wireframe",
+        "chart" => "Biểu đồ số liệu",
+        "gantt" => "Gantt chart",
+        "mindmap" => "Mind map",
+        "grid" => "Ma trận",
         _ => "Use case diagram",
     }
 }
@@ -112,6 +134,10 @@ impl Diagram {
             "classes" => Tables::parse(Sort::Classes, text).map(Self::Tables),
             "deployment" => Tables::parse(Sort::Deployment, text).map(Self::Tables),
             "wireframe" => Wireframe::parse(text).map(Self::Wireframe),
+            "chart" => Chart::parse(text).map(Self::Chart),
+            "gantt" => Gantt::parse(text).map(Self::Gantt),
+            "mindmap" => Mindmap::parse(text).map(Self::Mindmap),
+            "grid" => Grid::parse(text).map(Self::Grid),
             _ => return Err(format!("Fuku không vẽ được loại sơ đồ \"{kind}\".")),
         };
         found.map_err(|problem| format!("{} chưa vẽ được. {problem}", title(kind)))
@@ -128,6 +154,10 @@ impl Diagram {
             Self::Sequence(diagram) => diagram,
             Self::Tables(diagram) => diagram,
             Self::Wireframe(diagram) => diagram,
+            Self::Chart(diagram) => diagram,
+            Self::Gantt(diagram) => diagram,
+            Self::Mindmap(diagram) => diagram,
+            Self::Grid(diagram) => diagram,
         }
     }
 

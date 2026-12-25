@@ -658,10 +658,19 @@ kbd { font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1;
 .diagram .picture { display: block; width: 100%; height: auto; padding: 0; border: 0; border-radius: 4px; background: #ffffff; cursor: zoom-in; }
 .diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .diagram + p:has(> em:only-child) { text-align: center; }
-.over { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; opacity: 0; transition: opacity 0.12s; font-family: var(--font); font-size: 13px; }
+.over { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; opacity: 0; user-select: none; transition: opacity 0.12s; font-family: var(--font); font-size: 13px; }
 .over button { min-height: 30px; padding: 3px 10px; box-shadow: var(--shadow); }
 @container (max-width: 620px) { .over span { display: none; } }
-.diagram:is(:hover, :focus-within) .over { opacity: 1; }
+:is(.diagram, .tabled):is(:hover, :focus-within) > .over { opacity: 1; }
+/* Right above the table, and in sight while its rows are. */
+.tabled { position: relative; }
+.tabled > .over { position: sticky; top: 38px; z-index: 2; right: 0; height: 0; justify-content: flex-end; pointer-events: none; }
+.tabled > .over button { pointer-events: auto; translate: 0 -100%; margin-top: -3px; }
+/* In a sheet the names of the columns stand at the top, so it goes below the last row in sight. */
+.grid .tabled { display: flex; flex-direction: column; width: max-content; min-width: 100%; }
+.grid .tabled > .over { order: 2; top: auto; bottom: 0; left: 0; width: calc(100cqw - 12px); }
+.grid .tabled > .over button { margin: 0; translate: 0 6px; }
+.bare .over { display: none; }
 .large { width: min(1200px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: calc(14px * var(--round)); background: var(--raised); color: inherit; box-shadow: var(--shadow); overflow: hidden; }
 .large[open] { display: flex; flex-direction: column; }
 .large::backdrop { background: light-dark(#0000004d, #00000080); }
@@ -1067,6 +1076,33 @@ progress::-webkit-progress-value { background: var(--blue); }
 .question .unasked li { display: grid; gap: 1px; padding: 8px 12px; border: 1px solid var(--line); border-radius: calc(11px * var(--round)); overflow-wrap: anywhere; }
 .question .unasked .muted { font-size: 13px; }
 
+/* A picture made from a table */
+.question:has(> .charting) { width: min(960px, 100%); }
+.charting { display: grid; grid-template: auto minmax(0, 1fr) / 270px minmax(0, 1fr); gap: 14px 20px; height: min(500px, 62vh); }
+.forms { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.forms button { border-color: var(--line); color: var(--ink); min-height: 32px; padding: 3px 11px; }
+.forms [aria-checked="true"] { border-color: var(--blue); background: var(--blue-pale); }
+.choosing { min-height: 0; display: flex; flex-direction: column; gap: 13px; margin: -3px -10px -3px -3px; padding: 3px 13px 3px 3px; overflow: auto; }
+.choosing > * { flex: none; }
+.choosing .field { gap: 4px; font-weight: inherit; }
+.choosing :is(.field > span, legend, summary) { padding: 0; font-size: 13px; color: var(--soft); }
+.choosing :is(input:not([type="checkbox"]), select, textarea) { padding-block: 5px; }
+.choosing textarea { resize: none; }
+.choosing legend { margin-bottom: 7px; }
+.choosing fieldset > div { display: flex; flex-direction: column; gap: 5px; }
+.choosing .rows > div { max-height: 132px; overflow: auto; }
+.choosing summary { cursor: pointer; }
+.choosing details > div { display: grid; gap: 11px; margin-top: 10px; }
+.choosing p { font-size: 13px; }
+.option { flex: none; display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.option input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; }
+.option span { min-width: 0; overflow-wrap: anywhere; }
+.drawing { min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: auto; border: 1px solid var(--line); border-radius: calc(10px * var(--round)); color-scheme: light; color: #475467; background: #ffffff; }
+.drawing > * { flex: none; }
+.drawing img { max-width: 100%; margin: auto; }
+.drawing > .spinner { margin: auto; }
+.question .drawing ul { gap: 2px; font-size: 13px; }
+
 /* A document for another program */
 .question:has(> .handover) { width: min(980px, 100%); }
 .handover { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 22px; height: min(480px, 60vh); }
@@ -1098,6 +1134,8 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 .how ol { display: grid; gap: 3px; margin-top: 6px; padding-left: 20px; list-style: decimal; }
 .how li { display: list-item; }
 @media (max-width: 860px) {
+  .charting { grid-template: auto minmax(180px, 1fr) minmax(0, 1fr) / minmax(0, 1fr); height: min(620px, 70vh); }
+  .drawing { grid-row: 2; }
   .handover { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
   .handover h3 { display: none; }
 }

@@ -1,11 +1,13 @@
 //! What a system does, from the whole down to its parts.
 
-use unicode_normalization::UnicodeNormalization as _;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use crate::{
     Drawn, Picture, Result,
     canvas::Canvas,
-    lines::{Label, NAME, SMALL, TEXT, each, same},
+    lines::{Label, NAME, SMALL, TEXT, outline, same},
 };
 
 const MOST: usize = 70;
@@ -28,37 +30,8 @@ pub struct Functions {
 
 impl Functions {
     pub fn parse(text: &str) -> Result<Self> {
-        let text: String = text.nfc().collect();
-        // How far lines are moved in tells their depth when they have no numbers.
-        let indents = text.lines().filter(|line| !line.trim().is_empty());
-        let indents: Vec<usize> = indents
-            .map(|line| {
-                let space = line.chars().take_while(|char| char.is_whitespace());
-                space.map(|char| if char == '\t' { 4 } else { 1 }).sum()
-            })
-            .collect();
-        let mut system = String::new();
-        let mut parts: Vec<(usize, String)> = Vec::new();
-        let mut open: Vec<usize> = Vec::new();
-        let mut at = 0;
-        each(&text, |line| {
-            let indent = indents.get(at).copied().unwrap_or_default();
-            at += 1;
-            if system.is_empty() {
-                system = line.trim_end_matches(':').into();
-                return Ok(());
-            }
-            while open.last().is_some_and(|last| *last >= indent) {
-                open.pop();
-            }
-            open.push(indent);
-            let number: String = line
-                .chars()
-                .take_while(|char| char.is_ascii_digit() || *char == '.')
-                .collect();
-            let numbers = number.split('.').filter(|part| !part.is_empty()).count();
-            let depth = if numbers > 0 { numbers } else { open.len() };
-            let before = parts.last().map_or(0, |last| last.0);
+        static NUMBERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\d.]+").unwrap());
+        let (system, parts) = outline(text, &NUMBERS, |line, depth, before| {
             if depth > before + 1 {
                 return Err(format!(
                     "\"{line}\" thiếu chức năng cấp trên của nó. {FORMS}."
@@ -69,7 +42,6 @@ impl Functions {
                     "\"{line}\" sâu quá {DEEPEST} cấp. Chi tiết hơn thì để trong use case."
                 ));
             }
-            parts.push((depth, line.into()));
             Ok(())
         })?;
         if parts.is_empty() {

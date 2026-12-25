@@ -1,8 +1,8 @@
 import { askWhere, loadSettings } from "../settings";
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { api, type Comment, type Deck, type Document, type Heading, type Message, type Point, type Reading, type Stage } from "../api";
-import { Ask } from "../Diagram";
+import { Ask, Drawable } from "../Diagram";
 import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
 import { clock, exportName, fileName, isPicture, placeIn, sheets, splitName, stageName, when } from "../logic";
 import { spotsOf, useMarks, type Edits } from "../marks";
@@ -10,6 +10,7 @@ import { QUICK } from "../quick";
 import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, selected, useContextMenu, type Item } from "../ui";
 import { edits, moveUnfinished, placeOf } from "../unfinished";
 import { AskReview, REVIEW } from "./AskReview";
+import { ChartLook, TableChart } from "./Charting";
 import { HandOver } from "./HandOver";
 import { EditedNotice, useEdited } from "./Edited";
 import { Facts, stages } from "./Facts";
@@ -188,6 +189,11 @@ function DocumentView({
   /** The user takes over what somebody has noted in a file. */
   const [bringing, setBringing] = useState(false);
   const [past, setPast] = useState(false);
+  /** The lines of a table that becomes a chart, or of a chart that gets another look. */
+  const [charting, setCharting] = useState<{ table: boolean; lines: [number, number] } | null>(null);
+  const Charting = charting?.table ? TableChart : ChartLook;
+  /** The line of something new, to be shown as soon as the document is there. */
+  const fresh = useRef<number | null>(null);
   /** Where the user goes on writing, in the text. */
   const [start, setStart] = useState<number | null>(null);
   /** The version to compare the newest one with, if it is not the one before. */
@@ -219,6 +225,9 @@ function DocumentView({
         if (!current) return;
         setDocument(document);
         setDeck(deck);
+        const line = fresh.current;
+        fresh.current = null;
+        if (line !== null) setSought({ find: (box) => spotsOf(box, [{ unit: 0, line, gone: false }], { text: "", latex: false })[0]! });
       },
       (error) => {
         if (current) setProblem(String(error));
@@ -341,6 +350,22 @@ function DocumentView({
     setMode("read");
     await load();
   };
+  /** Puts a picture into the document that the user has made without the agent. */
+  const draw = async (text: string, line: number, done: string) => {
+    const back = await wayBack(folder, name);
+    await api.saveDocument(folder, name, document!.version, text);
+    setCharting(null);
+    fresh.current = line;
+    await took(`${done} ${name}`, back);
+  };
+  const drawable = useMemo(
+    () => ({
+      // A slide has no room for another picture.
+      onTable: old || pdf || slides ? null : (lines: [number, number]) => setCharting({ table: true, lines }),
+      onChart: old || pdf ? null : (lines: [number, number]) => setCharting({ table: false, lines }),
+    }),
+    [old, pdf, slides],
+  );
   /** Writes what somebody has corrected into the document, without the agent. */
   const correct = (chosen: Comment[]) =>
     attempt(async () => {
@@ -541,6 +566,7 @@ function DocumentView({
           onClose={() => setBringing(false)}
         />
       )}
+      {charting && document && <Charting text={document.text} lines={charting.lines} sheet={excel} onSave={draw} onClose={() => setCharting(null)} />}
       {past && document && (
         <History
           folder={folder}
@@ -661,30 +687,34 @@ function DocumentView({
           onQuick={(quote, text) => void send(text, { quote: joined(quote) })}
           onNote={(quote, text) => void note([...comments, { quote, text }])}
         >
-          <Finding.Provider value={finding || sought !== null}>
-            {excel ? (
-              <Workbook text={document.text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
-            ) : pdf ? (
-              <Pdf
-                folder={folder}
-                name={name}
-                version={version}
-                change={change + again}
-                onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
-                onHeadings={setOutline}
-                onRepair={old ? undefined : (problems) => onAsk(`Sửa các lỗi khiến ${name} chưa dựng được PDF:\n${problems.map((problem) => `- ${problem}`).join("\n")}`)}
-              />
-            ) : slides ? (
-              deck && <Slides deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
-            ) : (
-              <div className="paper rich" ref={paper}>
-                <Rich
-                  text={document.text.replace(/^\[TOC\]$/gim, "*(Mục lục được tạo khi xuất Word)*")}
+          <Drawable value={drawable}>
+            <Finding.Provider value={finding || sought !== null}>
+              {excel ? (
+                <Workbook text={document.text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+              ) : pdf ? (
+                <Pdf
+                  folder={folder}
+                  name={name}
+                  version={version}
+                  change={change + again}
                   onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
+                  onHeadings={setOutline}
+                  onRepair={
+                    old ? undefined : (problems) => onAsk(`Sửa các lỗi khiến ${name} chưa dựng được PDF:\n${problems.map((problem) => `- ${problem}`).join("\n")}`)
+                  }
                 />
-              </div>
-            )}
-          </Finding.Provider>
+              ) : slides ? (
+                deck && <Slides deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+              ) : (
+                <div className="paper rich" ref={paper}>
+                  <Rich
+                    text={document.text.replace(/^\[TOC\]$/gim, "*(Mục lục được tạo khi xuất Word)*")}
+                    onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
+                  />
+                </div>
+              )}
+            </Finding.Provider>
+          </Drawable>
         </Quotable>
       )}
     </>

@@ -8,6 +8,7 @@
 - **Nhập góp ý từ file.** Khách nhận xét hoặc sửa thẳng vào file Word, Excel, PDF bạn đã gửi: Fuku so với bản đã gửi, chỉ ra từng chỗ để bạn nhận hoặc bỏ.
 - **Đưa sang công cụ khác.** Test case thành file nhập cho Azure DevOps, TestRail, Xray, Zephyr; user story và yêu cầu cho Jira, Azure Boards; scenario Gherkin cho automation test; cả tài liệu thành trang web hoặc Markdown. Fuku báo trước chỗ còn thiếu.
 - **Slide PowerPoint.** AI làm slide từ tài liệu của dự án: thẻ, bảng, sơ đồ tự vừa slide, có ghi chú cho người nói. Xem trước, trình chiếu ngay trong Fuku, chọn font và màu, rồi xuất file .pptx. Fuku cũng đọc được file PowerPoint có sẵn.
+- **Biểu đồ số liệu, Gantt chart, mind map, ma trận.** AI vẽ được thêm bốn loại hình trong Word, Excel, PDF và slide. Bạn cũng tự vẽ được từ một bảng có sẵn trong tài liệu: rê chuột vào bảng, bấm "Vẽ biểu đồ", chọn kiểu rồi thêm vào, không tốn lượt AI.
 - **Skill "Tiếp thu, giải trình góp ý".** AI lập bảng tổng hợp góp ý, nêu tiếp thu hay giải trình từng ý và sửa tài liệu.
 - **Giao diện theo ý bạn.** 12 bộ màu sáng và tối, 9 màu nhấn và màu riêng, tương phản cao. Đổi tới đâu thấy ngay tới đó.
 - **Chọn font.** 8 font đủ dấu tiếng Việt. Tin nhắn có font, cỡ chữ và giãn dòng riêng.

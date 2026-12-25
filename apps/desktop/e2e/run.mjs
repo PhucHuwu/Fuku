@@ -29,6 +29,7 @@ const picture = async (name) => {
   `);
   assert(beyond <= 1, `${name}: the window scrolls by ${beyond} px`);
   if (!pictures) return;
+  await until("return [...document.images].every((one) => one.complete);");
   // What has just come may still be fading in.
   await until("return document.getAnimations().every((one) => one.playState !== 'running' || one.effect.getComputedTiming().endTime === Infinity);");
   mkdirSync(pictures, { recursive: true });
@@ -1639,14 +1640,49 @@ try {
   await page.find('//aside//*[contains(@class, "screen")]');
   await until('return getComputedStyle(document.querySelector("aside .screen")).backgroundColor === "rgb(15, 118, 110)";');
 
+  step("make a chart from a table without the AI");
+  await page.click("Cuộc trò chuyện mới");
+  await page.type(message, "Viết báo cáo test");
+  await page.clickOn(send);
+  await page.see("Đã viết báo cáo.");
+  await page.find('//aside//img[starts-with(@alt, "Gantt chart")]');
+  const soFar = model.requests.length;
+  const chart = (kind, where = "aside") => page.find(`//${where}//img[starts-with(@alt, "Biểu đồ ${kind}. Đặt lịch: Pass 54, Fail 4, Blocked 2; Hủy lịch: Pass 39")]`);
+  const dialog = '*[@role="dialog"]';
+  // These buttons only show below the mouse.
+  const above = (box, name) => page.script(`[...document.querySelectorAll("aside ${box} > .over button")].find((one) => one.textContent.includes("${name}")).click();`);
+  await above(".tabled", "Vẽ biểu đồ");
+  await chart("cột chồng", dialog);
+  await picture("chart-from-table");
+  await page.clickOn(`//${dialog}//*[@role="radio"][normalize-space(.)="Thanh chồng"]`);
+  await chart("thanh chồng", dialog);
+  await page.click("Thêm vào tài liệu");
+  await chart("thanh chồng");
+  await page.see("Đã thêm biểu đồ vào Báo cáo test.docx");
+  // The picture that was there is the second one now.
+  await page.find('//aside//em[text()="Hình 2. Kế hoạch vòng 4"]');
+  await picture("chart-added");
+  await above(".diagram", "Chỉnh");
+  await page.clickOn(`//${dialog}//*[@role="radio"][normalize-space(.)="Cột"]`);
+  await chart("cột", dialog);
+  await picture("chart-look");
+  await page.clickOn(`//${dialog}//button[normalize-space(.)="Lưu"]`);
+  await chart("cột");
+  assert.equal(model.requests.length, soFar, "nobody asks the AI for it");
+  const written = readFileSync(join(project, ".fuku/documents/Báo cáo test.docx/0003.md"), "utf8");
+  const wanted = "```chart\nKiểu: cột\nNhóm: Pass | Fail | Blocked\nĐặt lịch: 54 | 4 | 2\nHủy lịch: 39 | 1 | 0\n```\n\n*Hình 1. Kết quả theo module*\n\n## 2.";
+  assert(written.includes(wanted), written);
+
   step("export");
-  for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf", "SRS.pptx"]) {
+  for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf", "SRS.pptx", "Báo cáo test.docx"]) {
     const file = join(folder, name);
     await page.command("export_document", { folder: project, name, version: null, sources: true, file });
     assert.equal(readFileSync(file).subarray(0, 2).toString(), name.endsWith(".pdf") ? "%P" : "PK");
     if (pictures) writeFileSync(join(pictures, name), readFileSync(file));
   }
-  assert(readFileSync(join(folder, "SRS.docx")).includes("word/media/image2.png"), "both diagrams are in the Word file");
+  for (const name of ["SRS.docx", "Báo cáo test.docx"]) {
+    assert(readFileSync(join(folder, name)).includes("word/media/image2.png"), `both pictures are in ${name}`);
+  }
   assert(readFileSync(join(folder, "SRS.pptx")).includes("ppt/slides/slide4.xml"), "every slide is in the PowerPoint file");
   assert(readFileSync(join(data, "preferences.json"), "utf8").includes('"high"'), "how long the AI may think is kept");
   const plain = join(folder, "plain.docx");

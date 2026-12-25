@@ -16,6 +16,18 @@ function printed(line: string): string {
   return longest.length > 12 ? longest : "";
 }
 
+/** Lines of the document, from those that part of it counts. The lines of a sheet count from its heading. */
+export function linesAt(element: Element, first: number, last: number): [number, number] {
+  const start = Number(element.closest<HTMLElement>("[data-start]")?.dataset.start ?? 0);
+  return [start + first, start + last];
+}
+
+/** The lines that something on the screen was made from. */
+export function linesOf(element: HTMLElement): [number, number] {
+  const [first, last] = element.dataset.lines!.split("-").map(Number);
+  return linesAt(element, first!, last!);
+}
+
 /** Where changes stand in what is on the screen. Nothing for what is not drawn there. */
 export function spotsOf(root: Element, places: Place[], { text, latex }: Pick<Edits, "text" | "latex">): (Spot | null)[] {
   if (latex) {
@@ -27,10 +39,8 @@ export function spotsOf(root: Element, places: Place[], { text, latex }: Pick<Ed
     );
   }
   const drawn = [...root.querySelectorAll<HTMLElement>("[data-lines]")].map((element) => {
-    // The lines of a sheet count from its heading.
-    const start = Number(element.closest<HTMLElement>("[data-start]")?.dataset.start ?? 0);
-    const [first, last] = element.dataset.lines!.split("-").map((line) => start + Number(line));
-    return { element, first: first!, last: last! };
+    const [first, last] = linesOf(element);
+    return { element, first, last };
   });
   // What lies in something else comes after it.
   return places.map(({ line }) => drawn.findLast(({ first, last }) => first <= line && line <= last)?.element ?? null);

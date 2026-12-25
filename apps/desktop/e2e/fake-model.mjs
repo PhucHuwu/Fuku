@@ -272,6 +272,31 @@ B3 -> Kết thúc
 
 const step = (text, state) => ({ text, state });
 
+const REPORT = `# Báo cáo test vòng 3
+
+## 1. Kết quả
+
+Kết quả theo module như Bảng 1.
+
+**Bảng 1. Kết quả theo module**
+
+| Module | Tổng | Pass | Fail | Blocked |
+|---|---:|---:|---:|---:|
+| Đặt lịch [[Biên bản họp.txt:3]] | 60 | 54 | 4 | 2 |
+| Hủy lịch | 40 | 39 | 1 | 0 |
+| **Tổng cộng** | **100** | **93** | **5** | **2** |
+
+## 2. Kế hoạch vòng 4
+
+\`\`\`gantt
+Sửa lỗi: 05/01/2026 - 09/01/2026 | 60% | Dev
+Chạy lại: 12/01/2026 - 16/01/2026 | Tester
+Nghiệm thu: 19/01/2026
+\`\`\`
+
+*Hình 1. Kế hoạch vòng 4*
+`;
+
 /** What the AI does for each request of the test: calls of tools, then an answer. */
 const SCRIPTS = [
   [
@@ -432,6 +457,7 @@ const SCRIPTS = [
     ["edit_document", { name: "SRS.pptx", old: "## Hệ thống chỉ giữ ca khi ca còn trống", new: "## Chỉ giữ ca còn trống" }],
     "Đã rút gọn tiêu đề của slide 3.",
   ],
+  ["Viết báo cáo test", ["write_document", { name: "Báo cáo test.docx", content: REPORT }], "Đã viết báo cáo."],
   ["Ảnh ở vùng này", "Đã xem vùng bạn khoanh."],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],
   ["Đọc rất nhiều", "Đã đọc rất nhiều."],

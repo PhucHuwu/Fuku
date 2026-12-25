@@ -26,7 +26,7 @@ UC01 & Cho mượn sách & Quét mã trên thẻ và trên sách \\\hline
 - Nhắc tới mục, bảng, hình bằng \label và \autoref: chữ "mục", "Bảng", "Hình" có sẵn, không gõ thêm.
 
 Hình vẽ, đặt trong \begin{figure}[H]\centering … \caption{…}\end{figure}
-- Fuku tự vẽ 12 loại sơ đồ: usecase, flowchart, states, context, functions, dataflow, sequence, entities, classes, screens, deployment, wireframe. Viết \begin{usecase} … \end{usecase}, bên trong giống hệt khối ```usecase của Markdown, ký tự đặc biệt không cần thêm dấu \, không ghi nguồn. Đừng vẽ các loại này bằng tikz hay forest.
+- Fuku tự vẽ 16 loại hình: usecase, flowchart, states, context, functions, dataflow, sequence, entities, classes, screens, deployment, wireframe, chart (biểu đồ số liệu), gantt, mindmap, grid (ma trận rủi ro, ưu tiên, stakeholder, SWOT). Viết \begin{usecase} … \end{usecase}, bên trong giống hệt khối ```usecase của Markdown, ký tự đặc biệt không cần thêm dấu \, không ghi nguồn. Đừng vẽ các loại này bằng tikz hay forest.
 - Hình khác: tikzpicture. Thư viện có sẵn: positioning, arrows.meta, shapes.geometric, shapes.multipart, shapes.misc, fit, calc, chains, matrix, backgrounds, automata, trees, decorations.pathreplacing. Đặt nút bằng right=of, below=of với node distance và text width để chữ không đè nhau; hình rộng tối đa 15 cm. Màu có sẵn: accent (xanh đậm), soft (nền xanh nhạt), faint (xám).
-- Cây khác, như sơ đồ tổ chức: forest. Tiến độ: ganttchart. Biểu đồ số liệu: axis (pgfplots), số viết thẳng trong coordinates.
+- Cây khác, như sơ đồ tổ chức: forest. Đồ thị mà khối chart không vẽ được: axis (pgfplots), số viết thẳng trong coordinates.
 - Có thể tự tạo lệnh bằng \newcommand. Không đọc hay ghi file, không dùng gói khác: lệnh nào Fuku không cho dùng sẽ được báo khi lưu.

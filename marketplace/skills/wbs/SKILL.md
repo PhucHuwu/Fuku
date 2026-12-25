@@ -11,6 +11,7 @@ Kết quả: `WBS.xlsx` gồm các sheet dưới đây. Người dùng cần b�
 
 ## Các sheet
 - **WBS**: Mã (1.2.3), Gói việc, Sản phẩm bàn giao, Tiêu chí xong, Người phụ trách, Phụ thuộc, Lạc quan, Thường gặp, Bi quan, Ước lượng (công thức = (LQ + 4 × TG + BQ) / 6), Yêu cầu liên quan.
+- **Tiến độ**: Gantt chart (khối `gantt`, cách khai báo nằm trong skill `diagrams`) theo giai đoạn và gói việc cấp 2, bên dưới là bảng Việc, Bắt đầu, Kết thúc, Người phụ trách. Chưa chốt ngày bắt đầu thì đếm theo tuần.
 - **Mốc**: Mốc, Ngày, Điều kiện đạt.
 - **Nhân sự**: Vai trò, Số người, Tổng ngày công, Tải.
 - **RACI**: việc theo hàng, vai trò theo cột.

@@ -212,7 +212,8 @@ export type Ability = { name: string; title: string; description: string; reads:
 export type Added = { keys: string[]; titles: string[]; left_out: string[] };
 
 /** `description` says in words what `svg` shows. */
-export type Drawing = { svg: string; description: string };
+/** The remarks tell what is hard to read in it. */
+export type Drawing = { svg: string; description: string; remarks: string[] };
 
 /** Something noted about a part of a document. `by` is missing for what the user has noted. No quote when it is about
  * the whole document. The `correction` is what somebody wrote instead of some words. */

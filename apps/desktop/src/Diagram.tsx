@@ -1,11 +1,19 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Drawing } from "./api";
+import { linesOf } from "./marks";
 import { askWhere } from "./settings";
 import { Icon, Problem } from "./ui";
 
 /** Puts part of a document in the message box, to ask for a change there. Null where that makes no sense. */
 export const Ask = createContext<((text: string) => void) | null>(null);
+
+/** What the user does without the AI: makes a picture from a table, and changes how a chart looks. Both are told by their
+ * lines in the document. Null where that is not possible. */
+export const Drawable = createContext<{ onTable: ((lines: [number, number]) => void) | null; onChart: ((lines: [number, number]) => void) | null }>({
+  onTable: null,
+  onChart: null,
+});
 
 /** What people call the diagrams that Fuku draws, by the language of their code block. */
 export const DIAGRAMS: Record<string, string> = {
@@ -21,6 +29,10 @@ export const DIAGRAMS: Record<string, string> = {
   screens: "Screen flow",
   deployment: "Deployment diagram",
   wireframe: "Wireframe",
+  chart: "Biểu đồ",
+  gantt: "Gantt chart",
+  mindmap: "Mind map",
+  grid: "Ma trận",
 };
 
 /** Drawings by their text, so that a document can be drawn again without a flicker. */
@@ -30,6 +42,8 @@ const MOST = 100;
 /** The app draws a diagram from its text, the same as in the exported file. `lines` tells where that stands in a document. */
 export function Diagram({ kind, text, lines }: { kind: string; text: string; lines?: string }) {
   const ask = useContext(Ask);
+  const { onChart } = useContext(Drawable);
+  const box = useRef<HTMLDivElement>(null);
   const key = `${kind}\n${text}`;
   const [drawing, setDrawing] = useState(drawings.get(key) ?? null);
   const [problem, setProblem] = useState("");
@@ -74,11 +88,16 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
   if (!drawing) return <div className="diagram" data-lines={lines} />;
   const picture = <img src={`data:image/svg+xml,${encodeURIComponent(drawing.svg)}`} alt={drawing.description} />;
   return (
-    <div className="diagram" data-lines={lines}>
+    <div className="diagram" data-lines={lines} ref={box}>
       <button className="picture" title="Phóng to" onClick={() => setLarge(true)}>
         {picture}
       </button>
       <div className="over">
+        {onChart && kind === "chart" && lines && (
+          <button title="Đổi kiểu, đơn vị, làm nổi một dòng" onClick={() => onChart(linesOf(box.current!))}>
+            <Icon name="adjust" /> <span>Chỉnh</span>
+          </button>
+        )}
         {ask && (
           <button title="Yêu cầu sửa sơ đồ này" onClick={() => ask(text)}>
             <Icon name="skill" /> <span>Yêu cầu sửa</span>
