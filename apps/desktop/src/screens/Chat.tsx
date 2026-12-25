@@ -24,25 +24,10 @@ import { keepRules } from "../rules";
 import { keepTyped } from "../place";
 import { keepPrompt, loadPrompts, outlined, readyPrompts, type Prompt } from "../prompts";
 import { loadSettings } from "../settings";
-import {
-  copy,
-  copyRich,
-  Dialog,
-  FileIcon,
-  Icon,
-  Menu,
-  Picture,
-  Problem,
-  ProjectFolder,
-  Rich,
-  selected,
-  SkillIcon,
-  useContextMenu,
-  type IconName,
-  type Item,
-} from "../ui";
+import { copy, copyRich, FileIcon, Icon, Menu, Picture, Problem, ProjectFolder, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
 import { Offer, Plan, Questions } from "./Cards";
 import { Composer } from "./Composer";
+import { GoBack } from "./GoBack";
 import type { Shown } from "./Preview";
 import { ROLES } from "./Skills";
 
@@ -248,12 +233,12 @@ export function Chat(props: Props) {
   };
   /** Asks first when documents would change. `refill` puts the message back into the field. */
   const [asking, setAsking] = useState<{ index: number; refill: boolean; changes: Change[] } | null>(null);
-  const goBack = (index: number, refill: boolean, documents: boolean) =>
+  const goBack = (index: number, refill: boolean, messages: boolean, documents: string[]) =>
     attempt(async () => {
       setAsking(null);
       const entry = view!.conversation.entries[index];
-      await api.revert(folder, id!, index, documents);
-      if (refill && entry?.kind === "user" && !draft.text.trim()) onDraft(() => draftOf(entry));
+      await api.revert(folder, id!, index, messages, documents);
+      if (messages && refill && entry?.kind === "user" && !draft.text.trim()) onDraft(() => draftOf(entry));
       setTurn((turn) => turn + 1);
       onReverted();
     });
@@ -261,7 +246,7 @@ export function Chat(props: Props) {
     attempt(async () => {
       const changes = await api.changesSince(folder, id!, index);
       if (changes.length > 0) setAsking({ index, refill, changes });
-      else await goBack(index, refill, false);
+      else await goBack(index, refill, true, []);
     });
   const reverted = view?.conversation.reverted;
   const restore = () =>
@@ -325,33 +310,20 @@ export function Chat(props: Props) {
       )}
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {asking && (
-        <Dialog title="Đưa cả tài liệu trở lại?" onClose={() => setAsking(null)}>
-          <p>AI đã đổi những tài liệu này sau thời điểm bạn chọn. Nếu quay lại cả tài liệu, chúng sẽ như sau:</p>
-          <ul>
-            {asking.changes.map(({ name, version }) => (
-              <li key={name}>
-                <FileIcon path={name} /> <strong>{name}</strong> <span className="muted">{version ? `về bản ${version}` : "vào thùng rác"}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="muted">Bạn hoàn tác được cho tới khi gửi tin nhắn tiếp theo. Không bản nào bị mất.</p>
-          <div className="actions">
-            <button className="primary" onClick={() => void goBack(asking.index, asking.refill, true)}>
-              Quay lại cả tài liệu
-            </button>
-            <button onClick={() => void goBack(asking.index, asking.refill, false)}>Chỉ quay lại trò chuyện</button>
-            <button className="quiet" onClick={() => setAsking(null)}>
-              Hủy
-            </button>
-          </div>
-        </Dialog>
+        <GoBack
+          messages={view!.conversation.entries.slice(asking.index).filter((entry) => entry.kind === "user").length}
+          changes={asking.changes}
+          onGo={(messages, documents) => void goBack(asking.index, asking.refill, messages, documents)}
+          onClose={() => setAsking(null)}
+        />
       )}
       {reverted && !running && (
         <div className="notice back" role="status">
           <Icon name="undo" />
           <div>
-            Đã quay lại, bỏ {reverted.entries.filter((entry) => entry.kind === "user").length} tin nhắn
-            {reverted.documents.length > 0 && ` và đổi ${reverted.documents.length} tài liệu`}. Phần đã bỏ sẽ vào thùng rác khi bạn gửi tin nhắn mới.
+            {reverted.entries.length > 0
+              ? `Đã quay lại, bỏ ${reverted.entries.filter((entry) => entry.kind === "user").length} tin nhắn${reverted.documents.length > 0 ? ` và đổi ${reverted.documents.length} tài liệu` : ""}. Phần đã bỏ sẽ vào thùng rác khi bạn gửi tin nhắn mới.`
+              : `Đã đưa ${reverted.documents.length} tài liệu trở lại, tin nhắn giữ nguyên.`}
           </div>
           <button onClick={() => void restore()}>Hoàn tác</button>
         </div>

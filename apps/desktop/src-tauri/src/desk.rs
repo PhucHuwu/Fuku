@@ -444,7 +444,9 @@ impl Desk {
         kept.closed.store(false, Ordering::Relaxed);
         // Not earlier: the user interface asks at once in which conversation the agent is answering.
         if let Some(entry) = asked {
-            kept.project.documents.next_turn();
+            if let Entry::User { text, .. } = &entry {
+                kept.project.documents.next_message(&kept.id, text);
+            }
             kept.add(Event::Entry { entry });
         }
         let _ = begin.send(());

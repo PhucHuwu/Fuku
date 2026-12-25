@@ -1,7 +1,7 @@
 import { askWhere, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { api, type Comment, type Document, type Point, type Reading, type Stage } from "../api";
+import { api, type Comment, type Document, type Heading, type Point, type Reading, type Stage } from "../api";
 import { Ask } from "../Diagram";
 import { flash, REVEAL, reveal, seek } from "../find";
 import { clock, exportName, fileName, isPicture, placeIn, sheets, splitName, stageName, when } from "../logic";
@@ -9,6 +9,7 @@ import { copyRich, FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, sele
 import { edits, moveUnfinished, placeOf } from "../unfinished";
 import { Facts, stages } from "./Facts";
 import { Finding } from "./Find";
+import { History } from "./History";
 import { Comments, Sources, useMarks } from "./Notices";
 import { Pdf } from "./Pdf";
 import { OpenPoints, Points } from "./Points";
@@ -23,6 +24,10 @@ type Props = {
   folder: string;
   shown: Shown;
   documents: string[];
+  /** The conversations of the project. */
+  talks: Heading[];
+  /** Leads to words in a conversation. */
+  onTalk: (id: string, words: string) => void;
   change: number;
   onChange: () => Promise<unknown>;
   onShow: (shown: Shown | null) => void;
@@ -101,6 +106,8 @@ function DocumentView({
   folder,
   shown,
   documents,
+  talks,
+  onTalk,
   change,
   onChange,
   onShow,
@@ -132,6 +139,7 @@ function DocumentView({
   /** The one that the user wants to see in the document. */
   const [sought, setSought] = useState<Point | null>(null);
   const [asked, setAsked] = useState(false);
+  const [past, setPast] = useState(false);
   /** Where the user goes on writing, in the text. */
   const [start, setStart] = useState<number | null>(null);
   /** The version to compare the newest one with, if it is not the one before. */
@@ -255,7 +263,7 @@ function DocumentView({
   const versions = async (): Promise<Item[]> => {
     const { versions } = await api.facts(folder, name);
     const { standing } = document!;
-    return versions.toReversed().map(({ version, changed }) => ({
+    const all = versions.toReversed().map(({ version, changed }) => ({
       text: `Bản ${version}`,
       note: [changed > 0 && `${clock(changed)} ${when(changed)}`, standing?.stage === "approved" && standing.version === version && "đã duyệt"]
         .filter(Boolean)
@@ -263,7 +271,17 @@ function DocumentView({
       chosen: version === document!.version,
       act: () => show(version),
     }));
+    return [...all, { group: "Xem lại", text: "Lịch sử phiên bản", icon: "history", act: () => setPast(true) }];
   };
+  const restore = (version: number) =>
+    attempt(async () => {
+      setPast(false);
+      await api.restoreDocument(folder, name, version);
+      setAgain((count) => count + 1);
+      setMode("read");
+      onShow(newest);
+      await onChange();
+    });
   const rename = (stem: string | null) => {
     setNaming(false);
     if (!stem) return;
@@ -287,6 +305,7 @@ function DocumentView({
     }),
     ...item(points.length > 0, { group: "Xem lại", text: `Điểm cần xác nhận (${points.length})`, icon: "question", act: () => turn("points") }),
     { group: "Xem lại", text: "Kiểm tra tài liệu", icon: "inspect", act: () => turn("check") },
+    ...item(document, { group: "Xem lại", text: "Lịch sử phiên bản", icon: "history", act: () => setPast(true) }),
     ...item(document && document.latest > 1, { group: "Xem lại", text: "So sánh các bản", icon: "compare", act: () => compare(null) }),
     ...(document ? stages(document, listed, setStage) : []),
     // Customers do not have the files of the project.
@@ -373,6 +392,29 @@ function DocumentView({
         <Corner expanded={expanded} onExpand={onExpand} onShow={onShow} />
       </header>
       {asked && document && <Facts folder={folder} document={document} onShow={(path) => onShow({ kind: "file", path, from: shown })} onClose={() => setAsked(false)} />}
+      {past && document && (
+        <History
+          folder={folder}
+          document={document}
+          talks={talks}
+          onTalk={(id, words) => {
+            setPast(false);
+            onTalk(id, words);
+          }}
+          onOpen={(version) => {
+            setPast(false);
+            setMode("read");
+            show(version);
+          }}
+          onCompare={(version) => {
+            setPast(false);
+            onShow(newest);
+            compare(version);
+          }}
+          onRestore={(version) => void restore(version)}
+          onClose={() => setPast(false)}
+        />
+      )}
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {exported && (
         <div className="notice good">
@@ -387,16 +429,9 @@ function DocumentView({
       {old && mode === "read" && (
         <div className="notice">
           <div>Đây là bản cũ. AI luôn sửa trên bản mới nhất.</div>
-          <button
-            onClick={() =>
-              void attempt(async () => {
-                await api.restoreDocument(folder, name, document.version);
-                setAgain((count) => count + 1);
-                onShow({ kind: "document", name, version: null });
-              })
-            }
-          >
-            Dùng lại bản này
+          <button onClick={() => void restore(document.version)}>Dùng lại bản này</button>
+          <button className="quiet" onClick={() => setPast(true)}>
+            Lịch sử
           </button>
         </div>
       )}

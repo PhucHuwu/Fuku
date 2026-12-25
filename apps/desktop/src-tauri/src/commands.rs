@@ -365,13 +365,20 @@ pub fn changes_since(
     Ok(project.changes_since(&project.conversations.load(&id)?, index))
 }
 
-/// Takes the message at `index` and everything after it back, and the documents too if the user wants that.
+/// Goes back to the moment before the message at `index`, with the `messages`, with some `documents`, or with both.
 #[tauri::command]
-pub fn revert(desk: OnDesk, folder: PathBuf, id: String, index: usize, documents: bool) -> Answer {
+pub fn revert(
+    desk: OnDesk,
+    folder: PathBuf,
+    id: String,
+    index: usize,
+    messages: bool,
+    documents: Vec<String>,
+) -> Answer {
     let project = desk.project(folder)?;
     desk.take_documents()?;
     let mut conversation = project.conversations.load(&id)?;
-    project.revert(&mut conversation, index, documents)?;
+    project.revert(&mut conversation, index, messages, &documents)?;
     project.conversations.store(&mut conversation)
 }
 

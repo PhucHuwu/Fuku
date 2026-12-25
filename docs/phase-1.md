@@ -14,7 +14,7 @@ Cập nhật: 24/12/2026
 | Bật, tắt model | Mỗi AI đang dùng có danh sách model với nút bật tắt. Model đã tắt không hiện khi đổi AI |
 | Model miễn phí | Dùng model miễn phí của OpenCode mà không cần tài khoản. Fuku nhắc rằng provider có thể lưu nội dung gửi đi |
 | Chuột phải | Trên tin nhắn: sao chép, sửa và gửi lại, gửi lại, quay lại trước tin nhắn, rẽ nhánh, lưu để dùng lại. Trên câu trả lời: sao chép (giữ định dạng khi dán vào Word), trích dẫn, trả lời lại, rẽ nhánh, lưu thành tài liệu. Có menu riêng cho cuộc trò chuyện và tài liệu |
-| Quay lại | Đưa cuộc trò chuyện, và nếu muốn thì cả tài liệu, về lúc trước một tin nhắn. Hiện trước tài liệu nào sẽ đổi. Hoàn tác được tới khi gửi tin nhắn mới |
+| Quay lại | Đưa mọi thứ về lúc trước một tin nhắn: chỉ tin nhắn, chỉ tài liệu, hoặc cả hai, chọn được từng tài liệu. Hiện trước tài liệu nào sẽ đổi. Hoàn tác được tới khi gửi tin nhắn mới |
 | Dự án mẫu | Chưa có tài liệu thì bấm "Thử với dự án mẫu": một phòng khám hư cấu có biên bản họp, danh sách yêu cầu, ghi chép trao đổi và mã nguồn, trong đó có vài chỗ nói khác nhau để xem AI có nhận ra không |
 | Dự án | Mở một thư mục, hoặc kéo thả vào cửa sổ. AI xem được Word, Excel, PDF, ảnh, file chữ và mã nguồn trong đó, không đọc file mật khẩu và không sửa file gốc |
 | Thư mục tham khảo | Cho AI đọc thêm thư mục ngoài dự án, ví dụ quy định chung hoặc mã nguồn, riêng cho một dự án hoặc cho mọi dự án. Tìm, nhắc bằng `@`, xem trước, trích nguồn và báo nguồn đã đổi như file của dự án. AI chỉ đọc; file ẩn, file mật khẩu và file riêng tư vẫn bị chặn |
@@ -28,7 +28,7 @@ Cập nhật: 24/12/2026
 | Ảnh | Dán ảnh chụp màn hình hoặc dùng ảnh trong dự án. AI nhìn được ảnh và chèn vào tài liệu Word, Excel, PDF |
 | Quy ước dự án | Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án. Chia nhóm cách gọi tên, đánh mã, văn phong, bắt buộc có, không được làm; có gợi ý bấm để thêm, nhờ AI đề xuất, chép từ dự án khác, thêm từ phần bôi đen trong cuộc trò chuyện |
 | Các trang danh sách | Tài liệu, Skill và Marketplace tự xếp vừa cửa sổ và chia trang nên không phải cuộn. Có tìm kiếm, lọc theo nhóm, và sắp xếp ở trang Tài liệu |
-| Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, xem, so sánh và dùng lại bản cũ, đổi tên, nhân bản, xuất file. File xuất ra không kèm nguồn, bật được trong Cài đặt hoặc chọn riêng cho từng lần xuất |
+| Tài liệu | Xem trước Word và Excel, bấm nguồn để xem đoạn gốc, bôi đen để yêu cầu sửa, tự sửa, mục lục, lịch sử phiên bản (ai viết, ở tin nhắn nào, xem, so sánh, dùng lại), đổi tên, nhân bản, xuất file. File xuất ra không kèm nguồn, bật được trong Cài đặt hoặc chọn riêng cho từng lần xuất |
 | Điểm cần xác nhận | Fuku gom các chỗ tài liệu ghi "cần xác nhận" thành danh sách có sẵn ô trả lời, kèm đề xuất của AI để bấm chọn. Trả lời xong thì gửi một lần, AI ghi vào tài liệu và bỏ chỗ đánh dấu |
 | Trạng thái tài liệu | Bản nháp, chờ duyệt hoặc đã duyệt, gắn với đúng bản lúc duyệt; sửa tiếp thì hiện "Đã sửa sau khi duyệt", bấm vào để so với bản đã duyệt. Trang Tài liệu hiện trạng thái của từng tài liệu |
 | Nhận xét | Ghi nhận xét ở nhiều chỗ trong tài liệu, rồi gửi AI sửa một lần |

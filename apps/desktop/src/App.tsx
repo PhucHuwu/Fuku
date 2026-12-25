@@ -755,6 +755,11 @@ export function App() {
                     folder={folder}
                     shown={shown}
                     documents={overview.documents}
+                    talks={overview.conversations}
+                    onTalk={(id, words) => {
+                      enterChat(id);
+                      find(words.slice(0, LONGEST_SEARCH), "chat");
+                    }}
                     change={change}
                     onChange={refresh}
                     onFind={() => find("", "document")}

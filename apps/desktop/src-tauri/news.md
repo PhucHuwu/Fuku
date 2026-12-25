@@ -6,3 +6,5 @@
 - **Xem tài liệu trên nền tối.** File xuất ra vẫn nền trắng.
 - **Tiếng báo to hơn.** Chỉnh được âm lượng và chọn một trong bốn kiểu tiếng khi AI làm xong.
 - **File xuất ra không kèm nguồn.** Muốn có thì bật "Xuất kèm nguồn" trong Cài đặt, mục Tài liệu.
+- **Lịch sử phiên bản.** Trong menu "…" của tài liệu: mỗi bản do bạn hay AI viết, ở tin nhắn nào, xem lại, so sánh và dùng lại.
+- **Quay lại đúng phần bạn cần.** Khi quay lại trước một tin nhắn, chọn được chỉ tin nhắn, chỉ tài liệu, hoặc từng tài liệu một.

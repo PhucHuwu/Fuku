@@ -875,3 +875,19 @@ progress::-webkit-progress-value { background: var(--blue); }
 .references .open > span { display: grid; min-width: 0; }
 .references .open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .references .open span span { font-size: 13px; }
+
+/* Versions of a document, and what goes back with a message */
+.question:has(> .history) { width: min(620px, 100%); }
+.question .history { display: grid; margin: 0 -10px; padding: 0; max-height: 56vh; overflow: auto; list-style: none; }
+.question .history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 11px 10px; }
+.question .history li + li { border-top: 1px solid var(--line); }
+.question .history li[aria-current] { background: var(--hover); border-radius: calc(9px * var(--round)); }
+.question .history li > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; }
+.question .history .cause { grid-column: 1; justify-self: start; display: flex; align-items: center; gap: 7px; max-width: 100%; font-size: 13px; }
+.question .history button.cause { margin-left: -8px; }
+.question .history .cause > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.question .history .actions { grid-column: 2; grid-row: 1; flex-wrap: nowrap; }
+.question .history li:has(> .cause) .actions { grid-row: 1 / span 2; }
+.question .part { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; cursor: pointer; }
+.question .part input { flex: none; width: 16px; height: 16px; margin: 0; }
+.question .part .muted { margin-left: auto; }
