@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::{
-    Comment, Entry, Event, Project, Question, Result, Skills, Step,
+    Comment, Entry, Event, Outline, Project, Question, Result, Skills, Step,
     comments::AGENT,
     latex::GUIDE,
     mind::{Mind, Part},
@@ -30,6 +30,7 @@ Cách làm việc
 - Bạn chỉ làm việc qua các công cụ của Fuku: list_files, search, read_file để xem dự án; write_document, add_to_document, edit_document, read_document để viết tài liệu. Bạn không có terminal và không sửa được file gốc của dự án.
 - Đọc những file liên quan trước khi viết. Với mã nguồn, dùng search để tìm đúng chỗ rồi đọc, không đọc hết mọi file.
 - Yêu cầu còn mơ hồ ở điểm làm thay đổi nội dung thì hỏi lại trước khi viết bằng ask_user, mỗi lần tối đa 3 câu ngắn kèm phương án để người dùng bấm chọn, rồi dừng lại chờ. Đừng viết câu hỏi vào câu trả lời. Việc rõ rồi thì làm luôn.
+- Người dùng muốn duyệt dàn ý trước khi viết: đọc skill và các nguồn, gọi propose_outline rồi dừng lại chờ, chưa viết tài liệu. Dàn ý họ gửi lại là bản đã duyệt: viết đủ các mục đó, đúng tên và thứ tự, không tự thêm mục. Họ không nhắc tới dàn ý thì viết luôn.
 - Việc từ 3 bước trở lên, như đọc nhiều file rồi viết tài liệu dài: gọi show_plan ngay từ đầu và gọi lại mỗi khi xong một bước, để người dùng biết đang tới đâu.
 - Ảnh chụp màn hình, ảnh biểu mẫu trong dự án thì xem bằng read_file.
 - Tài liệu dài thì viết phần đầu bằng write_document rồi thêm từng phần bằng add_to_document, để người dùng thấy tiến độ.
@@ -398,6 +399,11 @@ fn introduce(
             );
             Some(asked.collect())
         }
+        Entry::Outline(outline) => Some(format!(
+            "Bạn đưa dàn ý cho {}:\n{}",
+            outline.document,
+            outline.text()
+        )),
         Entry::Offer { title, .. } => Some(format!("(Bạn đã mời người dùng kết nối {title})\n")),
         Entry::Tool {
             action,
@@ -546,6 +552,9 @@ struct SaveSkill {
     description: String,
     /// Hướng dẫn đầy đủ, viết bằng Markdown
     instructions: String,
+    /// Tên file tài liệu mà skill làm ra, ví dụ SRS.docx. Để trống nếu skill không làm ra tài liệu
+    #[serde(default)]
+    output: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -698,6 +707,15 @@ fn tools(
                 let entry = Entry::Question { questions };
                 report(Event::Entry { entry });
                 Ok("Người dùng đã thấy các câu hỏi và phương án. Không gọi công cụ nào nữa. Kết thúc bằng đúng một câu ngắn mời người dùng chọn, không nhắc lại câu hỏi hay phương án. Câu trả lời đến trong tin nhắn tiếp theo.".into())
+            }
+        ),
+        tool!(
+            "propose_outline",
+            "Đưa dàn ý của một tài liệu chưa viết cho người dùng duyệt. Họ tự đổi tên, xếp lại, thêm hoặc bỏ mục rồi gửi lại. Gọi xong thì dừng",
+            |input: Outline, _project, report| {
+                let entry = Entry::Outline(input.checked()?);
+                report(Event::Entry { entry });
+                Ok("Người dùng đã thấy dàn ý và tự sửa được. Không gọi công cụ nào nữa, chưa viết tài liệu. Kết thúc bằng đúng một câu ngắn mời họ duyệt, không nhắc lại các mục. Dàn ý đã duyệt đến trong tin nhắn tiếp theo.".into())
             }
         ),
         tool!(
@@ -963,7 +981,13 @@ fn tools(
                 "save_skill",
                 "Lưu một skill mới để dùng lại ở mọi dự án. Chỉ dùng khi người dùng đồng ý",
                 move |input: SaveSkill| {
-                    let result = skills.save(&input.title, &input.description, &input.instructions);
+                    let SaveSkill {
+                        title,
+                        description,
+                        instructions,
+                        output,
+                    } = &input;
+                    let result = skills.save(title, description, output, instructions);
                     tell(&report, "learn", &input.title, result.is_ok());
                     result.map(|_| "Đã lưu skill.".into())
                 },
@@ -1034,6 +1058,8 @@ fn asked(mut questions: Vec<Question>) -> Result<Vec<Question>> {
 
 #[cfg(test)]
 mod tests {
+    use crate::Section;
+
     use super::*;
 
     #[test]
@@ -1059,6 +1085,14 @@ mod tests {
                 target: "SRS.docx".into(),
                 ok: true,
             },
+            Entry::Outline(Outline {
+                document: "Test plan.docx".into(),
+                sections: vec![Section {
+                    title: "Phạm vi".into(),
+                    level: 1,
+                    note: "chỉ web".into(),
+                }],
+            }),
         ];
         project.save_instructions("Gọi là khách hàng").unwrap();
         let skills = Skills::new(folder.path().join("s"));
@@ -1075,7 +1109,7 @@ mod tests {
         );
         assert!(text.contains("a.txt (1 B)") && text.contains("- srs: Viết"));
         assert!(text.contains(
-            "tới giờ:\nNgười dùng: Viết SRS\nBạn: Đã viết.\n(Bạn đã sửa tài liệu SRS.docx)\n"
+            "tới giờ:\nNgười dùng: Viết SRS\nBạn: Đã viết.\n(Bạn đã sửa tài liệu SRS.docx)\nBạn đưa dàn ý cho Test plan.docx:\n- Phạm vi: chỉ web\n"
         ));
         assert!(!text.contains("rất cũ"));
         assert!(text.contains("Luôn làm theo:\nGọi là khách hàng\n"));

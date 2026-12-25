@@ -4,6 +4,7 @@ title: Rà soát tài liệu yêu cầu
 description: Rà soát SRS, user story hoặc đặc tả để tìm lỗi trước khi viết test: thiếu, mơ hồ, mâu thuẫn, không test được.
 role: tester
 example: Rà soát tài liệu yêu cầu 
+output: Rà soát yêu cầu.xlsx
 ---
 
 # Rà soát tài liệu yêu cầu

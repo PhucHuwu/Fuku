@@ -3,6 +3,31 @@ import { createServer } from "node:http";
 
 export const KEY = "e2e-key";
 
+const PLAN = `# Test plan: Đặt lịch khám
+
+## 1. Phạm vi
+
+### 1.1 Trong phạm vi
+
+Đặt lịch và hủy lịch [[Biên bản họp.txt:1]].
+
+## 2. Rủi ro
+
+Lịch làm việc của bác sĩ đổi sát ngày.
+
+## 3. Môi trường
+
+Chrome và Edge bản mới nhất.
+
+## 4. Chiến lược test
+
+Boundary value cho hạn hủy 24 giờ [[src/booking.ts:2]].
+
+## 5. Lịch
+
+Hai vòng, mỗi vòng một tuần.
+`;
+
 const SRS = `# Đặc tả yêu cầu: Đặt lịch khám An Tâm
 
 | Dự án | Đặt lịch khám An Tâm |
@@ -457,6 +482,26 @@ const SCRIPTS = [
     ["edit_document", { name: "SRS.pptx", old: "## Hệ thống chỉ giữ ca khi ca còn trống", new: "## Chỉ giữ ca còn trống" }],
     "Đã rút gọn tiêu đề của slide 3.",
   ],
+  [
+    "Tên tài liệu: Test plan.docx",
+    ["use_skill", { name: "test-plan" }],
+    [
+      "propose_outline",
+      {
+        document: "Test plan.docx",
+        sections: [
+          { title: "1. Phạm vi", level: 1, note: "Đặt lịch và hủy lịch" },
+          { title: "Trong phạm vi", level: 2 },
+          { title: "Ngoài phạm vi", level: 2, note: "Thanh toán" },
+          { title: "Môi trường", level: 1 },
+          { title: "Chiến lược test", level: 1, note: "Phân vùng tương đương, boundary value" },
+          { title: "Rủi ro", level: 1 },
+        ],
+      },
+    ],
+    "Bạn xem dàn ý ở trên nhé.",
+  ],
+  ["Viết Test plan.docx theo dàn ý tôi đã sửa", ["write_document", { name: "Test plan.docx", content: PLAN }], "Đã viết đủ 5 mục."],
   ["Viết báo cáo test", ["write_document", { name: "Báo cáo test.docx", content: REPORT }], "Đã viết báo cáo."],
   ["Ảnh ở vùng này", "Đã xem vùng bạn khoanh."],
   ["Lưu ý ảnh này", "Đã xem ảnh bạn dán."],

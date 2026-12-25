@@ -7,6 +7,7 @@ import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type 
 import { Shelf, Tabs } from "../shelf";
 import type { Shown } from "./Preview";
 import { HandOver } from "./HandOver";
+import type { Basis } from "./NewDocument";
 import { Returned } from "./Returned";
 import { isEdited, moveUnfinished, placeOf } from "../unfinished";
 
@@ -23,12 +24,14 @@ type Props = {
   onDelete: (name: string) => Promise<void>;
   /** Something can no longer be brought back. */
   onForget: () => void;
+  /** Lets the user order a document. */
+  onCreate: (basis: Basis) => void;
   onChat: (id: string) => void;
   /** Tells what was done, and how to take it back. */
   onUndo: (text: string, act: () => Promise<unknown>) => void;
 };
 
-export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onChat, onUndo }: Props) {
+export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onCreate, onChat, onUndo }: Props) {
   const [files, setFiles] = useState<Found[] | null>(null);
   const [references, setReferences] = useState<Reference[]>([]);
   /** The folder for reference whose files are shown. */
@@ -188,7 +191,13 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
               <Icon name="folder" /> Thêm thư mục
             </button>
           )}
-          {part === "trash" && <Delete text="Dọn sạch" label="Dọn sạch thùng rác" onDelete={() => void forget(api.emptyTrash(folder))} />}
+          {part === "trash" ? (
+            <Delete text="Dọn sạch" label="Dọn sạch thùng rác" onDelete={() => void forget(api.emptyTrash(folder))} />
+          ) : (
+            <button className="primary" onClick={() => onCreate({})}>
+              <Icon name="keep" /> Tạo tài liệu
+            </button>
+          )}
         </div>
       </header>
       <div className="filters">
@@ -247,6 +256,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                 label={`Tùy chọn cho ${name}`}
                 items={[
                   { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
+                  { text: "Tạo tài liệu khác từ đây", icon: "keep", act: () => onCreate({ documents: [name] }) },
                   { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
                   { text: "Nhập góp ý từ file", icon: "receive", act: () => setBringing(name) },
                   ...(/\.(pdf|pptx)$/.test(name) ? [] : [{ text: "Đưa sang công cụ khác", icon: "share" as const, act: () => setHanding(name) }]),
@@ -292,7 +302,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           <Nothing icon="folder" text={files.length > 0 ? "Không có file nào như vậy." : "Thư mục dự án chưa có file nào. Bấm Thêm file để đưa tài liệu vào."} />
         ) : (
           <Shelf key={current} label="File của dự án" items={found} keyOf={(one) => one.path} {...ROW}>
-            {(file) => <FileRow file={file} onShow={onShow} />}
+            {(file) => <FileRow file={file} onShow={onShow} onCreate={onCreate} />}
           </Shelf>
         )
       ) : part === "references" ? (
@@ -332,7 +342,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
               <Nothing icon="folder" text={referred.length > 0 ? "Không có file nào như vậy." : "Chưa thấy file nào đọc được ở đây."} />
             ) : (
               <Shelf key={current} label="File tham khảo" items={outside} keyOf={(one) => one.path} {...ROW}>
-                {(file) => <FileRow file={file} onShow={onShow} />}
+                {(file) => <FileRow file={file} onShow={onShow} onCreate={onCreate} />}
               </Shelf>
             )}
           </>
@@ -385,7 +395,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   );
 }
 
-function FileRow({ file: { path, size, changed }, onShow }: { file: Found; onShow: Props["onShow"] }) {
+function FileRow({ file: { path, size, changed }, onShow, onCreate }: { file: Found } & Pick<Props, "onShow" | "onCreate">) {
   return (
     <div className="row">
       <button className="open" title={path} onClick={() => onShow({ kind: "file", path })}>
@@ -394,6 +404,9 @@ function FileRow({ file: { path, size, changed }, onShow }: { file: Found; onSho
           <strong>{fileName(path)}</strong>
           <span className="muted">{[path.slice(0, -fileName(path).length - 1), weight(size), changed > 0 && `sửa ${when(changed)}`].filter(Boolean).join(" · ")}</span>
         </span>
+      </button>
+      <button className="icon" title="Tạo tài liệu từ file này" aria-label={`Tạo tài liệu từ ${fileName(path)}`} onClick={() => onCreate({ files: [path] })}>
+        <Icon name="keep" />
       </button>
     </div>
   );

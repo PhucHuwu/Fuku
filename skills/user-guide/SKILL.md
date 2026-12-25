@@ -4,6 +4,7 @@ title: Viết hướng dẫn sử dụng
 description: Viết hướng dẫn sử dụng phần mềm cho người dùng cuối, theo từng việc họ cần làm.
 role: common
 example: Viết hướng dẫn sử dụng cho 
+output: Hướng dẫn sử dụng.docx
 ---
 
 # Viết hướng dẫn sử dụng

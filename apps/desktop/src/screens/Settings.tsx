@@ -53,6 +53,7 @@ const ACTS: [Act, string][] = [
   ["search", "Tìm trong cả dự án"],
   ["find", "Tìm trong phần đang xem"],
   ["new", "Cuộc trò chuyện mới"],
+  ["create", "Tạo tài liệu"],
   ["sidebar", "Ẩn hoặc hiện thanh bên"],
   ["preview", "Ẩn hoặc hiện tài liệu bên phải"],
   ["expand", "Mở rộng khung xem tài liệu"],
@@ -480,6 +481,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
             (doubt) => prefer({ doubt }),
             preferences.doubt === "assume" ? "AI ghi rõ chỗ nào là giả định để bạn xem lại." : "",
           ),
+          toggle("Duyệt dàn ý trước khi viết", "AI đưa dàn ý của tài liệu dài để bạn sửa, xếp lại rồi mới viết.", preferences.outline, (outline) => prefer({ outline })),
           toggle("Tự kiểm tra tài liệu sau khi viết", "AI soát lỗi và sửa trước khi báo xong. Lâu và tốn hơn một chút.", preferences.check, (check) => prefer({ check })),
           toggle("Tự thu gọn hội thoại dài", "AI tóm tắt phần cũ để còn chỗ làm tiếp.", preferences.compact, (compact) => prefer({ compact })),
           ...(preferences.compact
@@ -800,6 +802,7 @@ const USUAL_PREFERENCES: Omit<Preferences, "about" | "private"> = {
   length: "usual",
   doubt: "usual",
   check: false,
+  outline: false,
   awake: true,
   word: { font: "Times New Roman", size: 13, spacing: 120, margins: "usual", header: "", numbers: true, slide_font: "", slide_color: "#1f3a5f" },
 };

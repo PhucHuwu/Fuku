@@ -4,6 +4,7 @@ title: Vẽ state diagram
 description: Mô tả vòng đời của một đối tượng như đơn hàng, lịch hẹn, phiếu mượn: các trạng thái, việc làm đổi trạng thái, điều kiện. Thành tài liệu riêng hoặc thêm vào SRS có sẵn.
 role: ba
 example: Vẽ state diagram của 
+output: State diagram.docx
 ---
 
 # Vẽ state diagram

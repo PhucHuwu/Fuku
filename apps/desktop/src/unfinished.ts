@@ -1,6 +1,8 @@
 // What the user has not finished with a document: changes that are not saved, and answers that are not sent.
 import { useSyncExternalStore } from "react";
+import type { Section } from "./api";
 import { load, save } from "./kept";
+import { isChanged, type Row } from "./outline";
 import { loadSettings } from "./settings";
 
 export const placeOf = (folder: string, name: string) => `${folder}\n${name}`;
@@ -56,6 +58,12 @@ export function giveAnswer(place: string, text: string, answer: string, by: stri
   change(answers, answer);
   change(answerers, answer.trim() ? by : null);
 }
+
+/** An outline that the user is changing, and what it was when the agent sent it. */
+export type Plan = { sections: Section[]; rows: Row[] };
+/** By conversation and entry, see `outlinePlace`. */
+export const outlines = unfinished<Plan>("outlines", ({ sections, rows }) => isChanged(sections, rows));
+export const outlinePlace = (folder: string, conversation: string, at: number) => placeOf(folder, `${conversation}\n${at}`);
 
 /** Documents whose last changes come from the agent and have not been seen, by their place. Only since Fuku was started. */
 export const unseen = new Set<string>();

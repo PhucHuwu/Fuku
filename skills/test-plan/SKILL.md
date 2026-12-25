@@ -4,6 +4,7 @@ title: Lập test plan
 description: Lập test plan: phạm vi, chiến lược, môi trường, lịch, rủi ro, entry/exit criteria.
 role: tester
 example: Lập test plan cho 
+output: Test plan.docx
 ---
 
 # Lập test plan

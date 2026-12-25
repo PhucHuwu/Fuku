@@ -4,6 +4,7 @@ title: Viết user story
 description: Viết user story kèm acceptance criteria, chia theo epic, từ yêu cầu hoặc tài liệu.
 role: ba
 example: Viết user story và acceptance criteria cho 
+output: User story.docx, User story.xlsx
 ---
 
 # Viết user story

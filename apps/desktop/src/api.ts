@@ -40,6 +40,9 @@ export type ToolEntry = { kind: "tool"; action: string; target: string; ok: bool
 
 export type Question = { question: string; options: string[]; multiple: boolean };
 
+/** A part of a document that is not written yet. Chapters have the level 1. */
+export type Section = { title: string; level: number; note: string };
+
 export type Step = { text: string; state: "todo" | "doing" | "done" };
 
 export type Entry =
@@ -48,6 +51,8 @@ export type Entry =
   | { kind: "summary"; text: string }
   | ToolEntry
   | { kind: "question"; questions: Question[] }
+  /** What the agent would write. The user approves it with the next message, perhaps with changes. */
+  | { kind: "outline"; document: string; sections: Section[] }
   /** A service that the agent thinks would help. */
   | { kind: "offer"; title: string; address: string; reason: string }
   | { kind: "plan"; steps: Step[] }
@@ -174,7 +179,18 @@ export type Reference = {
   /** Nothing when the folder cannot be opened now. */
   files: Found[] | null;
 };
-export type Skill = { id: string; title: string; description: string; role: Role; example: string; instructions: string; own: boolean; source: string | null };
+/** `output` has the names of the files that it can make, the usual one first. */
+export type Skill = {
+  id: string;
+  title: string;
+  description: string;
+  role: Role;
+  example: string;
+  output: string[];
+  instructions: string;
+  own: boolean;
+  source: string | null;
+};
 
 /** Something that is or can be installed. */
 export type Extension = {
@@ -319,6 +335,8 @@ export type Preferences = {
   /** What the AI does when something is not clear. */
   doubt: "ask" | "usual" | "assume";
   check: boolean;
+  /** Shows the outline of a long document before it is written. */
+  outline: boolean;
   awake: boolean;
   /** Names or patterns of files that no AI may see. */
   private: string[];

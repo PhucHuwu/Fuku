@@ -16,6 +16,6 @@ Kết quả: một skill mới, lưu bằng `save_skill`.
    - Từng bảng: tên cột đúng từng chữ, thứ tự, giá trị được dùng trong cột phân loại.
    - Cách đánh mã, cách viết câu, mức chi tiết, câu chữ lặp lại ở mọi mẫu.
 3. Tóm tắt cho người dùng và hỏi điểm chưa chắc.
-4. Người dùng đồng ý thì lưu. Hướng dẫn trong skill viết cho người chưa từng thấy mẫu: trình tự, cấu trúc, cột, quy tắc, và một ví dụ ngắn với dữ liệu bịa.
+4. Người dùng đồng ý thì lưu. Hướng dẫn trong skill viết cho người chưa từng thấy mẫu: trình tự, cấu trúc, cột, quy tắc, và một ví dụ ngắn với dữ liệu bịa. Ghi `output` là tên file mà skill làm ra, ví dụ `SRS.docx`, để người dùng chọn được skill này trong hộp "Tạo tài liệu".
 
 Không đưa tên khách hàng, tên người, số liệu hoặc nội dung thật của mẫu vào skill.

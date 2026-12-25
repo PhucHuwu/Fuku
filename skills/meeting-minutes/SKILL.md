@@ -4,6 +4,7 @@ title: Viết biên bản họp
 description: Biến ghi chú hoặc bản ghi lời họp thành biên bản có quyết định và việc cần làm.
 role: common
 example: Viết biên bản họp từ 
+output: Biên bản họp.docx
 ---
 
 # Viết biên bản họp

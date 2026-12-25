@@ -27,6 +27,7 @@ import { Find, Finding, type Wanted, type Where } from "./screens/Find";
 import { Instructions } from "./screens/Instructions";
 import { Library } from "./screens/Library";
 import { Market } from "./screens/Market";
+import { NewDocument, type Basis } from "./screens/NewDocument";
 import { Palette } from "./screens/Palette";
 import { Preview, type Shown } from "./screens/Preview";
 import { Projects } from "./screens/Projects";
@@ -84,6 +85,8 @@ export function App() {
   const [expanded, setExpanded] = useState(false);
   /** Counts the messages that were sent from the preview. */
   const [sent, setSent] = useState(0);
+  /** The user is ordering a document, perhaps with something that it is based on. */
+  const [creating, setCreating] = useState<Basis | null>(null);
   /** The prompt that the user is filling in. */
   const [filling, setFilling] = useState<Prompt | null>(null);
   /** The side that the user has last clicked on. */
@@ -407,8 +410,8 @@ export function App() {
     showChat();
   };
   /** Sends a message in a conversation of its own, and leads to it. */
-  const sendAlone = async (text: string) => {
-    enterChat(await api.send(folder!, null, { ...EMPTY, text, document: null, professional }));
+  const sendAlone = async (text: string, more: Partial<Message> = {}) => {
+    enterChat(await api.send(folder!, null, { ...EMPTY, document: null, professional, ...more, text }));
     setUndo(null);
   };
   const savePreferences = async (next: Preferences) => {
@@ -515,6 +518,7 @@ export function App() {
       if (places.length > 0) find(words.includes("\n") || words.length > LONGEST_SEARCH ? "" : words);
     },
     new: () => folder && start(),
+    create: () => folder && setCreating({}),
     sidebar: () => setWide(!wide),
     settings: () => openSettings(),
     preview: () => {
@@ -546,6 +550,7 @@ export function App() {
               words={searching}
               onClose={() => setSearching(null)}
               onNew={() => start()}
+              onCreate={() => setCreating({})}
               onPage={goTo}
               onChat={(id, words) => {
                 enterChat(id);
@@ -557,6 +562,25 @@ export function App() {
               }}
               onUse={use}
               onPrompt={usePrompt}
+            />
+          )}
+          {folder && active && creating && (
+            <NewDocument
+              folder={folder}
+              skills={skills}
+              documents={overview.documents}
+              professional={professional}
+              basis={creating}
+              onStart={async (message) => {
+                await sendAlone(message.text, message);
+                changeProfessional(message.professional);
+                setCreating(null);
+              }}
+              onMarket={() => {
+                setCreating(null);
+                setPage("market");
+              }}
+              onClose={() => setCreating(null)}
             />
           )}
           {folder && filling && (
@@ -717,6 +741,7 @@ export function App() {
                       setUndo({ text: `Đã xóa “${name}”`, act: () => bringBack([id]) });
                     }}
                     onForget={() => setUndo(null)}
+                    onCreate={setCreating}
                     onChat={enterChat}
                     onUndo={offerUndo}
                   />
@@ -750,6 +775,7 @@ export function App() {
                     onDraft={setDraft}
                     onPrompt={usePrompt}
                     onNext={({ text, skill }: Next) => write(chat, text, skill)}
+                    onCreate={() => setCreating({})}
                     onPrompts={() => {
                       setPart("prompts");
                       setPage("skills");

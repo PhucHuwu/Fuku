@@ -14,6 +14,7 @@ type Props = {
   words: string;
   onClose: () => void;
   onNew: () => void;
+  onCreate: () => void;
   onPage: (page: Page) => void;
   /** The words are missing when they are only in the name. */
   onChat: (id: string, words?: string) => void;
@@ -69,7 +70,7 @@ function useFound<T>(words: string, folder: string | null, search: (folder: stri
 }
 
 /** Finds anything by its name, and what is in conversations, documents and files. */
-export function Palette({ folder, overview, skills, words: first, onClose, onNew, onPage, onChat, onShow, onUse, onPrompt }: Props) {
+export function Palette({ folder, overview, skills, words: first, onClose, onNew, onCreate, onPage, onChat, onShow, onUse, onPrompt }: Props) {
   const [text, setText] = useState(first);
   const [files, setFiles] = useState<Found[]>([]);
   const [marked, setMarked] = useState(0);
@@ -98,6 +99,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
   const chats: Hit[] = wanted ? hits : overview.conversations.filter((one) => !one.archived).map(({ id, title }) => ({ id, title, excerpt: null }));
   const groups: Row[][] = [
     folder && fits("Cuộc trò chuyện mới") ? [{ group: "Đi tới", key: "new", icon: <Icon name="chat" />, text: "Cuộc trò chuyện mới", act: onNew }] : [],
+    folder && fits("Tạo tài liệu") ? [{ group: "Đi tới", key: "create", icon: <Icon name="keep" />, text: "Tạo tài liệu", act: onCreate }] : [],
     chats.map(({ id, title, excerpt }) => ({
       group: "Cuộc trò chuyện",
       key: id,

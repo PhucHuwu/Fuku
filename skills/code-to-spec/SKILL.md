@@ -4,6 +4,7 @@ title: Mô tả chức năng từ mã nguồn
 description: Đọc mã nguồn có sẵn và mô tả lại chức năng, màn hình, quy tắc bằng ngôn ngữ nghiệp vụ.
 role: ba
 example: Đọc mã nguồn và mô tả chức năng 
+output: Mô tả chức năng.docx
 ---
 
 # Mô tả chức năng từ mã nguồn

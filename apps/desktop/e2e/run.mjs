@@ -1673,6 +1673,65 @@ try {
   const wanted = "```chart\nKiểu: cột\nNhóm: Pass | Fail | Blocked\nĐặt lịch: 54 | 4 | 2\nHủy lịch: 39 | 1 | 0\n```\n\n*Hình 1. Kết quả theo module*\n\n## 2.";
   assert(written.includes(wanted), written);
 
+  step("order a document, and change its outline before it is written");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  // The offer to undo the change lies above the button for a while.
+  await page.gone("Hoàn tác");
+  await page.clickOn('//main//header//button[contains(., "Tạo tài liệu")]');
+  const suggested = () => page.script(`return document.querySelector('[role="dialog"] [aria-label="Tên tài liệu"]').value;`);
+  await page.find(`//${dialog}//*[@role="radio"][@aria-checked="true"][contains(., "Viết SRS")]`);
+  assert.equal(await suggested(), "SRS 2", "SRS.docx is there already");
+  await page.type(`//${dialog}//input[@aria-label="Tìm loại tài liệu"]`, "test plan");
+  await page.clickOn(`//${dialog}//*[@role="radio"][contains(., "Lập test plan")]`);
+  assert.equal(await suggested(), "Test plan");
+  await page.type(`//${dialog}//input[@placeholder="Cả dự án"]`, "đặt lịch khám");
+  await page.clickOn(`//${dialog}//li//label[contains(., "SRS.docx")]`);
+  await page.clickOn(`//${dialog}//li//label[contains(., "Biên bản họp.txt")]`);
+  await page.clickOn(`//${dialog}//*[@role="radio"][text()="Gọn"]`);
+  await picture("order");
+  await page.clickOn(`//${dialog}//button[text()="Bắt đầu"]`);
+  await page.see("Bạn xem dàn ý ở trên nhé.");
+  await page.find(`//*[@class="bubble"][contains(., 'Dựa trên "SRS.docx", file đính kèm')][contains(., "Viết gọn")]`);
+  await page.find('//*[@class="number"][text()="1.2"]/following-sibling::*[@data-text="Ngoài phạm vi"]');
+  await picture("outline");
+  await page.clickOn('//input[@aria-label="Viết Ngoài phạm vi"]');
+  // Both ends of the way are at the end of the list.
+  await page.script('const list = document.querySelector(".sketch > ol"); list.scrollTop = list.scrollHeight;');
+  const grip = (name) =>
+    page.script(`
+      const { left, top, width, height } = document.querySelector('[aria-label="Chuyển chỗ ${name}"]').getBoundingClientRect();
+      return { x: left + width / 2, y: top + height / 2, top };
+    `);
+  const beside = await grip("Môi trường");
+  await page.drag(await grip("Rủi ro"), { x: beside.x, y: beside.top + 3 }, async () => {
+    await page.find('//li[contains(@class, "here")]//*[@data-text="Môi trường"]');
+    await picture("outline-dragged");
+  });
+  await page.find('//*[@class="number"][text()="2"]/following-sibling::*[@data-text="Rủi ro"]');
+  assert(Math.abs((await grip("Rủi ro")).top - beside.top) < 40, "the section lies where it was dropped");
+  await page.click("Thêm mục");
+  await page.type('//textarea[@aria-label="Tên mục 5"]', "Lịch");
+  await picture("outline-changed");
+  // What the user has changed stays while they look at something else.
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//nav//button[contains(., "Lập test plan: đặt lịch khám")]');
+  await page.find('//*[@class="number"][text()="5"]/following-sibling::*[@data-text="Lịch"]');
+  await page.click("Viết theo dàn ý này");
+  await page.see("Đã viết đủ 5 mục.");
+  const plan = [
+    "Viết Test plan.docx theo dàn ý tôi đã sửa:",
+    "1. Phạm vi: Đặt lịch và hủy lịch",
+    "  1.1 Trong phạm vi",
+    "2. Rủi ro",
+    "3. Môi trường",
+    "4. Chiến lược test: Phân vùng tương đương, boundary value",
+    "5. Lịch",
+  ];
+  assert(JSON.stringify(model.requests.at(-1)).includes(JSON.stringify(plan.join("\n")).slice(1, -1)), "the AI gets the changed outline");
+  await page.find('//summary[contains(., "Dàn ý của Test plan.docx")]');
+  await page.find('//aside//h2[contains(., "Chiến lược test")]');
+  await picture("outline-written");
+
   step("export");
   for (const name of ["SRS.docx", "Test case.xlsx", "Quy trình.pdf", "SRS.pptx", "Báo cáo test.docx"]) {
     const file = join(folder, name);

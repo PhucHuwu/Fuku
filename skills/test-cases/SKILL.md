@@ -4,6 +4,7 @@ title: Viết test case
 description: Viết bộ test case từ SRS, user story, mô tả hoặc mã nguồn, có đủ trường hợp đúng, sai, biên, phân quyền.
 role: tester
 example: Viết test case cho 
+output: Test case.xlsx
 ---
 
 # Viết test case

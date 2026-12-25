@@ -4,6 +4,7 @@ title: Làm slide trình bày
 description: Làm bài trình chiếu PowerPoint từ tài liệu của dự án, như kickoff, trình duyệt SRS, báo cáo tiến độ, kết quả test, demo. Có cách khai báo slide, phải đọc trước khi viết file .pptx.
 role: common
 example: Làm slide trình bày cho khách hàng từ 
+output: Slide trình bày.pptx
 ---
 
 # Làm slide trình bày

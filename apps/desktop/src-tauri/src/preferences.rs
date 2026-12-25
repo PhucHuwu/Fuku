@@ -32,6 +32,8 @@ pub struct Preferences {
     pub doubt: Doubt,
     /// Whether the agent ends each piece of work by checking the document.
     pub check: bool,
+    /// Whether the user sees the outline of a long document before it is written.
+    pub outline: bool,
     /// Whether the computer stays awake while the agent works.
     pub awake: bool,
     /// Files and folders that no agent may see, in any project.
@@ -70,6 +72,7 @@ impl Default for Preferences {
             length: Length::default(),
             doubt: Doubt::default(),
             check: false,
+            outline: false,
             awake: true,
             private: Vec::new(),
             word: Look::default(),
@@ -139,7 +142,12 @@ impl Preferences {
         } else {
             ""
         };
-        let rules = [length, doubt, check].into_iter();
+        let outline = if self.outline {
+            "- Trước khi viết một tài liệu mới dài từ 4 mục trở lên, đưa dàn ý cho người dùng duyệt bằng propose_outline."
+        } else {
+            ""
+        };
+        let rules = [length, doubt, outline, check].into_iter();
         let rules: Vec<&str> = rules.filter(|rule| !rule.is_empty()).collect();
         User {
             about: self.about.text(),
@@ -249,8 +257,9 @@ mod tests {
         preferences.length = Length::Short;
         preferences.doubt = Doubt::Assume;
         preferences.check = true;
+        preferences.outline = true;
         let rules = preferences.user().rules;
-        assert_eq!(rules.lines().count(), 3);
+        assert_eq!(rules.lines().count(), 4);
         assert!(rules.contains("Không dừng lại để hỏi"));
         let context = |used, size| Context { used, size };
         assert!(preferences.is_nearly_full(context(80, Some(100))));

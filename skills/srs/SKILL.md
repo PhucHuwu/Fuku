@@ -4,6 +4,7 @@ title: Viết SRS
 description: Viết hoặc bổ sung tài liệu đặc tả yêu cầu phần mềm (SRS) đầy đủ các chương và biểu đồ, từ biên bản, tài liệu và mã nguồn của dự án.
 role: ba
 example: Viết SRS cho dự án này
+output: SRS.docx
 ---
 
 # Viết SRS

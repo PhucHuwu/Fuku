@@ -36,6 +36,9 @@ import {
   File,
   FileCode,
   FileDown,
+  GripVertical,
+  IndentDecrease,
+  IndentIncrease,
   FilePlus,
   FileSearch,
   FileSpreadsheet,
@@ -215,6 +218,40 @@ export function Spinner() {
   return <span className="spinner" aria-hidden />;
 }
 
+type GrowingProps = {
+  label: string;
+  value: string;
+  placeholder: string;
+  className: string;
+  disabled: boolean;
+  onText: (text: string) => void;
+  onEnter?: () => void;
+  /** The user wants to delete more than there is. */
+  onEmpty?: () => void;
+};
+
+/** A field for one line of text, however long it is. Not every web view lets fields grow by themselves. */
+export function Growing({ label, value, className, onText, onEnter, onEmpty, ...rest }: GrowingProps) {
+  return (
+    <span className={`growing ${className}`} data-text={value}>
+      <textarea
+        rows={1}
+        aria-label={label}
+        value={value}
+        {...rest}
+        onChange={(event) => onText(event.target.value.replace(/\s*\n\s*/g, " "))}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") onEnter?.();
+          else if (event.key === "Backspace" && !value && onEmpty) onEmpty();
+          else return;
+          event.preventDefault();
+        }}
+      />
+    </span>
+  );
+}
+
 /** Asks once more before something is deleted for good. */
 export function Delete({ label, text, sure = "Xóa hẳn?", onDelete }: { label: string; text?: string; sure?: string; onDelete: () => void }) {
   const [asked, setAsked] = useState(false);
@@ -270,6 +307,9 @@ const ICONS = {
   chartPlan: ChartGantt,
   chartGrid: Grid2x2,
   adjust: SlidersHorizontal,
+  grip: GripVertical,
+  inward: IndentIncrease,
+  outward: IndentDecrease,
   translate: Languages,
   source: Quote,
   region: SquareDashedMousePointer,
