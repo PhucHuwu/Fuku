@@ -2,7 +2,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, type Deleted, type Found, type Listed, type Reference } from "../api";
 import { FILE_KINDS, fileName, fold, kindOf, splitName, stageName, weight, when, type FileKind } from "../logic";
-import { askWhere } from "../settings";
+import { askWhere, loadSettings } from "../settings";
 import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type IconName, type Item } from "../ui";
 import { Shelf, Tabs } from "../shelf";
 import type { Shown } from "./Preview";
@@ -116,7 +116,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   const exportAll = () =>
     attempt(async () => {
       const file = await askWhere(`Tài liệu ${fileName(folder)}.zip`, "File nén");
-      if (file) setExported({ file, problems: await api.exportAll(folder, file) });
+      if (file) setExported({ file, problems: await api.exportAll(folder, loadSettings().withSources, file) });
     });
   const bring = () =>
     attempt(async () => {

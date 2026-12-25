@@ -694,20 +694,21 @@ impl Documents {
         latex::archive(&latex::read(&document.text, files).map_err(told)?)
     }
 
-    /// The finished Word, Excel or PDF file.
-    pub fn export(&self, name: &str, version: Option<u32>, files: &Files) -> Result<Vec<u8>> {
-        self.finish(name, &self.load(name, version)?.text, files)
-    }
-
-    /// The same for readers who do not have the files of the project, such as customers.
-    pub fn export_without_sources(
+    /// The finished Word, Excel or PDF file. Sources mean nothing to readers who do not have the
+    /// files of the project, such as customers.
+    pub fn export(
         &self,
         name: &str,
         version: Option<u32>,
         files: &Files,
+        sources: bool,
     ) -> Result<Vec<u8>> {
-        let text = markdown::without_sources(&self.load(name, version)?.text);
-        self.finish(name, &text, files)
+        let text = self.load(name, version)?.text;
+        if sources {
+            self.finish(name, &text, files)
+        } else {
+            self.finish(name, &markdown::without_sources(&text), files)
+        }
     }
 
     pub(crate) fn look(&self) -> Look {
@@ -910,7 +911,7 @@ mod tests {
         assert!(documents.proofread(name, &files)[0].starts_with("Dòng 1: Lệnh \\foo"));
         assert!(
             documents
-                .export(name, None, &files)
+                .export(name, None, &files, true)
                 .unwrap_err()
                 .contains("Dòng 1")
         );

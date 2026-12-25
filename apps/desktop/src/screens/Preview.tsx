@@ -213,7 +213,7 @@ function DocumentView({
       return false;
     }
   };
-  const withSources = loadSettings().sources;
+  const withSources = loadSettings().withSources;
   const exportIt = (sources: boolean) =>
     attempt(async () => {
       const called = exportName(loadSettings().exportName, name, version ?? document?.latest ?? 1, fileName(folder));

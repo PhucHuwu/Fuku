@@ -960,7 +960,7 @@ mod tests {
         for name in ["SRS.docx", "TC.xlsx"] {
             let data = project
                 .documents
-                .export(name, None, &project.files)
+                .export(name, None, &project.files, true)
                 .unwrap();
             std::fs::write(folder.path().join(format!("cũ-{name}")), data).unwrap();
         }

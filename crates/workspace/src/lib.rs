@@ -132,12 +132,12 @@ impl Project {
     }
 
     /// All documents as Word, Excel and PDF files in one zip file, and what is wrong with those that are left out.
-    pub fn export_all(&self) -> Result<(Vec<u8>, Vec<String>)> {
+    pub fn export_all(&self, sources: bool) -> Result<(Vec<u8>, Vec<String>)> {
         let failed = |error: &dyn std::fmt::Display| format!("Không tạo được file zip: {error}");
         let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
         let mut problems = Vec::new();
         for name in self.documents.list() {
-            match self.documents.export(&name, None, &self.files) {
+            match self.documents.export(&name, None, &self.files, sources) {
                 Ok(data) => zip
                     .start_file(&name[..], SimpleFileOptions::default())
                     .map_err(|error| failed(&error))
@@ -180,12 +180,16 @@ mod tests {
 
     use super::*;
 
-    fn unzipped(data: &[u8], name: &str) -> String {
+    fn unzipped_bytes(data: &[u8], name: &str) -> Vec<u8> {
         let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
-        let mut text = String::new();
+        let mut found = Vec::new();
         let mut file = zip.by_name(name).unwrap();
-        file.read_to_string(&mut text).unwrap();
-        text
+        file.read_to_end(&mut found).unwrap();
+        found
+    }
+
+    fn unzipped(data: &[u8], name: &str) -> String {
+        String::from_utf8(unzipped_bytes(data, name)).unwrap()
     }
 
     #[test]
@@ -245,15 +249,22 @@ mod tests {
     #[test]
     fn everything_can_be_exported_at_once() {
         let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("notes.txt"), "Hạn 24 giờ").unwrap();
         let project = Project::open(folder.path(), None).unwrap();
         for (name, text) in [
-            ("a.docx", "# A"),
+            ("a.docx", "# A\n\nHạn 24 giờ [[notes.txt:1]]"),
             ("b.xlsx", "| A |\n|---|\n| 1 |"),
             ("c.pdf", "\\foo"),
         ] {
             project.documents.save(name, text, &project.files).unwrap();
         }
-        let (data, problems) = project.export_all().unwrap();
+        for sources in [true, false] {
+            let (data, _) = project.export_all(sources).unwrap();
+            let text = unzipped(&unzipped_bytes(&data, "a.docx"), "word/document.xml");
+            assert!(text.contains("Hạn 24 giờ"));
+            assert_eq!(text.contains("notes.txt"), sources);
+        }
+        let (data, problems) = project.export_all(false).unwrap();
         let zip = zip::ZipArchive::new(Cursor::new(&data)).unwrap();
         let mut names: Vec<_> = zip.file_names().map(Result::unwrap).collect();
         names.sort_unstable();
@@ -277,7 +288,9 @@ mod tests {
             problems.unwrap(),
             ["Ảnh chưa chèn được. Không có file \"x.png\" trong dự án."]
         );
-        let data = project.documents.export("a.docx", None, &project.files);
+        let data = project
+            .documents
+            .export("a.docx", None, &project.files, true);
         let data = data.unwrap();
         let document = unzipped(&data, "word/document.xml");
         // 380 points high.
@@ -290,7 +303,9 @@ mod tests {
             .documents
             .save("a.xlsx", text, &project.files)
             .unwrap();
-        let data = project.documents.export("a.xlsx", None, &project.files);
+        let data = project
+            .documents
+            .export("a.xlsx", None, &project.files, true);
         let zip = zip::ZipArchive::new(Cursor::new(data.unwrap())).unwrap();
         assert!(
             zip.file_names()

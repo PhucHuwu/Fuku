@@ -171,11 +171,7 @@ fn write(project: &Project, sources: bool, output: &Path) -> Outcome {
     for name in project.documents.list() {
         let file = output.join(&name);
         let (documents, files) = (&project.documents, &project.files);
-        let data = if sources {
-            documents.export(&name, None, files)?
-        } else {
-            documents.export_without_sources(&name, None, files)?
-        };
+        let data = documents.export(&name, None, files, sources)?;
         fs::write(&file, data)?;
         println!("Đã tạo {}", file.display());
     }

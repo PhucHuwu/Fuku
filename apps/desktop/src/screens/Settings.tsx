@@ -509,7 +509,9 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
         settings.professional,
         (professional) => change({ professional }),
       ),
-      toggle("Xuất kèm nguồn", "File Word, Excel, PDF có ghi chú cho biết mỗi ý lấy từ đâu.", settings.sources, (sources) => change({ sources })),
+      toggle("Xuất kèm nguồn", "File Word, Excel, PDF có ghi chú cho biết mỗi ý lấy từ đâu. Khi xem trong Fuku thì luôn có nguồn.", settings.withSources, (withSources) =>
+        change({ withSources }),
+      ),
       toggle("Mở file sau khi xuất", "Mở luôn bằng Word, Excel hoặc trình đọc PDF của máy.", settings.openAfter, (openAfter) => change({ openAfter })),
       select("Tên file khi xuất", `Ví dụ: ${example}`, NAMES, settings.exportName, (exportName) => change({ exportName })),
       row(
