@@ -216,6 +216,7 @@ impl Project {
     /// Gives a document another name, also where its answers are kept.
     pub fn rename_document(&self, name: &str, new: &str) -> Result<()> {
         self.documents.rename(name, new)?;
+        self.follow_name(name, new)?;
         let mut all = self.answered();
         let names = all.iter_mut().flat_map(|one| &mut one.documents);
         let mut found = false;

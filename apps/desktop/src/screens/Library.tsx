@@ -1,17 +1,19 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import { api, type Deleted, type Found, type Listed, type Reference } from "../api";
+import { api, type Baseline, type Deleted, type Found, type Listed, type Reference } from "../api";
 import { FILE_KINDS, fileName, fold, kindOf, splitName, stageName, weight, when, type FileKind } from "../logic";
 import { askWhere, loadSettings } from "../settings";
 import { Delete, FileIcon, Icon, Menu, NameInput, Problem, useContextMenu, type IconName, type Item } from "../ui";
 import { Shelf, Tabs } from "../shelf";
 import type { Shown } from "./Preview";
+import { BaselineForm, BaselineView } from "./Baselines";
 import { HandOver } from "./HandOver";
 import type { Basis } from "./NewDocument";
+import { Replace } from "./Replace";
 import { Returned } from "./Returned";
 import { isEdited, moveUnfinished, placeOf } from "../unfinished";
 
-type Part = "documents" | "files" | "references" | "trash";
+type Part = "documents" | "baselines" | "files" | "references" | "trash";
 /** All of them are as high, so that the page fits the window. */
 const ROW = { width: 330, height: 62 };
 
@@ -27,11 +29,15 @@ type Props = {
   /** Lets the user order a document. */
   onCreate: (basis: Basis) => void;
   onChat: (id: string) => void;
+  /** Writes a message to the AI, which the user can still change. */
+  onAsk: (text: string) => void;
+  /** Words were replaced in documents, which had these versions before. */
+  onReplaced: (count: number, changed: [string, number][]) => void;
   /** Tells what was done, and how to take it back. */
   onUndo: (text: string, act: () => Promise<unknown>) => void;
 };
 
-export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onCreate, onChat, onUndo }: Props) {
+export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onCreate, onChat, onAsk, onReplaced, onUndo }: Props) {
   const [files, setFiles] = useState<Found[] | null>(null);
   const [references, setReferences] = useState<Reference[]>([]);
   /** The folder for reference whose files are shown. */
@@ -48,7 +54,13 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   const [handing, setHanding] = useState<string | null>(null);
   const [outdated, setOutdated] = useState<Record<string, number>>({});
   const [trash, setTrash] = useState<Deleted[]>([]);
+  const [baselines, setBaselines] = useState<Baseline[]>([]);
+  /** The baseline that is open, and the one that gets a name. */
+  const [opened, setOpened] = useState<string | null>(null);
+  const [called, setCalled] = useState<Baseline | "new" | null>(null);
+  const [replacing, setReplacing] = useState(false);
   const [exported, setExported] = useState<{ file: string; problems: string[] } | null>(null);
+  const loadBaselines = () => api.baselines(folder).then(setBaselines, (error) => setProblem(String(error)));
   const loadFiles = () => api.files(folder).then(setFiles, (error) => setProblem(String(error)));
   const loadReferences = () => api.references(folder).then(setReferences, (error) => setProblem(String(error)));
   const loadOutdated = () =>
@@ -73,6 +85,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
       (error) => current && setProblem(String(error)),
     );
     void loadOutdated();
+    void loadBaselines();
     api.trash(folder).then(
       (found) => current && setTrash(found),
       () => undefined,
@@ -91,6 +104,9 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   const referred = references.filter(({ key }) => within === null || !references.some((one) => one.key === within) || key === within).flatMap(({ files }) => files ?? []);
   const outside = sorted(referred, (one) => one.path);
   const gone = trash.filter((one) => fits(one.name));
+  const marked = baselines.filter(({ name }) => words.every((word) => fold(name).includes(word)));
+  /** How many documents are no longer as they were. */
+  const moved = ({ documents }: Baseline) => documents.filter(({ now, version }) => !(listed ?? []).some((one) => one.name === now && one.version === version)).length;
   const names =
     part === "documents"
       ? (listed ?? []).map(({ name }) => name)
@@ -98,7 +114,9 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
         ? (files ?? []).map(({ path }) => path)
         : part === "references"
           ? referred.map(({ path }) => path)
-          : trash.map(({ name }) => name);
+          : part === "baselines"
+            ? []
+            : trash.map(({ name }) => name);
   const kinds = (Object.keys(FILE_KINDS) as FileKind[]).filter((kind) => names.some((name) => kindOf(name) === kind));
   const current = [part, filter, kind, byName, within].join("|");
 
@@ -172,10 +190,17 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                 ? "File có sẵn trong thư mục dự án mà AI dùng làm nguồn. Fuku không sửa chúng."
                 : part === "references"
                   ? "Thư mục ngoài dự án mà bạn cho AI đọc, ví dụ quy định chung hoặc mã nguồn. AI chỉ đọc, không sửa được."
-                  : "Tài liệu và cuộc trò chuyện đã xóa. Giữ 30 ngày."}
+                  : part === "baselines"
+                    ? "Mỗi baseline giữ nguyên mọi tài liệu ở một thời điểm, ví dụ lúc khách hàng chốt. Bấm để xem đã đổi gì từ đó."
+                    : "Tài liệu và cuộc trò chuyện đã xóa. Giữ 30 ngày."}
           </p>
         </div>
         <div className="actions">
+          {part === "documents" && documents.length > 0 && (
+            <button className="icon" aria-label="Thay chữ trong mọi tài liệu" title="Thay chữ trong mọi tài liệu" onClick={() => setReplacing(true)}>
+              <Icon name="replace" />
+            </button>
+          )}
           {part === "documents" && documents.length > 1 && (
             <button onClick={() => void exportAll()}>
               <Icon name="export" /> Xuất tất cả
@@ -191,7 +216,11 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
               <Icon name="folder" /> Thêm thư mục
             </button>
           )}
-          {part === "trash" ? (
+          {part === "baselines" ? (
+            <button className="primary" disabled={documents.length === 0} onClick={() => setCalled("new")}>
+              <Icon name="flag" /> Chốt baseline
+            </button>
+          ) : part === "trash" ? (
             <Delete text="Dọn sạch" label="Dọn sạch thùng rác" onDelete={() => void forget(api.emptyTrash(folder))} />
           ) : (
             <button className="primary" onClick={() => onCreate({})}>
@@ -210,6 +239,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           }}
           tabs={[
             { id: "documents", name: "Đã viết", count: documents.length },
+            { id: "baselines", name: "Baseline", count: baselines.length },
             { id: "files", name: "File của dự án", count: files?.length },
             { id: "references", name: "Tham khảo", count: references.length },
             ...(trash.length > 0 ? [{ id: "trash" as const, name: "Thùng rác", count: trash.length }] : []),
@@ -226,7 +256,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
             ))}
           </select>
         )}
-        {part !== "trash" && (
+        {part !== "trash" && part !== "baselines" && (
           <select aria-label="Sắp xếp" value={byName ? "name" : "time"} onChange={(event) => setByName(event.target.value === "name")}>
             <option value="time">Mới sửa trước</option>
             <option value="name">Theo tên</option>
@@ -294,6 +324,39 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                   </button>
                 )}
               </Row>
+            )}
+          </Shelf>
+        )
+      ) : part === "baselines" ? (
+        marked.length === 0 ? (
+          <Nothing
+            icon="flag"
+            text={
+              baselines.length > 0
+                ? "Không có baseline nào như vậy."
+                : "Chưa có baseline nào. Chốt một cái trước khi gửi khách hàng hoặc bắt đầu một giai đoạn, để về sau biết đã đổi gì."
+            }
+          />
+        ) : (
+          <Shelf key={current} label="Baseline" items={marked} keyOf={(one) => one.id} {...ROW}>
+            {(one) => (
+              <div className="row">
+                <button className="open" title={one.note || one.name} onClick={() => setOpened(one.id)}>
+                  <Icon name="flag" />
+                  <span>
+                    <strong>{one.name}</strong>
+                    <span className="muted">
+                      {[`${one.documents.length} tài liệu`, `chốt ${when(one.made)}`, listed && (moved(one) > 0 ? `${moved(one)} đã đổi` : "chưa đổi gì")]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                </button>
+                <button className="icon" title="Đổi tên, ghi chú" aria-label={`Đổi tên ${one.name}`} onClick={() => setCalled(one)}>
+                  <Icon name="edit" />
+                </button>
+                <Delete label={`Xóa baseline ${one.name}`} onDelete={() => void attempt(() => api.deleteBaseline(folder, one.id).then(loadBaselines))} />
+              </div>
             )}
           </Shelf>
         )
@@ -365,6 +428,48 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
             )}
           </Shelf>
         </section>
+      )}
+      {replacing && (
+        <Replace
+          folder={folder}
+          onDone={(count, changed) => {
+            setReplacing(false);
+            onReplaced(count, changed);
+          }}
+          onClose={() => setReplacing(false)}
+        />
+      )}
+      {called && (
+        <BaselineForm
+          folder={folder}
+          baseline={called === "new" ? null : called}
+          documents={documents.length}
+          onDone={() => {
+            setCalled(null);
+            void loadBaselines();
+          }}
+          onClose={() => setCalled(null)}
+        />
+      )}
+      {opened && baselines.some(({ id }) => id === opened) && (
+        <BaselineView
+          folder={folder}
+          id={opened}
+          baselines={baselines}
+          onOpen={(name, version) => {
+            setOpened(null);
+            onShow({ kind: "document", name, version });
+          }}
+          onAsk={(text) => {
+            setOpened(null);
+            onAsk(text);
+          }}
+          onSaved={(file, problems) => {
+            setOpened(null);
+            setExported({ file, problems });
+          }}
+          onClose={() => setOpened(null)}
+        />
       )}
       {handing && (
         <HandOver

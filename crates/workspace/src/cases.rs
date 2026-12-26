@@ -28,6 +28,10 @@ pub(crate) struct Case {
     pub sort: String,
     /// Columns with other names, and what they say.
     pub more: Vec<(String, String)>,
+    /// The heading above it, also when `group` comes from a column.
+    pub chapter: String,
+    /// Its steps as they are written.
+    pub told: Step,
 }
 
 impl Case {
@@ -43,6 +47,23 @@ pub(crate) struct Step {
     pub action: String,
     pub data: String,
     pub expected: String,
+}
+
+impl Step {
+    /// Goes on with what stands in the next row.
+    fn add(&mut self, next: &Self) {
+        let pairs = [
+            (&mut self.action, &next.action),
+            (&mut self.data, &next.data),
+            (&mut self.expected, &next.expected),
+        ];
+        for (text, more) in pairs {
+            if !text.is_empty() && !more.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(more);
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -316,6 +337,14 @@ impl<'a> Rows<'a> {
             priority: cell(Column::Priority),
             sort: cell(Column::Sort),
             more: others.filter(|(_, text)| !is_nothing(text)).collect(),
+            chapter: chapter.into(),
+            told: Step {
+                action: cell(Column::Steps),
+                data: Some(cell(Column::Data))
+                    .filter(|text| !is_nothing(text))
+                    .unwrap_or_default(),
+                expected: cell(Column::Expected),
+            },
         }
     }
 }
@@ -359,6 +388,7 @@ pub(crate) fn tests(blocks: &[Block]) -> Vec<Case> {
                         id: id.into(),
                         title: name.into(),
                         group: chapter.clone(),
+                        chapter: chapter.clone(),
                         ..Case::default()
                     });
                 } else {
@@ -390,7 +420,7 @@ pub(crate) fn tests(blocks: &[Block]) -> Vec<Case> {
 }
 
 /// Whether a block is a table of tests.
-fn of_tests(block: &Block) -> bool {
+pub(crate) fn of_tests(block: &Block) -> bool {
     let Block::Table(rows) = block else {
         return false;
     };
@@ -412,6 +442,7 @@ fn complete(case: &mut Case, rows: &Rows) {
         fill(&mut case.before, said.before);
         fill(&mut case.priority, said.priority);
         fill(&mut case.sort, said.sort);
+        case.told.add(&said.told);
         case.steps.extend(said.steps);
         case.more.extend(said.more);
     }
@@ -438,6 +469,7 @@ fn read_tests(rows: &Rows, chapter: &str, found: &mut Vec<Case>) {
             }
         };
         if let Some(last) = found[start..].last_mut().filter(goes_on) {
+            last.told.add(&case.told);
             let new = case.steps.into_iter();
             last.steps
                 .extend(new.filter(|step| *step != Step::default()));
@@ -996,6 +1028,12 @@ mod tests {
             priority: "Cao".into(),
             sort: "Đúng".into(),
             more: vec![("Ghi chú".into(), "Chạy đầu tiên".into())],
+            chapter: "UC01 Đăng nhập".into(),
+            told: step(
+                "1. Chọn đăng nhập\n2. Xác thực tài khoản",
+                "an@truong.example",
+                "Trang chủ mở ra",
+            ),
         };
         assert_eq!(tests[0], first);
         assert_eq!(tests[1].before, "");

@@ -1,6 +1,8 @@
 //! A project folder the user chats about: its files, the documents written from them, and the conversations.
 
 mod agent;
+mod baseline;
+mod casebook;
 mod cases;
 mod checks;
 mod columns;
@@ -25,8 +27,10 @@ mod pdf_notes;
 mod pictures;
 mod powerpoint;
 mod preface;
+mod quality;
 mod questions;
 mod reading;
+mod replace;
 mod returned;
 mod revert;
 mod sample;
@@ -37,6 +41,7 @@ mod slides;
 mod sources;
 mod spelled;
 mod templates;
+mod terms;
 mod test_data;
 mod trace;
 mod trash;
@@ -45,6 +50,7 @@ mod word;
 use std::{io, path::Path, sync::Arc};
 
 pub use agent::{Chat, Message, Services, User};
+pub use baseline::{Baseline, Fate, Kept, Shift};
 pub use comments::{Comment, Correction};
 pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
@@ -61,8 +67,10 @@ pub use handover::{Handed, Holds, Kinds, Process, Program, Wishes};
 pub use mind::{Memory, Mind, Part, Portion};
 pub use open::{Facts, Point};
 pub use outline::{Outline, Section};
+pub use quality::{Fault, Quality, Remark};
 pub use questions::{Answered, Asked, Posed, Questions, Replies};
 pub use reading::{Passage, Reading, ReadingError};
+pub use replace::{Picked, Place, Places, Wanted};
 pub use returned::{Filled, Reply, Returned};
 pub use revert::Change;
 pub use sample::write_sample;
@@ -71,7 +79,8 @@ pub use skills::{Loaded, Skill, Skills, id_of, read_bundle, unzip};
 pub use slides::{Area, Deck, Part as SlidePart, PartLook, Slide, SlideKind};
 pub use sources::{Now, Outdated, Source};
 pub use templates::{Template, Templates};
-pub use trace::{Confirmed, Link, Loose, Subject, Traced, Tracing};
+pub use terms::{Misused, Term};
+pub use trace::{Altered, Confirmed, Link, Loose, Subject, Traced, Tracing};
 pub use trash::{Deleted, Kind, Trash};
 pub use word::{Look, Margins};
 

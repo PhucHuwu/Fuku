@@ -2,16 +2,31 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { fileName, rulesIn, rulesText, withRules, type Rule } from "../logic";
 import { GROUPS } from "../rules";
+import { Tabs } from "../shelf";
 import { Delete, Icon, Menu, NameInput, Problem, Spinner, type Item } from "../ui";
+import { Terms } from "./Terms";
 
 const ASK =
   "Đọc các tài liệu của dự án và đề xuất quy ước chung cho các tài liệu sẽ viết: cách gọi tên, cách đánh mã, văn phong, điều bắt buộc phải có, điều không được làm. Mỗi quy ước một dòng ngắn, nêu nguồn nếu có.";
 const LONGEST = 10_000;
 
-type Props = { folder: string; /** Starts a conversation with this text. */ onStart: (text: string) => void };
+const ASK_TERMS =
+  "Đọc các tài liệu của dự án rồi lập danh sách thuật ngữ: từ nào phải dùng thống nhất, nghĩa trong dự án này, và các từ khác đang được viết thay cho nó. Chỉ lấy từ có trong tài liệu. Cho tôi xem danh sách trước, tôi đồng ý thì lưu.";
+
+type Props = {
+  folder: string;
+  /** Changes with the documents. */
+  change: unknown;
+  /** Starts a conversation with this text. */
+  onStart: (text: string) => void;
+  /** Words were replaced in documents, which had these versions before. */
+  onReplaced: (count: number, changed: [string, number][]) => void;
+};
 
 /** What the agent keeps to in every conversation of this project. */
-export function Instructions({ folder, onStart }: Props) {
+export function Instructions({ folder, change, onStart, onReplaced }: Props) {
+  const [part, setPart] = useState<"rules" | "terms">("rules");
+  const [adding, setAdding] = useState(false);
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [chosen, setChosen] = useState(GROUPS[0]!.name);
   const [added, setAdded] = useState("");
@@ -70,9 +85,22 @@ export function Instructions({ folder, onStart }: Props) {
       <header className="top">
         <div>
           <h1>Quy ước dự án</h1>
-          <p className="muted">Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án này.</p>
+          <p className="muted">
+            {part === "rules"
+              ? "Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án này."
+              : "Mọi tài liệu gọi cùng một thứ bằng cùng một từ. Fuku chỉ ra chỗ viết khác."}
+          </p>
         </div>
-        {rules && text === null && (
+        {part === "terms" ? (
+          <div className="actions">
+            <button title="AI đọc tài liệu của dự án rồi đề xuất trong một cuộc trò chuyện mới" onClick={() => onStart(ASK_TERMS)}>
+              <Icon name="skill" /> Nhờ AI lập
+            </button>
+            <button className="primary" onClick={() => setAdding(true)}>
+              <Icon name="book" /> Thêm thuật ngữ
+            </button>
+          </div>
+        ) : rules && text === null ? (
           <div className="actions">
             <button title="AI đọc tài liệu của dự án rồi đề xuất trong một cuộc trò chuyện mới" onClick={() => onStart(ASK)}>
               <Icon name="skill" /> Nhờ AI đề xuất
@@ -84,10 +112,23 @@ export function Instructions({ folder, onStart }: Props) {
               <Icon name="write" /> Sửa dạng văn bản
             </button>
           </div>
-        )}
+        ) : null}
       </header>
+      <div className="filters">
+        <Tabs
+          label="Phần của quy ước"
+          chosen={part}
+          onChoose={setPart}
+          tabs={[
+            { id: "rules", name: "Quy ước", count: rules?.length },
+            { id: "terms", name: "Thuật ngữ" },
+          ]}
+        />
+      </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
-      {!rules ? (
+      {part === "terms" ? (
+        <Terms folder={folder} change={change} adding={adding} onAdded={() => setAdding(false)} onReplaced={onReplaced} />
+      ) : !rules ? (
         !problem && <Spinner />
       ) : text !== null ? (
         <>

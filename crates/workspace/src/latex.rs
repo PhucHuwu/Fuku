@@ -138,6 +138,10 @@ impl Printer {
         }
     }
 
+    pub fn latex(&self) -> Option<Arc<Latex>> {
+        self.latex.clone()
+    }
+
     pub fn print(&self, Prepared { source, end, .. }: &Prepared) -> Made {
         let mut hasher = DefaultHasher::new();
         (STYLE, &source.text, &source.setup, end).hash(&mut hasher);

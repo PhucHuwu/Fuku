@@ -293,6 +293,8 @@ export function summary(tools: ToolEntry[]): string {
     some("đọc góp ý trong", named("feedback")),
     has("questions") && "xem các câu hỏi của dự án",
     has("check", "trace", "confirm", "fits") && "kiểm tra lại",
+    has("terms") && "lưu thuật ngữ",
+    has("changes") && "xem thay đổi từ baseline",
     has("learn") && `lưu skill ${named("learn").join(", ")}`,
   ].filter((part) => part !== false);
   const text = parts.join(", ") || "làm xong";

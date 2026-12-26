@@ -840,6 +840,10 @@ impl Documents {
         }
     }
 
+    pub(crate) fn printer(&self) -> &Printer {
+        &self.printer
+    }
+
     pub(crate) fn look(&self) -> Look {
         let look = self.look.lock();
         look.unwrap_or_else(PoisonError::into_inner).clone()

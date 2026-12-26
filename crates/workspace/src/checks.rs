@@ -26,7 +26,7 @@ pub(crate) static ID: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// Nobody can test these.
-const VAGUE: [&str; 14] = [
+pub(crate) const VAGUE: [&str; 14] = [
     "nhanh chóng",
     "thân thiện",
     "dễ sử dụng",
@@ -293,6 +293,8 @@ impl Project {
         // Nobody tests what a slide says.
         if !slides {
             section("Từ mơ hồ, khó test", vague(&lines));
+            section("Yêu cầu nên viết lại cho rõ", self.weak_requirements(name));
+            section("Từ khác với thuật ngữ của dự án", self.wrong_words(&lines));
         }
         // Files of others have columns that are not for this check.
         let own = text.is_ok();

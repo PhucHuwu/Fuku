@@ -3,6 +3,7 @@
 - **Tạo tài liệu bằng vài cú bấm.** Chọn loại tài liệu, tên, độ chi tiết và file để dựa vào, Fuku soạn sẵn tin nhắn cho AI. Mở bằng nút "Tạo tài liệu" ở trang Tài liệu hoặc `Ctrl+Shift+N`.
 - **Duyệt dàn ý trước khi viết.** AI đưa danh sách mục trước. Bạn kéo để xếp lại, sửa tên, thêm, bỏ mục, rồi AI viết đúng theo đó.
 - **Word theo mẫu của công ty.** Thêm một tài liệu cũ hoặc biểu mẫu của công ty, Fuku giữ bìa, header, kiểu chữ, kiểu bảng rồi điền tài liệu của bạn vào. Chưa có mẫu thì chọn một trong ba bìa có sẵn, kèm logo, bảng lịch sử thay đổi và watermark. Mở ở mũi tên cạnh nút Xuất.
+- **Kịch bản kiểm thử theo mẫu Excel của công ty.** Thêm một bộ test cũ hoặc biểu mẫu của công ty, Fuku giữ bìa, sheet tổng hợp, công thức và màu, bỏ test cũ rồi đưa mỗi màn hình vào một sheet. Mở ở mũi tên cạnh nút Xuất.
 - **Skill "Viết tài liệu giải pháp".** Luồng nghiệp vụ, thay đổi cơ sở dữ liệu, từng API với dữ liệu vào, dữ liệu ra, các bước xử lý và mã lỗi.
 - **Test case tới từng ô nhập, từng nút.** AI cho biết màn hình có gì, Fuku lập đủ các test thường gặp cho từng thành phần, chia nhóm gập lại được cả trong Excel.
 - **Đọc file Word, Excel kỹ hơn.** AI thấy đúng cột khi có ô trống, thấy số thứ tự tự động, ô gộp, nhóm dòng và sheet ẩn.
@@ -15,6 +16,10 @@
 - **Đưa sang công cụ khác.** Test case thành file nhập cho Azure DevOps, TestRail, Xray, Zephyr; user story và yêu cầu cho Jira, Azure Boards; scenario Gherkin cho automation test; cả tài liệu thành trang web hoặc Markdown. Fuku báo trước chỗ còn thiếu.
 - **Slide PowerPoint.** AI làm slide từ tài liệu của dự án: thẻ, bảng, sơ đồ tự vừa slide, có ghi chú cho người nói. Xem trước, trình chiếu ngay trong Fuku, chọn font và màu, rồi xuất file .pptx. Fuku cũng đọc được file PowerPoint có sẵn.
 - **Biểu đồ số liệu, Gantt chart, mind map, ma trận.** AI vẽ được thêm bốn loại hình trong Word, Excel, PDF và slide. Bạn cũng tự vẽ được từ một bảng có sẵn trong tài liệu: rê chuột vào bảng, bấm "Vẽ biểu đồ", chọn kiểu rồi thêm vào, không tốn lượt AI.
+- **Baseline.** Chốt cả bộ tài liệu tại một thời điểm, về sau xem đã đổi những gì, xuất danh sách thay đổi ra Excel hoặc xuất lại đúng bộ đã chốt.
+- **Thuật ngữ của dự án.** Khai báo từ phải dùng và các từ không được viết thay. AI viết theo, Fuku chỉ ra chỗ viết khác và thay giúp.
+- **Thay chữ trong mọi tài liệu.** Xem từng chỗ trước khi thay, hoàn tác được.
+- **Yêu cầu nào chưa rõ.** Traceability chỉ ra yêu cầu mơ hồ, thiếu con số, gộp nhiều ý hoặc trùng nhau, theo quy tắc của INCOSE và EARS.
 - **Skill "Tiếp thu, giải trình góp ý".** AI lập bảng tổng hợp góp ý, nêu tiếp thu hay giải trình từng ý và sửa tài liệu.
 - **Giao diện theo ý bạn.** 12 bộ màu sáng và tối, 9 màu nhấn và màu riêng, tương phản cao. Đổi tới đâu thấy ngay tới đó.
 - **Chọn font.** 8 font đủ dấu tiếng Việt. Tin nhắn có font, cỡ chữ và giãn dòng riêng.

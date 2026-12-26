@@ -36,3 +36,4 @@ pub use tags::Delimiters;
 pub use template::{
     BlockKind, ContentBlock, Data, Manifest, RepeatSpec, SheetSpec, Template, Value,
 };
+pub use xlsx::casebook;

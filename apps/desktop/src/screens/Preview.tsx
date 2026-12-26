@@ -451,9 +451,9 @@ function DocumentView({
     // Customers do not have the files of the project.
     { text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
     ...item(pdf, { text: "Xuất mã LaTeX", icon: "code", act: () => void exportCode() }),
-    ...item(end === ".docx" && document && !old, {
-      text: "Bìa và mẫu Word",
-      note: "Bìa, file mẫu của công ty, lịch sử thay đổi, watermark",
+    ...item((end === ".docx" || end === ".xlsx") && document && !old, {
+      text: end === ".docx" ? "Bìa và mẫu Word" : "Mẫu Excel của công ty",
+      note: end === ".docx" ? "Bìa, file mẫu của công ty, lịch sử thay đổi, watermark" : "Điền test case vào file kịch bản kiểm thử của công ty",
       icon: "cover",
       act: () => setCovering(true),
     }),

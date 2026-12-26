@@ -1,11 +1,14 @@
-//! Word files of a company. Documents are written into them.
+//! Word and Excel files of a company. Documents are written into them.
 
 use std::{
     fs, io, iter,
     path::{Path, PathBuf},
 };
 
-use fuku_template::house::{Choices, House};
+use fuku_template::{
+    casebook::Casebook,
+    house::{Choices, House},
+};
 use serde::Serialize;
 
 use crate::{
@@ -14,8 +17,9 @@ use crate::{
 };
 
 const ENDS: [&str; 4] = [".docx", ".dotx", ".docm", ".dotm"];
+const SHEETS: [&str; 3] = [".xlsx", ".xltx", ".xlsm"];
 
-/// A Word file of a company.
+/// A Word or Excel file of a company.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Template {
     /// With its ending.
@@ -32,7 +36,12 @@ pub struct Templates {
 /// Whether a name can be that of a template. It becomes a part of a path.
 pub(crate) fn is_template(name: &str) -> bool {
     let known = |end: &&str| name.to_lowercase().ends_with(*end) && name.len() > end.len();
-    ENDS.iter().any(known) && !name.contains(not_in_names)
+    ENDS.iter().chain(&SHEETS).any(known) && !name.contains(not_in_names)
+}
+
+pub(crate) fn is_workbook(name: &str) -> bool {
+    let name = name.to_lowercase();
+    SHEETS.iter().any(|end| name.ends_with(end))
 }
 
 impl Templates {
@@ -56,11 +65,18 @@ impl Templates {
     pub fn add(&self, file: &Path) -> Result<String> {
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         if !is_template(&name) {
-            return Err("File mẫu phải là file Word (.docx hoặc .dotx).".into());
+            return Err(
+                "File mẫu phải là file Word (.docx, .dotx) hoặc Excel (.xlsx, .xltx).".into(),
+            );
         }
         let data = whole(file)?;
         // Opening it first tells the user right away when a file is of no use.
-        House::open(&data, &Choices::default()).map_err(|error| error.to_string())?;
+        let opened = if is_workbook(&name) {
+            Casebook::open(&data).map(drop)
+        } else {
+            House::open(&data, &Choices::default()).map(drop)
+        };
+        opened.map_err(|error| error.to_string())?;
         let (stem, end) = name.rsplit_once('.').expect("templates have an ending");
         let others = (2..).map(|number| format!("{stem} ({number}).{end}"));
         let mut names = iter::once(name.to_string()).chain(others);
@@ -164,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn only_word_files_that_open_are_taken() {
+    fn only_files_that_open_are_taken() {
         let folder = tempfile::tempdir().unwrap();
         let templates = Templates::new(folder.path().join("templates"));
         let add = |name: &str| {
@@ -172,7 +188,8 @@ mod tests {
             fs::write(&file, "no archive").unwrap();
             templates.add(&file).unwrap_err()
         };
-        assert!(add("a.xlsx").contains(".docx"));
+        assert!(add("a.pdf").contains(".docx"));
+        assert!(!add("a.xlsx").is_empty());
         assert!(!add("a.docx").is_empty());
         assert!(templates.list().is_empty());
     }

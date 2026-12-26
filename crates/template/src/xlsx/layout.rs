@@ -113,11 +113,12 @@ impl Layout {
         out
     }
 
-    /// `start` is the first row this arrangement is about, `shift` how far that row has moved down.
+    /// `start` is the first row this arrangement is about, `shift` how far that row has moved down,
+    /// which is less than nothing below rows that were dropped.
     fn collect_copies(
         &self,
         start: u32,
-        shift: u32,
+        shift: i64,
         from: u32,
         to: u32,
         path: &mut Path,
@@ -128,7 +129,7 @@ impl Layout {
         if let Some(change) = self.changes.iter().find(around) {
             let (at, _) = self.locate_from(start, change.from, &mut |_| 0);
             for (index, (copy, begin)) in change.copies.iter().zip(&change.starts).enumerate() {
-                let shift = shift + at + begin - change.from;
+                let shift = shift + i64::from(at + begin) - i64::from(change.from);
                 path.push((change.repeat, index));
                 copy.collect_copies(change.from, shift, from, to, path, out);
                 path.pop();
@@ -137,11 +138,12 @@ impl Layout {
         }
         let (first, _) = self.locate_from(start, from, &mut |_| 0);
         let (last, left) = self.locate_from(start, to, &mut |change| change.copies.len() - 1);
-        let last = shift + last - u32::from(!left);
-        if shift + first <= last {
+        let last = i64::from(last) - i64::from(!left);
+        if i64::from(first) <= last {
+            let place = |row: i64| u32::try_from(shift + row).expect("rows stay on the sheet");
             out.push(Block {
-                from: shift + first,
-                to: last.min(MAX_ROW),
+                from: place(first.into()),
+                to: place(last).min(MAX_ROW),
                 path: path.clone(),
             });
         }

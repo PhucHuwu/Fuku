@@ -109,6 +109,19 @@ impl Files {
         })
     }
 
+    /// The same files with what is known about them now.
+    pub(crate) fn again(&self) -> Self {
+        fn known<T: Clone>(lock: &Mutex<T>) -> Mutex<T> {
+            Mutex::new(lock.lock().unwrap_or_else(PoisonError::into_inner).clone())
+        }
+        Self {
+            root: self.root.clone(),
+            read: Mutex::default(),
+            private: known(&self.private),
+            references: known(&self.references),
+        }
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }

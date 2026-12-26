@@ -15,7 +15,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Citation, Origin, Project, Reading, Result, Version,
+    Citation, Document, Origin, Project, Reading, Result, Version,
     checks::{ID, Line, defined, from_reading, kind, lines_of},
     documents::SLIDES,
     excel::{self, Sheet},
@@ -247,7 +247,7 @@ fn number(text: &str) -> u64 {
 }
 
 /// The lines that only one of two texts has.
-fn differences(before: &str, now: &str) -> (Vec<String>, Vec<String>) {
+pub(crate) fn differences(before: &str, now: &str) -> (Vec<String>, Vec<String>) {
     let only = |text: &str, other: &str| {
         let known: BTreeSet<u64> = other.lines().map(number).collect();
         let lines = text.lines().filter(|line| !known.contains(&number(line)));
@@ -657,6 +657,22 @@ impl Project {
         }
     }
 
+    /// Every requirement in the documents of Fuku with its text, and whether that is a row of a table.
+    pub(crate) fn requirements(&self) -> Vec<(Subject, String, bool)> {
+        let all = Writings::new(self.read_all());
+        let mut places: Vec<(&str, Place)> = all.requirements().collect();
+        places.sort_by_key(|(id, (at, _))| (*at, kind(id), numbers(id)));
+        let places = places.into_iter().map(|(_, place)| place);
+        // A file of the project is not for Fuku to change.
+        let own = places.filter(|place| !all.reads[place.0].versions.is_empty());
+        own.map(|place| {
+            let part = all.part(place);
+            let about = all.reads[place.0].subject(part);
+            (about, part.text.clone(), part.level == 0)
+        })
+        .collect()
+    }
+
     /// What a document says about an id, in one of its versions.
     pub fn traced_text(&self, name: &str, id: &str, version: Option<u32>) -> Result<String> {
         let parts = parts(&self.lines_without_sources(name, version)?);
@@ -679,15 +695,20 @@ impl Project {
     /// What is different between two versions of a document, besides the facts on its first page. What is gone comes
     /// last.
     pub(crate) fn altered(&self, name: &str, from: u32, to: Option<u32>) -> Result<Vec<Altered>> {
-        let read = |version| -> Result<Vec<Described>> {
-            let mut document = self.documents.load(name, version)?;
+        let load = |version| self.documents.load(name, version);
+        Ok(self.altered_between(load(Some(from))?, load(to)?))
+    }
+
+    /// The same for two documents, wherever they are kept.
+    pub(crate) fn altered_between(&self, before: Document, now: Document) -> Vec<Altered> {
+        let read = |mut document: Document| {
             document.text = markdown::without_sources(&document.text);
-            if name.ends_with(".docx") {
+            if document.name.ends_with(".docx") {
                 document.text = without_front(&document.text);
             }
-            Ok(described(&parts(&lines_of(&document, &self.files))))
+            described(&parts(&lines_of(&document, &self.files)))
         };
-        let (before, now) = (read(Some(from))?, read(to)?);
+        let (before, now) = (read(before), read(now));
         let find = |all: &[Described], key: &str| {
             let part = all.iter().find(|part| part.key == key);
             part.map(|part| part.text.clone())
@@ -716,7 +737,7 @@ impl Project {
             before: Some(part.text),
             now: None,
         }));
-        Ok(altered)
+        altered
     }
 
     /// These still fit, although the requirement has changed since.
