@@ -4,19 +4,11 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-26
+
 ### Added
 
 - English user interface. The AI answers in the language of the interface, and documents stay in Vietnamese unless the user asks for another language
-
-### Changed
-
-- Instructions for the AI (skills, tools, MCP) are in English, so that models follow them more exactly. Names and summaries of skills are still shown in the language of the interface
-- Skills that the AI saves have one text for the AI and one for the user
-
-## [0.1.3] - 2026-12-26
-
-### Added
-
 - Create a document in a few clicks, and approve its outline before the AI writes
 - Word export into a template of the company, or with one of three covers, a table of changes and a watermark
 - Test cases in the Excel workbook of the company
@@ -38,6 +30,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- Instructions for the AI (skills, tools, MCP) are in English, so that models follow them more exactly. Names and summaries of skills are still shown in the language of the interface
+- Skills that the AI saves have one text for the AI and one for the user
 - Exported files leave out citations unless they are wanted
 - Word and Excel files are read more precisely: empty and merged cells, automatic numbers, hidden sheets
 
@@ -60,7 +54,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
 
-[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.3...main
-[0.1.3]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...v0.1.3
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.4...main
+[0.1.4]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...v0.1.4
 [0.1.2]: https://github.com/PhucHuwu/Fuku/compare/v0.1.0...v0.1.2
 [0.1.0]: https://github.com/PhucHuwu/Fuku/releases/tag/v0.1.0

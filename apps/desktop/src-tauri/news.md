@@ -1,6 +1,7 @@
 ## Có gì mới
 
 - **Giao diện tiếng Anh.** Đổi trong Cài đặt, mục Chung. AI cũng trả lời bằng tiếng Anh, còn tài liệu vẫn viết bằng tiếng Việt, trừ khi bạn yêu cầu khác.
+- **Chỉ dẫn cho AI rõ hơn.** Chỉ dẫn cho AI trong skill và công cụ nay viết bằng tiếng Anh. Tên và tóm tắt skill bạn thấy vẫn theo ngôn ngữ giao diện.
 - **Tạo tài liệu bằng vài cú bấm.** Chọn loại tài liệu, tên, độ chi tiết và file để dựa vào, Fuku soạn sẵn tin nhắn cho AI. Mở bằng nút "Tạo tài liệu" ở trang Tài liệu hoặc `Ctrl+Shift+N`.
 - **Duyệt dàn ý trước khi viết.** AI đưa danh sách mục trước. Bạn kéo để xếp lại, sửa tên, thêm, bỏ mục, rồi AI viết đúng theo đó.
 - **Word theo mẫu của công ty.** Thêm một tài liệu cũ hoặc biểu mẫu của công ty, Fuku giữ bìa, header, kiểu chữ, kiểu bảng rồi điền tài liệu của bạn vào. Chưa có mẫu thì chọn một trong ba bìa có sẵn, kèm logo, bảng lịch sử thay đổi và watermark. Mở ở mũi tên cạnh nút Xuất.
@@ -35,6 +36,7 @@
 ## What's new
 
 - **English user interface.** Switch in Settings, General. The AI then answers in English, too. Documents stay in Vietnamese unless you ask for another language.
+- **Clearer instructions for the AI.** Those in skills and tools are now in English. The names and summaries of skills that you see follow the language of the interface.
 - **Documents in a few clicks.** Choose the kind of document, its name, how detailed it is and the files to build on, and Fuku writes the message to the AI. Click "Create document" on the Documents page or press `Ctrl+Shift+N`.
 - **Approve the outline first.** The AI shows the list of sections before it writes. Reorder, rename, add or remove them, and it follows your outline.
 - **Word files in your company's template.** Add an old document or a form, and Fuku keeps its cover, headers, fonts and tables and fills in your document. Without one, choose from three covers with your logo, a table of changes and a watermark. Open it with the arrow next to Export.
