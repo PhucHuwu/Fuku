@@ -425,6 +425,46 @@ impl Files {
         reading
     }
 
+    /// Copies a file into a folder for reference, in place of an older one with this name. Files that the agent can
+    /// read already stay where they are. Returns whether it was copied.
+    pub fn copy_for_reference(&self, file: &Path, to: &Path) -> Result<bool> {
+        let file = file.canonicalize().map_err(|_| "Không tìm thấy file.")?;
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        if file.starts_with(&self.root) {
+            return Err(format!(
+                "\"{name}\" nằm trong dự án nên AI đọc được sẵn rồi."
+            ));
+        }
+        let roots = self.references().into_iter();
+        let mut roots = roots.filter_map(|one| one.place.canonicalize().ok());
+        if roots.any(|root| file.starts_with(root)) {
+            return Ok(false);
+        }
+        self.copy_into(&file, to)?;
+        Ok(true)
+    }
+
+    fn copy_into(&self, file: &Path, folder: &Path) -> Result<()> {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        if secret(&name) || name.starts_with('.') {
+            return Err(format!(
+                "\"{name}\" thường chứa mật khẩu hoặc khóa nên Fuku không đọc."
+            ));
+        }
+        if self.is_private(&name) {
+            return Err(format!(
+                "\"{name}\" nằm trong danh sách riêng tư ở Cài đặt."
+            ));
+        }
+        // Reading it first tells the user right away when a file is of no use.
+        self.read_file(file)
+            .map_err(|error| format!("{name}: {error}"))?;
+        fs::create_dir_all(folder)
+            .and_then(|()| fs::copy(file, folder.join(&*name)))
+            .map_err(|error| format!("Không chép được \"{name}\": {error}"))?;
+        Ok(())
+    }
+
     /// Makes a file readable for the agent, and returns its path in the project.
     pub fn attach(&self, file: &Path) -> Result<String> {
         let file = file.canonicalize().map_err(|_| "Không tìm thấy file.")?;
@@ -946,6 +986,39 @@ mod tests {
         assert!(files.attach(&gone).is_err() && files.attach(&shared).is_err());
         files.set_references(&[]);
         assert!(files.page(&path, 1).is_err());
+    }
+
+    #[test]
+    fn single_files_are_copied_for_reference() {
+        let (folder, files) = project();
+        let place = folder.path().join("fuku").join("File đã thêm");
+        let rules = folder.path().join("luat.txt");
+        fs::write(&rules, "Giữ 5 năm").unwrap();
+        assert_eq!(files.copy_for_reference(&rules, &place), Ok(true));
+        files.set_references(&[("File đã thêm".into(), place.clone())]);
+        let path = "@File đã thêm/luat.txt";
+        assert!(files.page(path, 1).unwrap().contains("5 năm"));
+        // A newer one takes its place.
+        fs::write(&rules, "Giữ hồ sơ 10 năm").unwrap();
+        assert_eq!(files.copy_for_reference(&rules, &place), Ok(true));
+        assert!(files.page(path, 1).unwrap().contains("10 năm"));
+        assert_eq!(
+            files.copy_for_reference(&place.join("luat.txt"), &place),
+            Ok(false)
+        );
+        assert!(rules.exists());
+
+        for name in [".env", "id_rsa", "luong.txt"] {
+            fs::write(folder.path().join(name), "bí mật").unwrap();
+        }
+        files.set_private(&["luong.txt".into()]);
+        for name in [".env", "id_rsa", "luong.txt", "không có.txt", "fuku"] {
+            let file = folder.path().join(name);
+            assert!(files.copy_for_reference(&file, &place).is_err(), "{name}");
+        }
+        let own = files.root().join("Biên bản.txt");
+        assert!(files.copy_for_reference(&own, &place).is_err());
+        assert_eq!(fs::read_dir(&place).unwrap().count(), 1);
     }
 
     #[test]

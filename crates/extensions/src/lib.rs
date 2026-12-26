@@ -17,6 +17,7 @@ use std::{
 
 use fuku_workspace::{Files, Result, Services, Skills, id_of, read_bundle, unzip};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use tokio::task::JoinSet;
 
 pub use catalogue::Catalogue;
@@ -31,6 +32,10 @@ const TEXTS: &str = "https://raw.githubusercontent.com";
 const ARCHIVES: &str = "https://codeload.github.com";
 const LARGEST_TEXT: usize = 1 << 20;
 const LARGEST_ARCHIVE: usize = 60 << 20;
+/// Holds a folder for each project, with the single files that its agent may read.
+const REFERENCES: &str = "references";
+/// The user sees this name, and it stands in the paths of the files.
+const OWN_REFERENCES: &str = "File đã thêm";
 const GONE: &str = "Không còn mục này.";
 
 /// Finds the place for the secret of the service at an address.
@@ -161,6 +166,7 @@ pub struct Added {
 
 pub struct Extensions {
     file: PathBuf,
+    copies: PathBuf,
     skills: Arc<Skills>,
     state: Mutex<State>,
     texts: String,
@@ -268,6 +274,7 @@ impl Extensions {
         let state = state.and_then(|data| serde_json::from_slice(&data).ok());
         Self {
             file,
+            copies: folder.join(REFERENCES),
             skills,
             state: Mutex::new(state.unwrap_or_default()),
             texts: TEXTS.into(),
@@ -699,6 +706,61 @@ impl Extensions {
             used.then(|| (key, one.title.clone(), PathBuf::from(&one.place)))
         });
         folders.collect()
+    }
+
+    /// Where Fuku keeps copies of the single files that a project uses for reference.
+    pub fn own_references(&self, project: &str) -> PathBuf {
+        let sum = Sha256::digest(project);
+        let name: String = sum[..8].iter().map(|byte| format!("{byte:02x}")).collect();
+        self.copies.join(name).join(OWN_REFERENCES)
+    }
+
+    /// Lets the agent read files and folders outside of a project. Folders stay where they are, files are copied.
+    /// Returns what went wrong with single ones.
+    pub fn refer(&self, files: &Files, project: &str, from: &[PathBuf]) -> Result<Vec<String>> {
+        let own = self.own_references(project);
+        let mut problems = Vec::new();
+        let mut copied = false;
+        for one in from {
+            let done = if one.is_dir() {
+                self.add_library(one, Some(project)).map(|_| ())
+            } else {
+                files.copy_for_reference(one, &own).map(|new| copied |= new)
+            };
+            problems.extend(done.err());
+        }
+        if copied {
+            self.add_library(&own, Some(project))?;
+        }
+        Ok(problems)
+    }
+
+    /// Deletes copies that Fuku keeps for a project: one of them, or all. The files of the user stay.
+    pub fn delete_references(&self, project: &str, name: Option<&str>) -> Result<()> {
+        let own = self.own_references(project);
+        let failed = |error| format!("Không xóa được: {error}");
+        if let Some(name) = name {
+            // Only names, so that nothing outside can be meant.
+            if Path::new(name).file_name() != Some(name.as_ref()) {
+                return Err("Không tìm thấy file.".into());
+            }
+            fs::remove_file(own.join(name)).map_err(failed)?;
+            if fs::read_dir(&own).map_err(failed)?.next().is_some() {
+                return Ok(());
+            }
+        }
+        if own.exists() {
+            fs::remove_dir_all(&own).map_err(failed)?;
+        }
+        let place = own.to_string_lossy();
+        self.change(|state| {
+            let known = state.services.iter().find(|one| one.place == place);
+            if let Some(key) = known.map(|one| key("service", &one.id)) {
+                state.services.retain(|one| one.place != place);
+                state.forget(&key);
+            }
+            Ok(())
+        })
     }
 
     /// Takes a folder for reference from a project, and forgets it when no other project uses it.

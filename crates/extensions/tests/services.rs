@@ -464,6 +464,56 @@ async fn google_can_be_asked_to_sign_in() {
 }
 
 #[test]
+fn single_files_can_be_used_for_reference() {
+    let desk = desk();
+    let (outside, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let place = project.path().to_str().unwrap();
+    let extensions = &desk.extensions;
+    let files = fuku_workspace::Files::open(project.path()).unwrap();
+    let path = |name: &str| outside.path().join(name);
+    for name in ["a.txt", "b.txt"] {
+        std::fs::write(path(name), "Giữ hồ sơ 10 năm").unwrap();
+    }
+    std::fs::create_dir(path("Quy định")).unwrap();
+    let from = [
+        path("a.txt"),
+        path("gone.txt"),
+        path("Quy định"),
+        path("b.txt"),
+    ];
+    let problems = extensions.refer(&files, place, &from).unwrap();
+    assert_eq!(problems.len(), 1);
+    let own = extensions.own_references(place);
+    let folders = |project: &str| {
+        let folders = extensions.references(project).into_iter();
+        folders.map(|(_, name, _)| name).collect::<Vec<_>>()
+    };
+    assert_eq!(folders(place), ["Quy định", "File đã thêm"]);
+    assert_eq!(folders("/b"), [""; 0]);
+    assert!(own.join("a.txt").exists() && own.join("b.txt").exists());
+
+    let outsider = own.parent().unwrap().join("c.txt");
+    std::fs::write(&outsider, "").unwrap();
+    assert!(
+        extensions
+            .delete_references(place, Some("../c.txt"))
+            .is_err()
+    );
+    extensions.delete_references(place, Some("a.txt")).unwrap();
+    assert!(!own.join("a.txt").exists() && outsider.exists());
+    assert_eq!(folders(place).len(), 2);
+    // The folder goes with its last file.
+    extensions.delete_references(place, Some("b.txt")).unwrap();
+    assert_eq!(folders(place), ["Quy định"]);
+    assert!(path("a.txt").exists() && path("b.txt").exists());
+
+    extensions.refer(&files, place, &from[..1]).unwrap();
+    extensions.delete_references(place, None).unwrap();
+    assert!(!own.exists());
+    assert_eq!(folders(place), ["Quy định"]);
+}
+
+#[test]
 fn projects_choose_their_folders_for_reference() {
     let desk = desk();
     let (shared, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
