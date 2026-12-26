@@ -837,6 +837,20 @@ impl Casebook {
         }
     }
 
+    /// The names of its columns for tests that Fuku fills.
+    pub fn columns(&self) -> Vec<String> {
+        let head = table(
+            &self.book.package.dom,
+            self.book.sheets[self.form.sheet].root,
+        );
+        let head = head.get(&self.form.head);
+        let cell = |column: &u32| head.and_then(|head| head.get(column));
+        let cells = self.form.columns.keys().filter_map(cell);
+        cells
+            .map(|cell| self.book.show(*cell).replace('\n', " "))
+            .collect()
+    }
+
     /// What the tests say that the file has no place for.
     pub fn lost(&self, screens: &[Screen]) -> Vec<Column> {
         let has = |column| self.form.at(column).is_some();

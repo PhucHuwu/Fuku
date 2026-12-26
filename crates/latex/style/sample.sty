@@ -1,0 +1,695 @@
+% Draws what a Word file looks like. Fuku reads the file and writes its lengths, colours and texts into look.tex and
+% front.tex; the commands that they use are here. All places on a page are measured from its top left corner.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{sample}
+\RequirePackage{fuku}
+
+\newdimen\sample@left
+\newdimen\sample@top
+\newdimen\sample@limit
+\newdimen\sample@at
+\newdimen\sample@stop
+\newdimen\sample@width
+\newdimen\sample@height
+\newbox\sample@box
+\newcount\sample@count
+
+% \samplefont{command}{name}{file}{options}: a font of this computer. Exported projects do not have the file, and then
+% another computer may know the font by its name.
+\newcommand\samplefont[4]{%
+  \IfFileExists{#3}{\newfontfamily#1{#3}[#4]}{\IfFontExistsTF{#2}{\newfontfamily#1{#2}}{\newcommand#1{\rmfamily}}}}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Pages
+
+% \samplepage{style}{width}{height}{left}{right}{top}{bottom}{distance of the header}{distance of the footer}
+% Everything after it stands on pages of this size. A header that is higher than the margin moves the text down.
+\newcommand\samplepage[9]{%
+  \clearpage
+  \sample@paper{#2}{#3}{#4}{#5}%
+  \sample@measure{\csname sample@head@#1\endcsname}%
+  \sample@top\dimexpr#8+\sample@height\relax
+  \ifdim\sample@top<#6\relax\sample@top#6\relax\fi
+  \sample@measure{\csname sample@foot@#1\endcsname}%
+  \sample@limit\dimexpr#9+\sample@height\relax
+  \ifdim\sample@limit<#7\relax\sample@limit#7\relax\fi
+  \global\sample@top\sample@top
+  \global\topmargin\dimexpr\sample@top-1in\relax
+  \global\headheight\z@
+  \global\headsep\z@
+  \global\footskip\z@
+  \global\textheight\dimexpr#3-\sample@top-\sample@limit\relax
+  \global\@colht\textheight
+  \global\@colroom\textheight
+  \global\vsize\textheight
+  \xdef\sample@headedge{#8}%
+  \xdef\sample@footedge{#9}%
+  \samplerunning{#1}}
+\newcommand\sample@paper[4]{%
+  \global\paperwidth#1\relax
+  \global\paperheight#2\relax
+  \global\pdfpagewidth\paperwidth
+  \global\pdfpageheight\paperheight
+  \global\sample@left#3\relax
+  \global\hoffset\z@
+  \global\voffset\z@
+  \global\oddsidemargin\dimexpr#3-1in\relax
+  \global\evensidemargin\oddsidemargin
+  \global\textwidth\dimexpr#1-#3-#4\relax
+  \global\columnwidth\textwidth
+  \global\hsize\textwidth
+  \global\linewidth\textwidth
+  \global\headwidth\textwidth}
+\newcommand\sample@measure[1]{%
+  \setbox\sample@box\vtop{\sample@fresh\kern\z@#1\par\kern\z@}%
+  \sample@height\dimexpr\ht\sample@box+\dp\sample@box\relax}
+% The state in which every box of its own begins.
+\newcommand\sample@fresh{\@parboxrestore\frenchspacing\hsize\textwidth\linewidth\hsize\hfuzz\maxdimen\vfuzz\maxdimen\hbadness\@M\vbadness\@M}
+
+% \samplestyle{name}{header}{footer}{things that lie anywhere on the page}
+\newcommand\samplestyle[4]{%
+  \long\expandafter\gdef\csname sample@head@#1\endcsname{#2}%
+  \long\expandafter\gdef\csname sample@foot@#1\endcsname{#3}%
+  \long\expandafter\gdef\csname sample@over@#1\endcsname{#4}%
+  \expandafter\gdef\csname ps@sample#1\endcsname{%
+    \def\@oddhead{\sample@draw{#1}}\let\@evenhead\@oddhead\let\@oddfoot\@empty\let\@evenfoot\@empty}}
+\newcommand\samplerunning[1]{\pagestyle{sample#1}\global\let\sample@now\relax}
+\newcommand\samplethispage[1]{\thispagestyle{sample#1}}
+\newcommand\sample@draw[1]{%
+  \setbox\sample@box\hbox{%
+    \sample@fresh
+    \csname sample@over@#1\endcsname
+    \sampleover{\sample@left}{\sample@headedge}{\vtop{\kern\z@\csname sample@head@#1\endcsname\par}}%
+    \sample@measure{\csname sample@foot@#1\endcsname}%
+    \sampleover{\sample@left}{\dimexpr\paperheight-\sample@footedge-\sample@height\relax}{\box\sample@box}}%
+  \ht\sample@box\z@\dp\sample@box\z@\wd\sample@box\z@
+  \box\sample@box\hfil}
+% \sampleover{x}{y}{something that hangs down from where it is put}
+\newcommand\sampleover[3]{%
+  \hb@xt@\z@{\kern\dimexpr#1-\sample@left\relax\raise\dimexpr\sample@top-(#2)\relax\hbox{\vtop to\z@{\kern\z@\hbox{#3}\vss}}\hss}}
+% The lines around a page, each with its place, its size and its colour.
+\newcommand\samplerule[5]{\sampleover{#1}{#2}{\vtop{\kern\z@\hbox{\sample@color{#5}\vrule\@width#3\@height#4\@depth\z@}}}}
+\newcommand\sample@color[1]{\color[HTML]{#1}}
+
+% The numbers of pages. \samplecount{arabic}{1}: counted in this way, from this one on. Nothing goes on counting.
+\newcommand\samplecount[2]{%
+  \gdef\thepage{\csname @#1\endcsname\c@page}%
+  \if\relax\detokenize{#2}\relax\else\global\c@page#2\relax\fi}
+\newcommand\samplepages{\ifnum\@abspage@last=\maxdimen ?\else\@abspage@last\fi}
+
+% \samplefront{content}: a page of the file stays one page, even when its letters are a little higher here. Longer ones go
+% on on the next page.
+\newcommand\samplefront[1]{%
+  \begingroup
+  \setbox\sample@box\vbox{\sample@fresh\kern\z@#1\par}%
+  \sample@height\dimexpr\ht\sample@box+\dp\sample@box\relax
+  \ifdim\sample@height>1.06\textheight
+    % Not made a second time: a table of contents can only be read once.
+    \topskip\z@skip
+    \hrule\@height\z@
+    \nobreak
+    \unvbox\sample@box
+    \par
+    \penalty\@M
+  \else
+    \nointerlineskip
+    \vbox to\textheight{\csname sample@above\endcsname\unvbox\sample@box\vskip\z@ minus \maxdimen\csname sample@below\endcsname}%
+  \fi
+  \endgroup}
+\newcommand\sampleflow[1]{%
+  \begingroup
+  \frenchspacing
+  \hfuzz\maxdimen\vfuzz\maxdimen\hbadness\@M\vbadness\@M
+  \parskip\z@skip\parindent\z@\topskip\z@skip
+  \hrule\@height\z@
+  \nobreak
+  #1\par
+  \endgroup}
+\newcommand\samplemiddle{\def\sample@above{\vfil}\def\sample@below{\vfil}}
+\newcommand\samplelow{\def\sample@above{\vfil}}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Lines
+
+% \sampleline{align}{left}{right}{first}{above the letters}{below the letters}{text}: a paragraph whose lines are as high
+% as in Word, whatever stands in them. `align` is l, c, r or j.
+\newcommand\sampleline[7]{%
+  \par
+  \begingroup
+  \leftskip#2\relax
+  \rightskip#3\relax
+  \parindent#4\relax
+  \parfillskip\z@ plus 1fil
+  \csname sample@align@#1\endcsname
+  \def\sample@strut{\vrule\@width\z@\@height#5\@depth#6}%
+  \baselineskip\dimexpr#5+#6\relax
+  \lineskiplimit-\maxdimen
+  \lineskip\z@skip
+  \parskip\z@skip
+  \sample@at\dimexpr#2+#4\relax
+  \nointerlineskip
+  \indent\sample@strut
+  #7\unskip\nobreak\sample@strut\par
+  \endgroup}
+\newcommand\sample@align@l{\advance\rightskip\z@ plus 4em}
+\newcommand\sample@align@r{\advance\leftskip\z@ plus 1fil\parfillskip\z@skip}
+\newcommand\sample@align@c{\advance\leftskip\z@ plus 1fil\advance\rightskip\z@ plus 1fil\parfillskip\z@skip}
+\newcommand\sample@align@j{\let\sample@fill\hfil}
+\let\sample@fill\relax
+\newcommand\samplebreak{\unskip\nobreak\sample@fill\break\sample@strut}
+\newcommand\samplespace[1]{\par\nointerlineskip\vskip#1\relax}
+
+% \samplestart{text up to the first tab} \sampletab{text up to the next one} ... \sampletablast{the rest, which can go on on
+% the next line}. \samplestops holds where the text goes on, how it stands there and whether dots lead to it.
+\newcommand\samplestops[1]{\def\sample@stops{#1}}
+\newcommand\samplestart[1]{%
+  \setbox\sample@box\hbox{#1}%
+  \advance\sample@at\wd\sample@box
+  \ifdim\sample@at>\linewidth\unhbox\else\box\fi\sample@box}
+\newcommand\sample@next{%
+  \sample@stop\maxdimen
+  \expandafter\sample@search\sample@stops{}{}{}%
+  \ifdim\sample@stop=\maxdimen
+    \sample@stop36bp\relax
+    \loop\ifdim\sample@stop>\dimexpr\sample@at+0.5pt\relax\else\advance\sample@stop36bp\relax\repeat
+    \def\sample@how{l}\def\sample@dots{0}%
+  \fi}
+\newcommand\sample@search[3]{%
+  \if\relax\detokenize{#1}\relax\else
+    \ifdim\sample@stop=\maxdimen
+      \ifdim\dimexpr#1\relax>\dimexpr\sample@at+0.5pt\relax\sample@stop\dimexpr#1\relax\def\sample@how{#2}\def\sample@dots{#3}\fi
+    \fi
+    \expandafter\sample@search
+  \fi}
+\newcommand\sampletab[1]{\sample@next\sample@behind{#1}}
+\newcommand\sampletabto[4]{\sample@stop\dimexpr#1\relax\def\sample@how{#2}\def\sample@dots{#3}\sample@behind{#4}}
+\newcommand\sampletablast[1]{%
+  \sample@next
+  \if l\sample@how\sample@gap{\sample@stop}\sample@at\sample@stop#1\else\sample@behind{#1}\fi}
+\newcommand\sample@behind[1]{%
+  \setbox\sample@box\hbox{#1\unskip}%
+  \sample@width\sample@stop
+  \if r\sample@how\advance\sample@width-\wd\sample@box\fi
+  \if c\sample@how\advance\sample@width-.5\wd\sample@box\fi
+  \ifdim\sample@width<\sample@at\sample@width\sample@at\fi
+  \sample@gap{\sample@width}%
+  \sample@at\dimexpr\sample@width+\wd\sample@box\relax
+  \box\sample@box}
+\newcommand\sample@gap[1]{%
+  \unskip\nobreak\hbox to\dimexpr#1-\sample@at\relax{\if1\sample@dots\sampledots\else\hfil\fi}\nobreak}
+\newcommand\sampledots{\leaders\hbox{.}\hfill}
+
+% \sampleshade{colour}{lines}: behind paragraphs, over the whole width of the text.
+\newcommand\sampleshade[2]{%
+  \par\nointerlineskip
+  \setbox\sample@box\vbox{\hsize\linewidth\kern\z@#2\par\kern\z@}%
+  \hbox{\rlap{\sample@color{#1}\vrule\@width\linewidth\@height\ht\sample@box\@depth\dp\sample@box}\box\sample@box}}
+% \sampleedge{left}{right}{thickness}{colour}{style}: a line above or below a paragraph.
+\newcommand\sampleedge[5]{%
+  \par\nointerlineskip
+  \hbox{\kern#1\sample@width\dimexpr\linewidth-#1-#2\relax\sample@across{#5}{\sample@width}{#3}{#4}}%
+  \nointerlineskip}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Pictures and boxes
+
+\newcommand\samplepicture[3]{\includegraphics[width=#2,height=#3]{#1}}
+% \sampleframe{width}{height}{fill}{line}{content}: hangs down from where it is put.
+\newcommand\sampleframe[5]{%
+  \vtop to#2{\kern\z@
+    \if\relax\detokenize{#3}\relax\else\hbox to\z@{\sample@color{#3}\vtop{\kern\z@\hrule\@width#1\@height#2}\hss}\nointerlineskip\kern-#2\fi
+    \if\relax\detokenize{#4}\relax\else
+      \hbox to\z@{\sample@color{#4}\vtop{\kern\z@\hrule\@width#1\@height.75pt\kern\dimexpr#2-1.5pt\relax\hrule\@width#1\@height.75pt}\hss}\nointerlineskip\kern-#2
+      \hbox to#1{\sample@color{#4}\vtop{\kern\z@\hrule\@width.75pt\@height#2}\hfil\vtop{\kern\z@\hrule\@width.75pt\@height#2}}\nointerlineskip\kern-#2
+    \fi
+    \hbox to#1{\vtop{\hsize#1\linewidth\hsize\kern\z@#5\par}\hss}\vss}}
+% Beside the text, from the start of the paragraph below.
+\newcommand\samplebeside[3]{%
+  \par\nointerlineskip
+  \vbox to\z@{\kern#2\hbox to\z@{\kern#1#3\hss}\vss}\nobreak
+  \nointerlineskip}
+\newcommand\sampleblock[2]{\par\nointerlineskip\hbox{\kern#1#2}\nointerlineskip}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Tables
+
+% The cells of a table are boxes with numbers. Every one is as high as its content, every row as high as its highest cell,
+% and only then something is drawn. The registers lie far behind those that LaTeX uses itself.
+\newcommand\sample@cellbox[1]{\numexpr20000+#1\relax}
+\newcommand\sample@row[1]{\dimen\numexpr20000+#1\relax}
+% \samplecell{number}{room for text}{content}
+\newcommand\samplecell[3]{%
+  \setbox\sample@cellbox{#1}\vtop{\hsize#2\relax\linewidth\hsize\kern\z@#3\par\kern\z@}}
+% \sampleheight{row}{smallest height}{numbers of the cells that end in it}
+\newcommand\sampleheight[3]{%
+  \sample@row{#1}#2\relax
+  \@for\sample@one:=#3\do{\ifdim\dp\sample@cellbox{\sample@one}>\sample@row{#1}\sample@row{#1}\dp\sample@cellbox{\sample@one}\fi}}
+% \samplespan{number}{first row}{last row}: the last row grows when a cell needs more than its rows have.
+\newcommand\samplespan[3]{%
+  \sample@sum{#2}{#3}%
+  \ifdim\dp\sample@cellbox{#1}>\sample@height
+    \advance\sample@row{#3}\dimexpr\dp\sample@cellbox{#1}-\sample@height\relax
+  \fi}
+\newcommand\sample@sum[2]{%
+  \sample@height\z@
+  \sample@count#1\relax
+  \loop\advance\sample@height\sample@row{\sample@count}\ifnum\sample@count<#2\relax\advance\sample@count\@ne\repeat}
+% \samplerow{number}{distance from the left}{what is drawn in it}
+\newcommand\samplerow[3]{%
+  \par\nointerlineskip
+  \setbox\sample@box\hbox to\z@{\kern#2\edef\sample@now{#1}#3\hss}%
+  \ht\sample@box\sample@row{#1}\dp\sample@box\z@
+  \box\sample@box}
+% From here on, places are measured from the top left corner of the row that is drawn.
+\newcommand\sample@inrow[3]{%
+  \hb@xt@\z@{\kern#1\raise\dimexpr\sample@row{\sample@now}-(#2)\relax\hbox{\vtop to\z@{\kern\z@\hbox{#3}\vss}}\hss}}
+% \samplefill{x}{width}{first row}{last row}{colour}
+\newcommand\samplefill[5]{%
+  \sample@sum{#3}{#4}%
+  \sample@inrow{#1}{\z@}{\sample@color{#5}\vtop{\kern\z@\hrule\@width#2\@height\sample@height}}}
+% \sampleput{number}{x}{first row}{last row}{t, m or b}
+\newcommand\sampleput[5]{%
+  \sample@sum{#3}{#4}%
+  \sample@width\dimexpr\sample@height-\dp\sample@cellbox{#1}\relax
+  \if t#5\sample@width\z@\fi
+  \if m#5\sample@width.5\sample@width\fi
+  \sample@inrow{#2}{\sample@width}{\box\sample@cellbox{#1}}}
+% \samplelevel{x}{width}{first row}{last row}{t or b}{thickness}{colour}{style}
+\newcommand\samplelevel[8]{%
+  \sample@sum{#3}{#4}%
+  \if t#5\sample@height\z@\fi
+  \sample@inrow{#1}{\sample@height-.5\dimexpr#6\relax}{\vtop{\kern\z@\sample@across{#8}{\dimexpr#2\relax}{#6}{#7}}}}
+% \sampleupright{x}{first row}{last row}{thickness}{colour}{style}
+\newcommand\sampleupright[6]{%
+  \sample@sum{#2}{#3}%
+  \sample@inrow{\dimexpr#1-.5\dimexpr#4\relax\relax}{\z@}{\vtop{\kern\z@\sample@down{#6}{\sample@height}{#4}{#5}}}}
+% \sample@across{style}{length}{thickness}{colour} and the same from top to bottom
+\newcommand\sample@across[4]{\hbox{\sample@color{#4}\csname sample@across@#1\endcsname{\dimexpr#2\relax}{\dimexpr#3\relax}}}
+\newcommand\sample@across@solid[2]{\vrule\@width#1\@height#2\@depth\z@}
+\newcommand\sample@across@double[2]{%
+  \vtop{\kern\z@\hrule\@width#1\@height.34#2\kern.32#2\hrule\@width#1\@height.34#2}}
+\newcommand\sample@across@dashed[2]{\hbox to#1{\leaders\hbox to4pt{\vrule\@width2.6pt\@height#2\@depth\z@\hss}\hfil}}
+\newcommand\sample@across@dotted[2]{\hbox to#1{\leaders\hbox to2.4pt{\vrule\@width1pt\@height#2\@depth\z@\hss}\hfil}}
+\newcommand\sample@down[4]{\hbox{\sample@color{#4}\csname sample@down@#1\endcsname{\dimexpr#2\relax}{\dimexpr#3\relax}}}
+\newcommand\sample@down@solid[2]{\vtop{\kern\z@\hrule\@width#2\@height#1}}
+\newcommand\sample@down@double[2]{\sample@down@solid{#1}{.34#2}\kern.32#2\sample@down@solid{#1}{.34#2}}
+\newcommand\sample@down@dashed[2]{\vtop to#1{\kern\z@\leaders\vbox to4pt{\hrule\@width#2\@height2.6pt\vss}\vfil}}
+\newcommand\sample@down@dotted[2]{\vtop to#1{\kern\z@\leaders\vbox to2.4pt{\hrule\@width#2\@height1pt\vss}\vfil}}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Tables of contents
+
+% \sampleentry{level}{left}{first}{place of the text behind the number}{right}{above the letters}{below}{before}{after}
+% \sampleentryink{level}{dots 0 or 1}{number, with #1}{words, with #1}{page, with #1}
+\newcommand\sampleentry[9]{%
+  \@namedef{sample@entry@#1}{%
+    \leftskip#2\relax\parindent#3\relax\rightskip#5\relax
+    \sample@stop#4\relax
+    \def\sample@strut{\vrule\@width\z@\@height#6\@depth#7}%
+    \baselineskip\dimexpr#6+#7\relax
+    \def\sample@before{#8}\def\sample@after{#9}}}
+\newcommand\sampleentryink[5]{%
+  \@namedef{sample@entrydots@#1}{#2}%
+  \expandafter\def\csname sample@entrynumber@#1\endcsname##1{#3}%
+  \expandafter\def\csname sample@entrywords@#1\endcsname##1{#4}%
+  \expandafter\def\csname sample@entrypage@#1\endcsname##1{#5}}
+% {level}{words, with their number}{page}{where the link leads}
+\newcommand\sample@entry[4]{%
+  \ifnum#1>\c@tocdepth\else\ifcsname sample@entry@#1\endcsname
+    \par\begingroup
+    \csname sample@entry@#1\endcsname
+    \addvspace{\sample@before}%
+    \nointerlineskip
+    \lineskiplimit-\maxdimen\lineskip\z@skip\parskip\z@skip
+    % Long names break before the place of the page.
+    \advance\rightskip\@tocrmarg\parfillskip-\@tocrmarg
+    \sample@at\dimexpr\leftskip+\parindent\relax
+    \let\fukucite\@gobblethree
+    \def\sample@level{#1}%
+    \indent\sample@strut
+    \hyper@linkstart{link}{#4}\sample@parts#2\sample@end\hyper@linkend\nobreak
+    {\normalfont\if1\csname sample@entrydots@#1\endcsname\sampledots\else\hfill\fi}%
+    \nobreak\hskip.2em\relax\csname sample@entrypage@#1\endcsname{#3}\nobreak\sample@strut\par
+    \addvspace{\sample@after}%
+    \endgroup
+  \fi\fi}
+\newcommand\sample@parts{\@ifnextchar\numberline\sample@partswith{\sample@partswith\numberline{}}}
+\def\sample@partswith\numberline#1#2\sample@end{%
+  \if\relax\detokenize{#1}\relax\else
+    \setbox\sample@box\hbox{\csname sample@entrynumber@\sample@level\endcsname{#1}}%
+    \ifdim\dimexpr\sample@at+\wd\sample@box\relax<\sample@stop
+      \hbox to\dimexpr\sample@stop-\sample@at\relax{\box\sample@box\hfil}%
+    \else\box\sample@box\ \fi
+  \fi
+  \csname sample@entrywords@\sample@level\endcsname{\ignorespaces#2\unskip}}
+\newcommand\sampletoc[1]{%
+  \par
+  \begingroup
+  \hfuzz\maxdimen\hbadness\@M
+  \def\contentsline##1{\ifcsname sample@line@##1\endcsname\csname sample@line@##1\expandafter\endcsname\else\expandafter\@gobblethree\fi}%
+  \makeatletter
+  \@starttoc{#1}%
+  \endgroup}
+\@namedef{sample@line@section}{\sample@entry{1}}
+\@namedef{sample@line@subsection}{\sample@entry{2}}
+\@namedef{sample@line@subsubsection}{\sample@entry{3}}
+\@namedef{sample@line@paragraph}{\sample@entry{4}}
+\@namedef{sample@line@subparagraph}{\sample@entry{5}}
+\@namedef{sample@line@figure}{\sample@entry{1}}
+\@namedef{sample@line@table}{\sample@entry{1}}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Text
+
+\newdimen\sample@textabove
+\newdimen\sample@textbelow
+% \samplemain{name}{file}{options}: the letters of the text
+\newcommand\samplemain[3]{%
+  \IfFileExists{#2}{\setmainfont{#2}[#3]}{\IfFontExistsTF{#1}{\setmainfont{#1}}{}}}
+% \sampletext{size}{above the letters}{below}{between two paragraphs}{first}{left}{right}{l or j}
+\newcommand\sampletext[8]{%
+  \sample@textabove#2\relax
+  \sample@textbelow#3\relax
+  \edef\sample@whole{\the\dimexpr#2+#3\relax}%
+  \expandafter\changefontsizes\expandafter[\sample@whole]{#1}%
+  \setstretch{1}%
+  \parskip#4\relax
+  \parindent#5\relax
+  \leftskip#6\relax
+  \@rightskip#7\relax
+  \if l#8\advance\@rightskip\z@ plus 4em\relax\fi
+  \rightskip\@rightskip
+  \topskip\sample@textabove
+  % Accents may touch the line above, as they do in Word.
+  \normallineskiplimit-.35\dimexpr\sample@whole\relax
+  \lineskiplimit\normallineskiplimit
+  \frenchspacing}
+% The last line of a text is as high as all others, whatever letters stand in it.
+\newcommand\samplefull{%
+  \par
+  \ifdim\prevdepth>-\@m\p@\ifdim\prevdepth<\sample@textbelow
+    \kern\dimexpr\sample@textbelow-\prevdepth\relax
+    \prevdepth\sample@textbelow
+  \fi\fi}
+
+% \samplesmall{size}{words}: small letters as capitals of this size
+\ExplSyntaxOn
+\cs_new_protected:Npn \samplesmall #1#2
+  {
+    \text_map_inline:nn {#2}
+      {
+        \str_if_eq:eeTF { \text_uppercase:n {##1} } { \text_lowercase:n {##1} }
+          { ##1 }
+          {
+            \str_if_eq:eeTF { \text_lowercase:n {##1} } { \exp_not:n {##1} }
+              { { \fontsize {#1} {#1} \selectfont \text_uppercase:n {##1} } }
+              { ##1 }
+          }
+      }
+  }
+\ExplSyntaxOff
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Headings
+
+\newdimen\sample@given
+\newdimen\sample@owed
+\newif\ifsample@appendix
+\NewMarkClass{sample-1}\NewMarkClass{sample-2}\NewMarkClass{sample-3}\NewMarkClass{sample-4}\NewMarkClass{sample-5}
+% \sampletitle{level}{name}{counted 0 or 1}{before}{after}{lines that have to follow on the same page}
+\newcommand\sampletitle[6]{%
+  \@namedef{sample@counted@#1}{#3}%
+  \@namedef{sample@before@#1}{#4}%
+  \@namedef{sample@after@#1}{#5}%
+  \@namedef{#2break}{\Needspace{#6\baselineskip}}%
+  \@namedef{#2}{\sample@heading{#1}{#2}}}
+% \sampletitleink{level}{with a number, which is \samplenumber}{without}: #1 are the words
+\newcommand\sampletitleink[3]{%
+  \long\expandafter\def\csname sample@title@#1\endcsname##1{#2}%
+  \long\expandafter\def\csname sample@plain@#1\endcsname##1{#3}}
+% \samplenumbering{name}{number}{before it}{behind it}
+\newcommand\samplenumbering[4]{%
+  \@namedef{the#1}{#2}%
+  \@namedef{sample@label@#1}{#3#2#4}}
+% Appendices have letters, whatever the chapters have.
+\newcommand\samplechapter[1]{\ifsample@appendix\Alph{section}\else#1{section}\fi}
+\newcommand\samplechapterword[1]{\ifsample@appendix\appendixname\space\else#1\fi}
+\renewcommand\appendix{\par\setcounter{section}{0}\setcounter{subsection}{0}\global\sample@appendixtrue}
+\newcommand\sampleheading[1]{\FirstMark{sample-#1}}
+
+\newcommand\sample@heading[2]{%
+  \if@noskipsec\leavevmode\fi
+  \par
+  \@ifstar{\sample@unnumbered{#1}{#2}}{\@dblarg{\sample@numbered{#1}{#2}}}}
+\long\def\sample@numbered#1#2[#3]#4{%
+  \sample@opens{#1}{#2}%
+  \if1\csname sample@counted@#1\endcsname
+    \fuku@kept{\refstepcounter{#2}}%
+    \sample@named{#3}%
+    \protected@edef\samplenumber{\csname sample@label@#2\endcsname}%
+    \sample@draw@title{title}{#1}{#3}{#4}%
+    \addcontentsline{toc}{#2}{\protect\numberline{\samplenumber}#3}%
+  \else
+    \fuku@kept{\stepcounter{#2}\phantomsection}%
+    \sample@named{#3}%
+    \def\@currentlabel{“\@currentlabelname”}%
+    \sample@draw@title{plain}{#1}{#3}{#4}%
+    \addcontentsline{toc}{#2}{#3}%
+  \fi
+  \sample@closes{#1}}
+\long\def\sample@unnumbered#1#2#3{%
+  \sample@opens{#1}{#2}%
+  \fuku@kept{\phantomsection}%
+  \sample@named{#3}%
+  \def\@currentlabel{“\@currentlabelname”}%
+  \sample@draw@title{plain}{#1}{#3}{#3}%
+  \sample@closes{#1}}
+\newcommand\sample@named[1]{\NR@gettitle{#1}}
+\newcommand\sample@draw@title[4]{%
+  \begingroup
+  \everypar{}%
+  \interlinepenalty\@M
+  \def\sampleanchor{\InsertMark{sample-#2}{#3}\fuku@place}%
+  \csname sample@#1@#2\endcsname{#4}%
+  \endgroup}
+\newcommand\sample@opens[2]{%
+  \if@nobreak
+    \sample@height\csname sample@before@#1\endcsname\relax
+    \ifdim\sample@height<\sample@owed\sample@height\sample@owed\fi
+    \nobreak\vskip\dimexpr\sample@height-\sample@given\relax
+  \else
+    \samplefull
+    \csname#2break\endcsname
+    \addvspace{\csname sample@before@#1\endcsname}%
+  \fi}
+\newcommand\sample@closes[1]{%
+  \global\sample@owed\csname sample@after@#1\endcsname\relax
+  \global\sample@given\dimexpr\sample@owed-\parskip\relax
+  \nobreak
+  \vskip\sample@given
+  \prevdepth\sample@textbelow
+  \@afterindenttrue
+  \@afterheading}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Lists
+
+% A sign that the letters of the text may not have.
+\newcommand\samplesquare{\raisebox{.18ex}{\rule{.9ex}{.9ex}}}
+% For numbers such as 01.
+\newcommand\sampletwodigits[1]{\two@digits{\value{#1}}}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Names of pictures and tables
+
+% \samplecaption{font}{align}{left}{right}{above the letters}{below}{before}{after}
+\newcommand\samplecaption[8]{%
+  \def\sample@captionink{#1}%
+  \def\sample@captionalign{#2}%
+  \def\sample@captionline{\sampleline{#2}{#3}{#4}{\z@}{#5}{#6}}%
+  \edef\sample@captionwhole{\the\dimexpr#5+#6\relax}%
+  \def\sample@captionbefore{#7}\def\sample@captionafter{#8}%
+  \DeclareCaptionFont{sample}{#1\baselineskip\sample@captionwhole\relax}%
+  \captionsetup{font=sample,labelfont=sample,textfont=sample,margin={#3,#4},oneside,singlelinecheck=false,skip=#7}%
+  \intextsep#8\relax
+  \if c#2\captionsetup{justification=centering}\else\if r#2\captionsetup{justification=raggedleft}\else
+    \if j#2\captionsetup{justification=justified}\else\captionsetup{justification=raggedright}\fi\fi\fi}
+% \samplenaming{table}{word}{sign after the number}{sign after the number of the chapter, if it counts by chapters}
+\newcommand\samplenaming[4]{%
+  \@namedef{#1name}{#2}%
+  \@namedef{#1autorefname}{#2}%
+  \@namedef{sample@sign@#1}{#3}%
+  \DeclareCaptionLabelSeparator{sample#1}{#3}%
+  \captionsetup[#1]{labelsep=sample#1}%
+  \if\relax\detokenize{#4}\relax\else
+    \counterwithin*{#1}{section}%
+    \@namedef{the#1}{\samplechapter{\arabic}#4\arabic{#1}}%
+    \@namedef{theH#1}{\theHsection.\arabic{#1}}%
+  \fi}
+
+% ---------------------------------------------------------------------------------------------------------------------
+% Tables of the content
+
+% \sampletable{wider than the text}{from the left}{letters of a cell}{above them}{below them}{beside them}
+\newcommand\sampletable[6]{%
+  \def\sample@wider{#1}\def\sample@tableleft{#2}\def\sample@cellink{#3}%
+  \def\sample@cellabove{#4}\def\sample@cellbelow{#5}\def\sample@cellpad{#6}}
+% \sampletableplaces{above the table}{below it}
+\newcommand\sampletableplaces[2]{\def\sample@tableabove{#1}\def\sample@tablebelow{#2}}
+% \sampletablelines{colour}{between columns}{at the sides}{between rows}{above}{below the head}{below the table}: how thick
+% they are. Nothing means that there is no line.
+\newcommand\sampletablelines[7]{%
+  \def\sample@linecolor{#1}\def\sample@linecolumns{#2}\def\sample@linesides{#3}\def\sample@linerows{#4}%
+  \def\sample@lineabove{#5}\def\sample@linehead{#6}\def\sample@linebelow{#7}}
+\newcommand\sample@ifline[3]{\expandafter\if\expandafter\relax\detokenize\expandafter{#1}\relax#3\else#2\fi}
+% \sampletablehead{l, c or r}{letters}{above them}{below them}{colour behind them}
+\newcommand\sampletablehead[5]{%
+  \def\sample@headrow{\sample@ifline{#5}{\fuku@head{#3}{\sample@lineabove}{\sample@linesides}{\sample@linecolumns}\rowcolor[HTML]{#5}}{}}%
+  \newcommand\samplecolumn[1]{\sample@aligned{#1}{#2}{#3}{#4}{##1}}}
+% The same for the row with the name of the table, for files that have one.
+\newcommand\sampletablename[5]{%
+  \def\sample@namerow{\sample@ifline{#5}{\fuku@head{#3}{\sample@lineabove}{\sample@linesides}{}\rowcolor[HTML]{#5}}{}}%
+  \newcommand\samplename[1]{\sample@aligned{#1}{#2}{#3}{#4}{##1}}}
+\def\sampletablecells#1{%
+  \newcolumntype{W}[1]{>{\sample@cell}#1{\dimexpr##1\linewidth-2\tabcolsep-1.2\arrayrulewidth\relax}}%
+  \renewcommand\tabularxcolumn[1]{>{\sample@cell}#1{##1}}}
+\newcommand\sample@cell{\lineskiplimit\normallineskiplimit\RaggedRight\arraybackslash}
+% {l, c or r}{letters}{above}{below}{words}: the whole content of a cell
+\newcommand\sample@aligned[5]{%
+  \if c#1\leftskip\@flushglue\rightskip\@flushglue\parfillskip\z@skip\fi
+  \if r#1\leftskip\@flushglue\rightskip\z@skip\parfillskip\z@skip\fi
+  #2\leavevmode\vrule\@width\z@\@height#3\relax#5\unskip\nobreak\vrule\@width\z@\@height\z@\@depth#4\relax}
+% What the first column has more than the others.
+\newcommand\samplefirstcolumn[1]{\def\sample@firstcolumn{#1}}
+\ExplSyntaxOn
+\seq_new:N \l_sample_names_seq
+% The names of the columns, each as the argument of \samplecolumn.
+\newcommand \sample@names
+  {
+    \seq_clear:N \l_sample_names_seq
+    \seq_map_inline:Nn \l_fuku_names_seq
+      { \seq_put_right:Nn \l_sample_names_seq { \samplecolumn {##1} } }
+    \tl_set:Nx \sample@columns@names { \seq_use:Nn \l_sample_names_seq { & } }
+  }
+\tl_new:N \l_sample_kinds_tl
+\bool_new:N \l_sample_begun_bool
+% Columns such as W{.12}|X, with lines between them where the sample has some.
+\newcommand \sample@columns [1]
+  {
+    \tl_set:Nn \l_sample_kinds_tl {#1}
+    \tl_remove_all:Nn \l_sample_kinds_tl { | }
+    \sample@ifline \sample@linecolumns
+      {
+        \tl_if_in:NnTF \l_sample_kinds_tl { * }
+          { \tl_set:Nn \l_sample_kinds_tl {#1} }
+          { \sample_part: }
+      }
+      { }
+    \tl_set_eq:NN \sample@columns@kinds \l_sample_kinds_tl
+  }
+\cs_new_protected:Npn \sample_part:
+  {
+    \tl_clear:N \sample@columns@kinds
+    \bool_set_true:N \l_sample_begun_bool
+    \tl_map_inline:Nn \l_sample_kinds_tl
+      {
+        \tl_if_in:nnTF { WXYlcrpmb> } {##1}
+          {
+            % What stands before a column belongs to it.
+            \bool_if:NF \l_sample_begun_bool { \tl_put_right:Nn \sample@columns@kinds { | } }
+            \tl_put_right:Nn \sample@columns@kinds {##1}
+            \str_if_eq:nnTF {##1} { > } { \bool_set_true:N \l_sample_begun_bool } { \bool_set_false:N \l_sample_begun_bool }
+          }
+          {
+            \tl_if_in:nnTF { <@! } {##1}
+              { \tl_put_right:Nn \sample@columns@kinds {##1} }
+              { \tl_put_right:Nn \sample@columns@kinds { {##1} } }
+          }
+      }
+    \tl_set_eq:NN \l_sample_kinds_tl \sample@columns@kinds
+  }
+\ExplSyntaxOff
+% \sampletablenamed{row, above or below}: where the names of tables stand
+\newcommand\sampletablenamed[1]{\expandafter\let\expandafter\sample@named@table\csname sample@named@#1\endcsname}
+\newcommand\sample@named@row[1]{%
+  \fuku@kept{\refstepcounter{table}}%
+  \sample@named{#1}%
+  \protected@edef\@currentlabel{“\@currentlabelname”}%
+  \fuku@labelled
+  \edef\sample@allcolumns{\noexpand\multicolumn{\fuku@columns}{\sample@side c\sample@side}}%
+  \def\sample@first{%
+    \sample@line\sample@lineabove\sample@namerow
+    \sample@allcolumns{%
+      \fuku@across{\dimexpr\sample@tablewidth-2\tabcolsep-2\arrayrulewidth\relax}{\fuku@place\samplename{#1}}}%
+    \tabularnewline\fuku@headend}}
+\newcommand\sample@counted@name[1]{%
+  \fuku@numbered
+  \addcontentsline{lot}{table}{\protect\numberline{\thetable}#1}%
+  \def\sample@namedrow{%
+    \multicolumn{\fuku@columns}{@{}c@{}}{\fuku@across{\sample@tablewidth}{%
+      \leavevmode\fuku@place
+      \vtop{\hsize\linewidth\everypar{}%
+        \sample@captionline{\sample@captionink\tablename~\thetable\sample@sign@table#1}%
+        \samplespace{\sample@captionafter}}}}%
+    \tabularnewline*}}
+\newcommand\sample@named@above[1]{\sample@counted@name{#1}\let\sample@first\sample@namedrow}
+\newcommand\sample@named@below[1]{\sample@counted@name{#1}\let\sample@last\sample@namedrow\LTpost\z@}
+% A table is set as an ordinary one first, to see how wide its columns are.
+\newcommand\sample@line[1]{%
+  \sample@ifline#1{%
+    \noalign{\global\arrayrulewidth#1}%
+    \ifx\hline\sample@bodyline\expandafter\sample@hline\else\expandafter\hline\fi
+    \noalign{\global\arrayrulewidth\sample@linewidth}}{}}
+% The line that a document has after its rows. The one below the table is that of the sample.
+\AtBeginDocument{\let\sample@hline\LT@hline}
+\newcommand\sample@bodyline{\noalign{\ifnum0=`}\fi\futurelet\sample@next\sample@decide}
+\newcommand\sample@decide{%
+  \ifx\sample@next\endlongtable\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  {\ifnum0=`{\fi}}%
+  {\ifnum0=`{\fi}\sample@line\sample@linerows}}
+% \samplecelllists{further in}{sign of a bullet}{number}
+\newcommand\samplecelllists[3]{%
+  \def\sample@celllists{%
+    \setlist[itemize,1]{nosep,label={#2},leftmargin=#1,labelwidth=#1,labelsep=\z@,itemindent=\z@,align=left,before=\fuku@liststart,after=\fuku@listend}%
+    \setlist[itemize,2]{nosep,leftmargin=#1,labelwidth=#1,labelsep=\z@,itemindent=\z@,align=left,before={},after={}}%
+    \setlist[enumerate,1]{nosep,label={#3},leftmargin=1.4\dimexpr#1\relax,labelwidth=1.4\dimexpr#1\relax,labelsep=\z@,itemindent=\z@,align=left,before=\fuku@liststart,after=\fuku@listend}%
+    \setlist[enumerate,2]{nosep,leftmargin=1.4\dimexpr#1\relax,labelwidth=1.4\dimexpr#1\relax,labelsep=\z@,itemindent=\z@,align=left,before={},after={}}}}
+\newcommand\sample@head{%
+  \sample@line\sample@lineabove\sample@headrow
+  \sample@columns@names\tabularnewline\fuku@headend\sample@line\sample@linehead}
+\renewenvironment{datatable}[3][]{%
+  \samplefull
+  \LTpre\sample@tableabove\relax
+  % Below a heading. What it leaves is made for a paragraph.
+  \if@nobreak\LTpre\dimexpr\parskip+\ifdim\sample@owed<4bp 4bp-\sample@owed\else\z@\fi\relax\fi
+  \LTpost\sample@tablebelow\relax
+  \LTleft\sample@tableleft\relax
+  \LTright\fill
+  \tabcolsep\sample@cellpad\relax
+  \edef\sample@linewidth{\sample@ifline\sample@linecolumns\sample@linecolumns{\sample@ifline\sample@linesides\sample@linesides{0.5pt}}}%
+  \arrayrulewidth\sample@linewidth\relax
+  \arrayrulecolor[HTML]{\sample@linecolor}%
+  \edef\sample@tablewidth{\the\dimexpr\linewidth+\sample@wider\relax}%
+  \sample@cellink
+  \setbox\strutbox\hbox{\vrule\@width\z@\@height\sample@cellabove\@depth\sample@cellbelow}%
+  % Only lines of text may touch each other, and rows may not.
+  \lineskiplimit\z@
+  \def\arraystretch{1}%
+  \sample@celllists
+  \fuku@table
+  \fuku@split{#3}%
+  \edef\sample@side{\sample@ifline\sample@linesides|{}}%
+  \sample@names
+  \sample@columns{#2}%
+  \let\sample@first\@empty
+  \let\sample@last\@empty
+  \if\relax\detokenize{#1}\relax\else\sample@named@table{#1}\fi
+  \let\LT@hline\sample@bodyline
+  \edef\sample@begin{\noexpand\xltabular{\sample@tablewidth}{\sample@side\unexpanded{>{\sample@firstcolumn}}\unexpanded\expandafter{\sample@columns@kinds}\sample@side}}%
+  \sample@begin
+  \sample@first\sample@head\endfirsthead
+  \sample@head\endhead
+  \sample@line\sample@linebelow\sample@last\endlastfoot}{\endxltabular}
+\renewcommand\fuku@below{\ifvmode\prevdepth\sample@textbelow\fi}
+
+\input{look.tex}

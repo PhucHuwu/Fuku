@@ -398,6 +398,7 @@ const SCRIPTS = [
     ["check_document", { name: "Quy trình.pdf" }],
     "Đã viết **Quy trình.pdf**.",
   ],
+  ["theo mẫu của Mẫu SRS.docx", ["follow_sample", { document: "Quy trình.pdf", sample: "Mẫu SRS.docx" }], "Quy trình.pdf giờ trông giống **Mẫu SRS.docx**."],
   [
     "Viết hướng dẫn",
     ["show_plan", { steps: [step("Hỏi người đọc", "doing"), step("Xem ảnh", "todo"), step("Viết", "todo")] }],

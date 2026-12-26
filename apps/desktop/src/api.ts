@@ -216,6 +216,8 @@ export type ShownFront = {
   /** Width and height of the words on every page that has them. */
   behind: { text: string; sizes: ([number, number] | null)[] } | null;
   pictures: Record<string, string>;
+  /** The whole file in Base64, when it is a PDF in the look of Fuku. */
+  pdf: string | null;
   /** Those of an Excel file, which has no pages. */
   sheets: ShownSheet[];
 };
@@ -241,6 +243,8 @@ export type WordText = {
   underline: boolean;
   strike: boolean;
   caps: boolean;
+  /** Small letters are written as capitals of their height. */
+  smallCaps: boolean;
   spot: WordSpot | null;
 };
 /** A picture, a box with text, or several of them. */
@@ -253,6 +257,8 @@ export type WordThing = {
   picture: string | null;
   fill: string | null;
   line: string | null;
+  /** Between the edge and the text: to the left, and above. */
+  inset: [number, number];
   blocks: WordBlock[];
   inside: WordThing[];
 };
@@ -269,6 +275,8 @@ export type WordLine = {
   /** Times the height of the letters, or in points if it is fixed. */
   leading: number;
   fixed: boolean;
+  /** Whether higher letters still get more than that. */
+  least: boolean;
   left: number;
   right: number;
   first: number;
@@ -315,8 +323,8 @@ export type Reading = { lines: boolean; passages: { text: string; level: number;
 /** `origin` is about this version, and missing when nobody knows. */
 export type Document = { name: string; text: string; version: number; latest: number; standing: Standing | null; origin: Origin | null };
 
-/** `pdf` is in Base64, and missing when there are problems. */
-export type Preview = { pdf: string | null; sources: string[]; problems: string[] };
+/** `pdf` is in Base64, and missing when there are problems. `notices` are about its look. */
+export type Preview = { pdf: string | null; sources: string[]; problems: string[]; notices: string[] };
 
 export type Role = "ba" | "tester" | "common";
 
@@ -600,7 +608,11 @@ export const api = {
       slides: deck.slides.map((slide) => ({ ...slide, remarks: slide.remarks.map(core) })),
     })),
   previewDocument: (folder: string, name: string, version: number | null) =>
-    invoke<Preview>("preview_document", { folder, name, version }).then((found) => ({ ...found, problems: found.problems.map(core) })),
+    invoke<Preview>("preview_document", { folder, name, version }).then((found) => ({
+      ...found,
+      problems: found.problems.map(core),
+      notices: found.notices.map(core),
+    })),
   restoreDocument: (folder: string, name: string, version: number) => invoke<void>("restore_document", { folder, name, version }),
   deleteDocument: (folder: string, name: string) => invoke<string>("delete_document", { folder, name }),
   saveDocument: (folder: string, name: string, version: number, text: string) => invoke<void>("save_document", { folder, name, version, text }),

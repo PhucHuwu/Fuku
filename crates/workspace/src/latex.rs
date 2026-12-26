@@ -11,12 +11,19 @@ use std::{
 };
 
 use fuku_diagram::Diagram;
-use fuku_latex::{Latex, Outside, Pdf, Problem, STYLE, Source, escape, main_file, prepare};
+use fuku_latex::{
+    Behind, Latex, Outside, Pdf, Problem, Sample, Source, escape, main_file, prepare, style_files,
+};
 use regex::Regex;
 
 use crate::{
-    Citation, Files, Result, checks::Line, documents::CITATION, files::whereabouts,
-    markdown::Drawing, packed::packed,
+    Citation, Files, Result,
+    checks::Line,
+    comments::{tokens, written},
+    documents::CITATION,
+    files::whereabouts,
+    markdown::Drawing,
+    packed::packed,
 };
 
 /// What the agent has to know before it writes such a document.
@@ -33,6 +40,22 @@ pub struct Prepared {
     end: String,
     /// Paths of the cited files. The first one is number 1 in the document.
     pub sources: Vec<String>,
+}
+
+impl Prepared {
+    /// Gives it the look of a file.
+    pub fn wear(&mut self, sample: &Arc<Sample>) {
+        self.source.sample = Some(Arc::clone(sample));
+    }
+
+    /// Puts words behind the text of every page. `size` is their width and height, and `later` leaves out the first page.
+    pub fn put_behind(&mut self, words: &str, size: (f32, f32), later: bool) {
+        self.source.behind = Some(Behind {
+            words: words.into(),
+            size,
+            later,
+        });
+    }
 }
 
 struct Links<'a> {
@@ -108,14 +131,8 @@ pub fn archive(prepared: &Prepared) -> Result<Vec<u8>> {
     let mut files: Vec<(&str, &[u8])> = vec![
         ("main.tex", main.as_bytes()),
         ("document.tex", source.text.as_bytes()),
-        ("fuku.sty", STYLE.as_bytes()),
     ];
-    files.extend(
-        source
-            .files
-            .iter()
-            .map(|file| (&file.name[..], &file.data[..])),
-    );
+    files.extend(style_files(source));
     packed(&files).map_err(|error| format!("Không tạo được file nén: {error}"))
 }
 
@@ -144,10 +161,10 @@ impl Printer {
 
     pub fn print(&self, Prepared { source, end, .. }: &Prepared) -> Made {
         let mut hasher = DefaultHasher::new();
-        (STYLE, &source.text, &source.setup, end).hash(&mut hasher);
-        for file in &source.files {
-            (&file.name, &file.data).hash(&mut hasher);
-        }
+        (main_file(source, end), &source.text).hash(&mut hasher);
+        style_files(source).hash(&mut hasher);
+        let fonts = source.sample.iter().flat_map(|sample| &sample.fonts);
+        fonts.for_each(|font| font.name.hash(&mut hasher));
         let key = hasher.finish();
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(known) = made.get(&key) {
@@ -203,7 +220,7 @@ pub fn tidy(text: &str) -> String {
 }
 
 /// Content that is no text, or that is shown as it is.
-const HIDDEN: [&str; 7] = [
+pub(crate) const HIDDEN: [&str; 7] = [
     "code",
     "verbatim",
     "lstlisting",
@@ -280,7 +297,7 @@ pub fn lines(text: &str) -> Vec<Line> {
     found
 }
 
-fn first_table(text: &str) -> Option<(usize, &'static str)> {
+pub(crate) fn first_table(text: &str) -> Option<(usize, &'static str)> {
     let places = TABLES
         .iter()
         .filter_map(|name| Some((text.find(&format!("\\begin{{{name}}}"))?, *name)));
@@ -288,7 +305,7 @@ fn first_table(text: &str) -> Option<(usize, &'static str)> {
 }
 
 /// Where the environment ends, with others of the same name inside.
-fn end_of(text: &str, name: &str) -> usize {
+pub(crate) fn end_of(text: &str, name: &str) -> usize {
     let (begin, end) = (format!("\\begin{{{name}}}"), format!("\\end{{{name}}}"));
     let (mut at, mut depth) = (0, 1);
     while let Some(next) = text[at..].find(&end) {
@@ -303,7 +320,7 @@ fn end_of(text: &str, name: &str) -> usize {
 }
 
 /// Splits at the braces, brackets and environments that lie on the same level.
-fn level(text: &str, mut found: impl FnMut(usize, &str)) {
+pub(crate) fn level(text: &str, mut found: impl FnMut(usize, &str)) {
     let (mut depth, mut at) = (0_i32, 0);
     while let Some(char) = text[at..].chars().next() {
         let rest = &text[at..];
@@ -326,19 +343,28 @@ fn level(text: &str, mut found: impl FnMut(usize, &str)) {
     }
 }
 
-/// The rows below the header, with `|` between the cells.
+/// The names of the columns and the rows below them, with `|` between the cells.
 fn rows(text: &str, name: &str) -> (String, Vec<String>) {
-    let mut text = text;
     // Position, width and columns.
     let groups = match name {
-        "tabularx" | "tabular*" | "xltabular" | "datatable" => 2,
+        "tabularx" | "tabular*" | "xltabular" => 2,
         _ => 1,
     };
-    text = after_option(text);
+    let mut text = after_option(text);
     for _ in 0..groups {
         text = group(text).map_or(text, |(_, rest)| rest);
     }
-    let mut header = name != "datatable";
+    if name == "datatable" {
+        let (names, rest) = group(text).unwrap_or(("", text));
+        let mut names = split(names);
+        let head = if names.is_empty() {
+            String::new()
+        } else {
+            names.remove(0)
+        };
+        return (head, split(rest));
+    }
+    let mut header = true;
     // Rows that are repeated on every page.
     for mark in ["\\endfirsthead", "\\endhead", "\\endfoot", "\\endlastfoot"] {
         if let Some(end) = text.rfind(mark) {
@@ -346,6 +372,17 @@ fn rows(text: &str, name: &str) -> (String, Vec<String>) {
             header = false;
         }
     }
+    let mut rows = split(text);
+    let head = if header && !rows.is_empty() {
+        rows.remove(0)
+    } else {
+        String::new()
+    };
+    (head, rows)
+}
+
+/// The rows that are not empty.
+fn split(text: &str) -> Vec<String> {
     let mut ends = Vec::new();
     level(text, |at, rest| {
         if rest.starts_with("\\\\") || rest.starts_with("\\tabularnewline") {
@@ -367,12 +404,38 @@ fn rows(text: &str, name: &str) -> (String, Vec<String>) {
             }
         }
     }
-    let head = if header && !rows.is_empty() {
-        rows.remove(0)
-    } else {
-        String::new()
-    };
-    (head, rows)
+    rows
+}
+
+/// The same content in Markdown, as far as it matters for how pages are filled.
+pub fn rough(text: &str) -> String {
+    let mut rough = String::new();
+    let mut last = Line::default();
+    for line in lines(text) {
+        let words = |text: &str| written(&tokens(text), false);
+        // What belongs together stands on lines without a gap.
+        let joined = (line.item && last.item) || (line.table.is_some() && line.table == last.table);
+        if !joined {
+            rough.push('\n');
+            if line.table.is_some() {
+                let columns = line.text.matches(" | ").count() + 1;
+                let head = match &line.head[..] {
+                    "" => " | ".repeat(columns - 1),
+                    head => words(head),
+                };
+                let _ = writeln!(rough, "| {head} |\n|{}", "---|".repeat(columns));
+            }
+        }
+        let words = words(&line.text);
+        let _ = match line.level {
+            0 if line.table.is_some() => writeln!(rough, "| {words} |"),
+            0 if line.item => writeln!(rough, "- {words}"),
+            0 => writeln!(rough, "{words}"),
+            level => writeln!(rough, "{} {words}", "#".repeat(level + 1)),
+        };
+        last = line;
+    }
+    rough
 }
 
 /// How far down a heading stands.
@@ -430,7 +493,7 @@ fn paragraphs(text: &str, found: &mut Vec<Line>) {
 }
 
 /// What stands between the braces at the start, and what follows them.
-fn group(text: &str) -> Option<(&str, &str)> {
+pub(crate) fn group(text: &str) -> Option<(&str, &str)> {
     let inner = text.trim_start().strip_prefix('{')?;
     let (mut depth, mut escaped) = (1, false);
     for (index, char) in inner.char_indices() {
@@ -451,7 +514,7 @@ fn group(text: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn after_option(text: &str) -> &str {
+pub(crate) fn after_option(text: &str) -> &str {
     let inner = text.trim_start().strip_prefix('[');
     let end = inner.and_then(|inner| Some(&inner[inner.find(']')? + 1..]));
     end.unwrap_or(text)
@@ -500,8 +563,13 @@ pub(crate) fn plain(text: &str) -> String {
         if hidden > 0 || ["item", "caption", "makecell"].contains(&name) {
             rest = after_option(rest);
         }
+        // Such as where a figure may stand. Only a callout has a title there.
+        let placed = name == "begin" && group(rest).is_some_and(|(what, _)| what != "callout");
         for _ in 0..hidden {
             rest = group(rest).map_or(rest, |(_, after)| after);
+        }
+        if placed {
+            rest = after_option(rest);
         }
         words.push_str(match name {
             "ge" | "geq" => "≥",
@@ -593,6 +661,15 @@ mod tests {
         ] {
             assert!(read(text, &files).is_err(), "{text}");
         }
+    }
+
+    #[test]
+    fn a_rough_copy_fills_pages_in_the_same_way() {
+        let text = "\\section{Vai trò}\nBa * vai trò.\n\n\\begin{itemize}\\item Một \\item Hai\\end{itemize}\n\\begin{datatable}{X|X}{Mã & Tên}\nA & Khách \\\\\\hline\nB & Thủ thư \\\\\\hline\n\\end{datatable}\n\\subsection{Cuối}\n\\begin{figure}[H]\\centering\\caption{Hình}\\end{figure}\n";
+        assert_eq!(
+            rough(text),
+            "\n## Vai trò\n\nBa \\* vai trò.\n\n- Một\n- Hai\n\n| Mã | Tên |\n|---|---|\n| A | Khách |\n| B | Thủ thư |\n\n### Cuối\n\nHình\n"
+        );
     }
 
     #[test]

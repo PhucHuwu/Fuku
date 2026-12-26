@@ -98,15 +98,14 @@
 \renewcommand\subsectionmark[1]{}
 
 % \cover{title={...}, kind={...}, project={...}, organisation={...}, version={...}, date={...}, author={...}}
-\pgfkeys{/fuku/cover/.cd,
-  title/.store in=\fuku@cover@title, kind/.store in=\fuku@cover@kind, project/.store in=\fuku@cover@project,
-  organisation/.store in=\fuku@cover@organisation, version/.store in=\fuku@cover@version,
-  date/.store in=\fuku@cover@date, author/.store in=\fuku@cover@author}
+\newcommand\fuku@cover@keys{title,kind,project,organisation,customer,projectcode,code,version,date,status,author,reviewer,approver}
+\newcommand\fuku@cover@key[1]{\pgfkeys{/fuku/cover/#1/.code={\csdef{fuku@cover@#1}{##1}}}}
+\expandafter\forcsvlist\expandafter\fuku@cover@key\expandafter{\fuku@cover@keys}
+\newcommand\fuku@cover@clear[1]{\cslet{fuku@cover@#1}{\@empty}}
 \newcommand\fuku@fact[2]{\ifdefvoid{#2}{}{\textbf{#1} & #2 \\[3pt]}}
 \newcommand\cover[1]{%
   \begingroup
-  \let\fuku@cover@title\@empty\let\fuku@cover@kind\@empty\let\fuku@cover@project\@empty\let\fuku@cover@organisation\@empty
-  \let\fuku@cover@version\@empty\let\fuku@cover@date\@empty\let\fuku@cover@author\@empty
+  \expandafter\forcsvlist\expandafter\fuku@cover@clear\expandafter{\fuku@cover@keys}%
   \pgfqkeys{/fuku/cover}{#1}%
   \global\let\fuku@title\fuku@cover@title
   \hypersetup{pdftitle={\fuku@cover@title},pdfauthor={\fuku@cover@author}}%
@@ -119,15 +118,21 @@
     \vspace{14pt}{\color{accent}\rule{42mm}{1.2pt}\par}\vspace{18pt}
     {\large\begin{tabular}{@{}r@{\hspace{1.2em}}l@{}}
       \fuku@fact{Dự án}{\fuku@cover@project}%
+      \fuku@fact{Mã dự án}{\fuku@cover@projectcode}%
+      \fuku@fact{Khách hàng}{\fuku@cover@customer}%
+      \fuku@fact{Mã tài liệu}{\fuku@cover@code}%
       \fuku@fact{Phiên bản}{\fuku@cover@version}%
       \fuku@fact{Ngày}{\fuku@cover@date}%
+      \fuku@fact{Trạng thái}{\fuku@cover@status}%
       \fuku@fact{Người viết}{\fuku@cover@author}%
+      \fuku@fact{Người review}{\fuku@cover@reviewer}%
+      \fuku@fact{Người duyệt}{\fuku@cover@approver}%
     \end{tabular}\par}
   \end{center}
   \clearpage
   \endgroup}
 
-% \begin{datatable}{W{.12} X W{.2}}{ID & Name & Actor} ... \end{datatable}: goes over several pages and repeats its header.
+% \begin{datatable}[Name]{W{.12} X W{.2}}{ID & Name & Actor} ... \end{datatable}: goes over several pages and repeats its header.
 \newcolumntype{W}[1]{>{\RaggedRight\arraybackslash}p{\dimexpr#1\linewidth-2\tabcolsep-1.2\arrayrulewidth\relax}}
 \newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
 \renewcommand\tabularxcolumn[1]{>{\RaggedRight\arraybackslash}p{#1}}
@@ -137,12 +142,99 @@
 \setlength\LTpost{8pt}
 \newcommand\fuku@liststart{\ifvmode\leavevmode\par\vskip-\baselineskip\nobreak\else\par\fi}
 \newcommand\fuku@listend{\par\vspace{-\baselineskip}}
-\newenvironment{datatable}[2]{%
+% The names of the columns one by one, and how many there are.
+\ExplSyntaxOn
+\seq_new:N \l_fuku_names_seq
+\newcommand \fuku@split [1]
+  {
+    \seq_set_split:Nnn \l_fuku_names_seq { & } {#1}
+    \edef \fuku@columns { \seq_count:N \l_fuku_names_seq }
+  }
+% How thick the lines between columns are, for columns such as W{.12}|X.
+\newcommand \fuku@upright@of [1]
+  { \tl_if_in:nnTF {#1} { | } { \edef \fuku@upright { \the \arrayrulewidth } } { \let \fuku@upright \c_empty_tl } }
+\ExplSyntaxOff
+% The place that links lead to, kept until there is a line that it cannot be parted from.
+\newcommand\fuku@kept[1]{%
+  \let\fuku@raised\Hy@raisedlink
+  \def\Hy@raisedlink##1{\def\fuku@place{\fuku@raised{##1}}}%
+  \let\fuku@place\@empty
+  #1%
+  \let\Hy@raisedlink\fuku@raised}
+% \fuku@across{width}{text}: goes over all columns and does not make any of them wider. Columns are measured page by page,
+% and the widest ones count everywhere, so that a table with a wide text over narrow columns would leave the page.
+\newcommand\fuku@across[2]{\makebox[\z@]{\parbox[t]{#1}{#2}}}
+% The name of a table is a row of it, so that no page can end in between.
+\newcommand\fuku@named[1]{%
+  \let\fuku@above\@empty
+  \if\relax\detokenize{#1}\relax\else
+    \fuku@numbered
+    \addcontentsline{lot}{table}{\protect\numberline{\thetable}#1}%
+    \def\fuku@above{%
+      \multicolumn{\fuku@columns}{@{}c@{}}{\fuku@across{\linewidth}{\fuku@place\centering\itshape\tablename~\thetable. #1}}\tabularnewline*}%
+  \fi}
+% \label may stand in the name as well as behind the table.
+\newcommand\fuku@numbered{%
+  \fuku@kept{\refstepcounter{table}}%
+  \fuku@labelled}
+\newcommand\fuku@labelled{%
+  \global\let\fuku@label\@currentlabel
+  \global\let\fuku@href\@currentHref}
+\let\fuku@label\relax
+% A table that goes over pages ends as the tabularx that it is made from, and hooks see nothing else.
+\newcommand\fuku@below{}
+\let\fuku@end\relax
+\AfterEndEnvironment{tabularx}{\fuku@end}
+\newcommand\fuku@table{%
+  \gdef\fuku@end{%
+    \global\let\fuku@end\relax
+    \@nobreakfalse
+    \fuku@below
+    \ifx\fuku@label\relax\else
+      \let\@currentlabel\fuku@label
+      \global\let\@currentHref\fuku@href
+      \global\let\fuku@label\relax
+    \fi}}
+% A colour behind a row is drawn over parts of the lines above it and between its columns. These are drawn once more.
+% \fuku@head{height of the row}{line above it}{line before the first column}{line before the others}: how thick they are, or
+% nothing. \fuku@headend goes behind the row.
+\newcount\fuku@column
+\newdimen\fuku@headheight
+\let\fuku@redraw\@empty
+\newcommand\fuku@head[4]{\noalign{%
+  \global\fuku@headheight#1\relax
+  \ifdim\fuku@headheight<\ht\@arstrutbox\global\fuku@headheight\ht\@arstrutbox\fi
+  \xdef\fuku@lineabove{#2}\xdef\fuku@linefirst{#3}\xdef\fuku@linenext{#4}%
+  \global\fuku@column\z@
+  \global\let\fuku@redraw\fuku@lines
+  \ifx\fuku@lineabove\@empty\else\kern-\fuku@lineabove\fi}}
+\newcommand\fuku@headend{\noalign{\global\let\fuku@redraw\@empty}}
+\newcommand\fuku@lines{%
+  \global\advance\fuku@column\@ne
+  \ifx\fuku@lineabove\@empty\else
+    \kern-\@tempdimb
+    {\CT@arc@\leaders\hrule\@height\dimexpr\fuku@headheight+\fuku@lineabove\relax\@depth-\fuku@headheight\hskip\@tempdima\@plus1fill}%
+    \kern-\@tempdimc
+    \hskip-\wd\z@\@plus-1fill
+  \fi
+  \ifnum\fuku@column=\@ne\let\fuku@line\fuku@linefirst\else\let\fuku@line\fuku@linenext\fi
+  \ifx\fuku@line\@empty\else
+    \kern-\dimexpr\@tempdimb+\fuku@line\relax
+    {\CT@arc@\vrule\@width\fuku@line}%
+    \kern\@tempdimb
+  \fi}
+\apptocmd\CT@@do@color{\fuku@redraw}{}{\PackageWarning{fuku}{Colours may cover lines}}
+\newenvironment{datatable}[3][]{%
   \small
   % Lists in a cell start at its top and end at its bottom.
   \setlist[itemize]{nosep,leftmargin=1.2em,before=\fuku@liststart,after=\fuku@listend}%
   \setlist[enumerate]{nosep,leftmargin=1.6em,before=\fuku@liststart,after=\fuku@listend}%
-  \xltabular{\linewidth}{|#1|}\hline\rowcolor{soft}#2\\\hline\endhead}{\endxltabular}
+  \fuku@table
+  \fuku@split{#3}%
+  \fuku@named{#1}%
+  \fuku@upright@of{#2}%
+  \def\fuku@names{\fuku@head\z@{\the\arrayrulewidth}{\the\arrayrulewidth}{\fuku@upright}\rowcolor{soft}#3\\\fuku@headend\hline}%
+  \xltabular{\linewidth}{|#2|}\fuku@above\hline\fuku@names\endfirsthead\hline\fuku@names\endhead}{\endxltabular}
 
 % Without this, the line that ends a table can go to the next page all by itself.
 \AtBeginDocument{\makeatletter
@@ -151,10 +243,16 @@
     \PackageWarning{fuku}{Tables can be parted from their last line}}%
   \makeatother}
 % A heading right after one of these is not right after another heading, so a page may end in between.
-\AfterEndEnvironment{datatable}{\@nobreakfalse}
 \AfterEndEnvironment{figure}{\@nobreakfalse}
 \AfterEndEnvironment{table}{\@nobreakfalse}
 \AfterEndEnvironment{callout}{\@nobreakfalse}
+
+% \fukubehind{pages at the start without them}{width}{height}{words}: large and pale, behind the text.
+\newcommand\fukubehind[4]{%
+  \AddToHook{shipout/background}[fuku/behind]{%
+    \ifnum\ReadonlyShipoutCounter>#1\relax
+      \put(.5\paperwidth,-.5\paperheight){\makebox(0,0){\rotatebox{45}{\resizebox{#2}{#3}{\textcolor{black!12}{\normalfont #4}}}}}%
+    \fi}}
 
 % A box for what the reader must not miss.
 \newtcolorbox{callout}[1][Lưu ý]{enhanced,breakable,colback=soft,colframe=accent,boxrule=0pt,leftrule=2.5pt,arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,

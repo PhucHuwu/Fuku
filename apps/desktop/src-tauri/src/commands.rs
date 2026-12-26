@@ -599,6 +599,8 @@ pub struct PreviewView {
     pdf: Option<String>,
     sources: Vec<String>,
     problems: Vec<String>,
+    /// What the user should know about its look.
+    notices: Vec<String>,
 }
 
 #[tauri::command]
@@ -610,11 +612,11 @@ pub async fn preview_document(
 ) -> Answer<PreviewView> {
     let project = desk.project(folder)?;
     blocking(move || {
-        let preview = project.documents.preview(&name, version, &project.files);
-        Ok(match preview {
+        Ok(match project.preview(&name, version) {
             Ok(preview) => PreviewView {
                 pdf: Some(BASE64_STANDARD.encode(preview.pdf)),
                 sources: preview.sources,
+                notices: preview.notices,
                 problems: Vec::new(),
             },
             Err(problems) => PreviewView {
@@ -1054,6 +1056,8 @@ pub struct ShownView {
     shown: Shown,
     /// As addresses that the web view can show.
     pictures: BTreeMap<String, String>,
+    /// In Base64.
+    pdf: Option<String>,
 }
 
 /// The first pages of that file, before anything is saved.
@@ -1078,7 +1082,12 @@ pub async fn show_front(
             (part.clone(), format!("data:image/{kind};base64,{data}"))
         });
         let pictures = pictures.collect();
-        Ok(ShownView { shown, pictures })
+        let pdf = shown.pdf.take().map(|pdf| BASE64_STANDARD.encode(pdf));
+        Ok(ShownView {
+            shown,
+            pictures,
+            pdf,
+        })
     })
     .await
 }
@@ -1172,13 +1181,7 @@ pub async fn export_latex(
     file: PathBuf,
 ) -> Answer {
     let project = desk.project(folder)?;
-    blocking(move || {
-        let data = project
-            .documents
-            .export_latex(&name, version, &project.files)?;
-        write(&file, &data)
-    })
-    .await
+    blocking(move || write(&file, &project.export_latex(&name, version)?)).await
 }
 
 fn write(file: &Path, data: &[u8]) -> Answer {

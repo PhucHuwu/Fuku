@@ -537,6 +537,14 @@ struct BoundaryValues {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct Follow {
+    /// Name of the document, for example "SRS.pdf". It may not be there yet
+    document: String,
+    /// Path of the sample in the project, as list_files shows it, for example "mau/SRS.docx"
+    sample: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct CombineConditions {
     factors: Vec<Factor>,
     /// Groups of values that cannot occur together, for example [[{Loại bạn đọc = Khách}, {Có thẻ = Có}]]
@@ -590,7 +598,7 @@ fn tools(
     ) -> Result<String> {
         tell(report, action, name, result.is_ok());
         let mut problems = result?;
-        problems.extend(project.documents.proofread(name, &project.files));
+        problems.extend(project.proofread(name));
         report(Event::Document { name: name.into() });
         Ok(if problems.is_empty() {
             "Saved.".into()
@@ -764,6 +772,26 @@ fn tools(
                 let result = project.describe_questions();
                 tell(&report, "questions", "cả dự án", true);
                 Ok(result)
+            }
+        ),
+        tool!(
+            "follow_sample",
+            "Give a document the look of a Word or Excel file that the user names as a sample or template (\"trình bày theo mẫu của …\", \"giống file …\"): cover, headers, fonts, headings, tables. Call it before you write the document. The answer tells the structure of the sample and how to write for it",
+            |input: Follow, project, report| {
+                let Follow { document, sample } = input;
+                let result = project.follow(&document, &sample);
+                let target = format!("{document} ← {sample}");
+                tell(&report, "follow", &target, result.is_ok());
+                let mut told = result?;
+                if project.documents.newest().contains_key(&document) {
+                    let problems = project.proofread(&document);
+                    if !problems.is_empty() {
+                        told += "\n\nThe document is already there, and these places are not right yet. Fix them with edit_document:\n";
+                        told += &problems.join("\n");
+                    }
+                    report(Event::Document { name: document });
+                }
+                Ok(told)
             }
         ),
         tool!(

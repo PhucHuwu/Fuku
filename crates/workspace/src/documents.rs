@@ -15,7 +15,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Comment, Deleted, Files, Kind, Problem, Result, Trash, excel,
+    Comment, Deleted, Files, Kind, Result, Trash, excel,
     files::{changed, not_in_names, unit},
     latex::{self, Printer},
     markdown::{self, Figures},
@@ -63,7 +63,7 @@ pub enum Origin {
 /// Kinds of documents by the end of their name.
 pub(crate) const KINDS: [&str; 4] = [".docx", ".xlsx", SLIDES, PDF];
 /// These are written in LaTeX.
-const PDF: &str = ".pdf";
+pub(crate) const PDF: &str = ".pdf";
 pub(crate) const SLIDES: &str = ".pptx";
 /// Lies next to the version `0001.md` as `0001.json`.
 const SOURCES: &str = "json";
@@ -210,14 +210,6 @@ impl Document {
             markdown::figures(&self.text).diagrams
         }
     }
-}
-
-/// What a document in LaTeX looks like.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Preview {
-    pub pdf: Vec<u8>,
-    /// Paths of the cited files. The first one is number 1 in the document.
-    pub sources: Vec<String>,
 }
 
 /// `[[path:12]]` or `[[path:12-15]]` in the text of a document.
@@ -788,61 +780,14 @@ impl Documents {
         Ok(name)
     }
 
-    /// A document in LaTeX as the reader sees it. The first time takes a few seconds.
-    pub fn preview(
-        &self,
-        name: &str,
-        version: Option<u32>,
-        files: &Files,
-    ) -> Result<Preview, Vec<Problem>> {
-        let failed = |text: String| vec![Problem::new(None, text)];
-        let document = self.load(name, version).map_err(failed)?;
-        let prepared = latex::read(&document.text, files)?;
-        let pdf = self.printer.print(&prepared)?;
-        Ok(Preview {
-            pdf: pdf.data.clone(),
-            sources: prepared.sources,
-        })
-    }
-
     /// The slides of a document as the reader sees them.
     pub fn deck(&self, name: &str, version: Option<u32>, files: &Files) -> Result<Deck> {
         let document = self.load(name, version)?;
         Ok(Deck::of(&document.text, files, &self.look()))
     }
 
-    /// What the agent should correct in a document that it has just saved, found by making the PDF or the slides.
-    pub fn proofread(&self, name: &str, files: &Files) -> Vec<String> {
-        if name.ends_with(SLIDES) {
-            let deck = self.deck(name, None, files);
-            return deck.map_or(Vec::new(), |deck| deck.remarks());
-        }
-        if !name.ends_with(PDF) {
-            return Vec::new();
-        }
-        let printed = self
-            .load(name, None)
-            .map_err(|text| vec![Problem::new(None, text)])
-            .and_then(|document| latex::read(&document.text, files))
-            .and_then(|prepared| self.printer.print(&prepared));
-        let problems = match printed {
-            Ok(pdf) => pdf.remarks.clone(),
-            Err(problems) => problems,
-        };
-        problems.iter().map(ToString::to_string).collect()
-    }
-
-    /// Everything that another LaTeX program needs, as a zip file.
-    pub fn export_latex(&self, name: &str, version: Option<u32>, files: &Files) -> Result<Vec<u8>> {
-        let document = self.load(name, version)?;
-        if !document.latex() {
-            return Err("Tài liệu này không viết bằng LaTeX.".into());
-        }
-        latex::archive(&latex::read(&document.text, files).map_err(told)?)
-    }
-
-    /// The finished Word, Excel or PDF file. Sources mean nothing to readers who do not have the
-    /// files of the project, such as customers.
+    /// The finished Word, Excel or PowerPoint file. Sources mean nothing to readers who do not have the files of the
+    /// project, such as customers. PDF files need more than the text, see `Project::export`.
     pub fn export(
         &self,
         name: &str,
@@ -872,11 +817,6 @@ impl Documents {
     }
 
     fn finish(&self, name: &str, text: &str, files: &Files) -> Result<Vec<u8>> {
-        if name.ends_with(PDF) {
-            let prepared = latex::read(text, files).map_err(told)?;
-            let pdf = self.printer.print(&prepared).map_err(told)?;
-            return Ok(pdf.data.clone());
-        }
         if name.ends_with(".xlsx") {
             excel::write(text, files)
         } else if name.ends_with(SLIDES) {
@@ -896,16 +836,8 @@ fn language(name: &str) -> &'static str {
     if name.ends_with(PDF) { "tex" } else { "md" }
 }
 
-fn told(problems: Vec<Problem>) -> String {
-    let problems: Vec<_> = problems.iter().map(ToString::to_string).collect();
-    format!(
-        "Tài liệu còn lỗi nên chưa dựng được PDF.\n{}",
-        problems.join("\n")
-    )
-}
-
 /// The name becomes a folder and later a file, so it must be safe on Windows.
-fn check_name(name: &str) -> Result<()> {
+pub(crate) fn check_name(name: &str) -> Result<()> {
     let stem = KINDS.iter().find_map(|end| name.strip_suffix(end));
     let stem = stem.ok_or("Tên tài liệu phải kết thúc bằng .docx, .xlsx, .pptx hoặc .pdf.")?;
     if stem.trim().is_empty()
@@ -1092,24 +1024,6 @@ mod tests {
         assert_eq!(documents.list(), [name]);
         assert!(documents.rename(name, "SRS.docx").is_err());
         documents.duplicate(name, &files).unwrap();
-        documents.next_turn();
-        documents.save(name, "\\foo", &files).unwrap();
-        assert!(documents.proofread(name, &files)[0].starts_with("Dòng 1: Lệnh \\foo"));
-        assert!(
-            documents
-                .export(name, None, &files, true)
-                .unwrap_err()
-                .contains("Dòng 1")
-        );
-        assert!(
-            documents
-                .export_latex(name, Some(1), &files)
-                .unwrap()
-                .starts_with(b"PK")
-        );
-        documents.save("a.docx", "a", &files).unwrap();
-        assert!(documents.export_latex("a.docx", None, &files).is_err());
-        assert!(documents.proofread("a.docx", &files).is_empty());
     }
 
     #[test]
@@ -1128,7 +1042,7 @@ mod tests {
         let count = |version| documents.deck(name, version, &files).unwrap().slides.len();
         assert_eq!((count(Some(1)), count(None)), (2, 2));
         assert_eq!(
-            documents.proofread(name, &files),
+            documents.deck(name, None, &files).unwrap().remarks(),
             ["Slide 2 \"Trống\": chỉ có tiêu đề, chưa có nội dung."]
         );
         let file = |sources| {

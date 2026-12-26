@@ -6,11 +6,13 @@
 mod compile;
 mod source;
 
-pub use compile::{Latex, Pdf, main_file};
-pub use source::{DIAGRAMS, File, Outside, Source, prepare};
+pub use compile::{Latex, Pdf, main_file, style_files};
+pub use source::{Behind, DIAGRAMS, File, Outside, Sample, Source, prepare};
 
 /// How the documents look.
 pub const STYLE: &str = include_str!("../style/fuku.sty");
+/// Draws the look of a `Sample` on top of that.
+pub const SAMPLE_STYLE: &str = include_str!("../style/sample.sty");
 
 /// Something that has to be corrected in the text, in Vietnamese as far as it does not come from LaTeX.
 #[derive(Clone, Debug, PartialEq)]

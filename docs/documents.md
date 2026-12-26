@@ -73,7 +73,7 @@ To add a kind: implement `Drawn` in a new module of `crates/diagram`, add it to 
 - **Word:** `word.rs`, with covers in `cover.rs` and `front.rs`. With a file of the company, `fuku-template` keeps its cover, header, footer and styles, and replaces the content.
 - **Excel:** `excel.rs`. `casebook.rs` fills the test workbook of a company and keeps its formulas.
 - **PowerPoint:** `slides.rs` and `powerpoint.rs`. Text is measured to choose the layout and the size.
-- **PDF:** `latex.rs` and `crates/latex`.
+- **PDF:** `latex.rs` and `crates/latex`. A PDF can also look like a Word file: `fuku-template` lays out sample content in that file, `dress/` measures the result and describes it to `crates/latex/style/sample.sty`, and the cover, headers and footers are drawn from the file itself. When that fails, the document falls back to Fuku's own look and says so.
 - **Other tools:** `handover.rs` writes files to import into Azure DevOps, TestRail, Xray, Zephyr and Jira, and also Gherkin, HTML and Markdown.
 
 Please open changed exports in Microsoft Office when you can. LibreOffice forgives more.

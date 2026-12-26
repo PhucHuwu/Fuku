@@ -33,6 +33,10 @@ const family = (font: string | null) => `"${(font ?? USUAL).replaceAll('"', "")}
 /** How much higher than its letters a line is. */
 const LEADING: Record<string, number> = { Calibri: 1.22, Cambria: 1.17, "Segoe UI": 1.33, Tahoma: 1.21, Verdana: 1.22 };
 const leading = (font: string | null | undefined) => LEADING[font ?? USUAL] ?? 1.15;
+const height = (line: WordLine, font: string | null) => {
+  if (!line.fixed) return line.leading * leading(font);
+  return line.least ? `max(${pt(line.leading)}, ${leading(font)}em)` : pt(line.leading);
+};
 
 const ink = (text: WordText): CSSProperties => ({
   fontSize: pt(text.size),
@@ -43,6 +47,7 @@ const ink = (text: WordText): CSSProperties => ({
   fontStyle: text.italic ? "italic" : undefined,
   textDecoration: [text.underline && "underline", text.strike && "line-through"].filter(Boolean).join(" ") || undefined,
   textTransform: text.caps ? "uppercase" : undefined,
+  fontVariantCaps: text.smallCaps && !text.caps ? "small-caps" : undefined,
 });
 
 function Words({ text, line, look }: { text: WordText; line: string | null; look: Look }) {
@@ -84,7 +89,7 @@ function Thing({ thing, look }: { thing: WordThing; look: Look }) {
     <span className="thing" style={{ ...own, ...place[flow] }}>
       {thing.picture && look.pictures[thing.picture] && <img src={look.pictures[thing.picture]} alt="" />}
       {thing.blocks.length > 0 && (
-        <span className="boxed">
+        <span className="boxed" style={{ padding: `${pt(thing.inset[1])} ${pt(thing.inset[0])}` }}>
           <Blocks blocks={thing.blocks} look={look} />
         </span>
       )}
@@ -157,7 +162,7 @@ function Line({ line, look }: { line: WordLine; look: Look }) {
     marginRight: pt(line.right),
     textIndent: pt(line.first),
     textAlign: line.align,
-    lineHeight: line.fixed ? pt(line.leading) : line.leading * leading(font),
+    lineHeight: height(line, font),
     background: line.fill ?? undefined,
     borderTop: line.rules[0] ?? undefined,
     borderBottom: line.rules[1] ?? undefined,
