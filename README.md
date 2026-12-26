@@ -1,90 +1,97 @@
-# Fuku
+<div align="center">
+  <img src="apps/desktop/src-tauri/icons/128x128.png" width="80" alt="">
+  <h1>Fuku</h1>
+  <p><strong>Write software documents by talking to an AI about your project.</strong></p>
+  <p>
+    <a href="https://github.com/PhucHuwu/Fuku/actions/workflows/ci.yml"><img src="https://github.com/PhucHuwu/Fuku/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+    <a href="https://github.com/PhucHuwu/Fuku/releases/latest"><img src="https://img.shields.io/github/v/release/PhucHuwu/Fuku" alt="Latest release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/PhucHuwu/Fuku" alt="License"></a>
+    <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-welcome-brightgreen" alt="Contributions welcome"></a>
+  </p>
+  <p>
+    <a href="https://github.com/PhucHuwu/Fuku/releases/latest">Download</a> ·
+    <a href="docs/README.md">Documentation</a> ·
+    <a href="docs/roadmap.md">Roadmap</a> ·
+    <a href="CONTRIBUTING.md">Contributing</a>
+  </p>
+</div>
 
-Desktop app in which business analysts and testers talk to an AI to write their documents: SRS, user stories, test plans, test cases and more. They open the folder of a project with its documents and source code, say what they need, and see the document next to the conversation. Fuku drives the AI command line programs people already have, such as Claude Code, Codex and OpenCode.
+![Fuku writes a requirements specification next to the conversation](docs/images/app.png)
 
-Its core is a set of skills and tools made for these documents:
+Fuku is a desktop app for business analysts and testers. They open the folder of a project, with its notes and its source code, say what they need, and see the document grow next to the conversation: requirement specifications, user stories, test plans, test cases and more.
 
-- `skills/` holds one skill for each kind of document, in the common `SKILL.md` format. Users can add their own, from a folder, a zip file or a sample document.
-- `marketplace/` lists what can be added with one click, for one project or for all of them: more skills, services over MCP, and plugins that bundle both. Fuku itself is the MCP client: agents only see the abilities that the user allows, and nothing from the marketplace runs programs on the computer.
-- The tools read Word, Excel, PowerPoint, PDF, pictures and source files, keep every version of a document, check citations and ids, notice when a cited source has changed, and compare requirements with test cases.
-- Documents become Word, Excel and PowerPoint files, or, in professional mode, PDF files written in LaTeX. The compiler ([Tectonic](https://github.com/tectonic-typesetting/tectonic)) and its packages come with the app, and only commands on an allow-list reach it.
+The AI is the one they already have. Fuku drives command line programs such as Claude Code and OpenCode, and works with ChatGPT and Claude plans, API keys, custom providers and local models. No terminal, no programming.
 
-Installers for Windows are on the [releases page](https://github.com/PhucHuwu/Fuku/releases).
+> [!NOTE]
+> Fuku is in early development. Its user interface is in Vietnamese, and releases are for Windows.
 
-Early development. The plan is in [docs/plan.md](docs/plan.md) (Vietnamese).
+## Why not just a chatbot?
 
-## Development
+- **Skills made for the job.** 23 skills for BA and test documents say what to read, what to ask and how to check the result. Add your own, or let Fuku learn one from a sample document.
+- **Sources you can check.** What comes from your project names the file and the line, and Fuku verifies it. It also notices when a cited source has changed.
+- **Exact work is done by code.** Tracing requirements to tests, boundary values, decision tables, ids and 16 kinds of diagrams are calculated and drawn, not guessed.
+- **Real files.** Word, Excel, PowerPoint and PDF, also in the template of your company. Test cases and stories can be exported for Azure DevOps, Jira, TestRail, Xray and Zephyr.
+- **Safe by design.** The AI cannot run commands or change your source files. Every version is kept, and every change can be undone.
+- **Private.** Fuku has no server and no telemetry. What the AI reads goes only to the provider that you have chosen.
 
-Requires Rust (the version is pinned in `rust-toolchain.toml`). Node builds the user interface and downloads the engines.
+## Install
 
-The desktop app contains the user interface, so build that first:
+1. Download `Fuku_…_x64-setup.exe` from the [latest release](https://github.com/PhucHuwu/Fuku/releases/latest). It needs no administrator rights.
+2. Releases are [not signed yet](CODE_SIGNING.md), so Windows may show a warning. If you downloaded the file from this page, choose **More info** and then **Run anyway**.
+3. Connect an AI, open a project or the sample project, and say what you need.
+
+You can check where the file comes from:
+
+```bash
+gh attestation verify Fuku_0.1.2_x64-setup.exe --repo PhucHuwu/Fuku
+```
+
+## Build from source
+
+You need Rust and Node.js 22 or newer. [Development](docs/development.md) lists what each system needs besides.
 
 ```bash
 npm --prefix apps/desktop ci && npm --prefix apps/desktop run build
 ```
 
 ```bash
-cargo test
+node engines/install.mjs opencode tectonic latex
 ```
-
-```bash
-node engines/install.mjs
-```
-
-```bash
-cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored
-```
-
-```bash
-cargo test -p fuku-latex -- --ignored
-```
-
-The addresses in the marketplace, which needs the internet:
-
-```bash
-cargo test -p fuku-extensions -- --ignored
-```
-
-To run the app:
 
 ```bash
 cd apps/desktop && npm run tauri dev
 ```
 
-To build the Windows installer, on Windows:
+## How it works
 
-```bash
-cd apps/desktop && npm run bundle
+Fuku is written in Rust and TypeScript, with [Tauri](https://tauri.app). It starts an engine with all of its own tools switched off, and offers it a small set of tools over a local MCP server. The engine talks to the model. Fuku reads the files, keeps the documents, checks them and builds the Word, Excel, PowerPoint and PDF files.
+
+```text
+You ── Fuku ── engine (Claude Code, OpenCode) ── AI provider of your choice
+        │         │
+        │         └─ can only use the tools of Fuku
+        └─ files, documents, versions, checks, diagrams, export
 ```
 
-`apps/desktop/e2e/run.mjs` writes documents in the real app with a scripted model. CI runs it with the installed app on Windows. On Linux, start it inside `keyctl session -` so that the app can keep the API key.
+More in [Architecture](docs/architecture.md) and the [security model](docs/security-model.md).
 
-To label a sample with a real account, which sends its content to the AI service:
+## Contributing
 
-```bash
-cargo run -p fuku-cli -- template fixtures/srs-plain.docx
-```
+You do not have to be a programmer. **The most valuable contributions are skills, written by people who know how a good document looks.** Trying Fuku with your work and telling us what went wrong helps just as much.
 
-## Releasing
+- [Contributing guide](CONTRIBUTING.md)
+- [Writing skills](docs/skills.md)
+- [Where help is welcome](docs/roadmap.md#where-help-is-welcome)
+- [Code of conduct](CODE_OF_CONDUCT.md)
 
-Say in `apps/desktop/src-tauri/news.md` what is new, for the people who use the app. Then set the version, commit and push:
+## Help and security
 
-```bash
-npm --prefix apps/desktop version 0.2.0 --no-git-tag-version
-```
+See [SUPPORT.md](SUPPORT.md) for questions and problems. Please report security problems [in private](SECURITY.md).
 
-Then run the **Release** workflow on the Actions page. It builds the installer from that commit without any cache, installs it, writes documents with it, and leaves a draft on the releases page. Read the draft and press **Publish release**.
-
-The installer is signed once a SignPath project has been set up, see [docs/release.md](docs/release.md) (Vietnamese).
-
-## Code signing policy
-
-See [CODE_SIGNING.md](CODE_SIGNING.md).
-
-## Privacy
-
-Fuku has no server and collects nothing. See [PRIVACY.md](PRIVACY.md).
+Also: [Privacy](PRIVACY.md) · [Code signing policy](CODE_SIGNING.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
-[Apache-2.0](LICENSE). The licences of the libraries and programs that come with the app are in `third-party-licenses.txt` in its folder. `node apps/desktop/licenses.mjs` writes that file and refuses licences that are not on its list.
+[Apache-2.0](LICENSE). The licences of the libraries and programs that come with the app are in `third-party-licenses.txt` in its folder.
+
+Fuku is an independent project. The names of other products belong to their owners, who have nothing to do with it.

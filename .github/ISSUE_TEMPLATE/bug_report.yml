@@ -1,0 +1,36 @@
+name: Bug report / Báo lỗi
+description: Something does not work as it should. English or Vietnamese.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Do not post real company documents, API keys or passwords.
+        **Trang này ai cũng đọc được.** Đừng đăng tài liệu thật của công ty, API key hay mật khẩu.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Chuyện gì đã xảy ra?
+      description: Also say what you expected instead, and copy any message. / Nêu cả điều bạn mong đợi và chép lại thông báo lỗi nếu có.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too? / Làm thế nào để gặp lại lỗi?
+      placeholder: |
+        1. Open the sample project
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Fuku, Windows and AI / Phiên bản Fuku, Windows và AI đang dùng
+      description: "The app copies this for you: Cài đặt → Về Fuku."
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots or anything else / Ảnh chụp màn hình và thông tin khác

@@ -1,0 +1,39 @@
+name: Skill proposal / Đề xuất skill
+description: A new skill, or a better version of one. You do not have to program. English or Vietnamese.
+labels: [skill]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        See [Writing skills](https://github.com/PhucHuwu/Fuku/blob/main/docs/skills.md). An idea without a text is welcome too.
+        Chỉ có ý tưởng, chưa viết được skill cũng cứ gửi.
+  - type: input
+    id: document
+    attributes:
+      label: Which document is it for? / Skill này viết tài liệu nào?
+    validations:
+      required: true
+  - type: textarea
+    id: use
+    attributes:
+      label: Who needs it, and when? / Ai cần, vào lúc nào?
+    validations:
+      required: true
+  - type: textarea
+    id: good
+    attributes:
+      label: What makes such a document good? / Một tài liệu loại này thế nào là tốt?
+      description: Sections, columns, rules, typical mistakes. / Các mục, cột, quy tắc, lỗi hay gặp.
+  - type: textarea
+    id: text
+    attributes:
+      label: SKILL.md
+      description: Paste it here if you have one. / Dán vào đây nếu đã có.
+      render: markdown
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Rights / Quyền chia sẻ
+      options:
+        - label: I may share this under Apache-2.0, and it contains nothing from real company documents. / Tôi được quyền chia sẻ nội dung này theo Apache-2.0, trong đó không có nội dung từ tài liệu thật của công ty.
+          required: true
