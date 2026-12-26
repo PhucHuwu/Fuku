@@ -4,6 +4,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-26
+
 ### Added
 
 - Create a document in a few clicks, and approve its outline before the AI writes
@@ -49,6 +51,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
 
-[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...main
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.3...main
+[0.1.3]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/PhucHuwu/Fuku/compare/v0.1.0...v0.1.2
 [0.1.0]: https://github.com/PhucHuwu/Fuku/releases/tag/v0.1.0
