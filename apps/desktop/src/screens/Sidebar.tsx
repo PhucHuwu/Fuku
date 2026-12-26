@@ -6,7 +6,7 @@ import { Brand } from "../brands";
 import { PAGES, type MovablePage } from "../look";
 import { NEW } from "../place";
 import { loadSettings } from "../settings";
-import { Icon, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
+import { Icon, Logo, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
 
 export type Page = "chat" | "library" | "questions" | "trace" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
 
@@ -106,7 +106,7 @@ export function Sidebar(props: Props) {
           aria-current={page === "projects" ? "page" : undefined}
           onClick={() => onPage("projects")}
         >
-          <span className="badge">{(project ?? "Fuku")[0]!.toUpperCase()}</span>
+          {project ? <span className="badge">{project[0]!.toUpperCase()}</span> : <Logo />}
           <strong>{project ?? t("Chọn dự án")}</strong>
           <Icon name="down" />
         </button>

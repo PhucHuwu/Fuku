@@ -4,7 +4,7 @@ import { api, type Api, type Connection, type Detected, type Service } from "../
 import { accountName, isSameAccount, modelName, serviceOf, UNKNOWN, withModel } from "../logic";
 import { forgetModels, modelItems } from "../models";
 import { Brand } from "../brands";
-import { Delete, Icon, Menu, Problem, Speech, Spinner } from "../ui";
+import { Delete, Icon, Logo, Menu, Problem, Speech, Spinner } from "../ui";
 
 const OTHER = "Custom provider";
 const CLAUDE: Connection = { kind: "claude", model: null };
@@ -12,9 +12,16 @@ const CHATGPT: Connection = { kind: "chatgpt", model: null, limits: UNKNOWN };
 const FREE: Connection = { kind: "free", model: null, limits: UNKNOWN };
 const POLL = 2500;
 
-type Props = { connections: Connection[]; services: Service[]; onChange: () => Promise<void>; onDone?: () => void };
+type Props = {
+  connections: Connection[];
+  services: Service[];
+  /** It is what the user sees first, and not a page of the settings. */
+  first?: boolean;
+  onChange: () => Promise<void>;
+  onDone?: () => void;
+};
 
-export function ConnectionScreen({ connections, services, onChange, onDone }: Props) {
+export function ConnectionScreen({ connections, services, first, onChange, onDone }: Props) {
   const [found, setFound] = useState<Detected | null>(null);
   /** What Fuku is doing. */
   const [work, setWork] = useState("");
@@ -111,6 +118,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
     <div className="page narrow">
       <header>
         <Speech />
+        {first && <Logo />}
         <h1>{t("Kết nối AI")}</h1>
         <p className="lead">{t("Fuku dùng tài khoản AI của chính bạn. Tài liệu bạn đưa vào chỉ được gửi tới provider bạn chọn ở đây.")}</p>
       </header>

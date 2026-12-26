@@ -8,7 +8,7 @@ import { EFFORT_NAMES } from "../models";
 import { loadPrompts, readPrompts, savePrompts, withPrompt } from "../prompts";
 import { askGitHub, lastAsked } from "../release";
 import { applySettings, askWhere, CHANGED, loadSettings, readSettings, ring, TUNES, USUAL, VOLUME, type Act, type Settings } from "../settings";
-import { copy, Delete, Icon, Problem, type IconName } from "../ui";
+import { copy, Delete, Icon, Logo, Problem, type IconName } from "../ui";
 import { ConnectionScreen } from "./Connection";
 import { ModelsPage } from "./Models";
 import { About } from "./Personal";
@@ -746,7 +746,10 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
             <ConnectionScreen connections={connections} services={services} onChange={onConnections} />
           ) : (
             <div className="page settings">
-              <h1>{found ? t("Kết quả tìm") : TABS[tab][0]}</h1>
+              <header>
+                {!found && tab === "app" && <Logo />}
+                <h1>{found ? t("Kết quả tìm") : TABS[tab][0]}</h1>
+              </header>
               {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
               {done && (
                 <div className="notice good" role="status">

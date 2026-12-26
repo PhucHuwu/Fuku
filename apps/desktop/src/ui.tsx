@@ -1,4 +1,5 @@
 import { language, LANGUAGES, speak, t } from "./i18n";
+import logo from "../src-tauri/icons/logo.svg";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Component, createContext, isValidElement, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -1011,6 +1012,9 @@ export function NameInput({ value, onDone }: { value: string; onDone: (name: str
     />
   );
 }
+
+/** The logo of Fuku. Drawn by icons.mjs. */
+export const Logo = () => <img className="logo" src={logo} alt="" draggable={false} />;
 
 /** Changes the language where the user sees Fuku for the first time. It is called by its own name. */
 export function Speech() {

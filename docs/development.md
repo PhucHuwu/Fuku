@@ -155,6 +155,16 @@ cd apps/desktop && npm run bundle
 
 This also writes `third-party-licenses.txt` and stops if a dependency has a licence that is not on the list in `licenses.mjs`.
 
+## Logo
+
+`apps/desktop/icons.mjs` draws the logo, the icon of the app and the picture in the installer. Change the numbers or the colours there, then write the files again:
+
+```bash
+cd apps/desktop && npm run icons
+```
+
+Every size has numbers of its own, so that the icon stays sharp in the title bar and on the taskbar.
+
 ## When something does not work
 
 - **`cargo` complains about a missing `dist` folder:** build the user interface first.
