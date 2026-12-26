@@ -66,7 +66,7 @@ Some tests need more and are ignored by default:
 | Tests | Need | Command |
 |---|---|---|
 | Engines, with a fake model | `node engines/install.mjs` | `cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored` |
-| PDF | the LaTeX compiler | `cargo test -p fuku-latex -- --ignored` |
+| PDF | the LaTeX compiler | `cargo test -p fuku-latex -p fuku-workspace -- --ignored` |
 | Addresses in the marketplace | the internet | `cargo test -p fuku-extensions -- --ignored` |
 
 None of them uses an account or costs anything.

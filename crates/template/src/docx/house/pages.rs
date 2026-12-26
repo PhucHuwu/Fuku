@@ -25,6 +25,8 @@ use crate::{
 const EMU: f32 = 12700.0;
 /// Between the text and the sides of a cell, in points.
 const PADDING: f32 = 5.4;
+/// Between the text and the sides of a box, and above it.
+const INSET: [f32; 2] = [7.2, 3.6];
 
 /// Lengths are in points here.
 #[derive(Clone, Debug, Serialize)]
@@ -42,6 +44,15 @@ pub struct Page {
     pub footer: Vec<Block>,
     /// What has its own place on the page.
     pub loose: Vec<Thing>,
+    /// Where the text stands on a page that it does not fill: `top`, `center` or `bottom`.
+    #[serde(skip)]
+    pub stands: &'static str,
+    /// The number of the page, if the pages are counted anew from here.
+    #[serde(skip)]
+    pub starts: Option<usize>,
+    /// How Word names the way in which the pages are counted, such as `lowerRoman`.
+    #[serde(skip)]
+    pub count: String,
 }
 
 /// Lines around a page. Top, right, bottom and left.
@@ -72,6 +83,8 @@ pub struct Line {
     /// Times the height of the letters, or in points if it is fixed.
     pub leading: f32,
     pub fixed: bool,
+    /// Whether higher letters still get more than that.
+    pub least: bool,
     pub left: f32,
     pub right: f32,
     /// Further in than the other lines, or further out.
@@ -84,11 +97,78 @@ pub struct Line {
     pub size: f32,
     pub font: Option<String>,
     pub pieces: Vec<Piece>,
+    /// The spaces above and below, before the larger one of two neighbours was taken.
+    #[serde(skip)]
+    pub spaces: [f32; 2],
+    #[serde(skip)]
+    pub counted: Option<Counted>,
+    /// Places where text goes on behind a tab, how it stands there, and whether dots lead to it.
+    #[serde(skip)]
+    pub stops: Vec<(f32, &'static str, bool)>,
+    /// For the lines of a table of contents or of figures.
+    #[serde(skip)]
+    pub listed: Option<Listed>,
     #[serde(skip)]
     style: String,
     /// No space between paragraphs with the same style.
     #[serde(skip)]
     close: bool,
+}
+
+impl Line {
+    /// Its text without the number or the sign before it.
+    pub fn words(&self) -> String {
+        let text = |piece: &Piece| match piece {
+            Piece::Text(text) => text.text.clone(),
+            Piece::Tab { .. } => "\t".into(),
+            Piece::Thing(_) => String::new(),
+        };
+        self.pieces.iter().map(text).collect()
+    }
+
+    /// The space between this paragraph and one with that look right below it.
+    pub fn gap(&self, below: &Self) -> f32 {
+        let same = self.style == below.style;
+        let after = if same && self.close {
+            0.0
+        } else {
+            self.spaces[1]
+        };
+        let before = if same && below.close {
+            0.0
+        } else {
+            below.spaces[0]
+        };
+        // Word takes the larger one of the two spaces.
+        after.max(before)
+    }
+}
+
+/// A line of a table that Word makes from the text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Listed {
+    /// Of the field, such as `TOC \o "1-3"`.
+    pub code: String,
+    /// From 1.
+    pub level: usize,
+}
+
+/// How the list of a paragraph counts, whatever its number is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Counted {
+    /// From 0.
+    pub level: usize,
+    /// Numbers and other signs between them.
+    pub parts: Vec<Part>,
+    /// What stands behind it: `tab`, `space` or `nothing`.
+    pub end: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    Sign(String),
+    /// The number of a level, from 0, and how Word names the way in which it is written.
+    Number(usize, String),
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -117,7 +197,20 @@ pub struct Text {
     pub underline: bool,
     pub strike: bool,
     pub caps: bool,
+    /// Small letters are written as capitals of their height.
+    pub small_caps: bool,
     pub spot: Option<Spot>,
+    #[serde(skip)]
+    pub varies: Option<Varies>,
+}
+
+/// What only the finished pages know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Varies {
+    Page,
+    Pages,
+    /// The text of the heading that the page is about, with its level.
+    Heading(usize),
 }
 
 /// A text of the front that is different in every document.
@@ -142,6 +235,8 @@ pub struct Thing {
     pub picture: Option<String>,
     pub fill: Option<String>,
     pub line: Option<String>,
+    /// Between the edge and the text: to the left, and above.
+    pub inset: [f32; 2],
     pub blocks: Vec<Block>,
     pub inside: Vec<Thing>,
 }
@@ -217,6 +312,10 @@ pub struct Viewer<'f> {
     number: usize,
     /// What the text that is read now puts at a fixed place.
     loose: Vec<Thing>,
+    /// Fields that go on in the next paragraph.
+    open: Vec<Field>,
+    /// Paragraphs with a place of their own beside the next one, and what the file says about it.
+    held: Vec<(String, Thing)>,
 }
 
 impl<'f> Viewer<'f> {
@@ -265,12 +364,14 @@ impl<'f> Viewer<'f> {
             section: None,
             number: 0,
             loose: Vec::new(),
+            open: Vec::new(),
+            held: Vec::new(),
         })
     }
 
     pub fn pages(&mut self, body: Node) -> Vec<Page> {
         let dom = self.dom;
-        let blocks = dom.children(body);
+        let blocks = inside(dom, body);
         // The settings of a section stand at its end.
         let mut sections = Vec::new();
         let mut section = dom.child(body, "sectPr");
@@ -368,11 +469,14 @@ impl<'f> Viewer<'f> {
     /// An empty page with its header and its footer.
     fn page(&mut self, section: Option<Node>, first_page: bool) -> Page {
         let dom = self.dom;
-        self.number += 1;
-        let length = |name: &str, side: &str, usual: f32| {
-            let value = section.and_then(|section| dom.attr(dom.child(section, name)?, side));
-            points(value).unwrap_or(usual)
+        let value = |name: &str, side: &str| {
+            section.and_then(|section| dom.attr(dom.child(section, name)?, side))
         };
+        let starts = value("pgNumType", "start").and_then(|start| start.parse().ok());
+        let starts = starts.filter(|_| first_page);
+        self.number = starts.unwrap_or(self.number + 1);
+        let length =
+            |name: &str, side: &str, usual: f32| points(value(name, side)).unwrap_or(usual);
         let special = first_page
             && section.is_some_and(|section| {
                 let title = dom.child(section, "titlePg");
@@ -395,6 +499,13 @@ impl<'f> Viewer<'f> {
             body: Vec::new(),
             footer: Vec::new(),
             loose: Vec::new(),
+            stands: match value("vAlign", "val") {
+                Some("center") => "center",
+                Some("bottom") => "bottom",
+                _ => "top",
+            },
+            starts,
+            count: value("pgNumType", "fmt").unwrap_or("decimal").into(),
         };
         let wanted = if special { "first" } else { "default" };
         for header in [true, false] {
@@ -420,7 +531,7 @@ impl<'f> Viewer<'f> {
     /// Paragraphs and tables of a cell, a box or a header. `around` is what the style of a table says about them.
     fn blocks(&mut self, parent: Node, around: &[Node]) -> Vec<Block> {
         let mut blocks = Vec::new();
-        for block in self.dom.children(parent) {
+        for block in inside(self.dom, parent) {
             match self.dom.name(block) {
                 "p" => {
                     for line in self.lines(block, around) {
@@ -434,7 +545,96 @@ impl<'f> Viewer<'f> {
                 _ => {}
             }
         }
+        // Nothing follows them that they could stand beside.
+        for (_, thing) in std::mem::take(&mut self.held) {
+            blocks.extend(thing.blocks);
+        }
         blocks
+    }
+
+    /// Keeps the lines of a paragraph that has its own place for the next one. Its text can stand beside them.
+    fn hold(&mut self, frame: Node, mut lines: Vec<Line>) {
+        let dom = self.dom;
+        let value = |name: &str| dom.attr(frame, name);
+        let names = ["w", "h", "hAnchor", "vAnchor", "x", "y", "xAlign", "yAlign"];
+        let key = names.map(|name| value(name).unwrap_or_default()).join(" ");
+        let tall = |line: &Line| line.before + line.size * 1.2 + line.after;
+        let height: f32 = lines.iter().map(tall).sum();
+        let [top, right, _, left] = self.margins();
+        let (from, room) = match value("hAnchor") {
+            Some("page") => (-left, self.paper()[0]),
+            _ => (0.0, self.paper()[0] - left - right),
+        };
+        let align = match value("xAlign") {
+            Some("right" | "outside") => "right",
+            Some("center") => "center",
+            _ => "left",
+        };
+        let own = points(value("w")).filter(|width| *width > 0.0);
+        let at = points(value("x")).unwrap_or(0.0);
+        // The width of its text is not known here, so it gets all of the room.
+        let width = own.unwrap_or(room - at);
+        let at = match align {
+            "right" => room - width,
+            "center" => (room - width) / 2.0,
+            _ => at,
+        };
+        if own.is_none() && align != "left" {
+            lines.iter_mut().for_each(|line| line.align = align);
+        }
+        let y = points(value("y")).unwrap_or(0.0);
+        // It begins where the text beside it does.
+        if let Some(line) = lines.first_mut() {
+            line.before = 0.0;
+        }
+        let mut blocks = Vec::new();
+        for line in lines {
+            add(&mut blocks, Block::Line(line.into()));
+        }
+        if let Some((_, last)) = self.held.last_mut().filter(|(last, _)| *last == key) {
+            last.height += height;
+            last.blocks.append(&mut blocks);
+            return;
+        }
+        let mut thing = Thing {
+            width,
+            height,
+            x: from + at,
+            y,
+            flow: Flow::Over,
+            blocks,
+            ..Thing::default()
+        };
+        match value("vAnchor") {
+            Some(anchor @ ("page" | "margin")) => {
+                thing.x += left;
+                thing.y += if anchor == "page" { 0.0 } else { top };
+                self.loose.push(thing);
+            }
+            _ => self.held.push((key, thing)),
+        }
+    }
+
+    /// Top, right, bottom and left.
+    fn margins(&self) -> [f32; 4] {
+        ["top", "right", "bottom", "left"].map(|side| self.length("pgMar", side))
+    }
+
+    /// The width and the height of the pages.
+    fn paper(&self) -> [f32; 2] {
+        ["w", "h"].map(|side| self.length("pgSz", side))
+    }
+
+    /// About the pages of the section that is read now.
+    fn length(&self, name: &str, side: &str) -> f32 {
+        let value = self
+            .section
+            .and_then(|section| self.dom.attr(self.dom.child(section, name)?, side));
+        points(value).unwrap_or(match side {
+            "w" => 595.0,
+            "h" => 842.0,
+            _ => 72.0,
+        })
     }
 
     /// The styles of a paragraph, the strongest first. Those of a table come last.
@@ -454,24 +654,33 @@ impl<'f> Viewer<'f> {
         let leading = value("spacing", "line").unwrap_or(12.0);
         let rule = first(dom, &places, "spacing", "lineRule");
         let fixed = matches!(rule, Some("exact" | "atLeast"));
-        let hang = places.iter().find_map(|&place| {
+        // A paragraph that leaves the list of its style also leaves the place that the list gave it.
+        let listed = |place: &Node| dom.value(*place, &["numPr", "numId"]);
+        let end = places.iter().position(|place| listed(place).is_some());
+        let end = end.filter(|&end| listed(&places[end]) == Some("0"));
+        let near = &places[..end.map_or(places.len(), |end| end + 1)];
+        let hang = near.iter().find_map(|&place| {
             let indent = dom.child(place, "ind")?;
             let out = points(dom.attr(indent, "hanging")).map(|out| -out);
             out.or_else(|| points(dom.attr(indent, "firstLine")))
         });
-        let side = |names: [&str; 2]| names.iter().find_map(|name| value("ind", name));
+        let side = |names: [&str; 2]| {
+            let mut names = names.iter();
+            names.find_map(|name| points(first(dom, near, "ind", name)))
+        };
         let edges = places.iter().find_map(|&place| dom.child(place, "pBdr"));
         let edge = |name: &str| edge(dom, dom.child(edges?, name)?);
         let mark = dom.path(paragraph, &["pPr", "rPr"]);
         let usual = self.ink(&self.sheet.letters(dom, mark, &styles));
-        let label = list.map(|(text, format)| {
+        let (label, counted) = list.map_or((None, None), |(text, format, counted)| {
             let places = format
                 .into_iter()
                 .chain(self.sheet.letters(dom, mark, &styles));
             let mut label = self.ink(&places.collect::<Vec<_>>());
             label.text = text;
-            label
+            (Some(label), Some(counted))
         });
+        let spaces = ["before", "after"].map(|side| value("spacing", side).unwrap_or(0.0));
         let empty = Line {
             align: match first(dom, &places, "jc", "val") {
                 Some("center") => "center",
@@ -479,14 +688,18 @@ impl<'f> Viewer<'f> {
                 Some("both" | "distribute") => "justify",
                 _ => "left",
             },
-            before: value("spacing", "before").unwrap_or(0.0),
-            after: value("spacing", "after").unwrap_or(0.0),
+            before: spaces[0],
+            after: spaces[1],
             leading: if fixed { leading } else { leading / 12.0 },
             fixed,
+            least: rule == Some("atLeast"),
             left: side(["left", "start"]).unwrap_or(0.0),
             right: side(["right", "end"]).unwrap_or(0.0),
             first: hang.unwrap_or(0.0),
             label,
+            counted,
+            spaces,
+            stops: stops(dom, &places),
             fill: places
                 .iter()
                 .find_map(|&place| dom.child(place, "shd"))
@@ -501,14 +714,31 @@ impl<'f> Viewer<'f> {
             close: on(dom, &places, "contextualSpacing"),
             ..Line::default()
         };
+        let frame = places.iter().find_map(|&place| dom.child(place, "framePr"));
+        let frame =
+            frame.filter(|&frame| dom.attr(frame, "dropCap").is_none_or(|kind| kind == "none"));
         let mut reader = Reader {
-            stops: stops(dom, &places),
+            stops: empty.stops.clone(),
             tabs: 0,
             offset: 0,
-            fields: Vec::new(),
+            fields: std::mem::take(&mut self.open),
+            listed: None,
             parts: vec![Vec::new()],
         };
+        if frame.is_none() {
+            for (_, thing) in std::mem::take(&mut self.held) {
+                reader.add(Piece::Thing(thing));
+            }
+        }
+        reader.lists();
         self.read(paragraph, &styles, &mut reader);
+        let listed = reader.listed.take().map(|code| Listed {
+            code,
+            level: styles.first().map_or(1, |&style| listed_level(dom, style)),
+        });
+        self.open = std::mem::take(&mut reader.fields);
+        // A field without a result in a broken file would hide all that follows.
+        self.open.retain(|field| field.result);
         let id = self.ids.get(&paragraph);
         let marks = id.and_then(|id| self.marks.get(id)).cloned();
         let parts = reader.parts.into_iter();
@@ -523,14 +753,19 @@ impl<'f> Viewer<'f> {
             before: if index == 0 { empty.before } else { 0.0 },
             after: if index == last { empty.after } else { 0.0 },
             label: empty.label.clone().filter(|_| index == 0),
+            counted: empty.counted.clone().filter(|_| index == 0),
+            listed: listed.clone(),
             pieces: join(part),
             ..empty.clone()
         };
-        parts.into_iter().enumerate().map(line).collect()
+        let lines = parts.into_iter().enumerate().map(line).collect();
+        let Some(frame) = frame else { return lines };
+        self.hold(frame, lines);
+        Vec::new()
     }
 
     /// The number or the sign of a paragraph in a list, with its formatting. The list also says how far in it stands.
-    fn label(&mut self, places: &mut Vec<Node>) -> Option<(String, Option<Node>)> {
+    fn label(&mut self, places: &mut Vec<Node>) -> Option<(String, Option<Node>, Counted)> {
         let dom = self.dom;
         let numbers = self.numbers.as_ref()?;
         let holds = |place: &Node| dom.path(*place, &["numPr", "numId"]).is_some();
@@ -548,7 +783,16 @@ impl<'f> Viewer<'f> {
         if let Some(format) = dom.child(place, "pPr") {
             places.insert(at + 1, format);
         }
-        (!text.is_empty()).then_some((text, dom.child(place, "rPr")))
+        let counted = Counted {
+            level,
+            parts: self.counts.parts(list, level),
+            end: match dom.value(place, &["suff"]) {
+                Some("space") => "space",
+                Some("nothing") => "nothing",
+                _ => "tab",
+            },
+        };
+        (!text.is_empty()).then_some((text, dom.child(place, "rPr"), counted))
     }
 
     fn ink(&self, places: &[Node]) -> Text {
@@ -571,14 +815,16 @@ impl<'f> Viewer<'f> {
             underline: line.is_some_and(|line| line != "none"),
             strike: on(dom, places, "strike"),
             caps: on(dom, places, "caps"),
+            small_caps: on(dom, places, "smallCaps"),
             spot: None,
+            varies: None,
         }
     }
 
     /// Reads the runs of a paragraph in the order in which their text is counted.
     fn read(&mut self, parent: Node, styles: &[Node], reader: &mut Reader) {
         let dom = self.dom;
-        for node in dom.children(parent) {
+        for node in inside(dom, parent) {
             match dom.name(node) {
                 "r" => self.run(node, styles, reader),
                 "fldSimple" => {
@@ -587,9 +833,7 @@ impl<'f> Viewer<'f> {
                     self.read(node, styles, reader);
                     reader.fields.pop();
                 }
-                "hyperlink" | "ins" | "smartTag" | "dir" | "bdo" => {
-                    self.read(node, styles, reader);
-                }
+                "hyperlink" | "dir" | "bdo" => self.read(node, styles, reader),
                 _ => {}
             }
         }
@@ -597,7 +841,14 @@ impl<'f> Viewer<'f> {
 
     fn run(&mut self, run: Node, styles: &[Node], reader: &mut Reader) {
         let dom = self.dom;
-        let places = self.sheet.letters(dom, dom.child(run, "rPr"), styles);
+        let own = dom.child(run, "rPr");
+        let mut places = self.sheet.letters(dom, own, styles);
+        // Word marks the lines of a table of contents as links, but does not show them in that way.
+        let named = own.and_then(|own| dom.value(own, &["rStyle"]));
+        if reader.listed.is_some() && named == Some("Hyperlink") {
+            places = self.sheet.letters(dom, None, styles);
+            places.splice(0..0, own);
+        }
         let hidden = on(dom, &places, "vanish");
         let ink = self.ink(&places);
         for node in dom.children(run) {
@@ -653,17 +904,16 @@ impl<'f> Viewer<'f> {
                 _ => continue,
             };
             let length = text.len();
-            let shown = if reader.is_shown() && !hidden {
-                reader.computed(self.number).unwrap_or(text)
-            } else {
-                String::new()
-            };
-            if !shown.is_empty() {
-                let text = Text {
-                    text: shown,
-                    ..ink.clone()
-                };
-                reader.add(Piece::Text(text));
+            if reader.is_shown() && !hidden {
+                let (text, varies) = reader.computed(self.number, text);
+                if !text.is_empty() {
+                    let text = Text {
+                        text,
+                        varies,
+                        ..ink.clone()
+                    };
+                    reader.add(Piece::Text(text));
+                }
             }
             reader.offset += length;
         }
@@ -705,14 +955,8 @@ impl<'f> Viewer<'f> {
         if dom.is(holder, "inline") {
             return Some(thing);
         }
-        let section = self.section;
-        let length = |name: &str, side: &str| {
-            let value = section.and_then(|section| dom.attr(dom.child(section, name)?, side));
-            points(value).unwrap_or(if name == "pgSz" { 595.0 } else { 72.0 })
-        };
-        let (left, right) = (length("pgMar", "left"), length("pgMar", "right"));
-        let (top, bottom) = (length("pgMar", "top"), length("pgMar", "bottom"));
-        let (wide, high) = (length("pgSz", "w"), length("pgSz", "h"));
+        let [top, right, bottom, left] = self.margins();
+        let [wide, high] = self.paper();
         // Where it stands on one side, from the start of an area.
         let place = |name: &str, own: f32, areas: &dyn Fn(&str) -> (f32, f32)| {
             let position = dom.child(holder, name);
@@ -785,6 +1029,12 @@ impl<'f> Viewer<'f> {
                 let line = dom.child(format, "ln");
                 thing.line = line.and_then(|line| self.paint(line));
                 if let Some(text) = dom.path(node, &["txbx", "txbxContent"]) {
+                    let sides = dom.child(node, "bodyPr");
+                    let inset = |side: &str| emu(dom.attr(sides?, side));
+                    thing.inset = [
+                        inset("lIns").unwrap_or(INSET[0]),
+                        inset("tIns").unwrap_or(INSET[1]),
+                    ];
                     thing.blocks = self.blocks(text, &[]);
                 }
             }
@@ -880,6 +1130,7 @@ impl<'f> Viewer<'f> {
             );
         }
         if let Some(text) = dom.find(shape, &["txbxContent"]).first() {
+            thing.inset = INSET;
             thing.blocks = self.blocks(*text, &[]);
         }
         Some(thing)
@@ -939,7 +1190,12 @@ impl<'f> Viewer<'f> {
         };
         let first_column = switch("firstColumn", 0x80);
         let plain = switch("noHBand", 0x200);
-        let rows = dom.children_named(table, "tr");
+        let named = |parent: Node, name: &str| {
+            let mut nodes = inside(dom, parent);
+            nodes.retain(|&node| dom.is(node, name));
+            nodes
+        };
+        let rows = named(table, "tr");
         let mut grid = Grid {
             align: match first(dom, &formats, "jc", "val") {
                 Some("center") => "center",
@@ -956,7 +1212,7 @@ impl<'f> Viewer<'f> {
             let height = dom.path(row, &["trPr", "trHeight"]);
             let mut cells: Vec<GridCell> = Vec::new();
             let mut column = 0;
-            for cell in dom.children_named(row, "tc") {
+            for cell in named(row, "tc") {
                 let format = dom.child(cell, "tcPr");
                 let value = |names: &[&str]| dom.value(format?, names);
                 let span = value(&["gridSpan"]).and_then(|span| span.parse().ok());
@@ -985,7 +1241,7 @@ impl<'f> Viewer<'f> {
                     let odd = (index + usize::from(!has_head)) % 2 == 1;
                     parts.push(if odd { "band1Horz" } else { "band2Horz" });
                 }
-                let named = |kind: &&str| {
+                let styled = |kind: &&str| {
                     let kind = *kind;
                     let styles = chain
                         .iter()
@@ -996,7 +1252,7 @@ impl<'f> Viewer<'f> {
                 };
                 let around: Vec<Node> = parts
                     .iter()
-                    .flat_map(named)
+                    .flat_map(styled)
                     .chain(chain.iter().copied())
                     .collect();
                 let shade = around.iter().find_map(|&part| {
@@ -1048,6 +1304,23 @@ impl<'f> Viewer<'f> {
     }
 }
 
+/// The children of a node, with those of content controls and of changes that somebody made in their places.
+fn inside(dom: &Dom, parent: Node) -> Vec<Node> {
+    let mut found = Vec::new();
+    for child in dom.children(parent) {
+        match dom.name(child) {
+            "sdt" => {
+                let content = dom.child(child, "sdtContent");
+                found.extend(content.map_or(Vec::new(), |content| inside(dom, content)));
+            }
+            "customXml" | "smartTag" | "ins" | "moveTo" => found.extend(inside(dom, child)),
+            "del" | "moveFrom" => {}
+            _ => found.push(child),
+        }
+    }
+    found
+}
+
 struct Field {
     code: String,
     /// Whether the text behind the code is read now.
@@ -1073,6 +1346,7 @@ struct Reader {
     /// In the text of the paragraph.
     offset: usize,
     fields: Vec<Field>,
+    listed: Option<String>,
     /// Pieces with their places in the text, for every page.
     parts: Vec<Vec<(usize, Piece)>>,
 }
@@ -1094,6 +1368,7 @@ impl Reader {
                 if let Some(field) = self.fields.last_mut() {
                     field.result = true;
                 }
+                self.lists();
             }
             _ => {
                 self.fields.pop();
@@ -1101,16 +1376,33 @@ impl Reader {
         }
     }
 
-    /// The number of the page in place of the one that Word wrote last.
-    fn computed(&mut self, page: usize) -> Option<String> {
-        let field = self.fields.last_mut()?;
-        let text = match field.code.split_whitespace().next()? {
-            "PAGE" => page.to_string(),
-            "NUMPAGES" | "SECTIONPAGES" => "…".into(),
-            _ => return None,
+    /// Notes that the paragraph belongs to a table of contents or of figures.
+    fn lists(&mut self) {
+        let mut codes = self.fields.iter().map(|field| field.code.trim());
+        let code = codes.find(|code| code.starts_with("TOC"));
+        self.listed = code.map(Into::into).or(self.listed.take());
+    }
+
+    /// The number of the page in place of the one that Word wrote last. Other texts stay.
+    fn computed(&mut self, page: usize, old: String) -> (String, Option<Varies>) {
+        let Some(field) = self.fields.last_mut() else {
+            return (old, None);
+        };
+        let (text, varies) = match field.code.split_whitespace().next() {
+            Some("PAGE") => (page.to_string(), Varies::Page),
+            Some("NUMPAGES" | "SECTIONPAGES") => ("…".into(), Varies::Pages),
+            Some("STYLEREF") => match heading_of(&field.code) {
+                Some(level) => (old, Varies::Heading(level)),
+                None => return (old, None),
+            },
+            _ => return (old, None),
         };
         let first = !std::mem::replace(&mut field.written, true);
-        Some(if first { text } else { String::new() })
+        if first {
+            (text, Some(varies))
+        } else {
+            (String::new(), None)
+        }
     }
 
     fn tab(&mut self, dom: &Dom, node: Node) -> Piece {
@@ -1141,6 +1433,33 @@ impl Reader {
             leader,
         }
     }
+}
+
+/// Of a line in a table of contents, by the name of its style, such as `toc 2`.
+fn listed_level(dom: &Dom, style: Node) -> usize {
+    let name = dom.value(style, &["name"]).unwrap_or_default();
+    let level = name.to_lowercase();
+    let level = level
+        .strip_prefix("toc ")
+        .and_then(|level| level.trim().parse().ok());
+    level.unwrap_or(1)
+}
+
+/// The level of the headings whose text a field repeats, such as 1 for `STYLEREF "Heading 1"`.
+fn heading_of(code: &str) -> Option<usize> {
+    let name = code.trim_start().strip_prefix("STYLEREF")?.trim_start();
+    let (name, switches) = match name.strip_prefix('"') {
+        Some(name) => name.split_once('"')?,
+        None => name.split_once(char::is_whitespace).unwrap_or((name, "")),
+    };
+    // Others stand for the number of the heading.
+    let numbers = ["\\n", "\\r", "\\w", "\\s"];
+    let mut switches = switches.split_whitespace();
+    if switches.any(|switch| numbers.contains(&switch)) {
+        return None;
+    }
+    let digits = name.trim_end().rsplit(' ').next()?;
+    digits.parse().ok().filter(|level| (1..=9).contains(level))
 }
 
 fn push(pages: &mut [Page], block: Block) {

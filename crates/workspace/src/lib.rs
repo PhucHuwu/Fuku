@@ -10,6 +10,7 @@ mod comments;
 mod conversation;
 mod cover;
 mod documents;
+mod dress;
 mod excel;
 mod files;
 mod front;
@@ -43,6 +44,7 @@ mod spelled;
 mod templates;
 mod terms;
 mod test_data;
+mod title_page;
 mod trace;
 mod trash;
 mod word;
@@ -56,11 +58,9 @@ pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
     Step, Undone,
 };
-pub use documents::{
-    Citation, Document, Documents, Listed, Origin, Preview, Stage, Standing, Version,
-};
+pub use documents::{Citation, Document, Documents, Listed, Origin, Stage, Standing, Version};
 pub use files::{Files, Found, whole};
-pub use front::{Behind, Chosen, Front, NewFront, Shown, Words};
+pub use front::{Behind, Chosen, Front, NewFront, Preview, Shown, Words};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
 pub use handover::{Handed, Holds, Kinds, Process, Program, Wishes};

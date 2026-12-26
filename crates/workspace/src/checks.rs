@@ -272,7 +272,7 @@ impl Project {
         };
         let slides = name.ends_with(SLIDES);
         if slides {
-            let remarks = self.documents.proofread(name, &self.files);
+            let remarks = self.proofread(name);
             section("Slide khó theo dõi", remarks);
         }
         section("Mã bị trùng", repeated(&lines));

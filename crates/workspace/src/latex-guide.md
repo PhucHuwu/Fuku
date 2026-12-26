@@ -10,8 +10,9 @@ Start of the document
 \cover{title={Đặc tả yêu cầu phần mềm}, kind={Tài liệu SRS}, project={Tên dự án}, organisation={Đơn vị}, version={1.0}, date={\today}, author={Người viết}}
 \tableofcontents
 \clearpage
-- Leave out of \cover what you do not know. Never make it up. A short document of 1–3 pages has neither cover nor table of contents and starts with \begin{center}{\Large\bfseries Tên tài liệu}\end{center}.
-- If the user or a sample asks for a text size, margins or line spacing, put one line at the start of the file: \setup{size=13, left=30mm, right=20mm, top=20mm, bottom=20mm, spacing=1.5, indent=10mm}. Otherwise leave it out.
+- \cover also takes customer, code (of the document), projectcode, status, reviewer and approver. Leave out what you do not know. Never make it up. A short document of 1–3 pages has neither cover nor table of contents and starts with \begin{center}{\Large\bfseries Tên tài liệu}\end{center}.
+- If the document should look like a Word file, call follow_sample first. It then has the cover, header, footer, fonts, margins, numbering, lists, tables and captions of that file, all made by Fuku: write only the content with the commands below, no \setup, no formatting of your own. \cover then only gives the facts for the pages of the sample.
+- If the user asks for a text size, margins or line spacing without such a file, put one line at the start of the file: \setup{size=13, left=30mm, right=20mm, top=20mm, bottom=20mm, spacing=1.5, indent=10mm}. Otherwise leave it out.
 
 Content
 - \section, \subsection and \subsubsection are numbered automatically, so do not type numbers. \paragraph is a small heading without a number, good for the parts of a use case (Luồng chính, Luồng lỗi). IDs belong into the heading: \subsection{UC01 – Cho mượn sách}. Appendices come after \appendix.
@@ -20,6 +21,7 @@ Content
 \begin{datatable}{W{.12}|W{.25}|X}{\textbf{Mã} & \textbf{Tên} & \textbf{Mô tả}}
 UC01 & Cho mượn sách & Quét mã trên thẻ và trên sách \\\hline
 \end{datatable}
+- A table that is referred to or needs a name has it in square brackets: \begin{datatable}[Vai trò trong hệ thống\label{tab:vaitro}]{W{.12}|X}{…}. Fuku numbers it and puts the name where it belongs. Leave out the brackets if there is no name.
 - Small tables with a caption: table[H] with \caption and tabularx (there are \toprule, \midrule, \bottomrule, \multirow, \multicolumn, \makecell, \cellcolor). Put a table with many columns into landscape.
 - What readers must not miss: \begin{callout}[Lưu ý] … \end{callout}.
 - Source code and sample data: \begin{code} … \end{code}, kept character by character.

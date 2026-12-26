@@ -1819,6 +1819,29 @@ try {
   await page.command("delete_template", { folder: project, name: "srs-use-case.docx" });
   assert.equal((await exported("without cover again.docx")).length, without.length, "the document has kept its own look");
 
+  step("make a professional document look like a Word file");
+  put("Mẫu SRS.docx", readFileSync(companyFile));
+  await page.click("Cuộc trò chuyện mới");
+  await page.type(message, "Trình bày Quy trình.pdf theo mẫu của Mẫu SRS.docx");
+  await page.clickOn(send);
+  await page.see("Quy trình.pdf giờ trông giống");
+  const followed = JSON.stringify(model.requests.at(-1).messages.at(-1));
+  assert(followed.includes("now follows") && followed.includes("Yêu cầu chức năng"), "the agent hears how the sample is built");
+  await page.find(words("BỆNH VIỆN AN TÂM"));
+  await picture("pdf-like-word");
+  await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+  await item("Bìa và mẫu trình bày");
+  await page.find(`//${dialog}//*[@role="radio"][@aria-checked="true"][starts-with(normalize-space(.), "Mẫu SRS.docx")]`);
+  await page.type(`//${dialog}//label[contains(., "Người duyệt")]//input`, "Lê Văn Minh");
+  await page.find(onPaper("Lê Văn Minh"));
+  await picture("pdf-company-file");
+  await choice("Kiểu của Fuku");
+  await page.find(`//${dialog}//*[@class="textLayer"]//*[contains(., "Lê Văn Minh")]`);
+  await picture("pdf-own-look");
+  await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
+  await until('return !document.querySelector(".veil")');
+  await page.find(words("Lê Văn Minh"));
+
   step("test each part of a screen, and describe an interface step by step");
   await page.click("Cuộc trò chuyện mới");
   await page.type(message, "Lập kịch bản cho màn hình Tra cứu lịch");

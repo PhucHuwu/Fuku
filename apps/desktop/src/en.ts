@@ -86,6 +86,7 @@ export const EN = {
   "dùng skill {0}": "used the skill {0}",
   đọc: "read",
   "xem qua dự án": "looked through the project",
+  "lấy cách trình bày của file mẫu": "took over the look of the template",
   viết: "wrote",
   sửa: "edited",
   "ghi nhận xét vào": "commented on",
@@ -625,6 +626,7 @@ export const EN = {
   "Tính boundary value của": "Worked out boundary values of",
   "Lập tổ hợp của": "Worked out combinations of",
   "Lập test cho màn hình": "Made tests for the screen",
+  "Trình bày theo mẫu:": "Made it look like the template:",
   "Xác nhận nguồn của": "Confirmed the sources of",
   "Xác nhận vẫn đúng:": "Confirmed as still right:",
   "Xem thay đổi": "Looked at the changes",
@@ -760,6 +762,18 @@ export const EN = {
   "Mỗi mục là một sheet, có bộ lọc và nhóm dòng.": "Each section is a sheet, with filters and grouped rows.",
   "Mẫu Excel của công ty": "The company's Excel template",
   "Bìa và mẫu Word": "Cover and Word template",
+  "Bìa và mẫu trình bày": "Cover and template",
+  "Trang bìa, header, footer và bảng theo kiểu chuyên nghiệp của Fuku.": "Cover, header, footer and tables in Fuku's professional style.",
+  "Dùng cho mọi tài liệu PDF của dự án": "Used for all PDF documents of the project",
+  "Theo file Word mẫu": "Like a Word file",
+  "Thêm một file Word cũ hoặc biểu mẫu của công ty. PDF sẽ có bìa, header, footer, kiểu chữ, cách đánh số và kiểu bảng của file đó.":
+    "Add an old Word file or a form of your company. The PDF gets its cover, header, footer, text styles, numbering and table styles.",
+  "Tài liệu này không có trang bìa. Hãy nhờ AI thêm trang bìa, hoặc chọn một bìa ở bên trái.":
+    "This document has no cover page. Ask the AI to add one, or choose a cover on the left.",
+  "Tài liệu này không có trang bìa nên chưa có chỗ cho bảng lịch sử thay đổi.": "This document has no cover page, so there is no place for a table of changes yet.",
+  "Muốn PDF trông giống một tài liệu có sẵn, hãy thêm file Word của tài liệu đó ở bên trái.":
+    "To make the PDF look like a document that you already have, add its Word file on the left.",
+  "Đây là bản xem nhanh vài trang đầu. PDF được dựng đầy đủ sau khi bạn lưu.": "This is a quick look at the first pages. The full PDF is made after you save.",
   "Chỉ thả được file Excel (.xlsx, .xltx) làm mẫu.": "Only Excel files (.xlsx, .xltx) can be dropped as a template.",
   "Chỉ thả được file Word (.docx, .dotx) làm mẫu hoặc ảnh (.png, .jpg) làm logo.":
     "Only Word files (.docx, .dotx) can be dropped as a template, or images (.png, .jpg) as a logo.",

@@ -298,6 +298,7 @@ export function summary(tools: ToolEntry[]): string {
     has("skill") && t("dùng skill {0}", named("skill").join(", ")),
     some(t("đọc"), named("read", "reread")),
     !has("read", "reread") && has("search", "list") && t("xem qua dự án"),
+    has("follow") && t("lấy cách trình bày của file mẫu"),
     some(t("viết"), named("write")),
     some(t("sửa"), named("edit")),
     some(t("ghi nhận xét vào"), named("comment")),

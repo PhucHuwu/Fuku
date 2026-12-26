@@ -72,7 +72,7 @@ In the project, in a folder named `.fuku`. It has its own `.gitignore`, so it do
 | `attached/` | Files and pictures that were attached to messages |
 | `trash/` | What was deleted and can still be brought back |
 | `instructions.md` | The conventions of the project |
-| `terms.json`, `answers.json`, `front.json`, `templates/` | Terms, answers to open questions, details for covers, and company templates |
+| `terms.json`, `answers.json`, `front.json`, `templates/` | Terms, answers to open questions, details for covers, and the Word and Excel files that documents follow |
 
 With the app, in its data folder: connections without their keys, preferences, skills of the user, what is installed from the marketplace, and copies of single reference files. API keys and sign-ins to services are in the credential store of the operating system.
 

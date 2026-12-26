@@ -300,10 +300,15 @@ fn tables(
         if !is_ruled(dom, sheet, node) {
             continue;
         }
-        let shade = first
-            .cells
-            .first()
-            .and_then(|cell| fill(dom, file.nodes[&cell.id]));
+        let shade = |row: &crate::model::Row| {
+            let cell = row.cells.first()?;
+            fill(dom, file.nodes[&cell.id])
+        };
+        // Covers have coloured areas that go on below such a row.
+        if shade(first).is_some() && shade(first) == shade(second) {
+            continue;
+        }
+        let shade = shade(first);
         let style = dom.value(node, &["tblPr", "tblStyle"]);
         let key = format!("{style:?} {shade:?}");
         let group = groups.entry(key).or_default();

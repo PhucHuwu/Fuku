@@ -1,9 +1,9 @@
-// A document in LaTeX as the reader sees it, page by page.
+// A PDF as the reader sees it, page by page.
 import { t } from "../i18n";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import worker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { memo, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { api } from "../api";
+import { type Preview } from "../api";
 import { citedPlace, type Citation } from "../logic";
 import { Icon, Spinner, type Item } from "../ui";
 import { Finding } from "./Find";
@@ -16,10 +16,10 @@ const load = async () => {
 };
 
 type Size = { width: number; height: number };
-type Loaded = { pdf: PDFDocumentProxy; sizes: Size[]; sources: string[] };
+type Loaded = { pdf: PDFDocumentProxy; sizes: Size[]; sources: string[]; notices: string[] };
 
-async function open(folder: string, name: string, version: number | null): Promise<Loaded | string[]> {
-  const [reader, { pdf: data, sources, problems }] = await Promise.all([load(), api.previewDocument(folder, name, version)]);
+async function open(made: Promise<Made>): Promise<Loaded | string[]> {
+  const [reader, { pdf: data, sources = [], problems = [], notices = [] }] = await Promise.all([load(), made]);
   if (!data) return problems;
   const pdf = await reader.getDocument({ data: Uint8Array.from(atob(data), (char) => char.charCodeAt(0)) }).promise;
   const pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, index) => pdf.getPage(index + 1)));
@@ -27,25 +27,27 @@ async function open(folder: string, name: string, version: number | null): Promi
     const { width, height } = page.getViewport({ scale: 1 });
     return { width, height };
   });
-  return { pdf, sizes, sources };
+  return { pdf, sizes, sources, notices };
 }
 
 const WIDEST = 860;
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+/** What scrolls around the pages. */
+const SCROLLER = ".body, .sight";
+
+/** A PDF in Base64. The rest is about documents that Fuku makes. */
+export type Made = Pick<Preview, "pdf"> & Partial<Preview>;
 
 type Props = {
-  folder: string;
-  name: string;
-  version: number | null;
-  /** Changes when the document has to be loaded again. */
-  change: number;
-  onCite: (citation: Citation) => void;
-  onHeadings: (headings: Item[]) => void;
-  /** Missing for old versions, which nobody corrects. */
+  /** Has to stay the same as long as the PDF does. */
+  source: () => Promise<Made>;
+  onCite?: (citation: Citation) => void;
+  onHeadings?: (headings: Item[]) => void;
+  /** Missing for what nobody corrects, such as old versions. */
   onRepair?: (problems: string[]) => void;
 };
 
-export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepair }: Props) {
+export function Pdf({ source, onCite, onHeadings, onRepair }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(true);
@@ -60,7 +62,7 @@ export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepai
   useEffect(() => {
     let wanted = true;
     setBusy(true);
-    open(folder, name, version)
+    open(source())
       .then((found) => {
         if (!wanted) return void (Array.isArray(found) || found.pdf.loadingTask.destroy());
         setProblems(Array.isArray(found) ? found : []);
@@ -69,7 +71,7 @@ export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepai
       .catch((error) => wanted && setProblems([String(error)]))
       .finally(() => wanted && setBusy(false));
     return () => void (wanted = false);
-  }, [folder, name, version, change]);
+  }, [source]);
   useEffect(() => () => void loaded?.pdf.loadingTask.destroy(), [loaded]);
 
   useEffect(() => {
@@ -79,7 +81,7 @@ export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepai
   }, []);
   useSteadySelection();
 
-  const scroller = () => box.current!.closest(".body")!;
+  const scroller = () => box.current!.closest(SCROLLER)!;
   const pages = () => [...box.current!.querySelectorAll<HTMLElement>(".page-sheet")];
   const goTo = useCallback(async ({ pdf }: Loaded, target: unknown) => {
     const place = typeof target === "string" ? await pdf.getDestination(target) : (target as unknown[] | null);
@@ -98,7 +100,7 @@ export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepai
     type Outline = NonNullable<Awaited<ReturnType<PDFDocumentProxy["getOutline"]>>>;
     const flat = (entries: Outline, level: number): Item[] =>
       entries.flatMap(({ title, dest, items }) => [{ text: title, level, act: () => void goTo(loaded, dest) }, ...flat(items as Outline, level + 1)]);
-    void loaded.pdf.getOutline().then((outline) => wanted && latest.current.onHeadings(flat(outline ?? [], 0)));
+    void loaded.pdf.getOutline().then((outline) => wanted && latest.current.onHeadings?.(flat(outline ?? [], 0)));
     return () => void (wanted = false);
   }, [loaded, goTo]);
 
@@ -118,7 +120,7 @@ export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepai
     (target: unknown) => {
       if (!loaded) return;
       const cited = citedPlace(target, loaded.sources);
-      if (cited) latest.current.onCite(cited);
+      if (cited) latest.current.onCite?.(cited);
       else void goTo(loaded, target);
     },
     [loaded, goTo],
@@ -142,6 +144,12 @@ export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepai
           {onRepair && <button onClick={() => onRepair(problems)}>{t("Nhờ AI sửa")}</button>}
         </div>
       )}
+      {loaded?.notices.map((notice) => (
+        <div key={notice} className="notice" role="status">
+          <Icon name="info" />
+          <div>{notice}</div>
+        </div>
+      ))}
       {!loaded && busy && (
         <p className="muted making" role="status">
           <Spinner /> {t("Đang dựng PDF…")}
@@ -174,7 +182,7 @@ const Page = memo(function Page({ pdf, number, size, width, onFollow }: PageProp
   const sheet = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setNear(entry!.isIntersecting), { root: sheet.current!.closest(".body"), rootMargin: "800px 0px" });
+    const observer = new IntersectionObserver(([entry]) => setNear(entry!.isIntersecting), { root: sheet.current!.closest(SCROLLER), rootMargin: "800px 0px" });
     observer.observe(sheet.current!);
     return () => observer.disconnect();
   }, []);

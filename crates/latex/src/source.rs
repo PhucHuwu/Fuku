@@ -6,7 +6,7 @@
 
 use std::{
     collections::{BTreeSet, HashSet},
-    sync::LazyLock,
+    sync::{Arc, LazyLock},
 };
 
 use regex::Regex;
@@ -77,7 +77,7 @@ pub trait Outside {
 }
 
 /// A file that lies next to the document while it is compiled.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct File {
     pub name: String,
     pub data: Vec<u8>,
@@ -91,6 +91,31 @@ pub struct Source {
     /// Commands for before the document, made from `\setup`.
     pub setup: String,
     pub files: Vec<File>,
+    /// What it looks like, in place of the look that Fuku has for all of them.
+    pub sample: Option<Arc<Sample>>,
+    pub behind: Option<Behind>,
+}
+
+/// Words behind the text of the pages, such as "BẢN NHÁP".
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Behind {
+    pub words: String,
+    /// Their width and height in points.
+    pub size: (f32, f32),
+    /// Whether the first page has none.
+    pub later: bool,
+}
+
+/// The look of a file that a document follows. Fuku writes all of this itself, for `sample.sty`.
+#[derive(Clone, Debug, Default, PartialEq, Hash)]
+pub struct Sample {
+    /// Its lengths, colours and commands.
+    pub look: String,
+    /// The pages before the text.
+    pub front: String,
+    pub pictures: Vec<File>,
+    /// Fonts of this computer, which must not be passed on.
+    pub fonts: Vec<File>,
 }
 
 pub fn prepare(text: &str, outside: &mut dyn Outside) -> Result<Source, Vec<Problem>> {

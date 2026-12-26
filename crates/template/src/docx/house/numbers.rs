@@ -6,7 +6,10 @@ use std::{
     rc::Rc,
 };
 
-use super::start::{Form, Typed};
+use super::{
+    pages::Part,
+    start::{Form, Typed},
+};
 use crate::{
     docx::styles::{definition, is_on},
     model::Result,
@@ -275,6 +278,49 @@ impl Counts {
             text = text.replace(&format!("%{}", outer + 1), &number);
         }
         Some(text)
+    }
+
+    /// How a level of a list that has counted already is written.
+    pub fn parts(&self, list: &str, level: usize) -> Vec<Part> {
+        let known = self.lists.get(list).and_then(Option::as_ref);
+        let Some((known, own)) =
+            known.and_then(|known| Some((known, known.levels[level].as_ref()?)))
+        else {
+            return Vec::new();
+        };
+        if own.format == "bullet" {
+            return vec![Part::Sign(own.text.chars().map(sign).collect())];
+        }
+        let mut parts = Vec::new();
+        let mut rest = &own.text[..];
+        while let Some(at) = rest.find('%') {
+            let number = rest[at + 1..]
+                .chars()
+                .next()
+                .and_then(|char| char.to_digit(10));
+            let Some(outer) = number
+                .filter(|number| *number > 0)
+                .map(|number| number as usize - 1)
+            else {
+                break;
+            };
+            if at > 0 {
+                parts.push(Part::Sign(rest[..at].into()));
+            }
+            rest = &rest[at + 2..];
+            let format = known.levels[outer]
+                .as_ref()
+                .map(|level| level.format.clone());
+            let format = format.filter(|_| !own.legal || own.format == "none");
+            let format = format.unwrap_or_else(|| "decimal".into());
+            if format != "none" {
+                parts.push(Part::Number(outer, format));
+            }
+        }
+        if !rest.is_empty() {
+            parts.push(Part::Sign(rest.into()));
+        }
+        parts
     }
 }
 

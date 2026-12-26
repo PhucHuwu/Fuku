@@ -13,13 +13,42 @@ use regex::Regex;
 
 use crate::{
     comments::{tokens, written},
+    documents::PDF,
     layout::LONGEST_ABOVE,
     markdown::{cells, without_sources},
+    title_page::TitlePage,
 };
 
 /// The agent writes this where nobody has told it something.
-const UNKNOWN: &str = "Cần bổ sung";
+pub(crate) const UNKNOWN: &str = "Cần bổ sung";
 const CONTENTS: &str = "[TOC]";
+
+/// The first lines of a document, whatever language it is written in.
+pub(crate) trait Opening {
+    /// Whether something stands above the title. Official papers have the motto of the country there, and they keep
+    /// their own form.
+    fn paper(&self) -> bool;
+    /// What the text says. Something that it leaves open has an empty text.
+    fn values(&self) -> BTreeMap<Role, String>;
+    /// The history in the text, the oldest first.
+    fn changes(&self) -> Option<Vec<Change>>;
+    /// The text with other facts. What has no place in it is left out.
+    fn change(&self, values: &BTreeMap<Role, String>, changes: &[Change]) -> String;
+    /// The title as a cover without a place for the project shows it.
+    fn full_title(&self, values: &BTreeMap<Role, String>) -> String;
+    fn has_contents(&self) -> bool;
+    /// The text without what the pages before it show.
+    fn leave(&self, needs: &Needs, contents: bool) -> String;
+}
+
+/// Reads them. `name` is that of the document.
+pub(crate) fn opening<'a>(name: &str, text: &'a str) -> Box<dyn Opening + 'a> {
+    if name.ends_with(PDF) {
+        Box::new(TitlePage::read(text))
+    } else {
+        Box::new(Preface::read(text))
+    }
+}
 
 /// Something that is known about the document, and where it stands.
 #[derive(Clone, Debug)]
@@ -51,9 +80,7 @@ pub(crate) struct Preface<'a> {
     facts: Vec<Fact>,
     tables: Vec<Table>,
     history: Option<(Table, Columns)>,
-    /// Whether something stands above the title. Official papers have the motto of the country there, and they keep
-    /// their own form.
-    pub paper: bool,
+    paper: bool,
 }
 
 impl<'a> Preface<'a> {
@@ -139,8 +166,38 @@ impl<'a> Preface<'a> {
         Some((after_marks(line)..dash.start(), dash.end()..end))
     }
 
-    /// What the text says. Something that it leaves open has an empty text.
-    pub fn values(&self) -> BTreeMap<Role, String> {
+    /// The rows of the history. Those that stay the same keep their citations.
+    fn rewritten(&self, table: &Table, columns: &Columns, changes: &[Change]) -> Vec<String> {
+        let rows = &self.lines[table.lines.start + 2..table.lines.end];
+        let old = self.changes().unwrap_or_default();
+        let samples: Vec<String> = rows.first().map_or(Vec::new(), |row| {
+            cells(row).into_iter().map(plain).collect()
+        });
+        let row = |(index, change): (usize, &Change)| {
+            if old.get(index) == Some(change) {
+                return rows[index].to_string();
+            }
+            let before: Vec<&str> = rows.get(index).map_or(Vec::new(), |row| cells(row));
+            let texts = columns.write(changes, index, &samples);
+            let cells = texts.iter().enumerate().map(|(at, text)| {
+                let left_open = before.get(at).filter(|cell| known(cell).is_empty());
+                match left_open {
+                    Some(cell) if text.is_empty() => cell.trim().to_string(),
+                    _ => written(&tokens(text), true),
+                }
+            });
+            format!("| {} |", cells.collect::<Vec<_>>().join(" | "))
+        };
+        changes.iter().enumerate().map(row).collect()
+    }
+}
+
+impl Opening for Preface<'_> {
+    fn paper(&self) -> bool {
+        self.paper
+    }
+
+    fn values(&self) -> BTreeMap<Role, String> {
         let mut values = BTreeMap::new();
         if let Some(title) = self.title {
             let line = self.lines[title];
@@ -162,8 +219,7 @@ impl<'a> Preface<'a> {
         values
     }
 
-    /// The history in the text, the oldest first.
-    pub fn changes(&self) -> Option<Vec<Change>> {
+    fn changes(&self) -> Option<Vec<Change>> {
         let (table, columns) = self.history.as_ref()?;
         let rows = self.lines[table.lines.clone()].iter().skip(2);
         let read = |line: &&str| {
@@ -173,8 +229,7 @@ impl<'a> Preface<'a> {
         Some(rows.map(read).collect())
     }
 
-    /// The text with other facts. What has no place in it is left out.
-    pub fn change(&self, values: &BTreeMap<Role, String>, changes: &[Change]) -> String {
+    fn change(&self, values: &BTreeMap<Role, String>, changes: &[Change]) -> String {
         let mut lines: Vec<String> = self.lines.iter().map(|line| (*line).into()).collect();
         let mut places = self.facts.clone();
         if let (Some(line), Some((title, project))) = (self.title, self.parted()) {
@@ -206,33 +261,7 @@ impl<'a> Preface<'a> {
         lines.join("\n")
     }
 
-    /// The rows of the history. Those that stay the same keep their citations.
-    fn rewritten(&self, table: &Table, columns: &Columns, changes: &[Change]) -> Vec<String> {
-        let rows = &self.lines[table.lines.start + 2..table.lines.end];
-        let old = self.changes().unwrap_or_default();
-        let samples: Vec<String> = rows.first().map_or(Vec::new(), |row| {
-            cells(row).into_iter().map(plain).collect()
-        });
-        let row = |(index, change): (usize, &Change)| {
-            if old.get(index) == Some(change) {
-                return rows[index].to_string();
-            }
-            let before: Vec<&str> = rows.get(index).map_or(Vec::new(), |row| cells(row));
-            let texts = columns.write(changes, index, &samples);
-            let cells = texts.iter().enumerate().map(|(at, text)| {
-                let left_open = before.get(at).filter(|cell| known(cell).is_empty());
-                match left_open {
-                    Some(cell) if text.is_empty() => cell.trim().to_string(),
-                    _ => written(&tokens(text), true),
-                }
-            });
-            format!("| {} |", cells.collect::<Vec<_>>().join(" | "))
-        };
-        changes.iter().enumerate().map(row).collect()
-    }
-
-    /// The title as a cover without a place for the project shows it.
-    pub fn full_title(&self, values: &BTreeMap<Role, String>) -> String {
+    fn full_title(&self, values: &BTreeMap<Role, String>) -> String {
         let value = |role: Role| values.get(&role).map_or("", |value| value.trim());
         let (title, project) = (value(Role::Title), value(Role::Project));
         if self.parted().is_some() && !project.is_empty() {
@@ -242,14 +271,13 @@ impl<'a> Preface<'a> {
         }
     }
 
-    pub fn has_contents(&self) -> bool {
+    fn has_contents(&self) -> bool {
         self.lines
             .iter()
             .any(|line| line.trim().eq_ignore_ascii_case(CONTENTS))
     }
 
-    /// The text without what the pages before it show.
-    pub fn leave(&self, needs: &Needs, contents: bool) -> String {
+    fn leave(&self, needs: &Needs, contents: bool) -> String {
         let mut gone: BTreeSet<usize> = BTreeSet::new();
         if !self.paper {
             if needs.roles.contains(&Role::Title) {
@@ -417,13 +445,18 @@ fn plain(text: &str) -> String {
     plain.trim_matches(['\u{200b}', ' ']).replace("  ", " ")
 }
 
-/// The same, and nothing for "Cần bổ sung" and the like.
-fn known(text: &str) -> String {
+/// Whether words only say that nobody knows it yet.
+pub(crate) fn is_missing(text: &str) -> bool {
     static MISSING: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)^(?:(?:cần|chưa|sẽ) (?:được )?(?:bổ sung|xác nhận|điền|có|rõ|biết|xác định|cập nhật)|n/?a|tbd|[\W_]*)$").unwrap()
     });
+    MISSING.is_match(text)
+}
+
+/// A text without its marks, and nothing for "Cần bổ sung" and the like.
+fn known(text: &str) -> String {
     let text = plain(text);
-    if MISSING.is_match(&text) {
+    if is_missing(&text) {
         String::new()
     } else {
         text

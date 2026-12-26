@@ -1,5 +1,8 @@
-//! What Word files have before and around the text of a document: a cover, the history of its changes, words behind
+//! What finished files have before and around the text of a document: a cover, the history of its changes, words behind
 //! every page. The user chooses them for the whole project or for one document.
+
+mod follow;
+mod print;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,13 +25,17 @@ use crate::{
     casebook::{Tests, tests_in},
     conversation::now,
     cover::{Cover, Design},
-    excel,
+    documents::PDF,
+    dress::Dresses,
+    excel, latex,
     markdown::without_sources,
-    preface::Preface,
+    preface::{Opening, opening},
     templates::{Template, Templates, is_template, is_workbook},
     trace::Altered,
-    word::{self, Look},
+    word,
 };
+
+pub use print::Preview;
 
 /// In the project, and beside the versions of a document.
 pub(crate) const FRONT: &str = "front.json";
@@ -85,6 +92,8 @@ struct Common {
     chosen: Option<Chosen>,
     /// The same for Excel files.
     sheets: Option<Chosen>,
+    /// And for PDF files.
+    prints: Option<Chosen>,
     values: BTreeMap<Role, String>,
 }
 
@@ -157,6 +166,9 @@ pub struct Shown {
     pub behind: Option<Words>,
     /// Those of an Excel file, which has no pages.
     pub sheets: Vec<SheetShown>,
+    /// The whole file, when it is a PDF in Fuku's own look.
+    #[serde(skip)]
+    pub pdf: Option<Vec<u8>>,
 }
 
 /// Words behind the text, and their width and height on every page that has them, in points.
@@ -175,6 +187,8 @@ pub(crate) struct Fronts {
     library: OnceLock<Arc<Templates>>,
     /// The name of the user.
     author: Mutex<String>,
+    /// Looks of Word files for documents in LaTeX.
+    dresses: Dresses,
 }
 
 /// A version of a document with everything that is known about it.
@@ -198,6 +212,18 @@ struct Parts {
     /// Nothing without a cover.
     house: Option<House>,
     content: Vec<u8>,
+    facts: Facts,
+    needs: Needs,
+    contents: bool,
+}
+
+/// A Word file that takes a document in.
+struct Host {
+    house: House,
+    /// The same file as it is, and how it was read.
+    data: Vec<u8>,
+    choices: Choices,
+    /// What stands on its first pages.
     facts: Facts,
     needs: Needs,
     contents: bool,
@@ -342,6 +368,7 @@ impl Fronts {
             folder,
             library: OnceLock::new(),
             author: Mutex::default(),
+            dresses: Dresses::default(),
         }
     }
 
@@ -432,14 +459,34 @@ impl Chosen {
     }
 }
 
+impl Common {
+    /// What the user has chosen for documents of the same kind.
+    fn of(&self, name: &str) -> &Option<Chosen> {
+        if is_workbook(name) {
+            &self.sheets
+        } else if name.ends_with(PDF) {
+            &self.prints
+        } else {
+            &self.chosen
+        }
+    }
+
+    fn choose(&mut self, name: &str, chosen: Chosen) {
+        let place = if is_workbook(name) {
+            &mut self.sheets
+        } else if name.ends_with(PDF) {
+            &mut self.prints
+        } else {
+            &mut self.chosen
+        };
+        *place = Some(chosen);
+    }
+}
+
 impl Known {
     /// How the user wants this document to look.
     fn chosen(&self) -> Chosen {
-        let common = if self.is_workbook() {
-            &self.common.sheets
-        } else {
-            &self.common.chosen
-        };
+        let common = self.common.of(&self.document.name);
         let common = common.as_ref().filter(|_| !self.paper);
         let chosen = self.own.chosen.as_ref().or(common);
         chosen.cloned().unwrap_or_default()
@@ -451,6 +498,14 @@ impl Known {
 
     fn changes(&self) -> Option<&Vec<Change>> {
         self.history.as_ref().or(self.own.changes.as_ref())
+    }
+
+    fn facts(&self) -> Facts {
+        Facts {
+            values: self.values.clone(),
+            changes: self.changes().cloned().unwrap_or_default(),
+            today: self.day,
+        }
     }
 
     /// The first line of a history that nobody has written yet.
@@ -500,7 +555,7 @@ impl Parts {
             fields,
             contents: self.contents,
             behind,
-            sheets: Vec::new(),
+            ..Shown::default()
         })
     }
 }
@@ -538,9 +593,10 @@ impl Project {
     ) -> Known {
         // The headings of a workbook are the names of its sheets.
         let workbook = is_workbook(&document.name);
-        let preface = Preface::read(if workbook { "" } else { &document.text });
-        let (written, history) = (preface.values(), preface.changes());
-        let paper = preface.paper;
+        let first = if workbook { "" } else { &document.text };
+        let first = opening(&document.name, first);
+        let (written, history, paper) = (first.values(), first.changes(), first.paper());
+        drop(first);
         let changes = history.as_ref().or(own.changes.as_ref());
         let last = changes.and_then(|changes| changes.last());
         let of_last = |part: fn(&Change) -> &String| {
@@ -630,7 +686,7 @@ impl Project {
                 let older = (1..*version).rev().take_while(|version| {
                     let older = self.documents.load(name, Some(*version));
                     older.is_ok_and(|older| {
-                        Preface::read(&older.text).changes().as_ref() == Some(history)
+                        opening(name, &older.text).changes().as_ref() == Some(history)
                     })
                 });
                 older.last().unwrap_or(*version)
@@ -657,9 +713,14 @@ impl Project {
         let text = if known.is_workbook() {
             known.document.text
         } else {
-            let preface = Preface::read(&known.document.text);
+            let first = opening(name, &known.document.text);
             let changes = new.changes.as_ref().or(known.history.as_ref());
-            preface.change(&new.values, changes.map_or(&[][..], |changes| changes))
+            // What the user has not touched and only Fuku knows does not go into the text.
+            let mut values = new.values.clone();
+            values.retain(|role, value| {
+                known.written.contains_key(role) || value.trim() != trimmed(&known.values, *role)
+            });
+            first.change(&values, changes.map_or(&[][..], |changes| changes))
         };
         let mut changed = Known {
             document: Document {
@@ -674,13 +735,16 @@ impl Project {
         Ok(changed)
     }
 
-    /// The first pages of the Word file that the user would get.
+    /// The first pages of the file that the user would get.
     pub fn show_front(&self, name: &str, new: &NewFront) -> Result<Shown> {
         let known = self.changed(name, new)?;
         if known.is_workbook() {
             return self.show_workbook(&known, &new.chosen);
         }
         let choices = Some(new.choices.clone());
+        if name.ends_with(PDF) && new.chosen.design.is_empty() {
+            return self.show_print(&known, &new.chosen);
+        }
         let parts = self.parts(&known, &new.chosen, choices, false, PREVIEWED)?;
         parts.show(new.chosen.words(known.stage), new.chosen.hides_words())
     }
@@ -721,12 +785,7 @@ impl Project {
             own.recorded = version;
         }
         if new.everywhere && !known.paper {
-            let all = if is_workbook(name) {
-                &mut common.sheets
-            } else {
-                &mut common.chosen
-            };
-            *all = Some(new.chosen.clone());
+            common.choose(name, new.chosen.clone());
             own.chosen = None;
         } else {
             own.chosen = Some(new.chosen.clone());
@@ -750,6 +809,9 @@ impl Project {
                     .map(|filled| filled.data);
             }
         }
+        if name.ends_with(PDF) {
+            return self.export_pdf(name, version, sources);
+        }
         if !name.ends_with(".docx") {
             return self.documents.export(name, version, &self.files, sources);
         }
@@ -772,11 +834,7 @@ impl Project {
         let (data, _) = self.fronts.template(&chosen.design)?;
         let form = Casebook::open(&data).map_err(failed)?;
         let needs = form.needs();
-        let mut facts = Facts {
-            values: known.values.clone(),
-            changes: known.changes().cloned().unwrap_or_default(),
-            today: known.day,
-        };
+        let mut facts = known.facts();
         if known.changes().is_none() {
             facts.changes.push(known.first());
         }
@@ -853,45 +911,68 @@ impl Project {
         most: usize,
     ) -> Result<Parts> {
         let look = self.documents.look();
-        let text = &known.document.text;
-        let text = without(text, sources);
-        let preface = Preface::read(&text);
-        let mut facts = Facts {
-            values: known.values.clone(),
-            changes: known.changes().cloned().unwrap_or_default(),
-            today: known.day,
-        };
-        let house = match chosen.cover() {
-            Some(design) => Some(self.cover(design, chosen, &facts, &preface, &look)?),
-            None if chosen.design.is_empty() => None,
-            None => {
-                let (data, saved) = self.fronts.template(&chosen.design)?;
-                let house = House::open(&data, &choices.unwrap_or(saved));
-                Some(house.map_err(|error| format!("{}: {error}", chosen.design))?)
-            }
-        };
-        let Some(house) = house else {
+        let text = without(&known.document.text, sources);
+        let first = opening(&known.document.name, &text);
+        let Some(host) = self.host(known, chosen, choices, &*first)? else {
             return Ok(Parts {
                 house: None,
                 content: word::content(&text, &self.files, &look, None, most)?,
-                facts,
+                facts: known.facts(),
                 needs: Needs::default(),
-                contents: preface.has_contents(),
+                contents: first.has_contents(),
             });
         };
+        let mut left = first.leave(&host.needs, host.contents);
+        if known.document.latex() {
+            left = latex::rough(&left);
+        }
+        let room = chosen.cover().is_none().then(|| host.house.room());
+        Ok(Parts {
+            content: word::content(&left, &self.files, &look, room.as_ref(), most)?,
+            house: Some(host.house),
+            facts: host.facts,
+            needs: host.needs,
+            contents: host.contents,
+        })
+    }
+
+    /// The file that a document is written into, with everything that it shows. `first` are the first lines of the
+    /// document. Nothing without a cover.
+    fn host(
+        &self,
+        known: &Known,
+        chosen: &Chosen,
+        choices: Option<Choices>,
+        first: &dyn Opening,
+    ) -> Result<Option<Host>> {
+        let mut facts = known.facts();
+        let own = chosen.cover();
+        let (data, choices) = match own {
+            Some(design) => self.cover(design, chosen, &facts, first)?,
+            None if chosen.design.is_empty() => return Ok(None),
+            None => {
+                let (data, saved) = self.fronts.template(&chosen.design)?;
+                (data, choices.unwrap_or(saved))
+            }
+        };
+        let house = House::open(&data, &choices);
+        let house = house.map_err(|error| match own {
+            Some(_) => error.to_string(),
+            None => format!("{}: {error}", chosen.design),
+        })?;
         let needs = house.needs();
-        if chosen.cover().is_none() {
+        if own.is_none() {
             let status = facts.values.entry(Role::Status);
             status.or_insert_with(|| DRAFT.into());
             if known.changes().is_none() {
                 facts.changes.push(known.first());
             }
         }
-        let mut title = preface.full_title(&facts.values);
-        if needs.roles.contains(&Role::Project) {
+        let mut title = first.full_title(&facts.values);
+        if title.is_empty() || needs.roles.contains(&Role::Project) {
             title = trimmed(&facts.values, Role::Title).into();
         }
-        if chosen.cover().is_some() {
+        if own.is_some() {
             title = title_lines(&title);
         }
         facts.values.insert(Role::Title, title);
@@ -900,16 +981,14 @@ impl Project {
                 change.author = trimmed(&facts.values, Role::Author).into();
             }
         }
-        let contents = house.lists_contents();
-        let left = preface.leave(&needs, contents);
-        let room = chosen.cover().is_none().then(|| house.room());
-        Ok(Parts {
-            content: word::content(&left, &self.files, &look, room.as_ref(), most)?,
-            house: Some(house),
+        Ok(Some(Host {
+            contents: house.lists_contents(),
+            house,
+            data,
+            choices,
             facts,
             needs,
-            contents,
-        })
+        }))
     }
 
     fn cover(
@@ -917,13 +996,13 @@ impl Project {
         design: Design,
         chosen: &Chosen,
         facts: &Facts,
-        preface: &Preface,
-        look: &Look,
-    ) -> Result<House> {
+        first: &dyn Opening,
+    ) -> Result<(Vec<u8>, Choices)> {
+        let look = &self.documents.look();
         let known = facts.values.iter();
         let known = known.filter(|(_, value)| !value.trim().is_empty());
         let known: BTreeSet<Role> = known.map(|(role, _)| *role).collect();
-        let contents = preface.has_contents();
+        let contents = first.has_contents();
         let title = title_lines(trimmed(&facts.values, Role::Title));
         let letters = title.lines().map(|line| line.chars().count());
         let cover = Cover {
@@ -944,7 +1023,7 @@ impl Project {
             form: true,
             ..Choices::default()
         };
-        House::open(&cover.form()?, &choices).map_err(|error| error.to_string())
+        Ok((cover.form()?, choices))
     }
 
     /// Word and Excel files of companies, for this project and all others.
@@ -978,6 +1057,7 @@ fn logo(files: &Files, path: &str) -> Result<Option<(&'static str, Vec<u8>)>> {
 mod tests {
     use std::path::Path;
 
+    use fuku_latex::Latex;
     use fuku_template::{Item, read_outline};
 
     use super::*;
@@ -986,15 +1066,19 @@ mod tests {
     const STEPS: &str = "# Quy trình mượn sách\n\n## Các bước\n\n1. Đưa thẻ\n";
     const PAPER: &str = "**CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM**\n\n**Độc lập – Tự do – Hạnh phúc**\n\n# BIÊN BẢN NGHIỆM THU\n\n## Nội dung\n\nĐạt.\n";
 
-    struct Desk {
-        project: Arc<Project>,
-        folder: tempfile::TempDir,
+    pub struct Desk {
+        pub project: Arc<Project>,
+        pub folder: tempfile::TempDir,
     }
 
-    fn desk(documents: &[(&str, &str)]) -> Desk {
+    pub fn desk(documents: &[(&str, &str)]) -> Desk {
+        desk_with(None, documents)
+    }
+
+    pub fn desk_with(latex: Option<Arc<Latex>>, documents: &[(&str, &str)]) -> Desk {
         let folder = tempfile::tempdir().unwrap();
-        let project = Project::open(folder.path(), None).unwrap();
-        project.configure(&Look::default(), &[], "Hoa");
+        let project = Project::open(folder.path(), latex).unwrap();
+        project.configure(&word::Look::default(), &[], "Hoa");
         let desk = Desk { project, folder };
         for (name, text) in documents {
             desk.save(name, text);
@@ -1003,7 +1087,7 @@ mod tests {
     }
 
     impl Desk {
-        fn save(&self, name: &str, text: &str) {
+        pub fn save(&self, name: &str, text: &str) {
             let Project {
                 documents, files, ..
             } = &*self.project;
@@ -1011,12 +1095,12 @@ mod tests {
             documents.save(name, text, files).unwrap();
         }
 
-        fn text(&self, name: &str) -> String {
+        pub fn text(&self, name: &str) -> String {
             self.project.documents.load(name, None).unwrap().text
         }
 
         /// What the user has before them, to change something and save it.
-        fn change(&self, name: &str, change: impl Fn(&mut NewFront)) -> bool {
+        pub fn change(&self, name: &str, change: impl Fn(&mut NewFront)) -> bool {
             let front = self.project.front(name).unwrap();
             let mut new = NewFront {
                 chosen: front.chosen,
@@ -1066,7 +1150,7 @@ mod tests {
         })
     }
 
-    fn design(name: &str) -> impl Fn(&mut NewFront) {
+    pub fn design(name: &str) -> impl Fn(&mut NewFront) {
         move |new| new.chosen.design = name.into()
     }
 
@@ -1220,6 +1304,9 @@ mod tests {
                 .position(|line| line.contains("Mô tả việc"))
                 .unwrap();
             assert!(first > 3, "{name}: the cover comes first");
+            let data = desk.project.export("SRS.docx", None, false).unwrap();
+            let shape = House::open(&data, &Choices::default()).unwrap().shape();
+            assert!(!shape.titled, "{name}: coloured covers are no tables");
         }
     }
 
@@ -1261,7 +1348,7 @@ mod tests {
         let data = desk.project.export("SRS.docx", None, false).unwrap();
         assert!(!has_behind(&data, DRAFT_BEHIND));
         desk.change("SRS.docx", |new| {
-            new.chosen.behind = Behind::Text("  MẬT  ".into())
+            new.chosen.behind = Behind::Text("  MẬT  ".into());
         });
         let data = desk.project.export("SRS.docx", None, false).unwrap();
         assert!(has_behind(&data, "MẬT"));
@@ -1288,7 +1375,7 @@ mod tests {
     }
 
     /// The file of a company, in a folder of its own.
-    fn form(folder: &Path) -> PathBuf {
+    pub fn form(folder: &Path) -> PathBuf {
         let old = desk(&[(
             "Cũ.docx",
             "# Hồ sơ yêu cầu – Bán vé\n\n| Thông tin | Nội dung |\n|---|---|\n| Dự án | Bán vé |\n| Phiên bản | 2.0 |\n\n## Vé tháng\n\nBán vé tháng.\n",
@@ -1324,7 +1411,7 @@ mod tests {
     }
 
     /// An old set of tests of a company: a cover, a sheet that counts, and a sheet for each screen.
-    fn sheets(folder: &Path) -> PathBuf {
+    pub fn sheets(folder: &Path) -> PathBuf {
         use rust_xlsxwriter::{Color, Format, Workbook};
 
         let mut book = Workbook::new();

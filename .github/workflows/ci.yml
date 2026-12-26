@@ -67,7 +67,7 @@ jobs:
       - name: Engine tests
         run: cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored
       - name: LaTeX tests
-        run: cargo test -p fuku-latex -- --ignored
+        run: cargo test -p fuku-latex -p fuku-workspace -- --ignored
 
   installer:
     name: Windows installer

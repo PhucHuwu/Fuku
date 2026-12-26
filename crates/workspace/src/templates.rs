@@ -44,6 +44,36 @@ pub(crate) fn is_workbook(name: &str) -> bool {
     SHEETS.iter().any(|end| name.ends_with(end))
 }
 
+/// Whether Fuku can write documents into such a file.
+pub(crate) fn check(name: &str) -> Result<()> {
+    if is_template(name) {
+        return Ok(());
+    }
+    Err("File mẫu phải là file Word (.docx, .dotx) hoặc Excel (.xlsx, .xltx).".into())
+}
+
+/// Opening it first tells right away when a file is of no use.
+pub(crate) fn opens(name: &str, data: &[u8]) -> Result<()> {
+    let opened = if is_workbook(name) {
+        Casebook::open(data).map(drop)
+    } else {
+        House::open(data, &Choices::default()).map(drop)
+    };
+    opened.map_err(|error| error.to_string())
+}
+
+/// The name for a file in some folders where another one can already have its own.
+pub(crate) fn free_name(name: &str, data: &[u8], places: &[&Templates]) -> String {
+    let (stem, end) = name.rsplit_once('.').expect("templates have an ending");
+    let others = (2..).map(|number| format!("{stem} ({number}).{end}"));
+    let mut names = iter::once(name.to_string()).chain(others);
+    let fits = |name: &String| {
+        let mut known = places.iter().filter_map(|place| place.read(name));
+        known.all(|known| known == data)
+    };
+    names.find(fits).expect("there is always another number")
+}
+
 impl Templates {
     pub fn new(folder: PathBuf) -> Self {
         Self { folder }
@@ -64,24 +94,10 @@ impl Templates {
     /// Copies a file, and returns the name that it has here.
     pub fn add(&self, file: &Path) -> Result<String> {
         let name = file.file_name().unwrap_or_default().to_string_lossy();
-        if !is_template(&name) {
-            return Err(
-                "File mẫu phải là file Word (.docx, .dotx) hoặc Excel (.xlsx, .xltx).".into(),
-            );
-        }
+        check(&name)?;
         let data = whole(file)?;
-        // Opening it first tells the user right away when a file is of no use.
-        let opened = if is_workbook(&name) {
-            Casebook::open(&data).map(drop)
-        } else {
-            House::open(&data, &Choices::default()).map(drop)
-        };
-        opened.map_err(|error| error.to_string())?;
-        let (stem, end) = name.rsplit_once('.').expect("templates have an ending");
-        let others = (2..).map(|number| format!("{stem} ({number}).{end}"));
-        let mut names = iter::once(name.to_string()).chain(others);
-        let fits = |name: &String| self.read(name).is_none_or(|known| known == data);
-        let name = names.find(fits).expect("there is always another number");
+        opens(&name, &data)?;
+        let name = free_name(&name, &data, &[self]);
         if self.read(&name).is_none() {
             self.put(&name, &data, &Choices::default())?;
         }

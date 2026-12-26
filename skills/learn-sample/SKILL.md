@@ -25,6 +25,6 @@ If the sample has one of these kinds of tables, also put into the skill how to w
 - A table with a row for its name above the column names: the name in the first cell of the first row, the other cells empty, and the column names in bold in the row right below.
 - A table of steps where a step has several paragraphs, bullets or code blocks: write a table of two columns with only the row of column names, one empty line, then a numbered list. Each item of the list becomes a row of the table.
 
-A skill keeps structure and style. If the sample is a Word file and the user wants exported files to look the same, with its cover, headers, fonts and table styles, tell them to open the document, click the arrow next to the export button, choose "Bìa và mẫu Word" ("Cover and Word template" in English) and add that file.
+A skill keeps structure and wording. If the sample is a Word or Excel file, Fuku can also give finished files its look, with its cover, headers, fonts and tables: make "Call `follow_sample` with the document and the sample `<name of the file>`" the first step of the skill. That works in this project. To use the look in all projects, the user opens the document, clicks the arrow next to the export button, chooses "Bìa và mẫu Word" ("Cover and Word template" in English) and adds that file.
 
 Never put names of customers or people, figures or real content of the sample into the skill.

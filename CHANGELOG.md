@@ -4,8 +4,14 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- Professional documents (PDF) can look like a Word file: cover, headers and footers, fonts, numbering, lists, tables, captions and table of contents
+- Asked to write a document like a Word or Excel file of the project, the AI takes over its look and structure by itself
+
 ### Fixed
 
+- Tables in Word files with the cover "modern" had the colours of the cover
 - A comment could get lost when another one was added right after it, or while the AI was noting its own
 
 ## [0.1.5] - 2026-12-26

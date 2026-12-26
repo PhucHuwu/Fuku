@@ -1,13 +1,13 @@
-// The cover of a Word file, or the Word or Excel file of a company that the document is written into, and what stands
-// there.
+// The cover of a finished file, or the Word or Excel file of a company that it is to look like, and what stands there.
 import { t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Behind, type ChangeLine, type FactRole, type Front, type NewFront, type ShownFront, type WordChoice, type WordChoices, type WordSpot } from "../api";
 import { Tabs } from "../shelf";
 import { Bubble, Delete, Dialog, FileIcon, Growing, Icon, Picture, Problem, Spinner, useDropped } from "../ui";
 import { Cells } from "./Cells";
 import { Pages, type Pointed } from "./Pages";
+import { Pdf } from "./Pdf";
 import { wayBack } from "./Returned";
 import { Colours, SLIDE_COLOURS } from "./Settings";
 
@@ -43,23 +43,58 @@ const DESIGNS = [
   { id: "modern", name: t("Hiện đại"), about: t("Mảng màu lớn chạy hết chiều ngang trang.") },
   { id: "official", name: t("Hành chính"), about: t("Khung viền, quốc hiệu và tiêu ngữ.") },
 ];
-/** Workbooks have no cover of their own. */
-const PLAIN = [{ id: "", name: t("Kiểu của Fuku"), about: t("Mỗi mục là một sheet, có bộ lọc và nhóm dòng.") }];
+const [, ...COVERS] = DESIGNS;
 const isOwn = (design: string) => DESIGNS.some(({ id }) => id === design);
 
 type Tab = "facts" | "changes" | "look";
 const NOTHING: WordChoices = { texts: {}, start: null, contents: null };
 const DRAWN = ["png", "jpg", "jpeg"];
-const WORD = ["docx", "dotx", "docm", "dotm"];
-const EXCEL = ["xlsx", "xltx", "xlsm"];
+const WORD = { name: "Word", ends: ["docx", "dotx", "docm", "dotm"] };
+const EXCEL = { name: "Excel", ends: ["xlsx", "xltx", "xlsm"] };
 const ending = (file: string) => file.split(".").at(-1)!.toLowerCase();
 
-/** A cover in small. */
+type Kind = {
+  name: string;
+  title: string;
+  /** What a file has to be that shows how such a document is to look. */
+  sample: typeof WORD;
+  designs: typeof DESIGNS;
+  everywhere: string;
+};
+const FILES: Record<string, Kind> = {
+  docx: { name: "Word", title: t("Bìa và mẫu Word"), sample: WORD, designs: DESIGNS, everywhere: t("Dùng cho mọi tài liệu Word của dự án") },
+  xlsx: {
+    name: "Excel",
+    title: t("Mẫu Excel của công ty"),
+    sample: EXCEL,
+    // Workbooks have no cover of their own.
+    designs: [{ id: "", name: t("Kiểu của Fuku"), about: t("Mỗi mục là một sheet, có bộ lọc và nhóm dòng.") }],
+    everywhere: t("Dùng cho mọi file test case của dự án"),
+  },
+  pdf: {
+    name: "PDF",
+    title: t("Bìa và mẫu trình bày"),
+    sample: WORD,
+    designs: [{ id: "", name: t("Kiểu của Fuku"), about: t("Trang bìa, header, footer và bảng theo kiểu chuyên nghiệp của Fuku.") }, ...COVERS],
+    everywhere: t("Dùng cho mọi tài liệu PDF của dự án"),
+  },
+};
+
+/** A cover in small. `print` is that of documents in LaTeX. */
 function Mini({ design, color }: { design: string; color: string }) {
   return (
     <svg className="mini" viewBox="0 0 26 36" aria-hidden="true">
       <rect x="0.5" y="0.5" width="25" height="35" rx="1.5" fill="#fff" stroke="#0003" />
       {design === "" && <path d="M5 7h12M5 12h16M5 16h16M5 20h13M5 25h16M5 29h10" stroke="#9aa1ab" strokeWidth="1.3" />}
+      {design === "print" && (
+        <>
+          <path d="M9 5.5h8" stroke="#9aa1ab" strokeWidth="1.4" />
+          <path d="M6 14h14" stroke={color} strokeWidth="2.4" />
+          <path d="M10 18h6" stroke="#9aa1ab" strokeWidth="0.8" />
+          <path d="M7 22.5h4M7 25.5h4M7 28.5h4" stroke="#555" strokeWidth="1.2" />
+          <path d="M12.5 22.5h7M12.5 25.5h5M12.5 28.5h6" stroke="#9aa1ab" strokeWidth="1.2" />
+        </>
+      )}
       {design === "plain" && (
         <>
           <circle cx="13" cy="7" r="2" fill="#9aa1ab" />
@@ -90,7 +125,8 @@ function Mini({ design, color }: { design: string; color: string }) {
 
 export function Cover({ folder, name, onSaved, onClose }: Props) {
   const excel = name.endsWith(".xlsx");
-  const [kind, ends, title] = excel ? (["Excel", EXCEL, t("Mẫu Excel của công ty")] as const) : (["Word", WORD, t("Bìa và mẫu Word")] as const);
+  const pdf = name.endsWith(".pdf");
+  const { title, sample, designs, ...kind } = FILES[ending(name)]!;
   const [front, setFront] = useState<Front | null>(null);
   const [own, setOwn] = useState<NewFront | null>(null);
   const [shown, setShown] = useState<ShownFront | null>(null);
@@ -152,11 +188,14 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
       setOwn((own) => own && { ...own, chosen: { ...own.chosen, logo } });
     });
   const dropping = useDropped((files) => {
-    const [template, picture] = [ends, excel ? [] : DRAWN].map((ends) => files.find((file) => ends.includes(ending(file))));
+    const [template, picture] = [sample.ends, excel ? [] : DRAWN].map((ends) => files.find((file) => ends.includes(ending(file))));
     if (template) void add(template);
     else if (picture) void draw(picture);
     else setProblem(excel ? t("Chỉ thả được file Excel (.xlsx, .xltx) làm mẫu.") : t("Chỉ thả được file Word (.docx, .dotx) làm mẫu hoặc ảnh (.png, .jpg) làm logo."));
   });
+
+  const made = shown?.pdf ?? null;
+  const pages = useCallback(async () => ({ pdf: made }), [made]);
 
   if (!front || !own) {
     return (
@@ -196,12 +235,16 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
       const template = role === "template";
       const file = await open(
         template
-          ? { title: t("Chọn file {0} của công ty", kind), filters: [{ name: kind, extensions: [...ends] }] }
+          ? { title: t("Chọn file {0} của công ty", sample.name), filters: [{ name: sample.name, extensions: sample.ends }] }
           : { title: t("Chọn logo"), filters: [{ name: t("Ảnh"), extensions: DRAWN }] },
       );
       if (file) await (template ? add(file) : draw(file));
     });
-  const roles = company ? ALL.filter((role) => shown?.roles.includes(role)) : ALL;
+  /** It has the cover that stands in the text. */
+  const printed = pdf && chosen.design === "";
+  /** Whether there is anything to say about it. */
+  const covered = printed || chosen.design !== "";
+  const roles = company || printed ? ALL.filter((role) => shown?.roles.includes(role)) : ALL;
   const lines = own.changes ?? shown?.history ?? [];
   const changed = JSON.stringify(own) !== before.current;
   /** What stands in the text is changed there, too. */
@@ -234,13 +277,13 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
       <div className={dropping ? "dressing dropping" : "dressing"}>
         <div className="covers">
           <div className="groups" role="radiogroup" aria-label={t("Bìa")}>
-            {(excel ? PLAIN : DESIGNS).map(({ id, name, about }) => (
+            {designs.map(({ id, name, about }) => (
               <button key={id} className="quiet" role="radio" aria-checked={id === chosen.design} title={about} onClick={() => pick(id)}>
-                {excel ? <FileIcon path={name} /> : <Mini design={id} color={chosen.color || front.color} />}
+                {excel ? <FileIcon path=".xlsx" /> : <Mini design={id || (pdf ? "print" : "")} color={(id && chosen.color) || front.color} />}
                 <span>{name}</span>
               </button>
             ))}
-            <h3>{t("File của công ty")}</h3>
+            <h3>{pdf ? t("Theo file Word mẫu") : t("File của công ty")}</h3>
             {front.templates.map(({ name }) => (
               <div key={name}>
                 <button className="quiet" role="radio" aria-checked={name === chosen.design} title={name} onClick={() => pick(name)}>
@@ -254,7 +297,9 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
               <p className="muted">
                 {excel
                   ? t("Thêm một bộ kịch bản kiểm thử cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, sheet tổng hợp, công thức và màu, bỏ test cũ rồi điền test case vào.")
-                  : t("Thêm một tài liệu cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, header, kiểu chữ và kiểu bảng rồi điền tài liệu vào.")}
+                  : pdf
+                    ? t("Thêm một file Word cũ hoặc biểu mẫu của công ty. PDF sẽ có bìa, header, footer, kiểu chữ, cách đánh số và kiểu bảng của file đó.")
+                    : t("Thêm một tài liệu cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, header, kiểu chữ và kiểu bảng rồi điền tài liệu vào.")}
               </p>
             )}
           </div>
@@ -263,7 +308,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
           </button>
         </div>
         <div className="told">
-          {chosen.design !== "" && (
+          {covered && (
             <Tabs<Tab>
               label={t("Phần cần sửa")}
               tabs={[
@@ -275,38 +320,50 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
               onChoose={setTab}
             />
           )}
-          {chosen.design !== "" && tab === "facts" && (
+          {covered && tab === "facts" && (
             <div className="filled">
               {alone.map(fact)}
               {shared.length > 0 && <h3>{t("Dùng chung cho cả dự án")}</h3>}
               {shared.map(fact)}
               {roles.length === 0 && shown && (
                 <p className="muted">
-                  {t("File này không có chỗ nào ghi thông tin tài liệu.")} {!excel && t("Bấm vào chữ trên trang để cho Fuku biết đó là gì.")}
+                  {printed
+                    ? t("Tài liệu này không có trang bìa. Hãy nhờ AI thêm trang bìa, hoặc chọn một bìa ở bên trái.")
+                    : t("File này không có chỗ nào ghi thông tin tài liệu.")}{" "}
+                  {!excel && !printed && t("Bấm vào chữ trên trang để cho Fuku biết đó là gì.")}
                 </p>
               )}
             </div>
           )}
-          {chosen.design !== "" && tab === "changes" && (
+          {covered && tab === "changes" && (
             <Changes
               lines={lines}
               fields={shown?.fields ?? []}
-              without={company && !!shown && shown.history === null}
+              without={
+                !shown || shown.history !== null
+                  ? ""
+                  : company
+                    ? t("File mẫu này không có bảng lịch sử thay đổi.")
+                    : printed
+                      ? t("Tài liệu này không có trang bìa nên chưa có chỗ cho bảng lịch sử thay đổi.")
+                      : ""
+              }
               author={values.author ?? ""}
               front={front}
               onChange={(changes, last) => change({ changes, ...(last && { values: { ...values, version: last.version, date: last.date } }) })}
             />
           )}
-          {(chosen.design === "" || tab === "look") && (
+          {(!covered || tab === "look") && (
             <div className="looks">
               {excel && (
                 <p className="muted">
                   {t("Mỗi mục của tài liệu là một sheet. Chọn file của công ty ở bên trái để có bìa, sheet tổng hợp và cách trình bày của công ty.")}
                 </p>
               )}
-              {chosen.design === "" && !excel && (
+              {!covered && !excel && (
                 <p className="muted">{t("Tài liệu bắt đầu ngay bằng tên và nội dung. Chọn một bìa ở bên trái để có trang bìa, bảng lịch sử thay đổi và logo.")}</p>
               )}
+              {printed && <p className="muted">{t("Muốn PDF trông giống một tài liệu có sẵn, hãy thêm file Word của tài liệu đó ở bên trái.")}</p>}
               {chosen.design !== "" && !company && (
                 <div className="field">
                   <span>Logo</span>
@@ -356,6 +413,8 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
         <section className="sight" aria-label={t("Xem trước")}>
           {shown && excel ? (
             <Cells sheets={shown.sheets} />
+          ) : made ? (
+            <Pdf source={pages} />
           ) : shown ? (
             <Pages
               pages={shown.pages}
@@ -390,6 +449,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
         />
       )}
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
+      {pdf && shown && !made && <p className="muted">{t("Đây là bản xem nhanh vài trang đầu. PDF được dựng đầy đủ sau khi bạn lưu.")}</p>}
       {shown?.warnings.map((warning) => (
         <p key={warning} className="muted">
           {warning}
@@ -400,7 +460,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
           {t("Lưu")}
         </button>
         <button disabled={saving} onClick={() => void save(true)}>
-          {changed ? t("Lưu và xuất {0}", kind) : t("Xuất {0}", kind)}
+          {changed ? t("Lưu và xuất {0}", kind.name) : t("Xuất {0}", kind.name)}
         </button>
         <button className="quiet" onClick={onClose}>
           {changed ? t("Hủy") : t("Đóng")}
@@ -410,7 +470,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
         ) : (
           <label className="option end">
             <input type="checkbox" checked={own.everywhere} onChange={(event) => change({ everywhere: event.target.checked })} />
-            <span>{excel ? t("Dùng cho mọi file test case của dự án") : t("Dùng cho mọi tài liệu Word của dự án")}</span>
+            <span>{kind.everywhere}</span>
           </label>
         )}
       </div>
@@ -462,8 +522,8 @@ const KINDS: [NonNullable<ChangeLine["kind"]>, string][] = [
 type ChangesProps = {
   lines: ChangeLine[];
   fields: ShownFront["fields"];
-  /** The file of the company has no place for it. */
-  without: boolean;
+  /** Why there is no place for it, if there is none. */
+  without: string;
   author: string;
   front: Front;
   /** `last` is a line that says what the version is now. */
@@ -484,7 +544,7 @@ function Changes({ lines, fields, without, author, front, onChange }: ChangesPro
     const more = lines.length === 0 ? [first] : fields.includes("kind") && next.lines.length > 0 ? next.lines : [next.line];
     onChange([...lines, ...more], more.at(-1));
   };
-  if (without) return <p className="muted">{t("File mẫu này không có bảng lịch sử thay đổi.")}</p>;
+  if (without) return <p className="muted">{without}</p>;
   const text = (at: number, field: "version" | "date" | "author" | "part" | "source", name: string, usual = "") => (
     <input
       aria-label={name}

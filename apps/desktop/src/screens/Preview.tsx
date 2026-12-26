@@ -168,6 +168,7 @@ function DocumentView({
   const [points, setPoints] = useState<Point[]>([]);
   /** Finds what the user wants to see in the document, as soon as all of it is on the screen. */
   const [sought, setSought] = useState<{ find: (box: HTMLElement) => Spot | null } | null>(null);
+  const pages = useCallback(() => api.previewDocument(folder, name, version), [folder, name, version, change, again]);
   const headingsOf = useRef<Item[]>([]);
   headingsOf.current = outline;
   useEffect(() => {
@@ -449,9 +450,9 @@ function DocumentView({
     // Customers do not have the files of the project.
     { text: withSources ? t("Xuất không kèm nguồn") : t("Xuất kèm nguồn"), icon: "export", act: () => void exportIt(!withSources) },
     ...item(pdf, { text: t("Xuất mã LaTeX"), icon: "code", act: () => void exportCode() }),
-    ...item((end === ".docx" || end === ".xlsx") && document && !old, {
-      text: end === ".docx" ? t("Bìa và mẫu Word") : t("Mẫu Excel của công ty"),
-      note: end === ".docx" ? t("Bìa, file mẫu của công ty, lịch sử thay đổi, watermark") : t("Điền test case vào file kịch bản kiểm thử của công ty"),
+    ...item(!slides && document && !old, {
+      text: excel ? t("Mẫu Excel của công ty") : pdf ? t("Bìa và mẫu trình bày") : t("Bìa và mẫu Word"),
+      note: excel ? t("Điền test case vào file kịch bản kiểm thử của công ty") : t("Bìa, file mẫu của công ty, lịch sử thay đổi, watermark"),
       icon: "cover",
       act: () => setCovering(true),
     }),
@@ -557,6 +558,8 @@ function DocumentView({
           name={name}
           onSaved={(back, exporting) => {
             setCovering(false);
+            // The pages of a PDF look different even with the same text.
+            setAgain((count) => count + 1);
             if (back) void took(t("Đã ghi thông tin mới vào {0}", name), back);
             if (exporting) void exportIt(withSources, document!.latest + (back ? 1 : 0));
           }}
@@ -713,10 +716,7 @@ function DocumentView({
                 <Workbook text={document.text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
               ) : pdf ? (
                 <Pdf
-                  folder={folder}
-                  name={name}
-                  version={version}
-                  change={change + again}
+                  source={pages}
                   onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
                   onHeadings={setOutline}
                   onRepair={

@@ -1312,7 +1312,7 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 .leaf td { text-align: start; }
 .leaf .thing { position: relative; text-indent: 0; text-align: start; }
 .leaf .thing > img { width: 100%; height: 100%; object-fit: fill; }
-.leaf .boxed { position: absolute; inset: 0; padding: 3.6pt 7.2pt; overflow: hidden; }
+.leaf .boxed { position: absolute; inset: 0; overflow: hidden; }
 .leaf .frame { position: absolute; pointer-events: none; }
 .leaf .behind { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
 .leaf .behind text { fill: #c0c0c0; opacity: 0.5; text-anchor: middle; dominant-baseline: central; }
@@ -1365,6 +1365,7 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 .logbook > .quiet { flex: none; align-self: flex-start; }
 .sight { min-width: 0; overflow: auto; padding: 16px 12px; border-radius: calc(11px * var(--round)); background: light-dark(#e8e9ec, #17181a); }
 .sight > .loading { justify-content: center; height: 100%; }
+.sight > .pdf-pages { margin: 0; padding: 0; }
 .sight:has(> .cells) { padding: 0; overflow: hidden; }
 .cells { height: 100%; display: flex; flex-direction: column; }
 .cells > div:first-child { flex: 1; min-height: 0; overflow: auto; color: #1c1d20; background: #fff; }

@@ -11,7 +11,7 @@ use std::{
 
 use regex::Regex;
 
-use crate::{Problem, STYLE, Source};
+use crate::{Problem, SAMPLE_STYLE, STYLE, Sample, Source, escape};
 
 /// The first time also takes the few seconds in which Tectonic prepares LaTeX itself.
 const LONGEST: Duration = Duration::from_secs(120);
@@ -39,10 +39,40 @@ pub struct Pdf {
 
 /// What is compiled around the text. It is also what an exported project starts with.
 pub fn main_file(source: &Source, end: &str) -> String {
+    let (setup, front) = match source.sample {
+        Some(_) => ("\\usepackage{sample}\n", "\\input{front.tex}\n"),
+        None => (&source.setup[..], ""),
+    };
+    let behind = source.behind.as_ref().map_or(String::new(), |behind| {
+        let ((width, height), words) = (behind.size, escape(&behind.words));
+        let first = usize::from(behind.later);
+        format!("\\fukubehind{{{first}}}{{{width:.1}bp}}{{{height:.1}bp}}{{{words}}}\n")
+    });
     format!(
-        "\\documentclass[12pt,a4paper]{{article}}\n\\usepackage{{fuku}}\n{}\\begin{{document}}\n\\input{{{DOCUMENT}}}\n{end}\\end{{document}}\n",
-        source.setup
+        "\\documentclass[12pt,a4paper]{{article}}\n\\usepackage{{fuku}}\n{setup}{behind}\\begin{{document}}\n{front}\\input{{{DOCUMENT}}}\n{end}\\end{{document}}\n"
     )
+}
+
+/// What lies around the text, by the names of the files.
+pub fn style_files(source: &Source) -> Vec<(&str, &[u8])> {
+    let mut files: Vec<(&str, &[u8])> = vec![("fuku.sty", STYLE.as_bytes())];
+    if let Some(sample) = source.sample.as_deref() {
+        let Sample {
+            look,
+            front,
+            pictures,
+            ..
+        } = sample;
+        files.extend([
+            ("sample.sty", SAMPLE_STYLE.as_bytes()),
+            ("look.tex", look.as_bytes()),
+            ("front.tex", front.as_bytes()),
+        ]);
+        files.extend(pictures.iter().map(|file| (&file.name[..], &file.data[..])));
+    }
+    let own = source.files.iter();
+    files.extend(own.map(|file| (&file.name[..], &file.data[..])));
+    files
 }
 
 impl Latex {
@@ -102,11 +132,14 @@ impl Latex {
 
     fn fill(&self, folder: &Path, source: &Source, end: &str) -> io::Result<()> {
         fs::create_dir_all(&self.cache)?;
-        fs::write(folder.join("fuku.sty"), STYLE)?;
         fs::write(folder.join("main.tex"), main_file(source, end))?;
         fs::write(folder.join(DOCUMENT), &source.text)?;
-        for file in &source.files {
-            fs::write(folder.join(&file.name), &file.data)?;
+        for (name, data) in style_files(source) {
+            fs::write(folder.join(name), data)?;
+        }
+        let fonts = source.sample.iter().flat_map(|sample| &sample.fonts);
+        for font in fonts {
+            fs::write(folder.join(&font.name), &font.data)?;
         }
         for (from, to) in times_new_roman().iter().flatten() {
             fs::copy(from, folder.join(to))?;

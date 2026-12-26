@@ -4,11 +4,13 @@
 //! about the new document. Its content only shows how headings, texts and tables look.
 
 mod body;
+mod captions;
 mod changes;
+mod chapters;
 mod dates;
 mod looks;
 pub(in crate::docx) mod numbers;
-mod pages;
+pub mod pages;
 mod places;
 pub(crate) mod roles;
 mod start;
@@ -17,7 +19,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+pub use captions::{Naming, Shape};
 pub use changes::{Change, Columns, Field, Kind};
+pub use chapters::{Chapter, Held};
 pub use dates::{Day, read as read_day};
 pub use pages::Page;
 pub use places::Choice;
@@ -38,6 +42,7 @@ use crate::{
 };
 use body::{Content, Tailor};
 use changes::History;
+use looks::Looks;
 use pages::Viewer;
 use places::{Line, Mark};
 use start::{Heading, is_entry};
@@ -198,6 +203,27 @@ impl House {
     /// Things about the file that the user should know.
     pub fn warnings(&self) -> &[String] {
         &self.file.outline.warnings
+    }
+
+    /// How its content is made, for documents that Word does not make.
+    pub fn shape(&mut self) -> Shape {
+        let levels = self.headings.iter().map(|heading| heading.level);
+        let (top, last) = (levels.clone().min(), levels.max());
+        let [tables, pictures] = captions::namings(&self.items()[self.begin..]);
+        let looks = Looks::read(&mut self.file, &self.sheet, self.begin, &self.headings);
+        Shape {
+            depth: top
+                .zip(last)
+                .map_or(0, |(top, last)| usize::from(last - top) + 1),
+            titled: looks.table.is_some_and(|table| table.title.is_some()),
+            tables,
+            pictures,
+        }
+    }
+
+    /// The structure of its content.
+    pub fn chapters(&self) -> Vec<Chapter> {
+        chapters::read(self.items(), &self.headings, self.begin)
     }
 
     fn items(&self) -> &[Item] {
