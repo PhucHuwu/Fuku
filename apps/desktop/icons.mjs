@@ -17,7 +17,8 @@ const COLOURS = { top: "#2b2b2d", bottom: "#111112", band: "#ffffff", dot: "#ff5
  * `x`, `y` the centre, `dot` its radius, `gap` the space around it, `band` the width of the band,
  * `arm` and `stem` how far the band goes to the right and down from the centre, `inset` the space around the plate.
  *
- * Windows halves 32, 40, 48 and 64 for the title bar, so their edges are at even places.
+ * A window has one icon, of 32, 40, 48 or 64 pixels. Windows halves it for the title bar and takes three quarters of it for the
+ * taskbar. So their edges are at even places, and at multiples of 4 where that is possible.
  */
 const SIZES = {
   16: { x: 9, y: 8, dot: 2, gap: 1, band: 2, arm: 3, stem: 5, inset: 0 },
@@ -29,7 +30,7 @@ const SIZES = {
   40: { x: 22, y: 20, dot: 4.25, gap: 1.75, band: 6, arm: 8, stem: 12, inset: 0 },
   48: { x: 26, y: 24, dot: 5.5, gap: 2.5, band: 6, arm: 10, stem: 14, inset: 1 },
   60: { x: 34, y: 30, dot: 7, gap: 3, band: 8, arm: 12, stem: 18, inset: 1 },
-  64: { x: 36, y: 32, dot: 7, gap: 3, band: 8, arm: 12, stem: 18, inset: 1 },
+  64: { x: 36, y: 32, dot: 8, gap: 4, band: 8, arm: 12, stem: 20, inset: 0 },
   72: { x: 41, y: 36, dot: 8.25, gap: 3.75, band: 9, arm: 14, stem: 21, inset: 2 },
   80: { x: 45, y: 40, dot: 9, gap: 4, band: 10, arm: 15, stem: 23, inset: 2 },
   96: { x: 54, y: 49, dot: 11, gap: 5, band: 12, arm: 18, stem: 28, inset: 2 },

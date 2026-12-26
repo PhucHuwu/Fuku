@@ -4,11 +4,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
-### Changed
-
-- New logo. The installer, the first page and the page about Fuku show it too
-
-## [0.1.4] - 2026-12-26
+## [0.1.5] - 2026-12-26
 
 ### Added
 
@@ -34,6 +30,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- New logo. The installer, the first page and the page about Fuku show it too
 - Instructions for the AI (skills, tools, MCP) are in English, so that models follow them more exactly. Names and summaries of skills are still shown in the language of the interface
 - Skills that the AI saves have one text for the AI and one for the user
 - Exported files leave out citations unless they are wanted
@@ -58,7 +55,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
 
-[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.4...main
-[0.1.4]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...v0.1.4
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.5...main
+[0.1.5]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...v0.1.5
 [0.1.2]: https://github.com/PhucHuwu/Fuku/compare/v0.1.0...v0.1.2
 [0.1.0]: https://github.com/PhucHuwu/Fuku/releases/tag/v0.1.0

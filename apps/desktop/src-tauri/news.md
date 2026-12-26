@@ -1,5 +1,6 @@
 ## Có gì mới
 
+- **Logo mới.** Trên desktop và taskbar, hãy tìm chữ F trắng có chấm đỏ cam.
 - **Giao diện tiếng Anh.** Đổi trong Cài đặt, mục Chung. AI cũng trả lời bằng tiếng Anh, còn tài liệu vẫn viết bằng tiếng Việt, trừ khi bạn yêu cầu khác.
 - **Chỉ dẫn cho AI rõ hơn.** Chỉ dẫn cho AI trong skill và công cụ nay viết bằng tiếng Anh. Tên và tóm tắt skill bạn thấy vẫn theo ngôn ngữ giao diện.
 - **Tạo tài liệu bằng vài cú bấm.** Chọn loại tài liệu, tên, độ chi tiết và file để dựa vào, Fuku soạn sẵn tin nhắn cho AI. Mở bằng nút "Tạo tài liệu" ở trang Tài liệu hoặc `Ctrl+Shift+N`.
@@ -35,6 +36,7 @@
 
 ## What's new
 
+- **New logo.** On the desktop and the taskbar, look for a white F with a vermilion dot.
 - **English user interface.** Switch in Settings, General. The AI then answers in English, too. Documents stay in Vietnamese unless you ask for another language.
 - **Clearer instructions for the AI.** Those in skills and tools are now in English. The names and summaries of skills that you see follow the language of the interface.
 - **Documents in a few clicks.** Choose the kind of document, its name, how detailed it is and the files to build on, and Fuku writes the message to the AI. Click "Create document" on the Documents page or press `Ctrl+Shift+N`.
