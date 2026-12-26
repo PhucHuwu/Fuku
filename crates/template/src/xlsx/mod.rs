@@ -2,6 +2,7 @@
 
 pub mod arrange;
 pub mod build;
+pub mod casebook;
 pub mod clean;
 pub mod compare;
 pub mod formula;

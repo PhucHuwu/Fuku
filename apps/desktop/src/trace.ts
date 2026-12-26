@@ -1,5 +1,5 @@
 // What the page about traceability counts, and what it asks the AI for.
-import type { Link, Loose, Subject, Traced } from "./api";
+import type { Fault, Link, Loose, Quality, Subject, Traced } from "./api";
 
 /** The letters of an id, such as UC for UC01 and TC_LOGIN for TC_LOGIN_001. */
 export const kindOfId = (id: string) => id.replace(/[-_]?[\d.]+$/, "");
@@ -62,6 +62,32 @@ export function updateText(items: Traced[]): string {
     ...parts.slice(0, NAMED),
     ...(rest > 0 ? [`- và ${rest} yêu cầu nữa.`] : []),
     "Đọc yêu cầu như bây giờ, đối chiếu từng chỗ rồi sửa chỗ không còn đúng. Chỗ nào vẫn đúng thì xác nhận. Cuối cùng kể cho tôi đã sửa gì.",
+  ].join("\n");
+}
+
+const FAULTS: Record<Fault, (words: string) => string> = {
+  vague: (words) => `“${words}” không đo được`,
+  escape: (words) => `“${words}” để ngỏ khi nào phải làm`,
+  several: (words) => (words ? `“${words}” gộp nhiều yêu cầu` : "gộp nhiều yêu cầu trong một mã"),
+  unmeasured: () => "chưa có con số để đo",
+  short: () => "quá ngắn, chưa rõ phải làm gì",
+  long: (words) => `câu quá dài: “${words}”`,
+  twice: (words) => `trùng với ${words}`,
+  unaccepted: () => "chưa có acceptance criteria",
+};
+
+/** What makes a requirement hard to build or to test, in words. */
+export const remarksText = ({ remarks }: Quality) => remarks.map(({ fault, words }) => FAULTS[fault](words)).join(", ");
+
+/** Asks to write requirements so that they can be tested. */
+export function clearText(weak: Quality[]): string {
+  const lines = weak.map((one) => `- ${one.id} trong ${one.document}: ${remarksText(one)}`);
+  const rest = lines.length - NAMED;
+  return [
+    "Viết lại các yêu cầu sau cho rõ và test được:",
+    ...lines.slice(0, NAMED),
+    ...(rest > 0 ? [`- và ${rest} yêu cầu nữa.`] : []),
+    'Theo mẫu EARS khi hợp, ví dụ "Khi <sự kiện>, hệ thống phải <phản hồi>". Mỗi mã một yêu cầu, giữ nguyên mã đang có. Con số nào dự án chưa nói thì hỏi tôi, đừng tự đặt.',
   ].join("\n");
 }
 

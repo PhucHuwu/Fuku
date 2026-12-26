@@ -1,9 +1,11 @@
-// The cover of a Word file, or the file of a company that the document is written into, and what stands there.
+// The cover of a Word file, or the Word or Excel file of a company that the document is written into, and what stands
+// there.
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, type Behind, type ChangeLine, type FactRole, type Front, type NewFront, type ShownFront, type WordChoice, type WordChoices, type WordSpot } from "../api";
 import { Tabs } from "../shelf";
 import { Bubble, Delete, Dialog, FileIcon, Growing, Icon, Picture, Problem, Spinner, useDropped } from "../ui";
+import { Cells } from "./Cells";
 import { Pages, type Pointed } from "./Pages";
 import { wayBack } from "./Returned";
 import { Colours, SLIDE_COLOURS } from "./Settings";
@@ -40,12 +42,15 @@ const DESIGNS = [
   { id: "modern", name: "Hiện đại", about: "Mảng màu lớn chạy hết chiều ngang trang." },
   { id: "official", name: "Hành chính", about: "Khung viền, quốc hiệu và tiêu ngữ." },
 ];
+/** Workbooks have no cover of their own. */
+const PLAIN = [{ id: "", name: "Kiểu của Fuku", about: "Mỗi mục là một sheet, có bộ lọc và nhóm dòng." }];
 const isOwn = (design: string) => DESIGNS.some(({ id }) => id === design);
 
 type Tab = "facts" | "changes" | "look";
 const NOTHING: WordChoices = { texts: {}, start: null, contents: null };
 const DRAWN = ["png", "jpg", "jpeg"];
 const WORD = ["docx", "dotx", "docm", "dotm"];
+const EXCEL = ["xlsx", "xltx", "xlsm"];
 const ending = (file: string) => file.split(".").at(-1)!.toLowerCase();
 
 /** A cover in small. */
@@ -83,6 +88,8 @@ function Mini({ design, color }: { design: string; color: string }) {
 }
 
 export function Cover({ folder, name, onSaved, onClose }: Props) {
+  const excel = name.endsWith(".xlsx");
+  const [kind, ends, title] = excel ? (["Excel", EXCEL, "Mẫu Excel của công ty"] as const) : (["Word", WORD, "Bìa và mẫu Word"] as const);
   const [front, setFront] = useState<Front | null>(null);
   const [own, setOwn] = useState<NewFront | null>(null);
   const [shown, setShown] = useState<ShownFront | null>(null);
@@ -144,15 +151,15 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
       setOwn((own) => own && { ...own, chosen: { ...own.chosen, logo } });
     });
   const dropping = useDropped((files) => {
-    const [template, picture] = [WORD, DRAWN].map((ends) => files.find((file) => ends.includes(ending(file))));
+    const [template, picture] = [ends, excel ? [] : DRAWN].map((ends) => files.find((file) => ends.includes(ending(file))));
     if (template) void add(template);
     else if (picture) void draw(picture);
-    else setProblem("Chỉ thả được file Word (.docx, .dotx) làm mẫu hoặc ảnh (.png, .jpg) làm logo.");
+    else setProblem(excel ? "Chỉ thả được file Excel (.xlsx, .xltx) làm mẫu." : "Chỉ thả được file Word (.docx, .dotx) làm mẫu hoặc ảnh (.png, .jpg) làm logo.");
   });
 
   if (!front || !own) {
     return (
-      <Dialog title="Bìa và mẫu Word" onClose={onClose}>
+      <Dialog title={title} onClose={onClose}>
         {problem ? (
           <Problem>{problem}</Problem>
         ) : (
@@ -188,7 +195,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
       const template = role === "template";
       const file = await open(
         template
-          ? { title: "Chọn file Word của công ty", filters: [{ name: "Word", extensions: WORD }] }
+          ? { title: `Chọn file ${kind} của công ty`, filters: [{ name: kind, extensions: [...ends] }] }
           : { title: "Chọn logo", filters: [{ name: "Ảnh", extensions: DRAWN }] },
       );
       if (file) await (template ? add(file) : draw(file));
@@ -222,13 +229,13 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
   const shared = roles.filter((role) => SHARED.includes(role));
 
   return (
-    <Dialog title="Bìa và mẫu Word" steady={changed} onClose={onClose}>
+    <Dialog title={title} steady={changed} onClose={onClose}>
       <div className={dropping ? "dressing dropping" : "dressing"}>
         <div className="covers">
           <div className="groups" role="radiogroup" aria-label="Bìa">
-            {DESIGNS.map(({ id, name, about }) => (
+            {(excel ? PLAIN : DESIGNS).map(({ id, name, about }) => (
               <button key={id} className="quiet" role="radio" aria-checked={id === chosen.design} title={about} onClick={() => pick(id)}>
-                <Mini design={id} color={chosen.color || front.color} />
+                {excel ? <FileIcon path={name} /> : <Mini design={id} color={chosen.color || front.color} />}
                 <span>{name}</span>
               </button>
             ))}
@@ -243,7 +250,11 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
               </div>
             ))}
             {front.templates.length === 0 && (
-              <p className="muted">Thêm một tài liệu cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, header, kiểu chữ và kiểu bảng rồi điền tài liệu vào.</p>
+              <p className="muted">
+                {excel
+                  ? "Thêm một bộ kịch bản kiểm thử cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, sheet tổng hợp, công thức và màu, bỏ test cũ rồi điền test case vào."
+                  : "Thêm một tài liệu cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, header, kiểu chữ và kiểu bảng rồi điền tài liệu vào."}
+              </p>
             )}
           </div>
           <button className="quiet" onClick={() => void choose("template")}>
@@ -257,7 +268,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
               tabs={[
                 { id: "facts", name: "Thông tin" },
                 { id: "changes", name: "Lịch sử", count: lines.length },
-                { id: "look", name: "Trình bày" },
+                ...(excel ? [] : [{ id: "look" as const, name: "Trình bày" }]),
               ]}
               chosen={tab}
               onChoose={setTab}
@@ -269,7 +280,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
               {shared.length > 0 && <h3>Dùng chung cho cả dự án</h3>}
               {shared.map(fact)}
               {roles.length === 0 && shown && (
-                <p className="muted">File này không có chỗ nào ghi thông tin tài liệu. Bấm vào chữ trên trang để cho Fuku biết đó là gì.</p>
+                <p className="muted">File này không có chỗ nào ghi thông tin tài liệu. {!excel && "Bấm vào chữ trên trang để cho Fuku biết đó là gì."}</p>
               )}
             </div>
           )}
@@ -285,7 +296,10 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
           )}
           {(chosen.design === "" || tab === "look") && (
             <div className="looks">
-              {chosen.design === "" && (
+              {excel && (
+                <p className="muted">Mỗi mục của tài liệu là một sheet. Chọn file của công ty ở bên trái để có bìa, sheet tổng hợp và cách trình bày của công ty.</p>
+              )}
+              {chosen.design === "" && !excel && (
                 <p className="muted">Tài liệu bắt đầu ngay bằng tên và nội dung. Chọn một bìa ở bên trái để có trang bìa, bảng lịch sử thay đổi và logo.</p>
               )}
               {chosen.design !== "" && !company && (
@@ -329,13 +343,15 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
                   </label>
                 </>
               )}
-              <Watermark behind={chosen.behind} onChange={(behind) => dress({ behind })} />
+              {!excel && <Watermark behind={chosen.behind} onChange={(behind) => dress({ behind })} />}
             </div>
           )}
           {rewrites && <p className="muted">Thông tin này cũng ghi trong tài liệu. Khi lưu, Fuku sửa cả chỗ đó và tạo phiên bản mới.</p>}
         </div>
         <section className="sight" aria-label="Xem trước">
-          {shown ? (
+          {shown && excel ? (
+            <Cells sheets={shown.sheets} />
+          ) : shown ? (
             <Pages
               pages={shown.pages}
               behind={shown.behind}
@@ -379,7 +395,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
           Lưu
         </button>
         <button disabled={saving} onClick={() => void save(true)}>
-          {changed ? "Lưu và xuất Word" : "Xuất Word"}
+          {changed ? `Lưu và xuất ${kind}` : `Xuất ${kind}`}
         </button>
         <button className="quiet" onClick={onClose}>
           {changed ? "Hủy" : "Đóng"}
@@ -389,7 +405,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
         ) : (
           <label className="option end">
             <input type="checkbox" checked={own.everywhere} onChange={(event) => change({ everywhere: event.target.checked })} />
-            <span>Dùng cho mọi tài liệu Word của dự án</span>
+            <span>{excel ? "Dùng cho mọi file test case của dự án" : "Dùng cho mọi tài liệu Word của dự án"}</span>
           </label>
         )}
       </div>

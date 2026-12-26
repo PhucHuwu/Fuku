@@ -12,6 +12,7 @@ use crate::{
     latex::GUIDE,
     mind::{Mind, Part},
     screen_tests::{self, Screen},
+    terms::Term,
     test_data::{self, Choice, Cover, Factor, Field, Table},
     trace::Confirmed,
 };
@@ -353,6 +354,13 @@ fn introduce(
             instructions.trim()
         );
     }
+    let terms = project.describe_terms();
+    if !terms.is_empty() {
+        let _ = writeln!(
+            text,
+            "\nThuật ngữ của dự án. Trong tài liệu luôn viết đúng các từ này:\n{terms}"
+        );
+    }
     note(Part::Rules, &text);
     let files = project.files.describe("", FILES_SHOWN);
     let _ = write!(text, "\nCác file của dự án:\n{files}");
@@ -569,6 +577,17 @@ struct Trace {
 
 #[derive(Deserialize, JsonSchema)]
 struct TraceProject {}
+
+#[derive(Deserialize, JsonSchema)]
+struct SaveTerms {
+    terms: Vec<Term>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ListChanges {
+    /// Tên baseline. Bỏ trống để lấy cái mới nhất
+    baseline: Option<String>,
+}
 
 #[derive(Deserialize, JsonSchema)]
 struct ReadQuestions {}
@@ -924,6 +943,28 @@ fn tools(
                 let result = project.describe_tracing();
                 tell(&report, "trace", "cả dự án", true);
                 Ok(result)
+            }
+        ),
+        tool!(
+            "save_terms",
+            "Thêm hoặc sửa thuật ngữ của dự án: từ phải dùng, nghĩa, các từ khác không được dùng thay. Từ đã có cùng tên thì được thay. Chỉ dùng khi người dùng nhờ lập hoặc bổ sung thuật ngữ, hoặc đã đồng ý với đề xuất",
+            |input: SaveTerms, project, report| {
+                let names: Vec<_> = input.terms.iter().map(|term| term.name.trim()).collect();
+                let names = names.join(", ");
+                let result = project.add_terms(input.terms);
+                tell(&report, "terms", &names, result.is_ok());
+                result.map(|count| {
+                    format!("Đã lưu {count} thuật ngữ. Người dùng xem ở trang Quy ước dự án.")
+                })
+            }
+        ),
+        tool!(
+            "list_changes",
+            "Liệt kê thay đổi của mọi tài liệu từ một baseline tới hiện tại: yêu cầu, mục nào thêm, sửa, bỏ, nội dung trước và nay. Dùng khi cần viết tóm tắt thay đổi, release notes, change request hoặc trả lời đã đổi gì từ lần chốt trước",
+            |input: ListChanges, project, report| {
+                let result = project.describe_changes(input.baseline.as_deref());
+                tell(&report, "changes", "từ baseline", result.is_ok());
+                result
             }
         ),
         tool!(

@@ -214,6 +214,16 @@ export type ShownFront = {
   /** Width and height of the words on every page that has them. */
   behind: { text: string; sizes: ([number, number] | null)[] } | null;
   pictures: Record<string, string>;
+  /** Those of an Excel file, which has no pages. */
+  sheets: ShownSheet[];
+};
+export type ShownSheet = {
+  name: string;
+  /** In letters. */
+  widths: number[];
+  rows: { text: string; across: number; down: number; fill: string | null; bold: boolean; counted: boolean }[][];
+  /** Rows that are not shown. */
+  more: number;
 };
 /** A text on the first pages that is different in every document. */
 export type WordSpot = { id: string; role: FactRole | null; missing: boolean };
@@ -434,6 +444,17 @@ export type Traced = Subject & {
 /** Something that names no requirement, although it should, or ids that no document has. */
 export type Loose = Subject & { test: boolean; missing: string[] };
 
+export type Baseline = { id: string; name: string; note: string; made: number; documents: { name: string; version: number; now: string }[] };
+/** What became of a part of a document. Nothing stands where it was not there. */
+export type Altered = { id: string; name: string; before: string | null; now: string | null };
+export type Shift = { name: string; was: string | null; fate: "same" | "changed" | "new" | "gone"; before: number | null; now: number | null; altered: Altered[] };
+export type Term = { name: string; meaning: string; avoid: string[] };
+/** A word that documents use instead of a term. */
+export type Misused = { name: string; word: string; count: number };
+export type Wanted = { text: string; exact: boolean; within: boolean };
+export type Places = { document: string; version: number; places: { before: string; words: string; after: string }[] };
+export type Fault = "vague" | "escape" | "several" | "unmeasured" | "short" | "long" | "twice" | "unaccepted";
+export type Quality = Subject & { remarks: { fault: Fault; words: string }[] };
 export type Tracing = { items: Traced[]; loose: Loose[]; tests: number };
 
 /** What a document can be written for. */
@@ -555,6 +576,23 @@ export const api = {
   checkDocument: (folder: string, name: string) => invoke<string>("check_document", { folder, name }),
   traceCoverage: (folder: string, requirements: string, tests: string) => invoke<string>("trace_coverage", { folder, requirements, tests }),
   /** Which documents of the whole project name which requirements. */
+  baselines: (folder: string) => invoke<Baseline[]>("baselines", { folder }),
+  makeBaseline: (folder: string, name: string, note: string) => invoke<Baseline>("make_baseline", { folder, name, note }),
+  changeBaseline: (folder: string, id: string, name: string, note: string) => invoke<void>("change_baseline", { folder, id, name, note }),
+  deleteBaseline: (folder: string, id: string) => invoke<void>("delete_baseline", { folder, id }),
+  /** Without `to`, with the documents as they are now. */
+  compareBaseline: (folder: string, id: string, to: string | null) => invoke<Shift[]>("compare_baseline", { folder, id, to }),
+  exportChanges: (folder: string, id: string, to: string | null, file: string) => invoke<void>("export_changes", { folder, id, to, file }),
+  /** Returns what is wrong with those that are left out. */
+  exportBaseline: (folder: string, id: string, sources: boolean, file: string) => invoke<string[]>("export_baseline", { folder, id, sources, file }),
+  terms: (folder: string) => invoke<Term[]>("terms", { folder }),
+  saveTerms: (folder: string, terms: Term[]) => invoke<void>("save_terms", { folder, terms }),
+  misusedWords: (folder: string) => invoke<Misused[]>("misused_words", { folder }),
+  places: (folder: string, wanted: Wanted) => invoke<Places[]>("places", { folder, wanted }),
+  /** Returns the documents that were changed, with the versions they had before. */
+  replaceText: (folder: string, wanted: Wanted, text: string, picked: { document: string; version: number; places: number[] }[]) =>
+    invoke<[string, number][]>("replace_text", { folder, wanted, text, picked }),
+  qualities: (folder: string) => invoke<Quality[]>("qualities", { folder }),
   tracing: (folder: string) => invoke<Tracing>("tracing", { folder }),
   /** What a document says about an id, in its newest version or in another one. */
   tracedText: (folder: string, name: string, id: string, version: number | null) => invoke<string>("traced_text", { folder, name, id, version }),

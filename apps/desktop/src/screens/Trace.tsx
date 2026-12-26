@@ -1,15 +1,15 @@
 // Which requirements have tests, and what was written before a requirement was changed. Fuku compares the ids without the AI.
 import { useEffect, useMemo, useState } from "react";
-import { api, type Link, type Loose, type Subject, type Traced, type Tracing } from "../api";
+import { api, type Link, type Loose, type Quality, type Subject, type Traced, type Tracing } from "../api";
 import { compare } from "../changes";
 import { fileName, fold } from "../logic";
 import { askWhere, loadSettings } from "../settings";
 import { Shelf, Tabs } from "../shelf";
-import { isTested, isUntested, kindOfId, looseText, staleLinks, subjectName, testsText, tieText, updateText } from "../trace";
+import { clearText, isTested, isUntested, kindOfId, looseText, remarksText, staleLinks, subjectName, testsText, tieText, updateText } from "../trace";
 import { Dialog, FileIcon, Icon, Menu, Problem } from "../ui";
 import { Changes } from "./Review";
 
-export type TracePart = "all" | "untested" | "stale" | "loose";
+export type TracePart = "all" | "untested" | "stale" | "loose" | "weak";
 
 type Props = {
   folder: string;
@@ -31,11 +31,13 @@ const EMPTY: Record<TracePart, string> = {
   all: "Không có mã nào như vậy.",
   untested: "Yêu cầu nào cũng đã có test.",
   stale: "Không có chỗ nào viết theo yêu cầu cũ.",
+  weak: "Yêu cầu nào cũng viết rõ.",
   loose: "Test nào cũng gắn với một yêu cầu, và mã nào được nhắc tới cũng có.",
 };
 
 export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
   const [tracing, setTracing] = useState<Tracing | null>(null);
+  const [qualities, setQualities] = useState<Quality[]>([]);
   const [words, setWords] = useState("");
   const [kind, setKind] = useState("");
   const [opened, setOpened] = useState<string | null>(null);
@@ -45,8 +47,12 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
   useEffect(() => {
     let current = true;
     const load = () =>
-      api.tracing(folder).then(
-        (found) => current && setTracing(found),
+      Promise.all([api.tracing(folder), api.qualities(folder)]).then(
+        ([tracing, qualities]) => {
+          if (!current) return;
+          setTracing(tracing);
+          setQualities(qualities);
+        },
         (error) => current && setProblem(String(error)),
       );
     void load();
@@ -72,9 +78,11 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
   const wanted = fold(words).split(/\s+/).filter(Boolean);
   const fits = ({ id, name, document }: Subject) =>
     (!kind || kindOfId(id) === kind) && wanted.every((word) => [id, name, document].some((text) => fold(text).includes(word)));
-  const found = { all: items, untested, stale, loose: [] }[part].filter((item) => fits(item) || item.links.some((link) => !kind && fits(link)));
+  const found = { all: items, untested, stale, loose: [], weak: [] }[part].filter((item) => fits(item) || item.links.some((link) => !kind && fits(link)));
   const lost = loose.filter(fits);
-  const kinds = [...new Set((part === "loose" ? loose : items).map(({ id }) => kindOfId(id)).filter(Boolean))];
+  const weak = qualities.filter(({ remarks }) => remarks.length > 0);
+  const unclear = weak.filter(fits);
+  const kinds = [...new Set((part === "loose" ? loose : part === "weak" ? weak : items).map(({ id }) => kindOfId(id)).filter(Boolean))];
   const testable = items.filter((item) => item.testable);
   const done = testable.filter(isTested).length;
   const current = [part, words, kind].join("|");
@@ -119,6 +127,11 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
               <Icon name="skill" /> Nhờ AI gắn lại
             </button>
           )}
+          {part === "weak" && weak.length > 0 && (
+            <button className="primary" onClick={() => onAsk(clearText(unclear.length > 0 ? unclear : weak))}>
+              <Icon name="skill" /> Nhờ AI viết lại
+            </button>
+          )}
           {items.length > 0 && (
             <button onClick={() => void save()}>
               <Icon name="export" /> Xuất Excel
@@ -150,6 +163,11 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
               yêu cầu đã có test
             </span>
             <span className="muted">{tests} test</span>
+            {qualities.length > 0 && (
+              <span className="muted" title="Theo các quy tắc viết yêu cầu của INCOSE và EARS">
+                {qualities.length - weak.length}/{qualities.length} yêu cầu viết rõ
+              </span>
+            )}
           </div>
           <div className="filters">
             <Tabs
@@ -164,6 +182,7 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
                 { id: "untested", name: "Chưa có test", count: untested.length },
                 { id: "stale", name: "Cần xem lại", count: stale.length },
                 { id: "loose", name: "Chưa gắn đúng", count: loose.length },
+                { id: "weak", name: "Chưa rõ", count: weak.length },
               ]}
             />
             <input type="search" aria-label="Tìm mã" placeholder="Tìm theo mã hoặc tên" value={words} onChange={(event) => setWords(event.target.value)} />
@@ -182,6 +201,18 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
             ) : (
               <Shelf key={current} label="Chỗ chưa gắn đúng yêu cầu" items={lost} keyOf={(one) => `${one.document}\n${one.id}\n${one.name}`} {...ROW}>
                 {(one) => <LooseRow one={one} onShow={onShow} />}
+              </Shelf>
+            )
+          ) : part === "weak" ? (
+            unclear.length === 0 ? (
+              <Nothing text={weak.length > 0 ? EMPTY.all : EMPTY.weak} />
+            ) : (
+              <Shelf key={current} label="Yêu cầu nên viết lại" items={unclear} keyOf={(one) => `${one.document}\n${one.id}`} {...ROW} height={80}>
+                {(one) => (
+                  <div className="row wrap" title={remarksText(one)}>
+                    <Lead subject={one} note={`${remarksText(one)} · ${one.document}`} onShow={onShow} />
+                  </div>
+                )}
               </Shelf>
             )
           ) : found.length === 0 ? (

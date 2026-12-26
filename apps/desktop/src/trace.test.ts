@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import type { Link, Traced } from "./api";
-import { isUntested, kindOfId, looseText, staleText, testsText, tieText, updateText } from "./trace";
+import type { Link, Quality, Traced } from "./api";
+import { fitting } from "./screens/Terms";
+import { clearText, isUntested, kindOfId, looseText, remarksText, staleText, testsText, tieText, updateText } from "./trace";
 
 const subject = (id: string, name: string, document: string) => ({ id, name, document, place: null });
 const link = (id: string, document: string, since: number | null = null, test = true): Link => ({ ...subject(id, `Tên ${id}`, document), test, since });
@@ -37,4 +38,22 @@ test("the AI is asked for exactly what is missing", () => {
   ];
   expect(loose.map(looseText)).toEqual(["Không nhắc tới yêu cầu nào", "Nhắc tới UC09, mà không tài liệu nào có"]);
   expect(tieText(loose)).toContain("chưa gắn với yêu cầu nào: TC_03 trong Test case.xlsx.\nCác chỗ sau nhắc tới mã không còn: TC_04 trong Test case.xlsx (UC09).");
+});
+
+test("the AI hears what is wrong with each requirement", () => {
+  const weak: Quality = {
+    ...subject("NFR01", "Tốc độ", "SRS.docx"),
+    remarks: [
+      { fault: "vague", words: "nhanh" },
+      { fault: "unmeasured", words: "" },
+    ],
+  };
+  expect(remarksText(weak)).toBe("“nhanh” không đo được, chưa có con số để đo");
+  expect(clearText([weak])).toContain("- NFR01 trong SRS.docx: “nhanh” không đo được, chưa có con số để đo\nTheo mẫu EARS");
+});
+
+test("a term is written small within a sentence, unless it is a name", () => {
+  expect(fitting("Lịch hẹn", "cuộc hẹn")).toBe("lịch hẹn");
+  expect(fitting("OTP", "mã xác thực")).toBe("OTP");
+  expect(fitting("Lịch hẹn", "Cuộc hẹn")).toBe("Lịch hẹn");
 });

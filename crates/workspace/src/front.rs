@@ -10,6 +10,7 @@ use std::{
 
 use chrono::{DateTime, Datelike as _, Local};
 use fuku_template::{
+    casebook::{self, Casebook, Column, SheetShown},
     house::{self, Change, Choices, Day, Facts, Field, House, Kind, Needs, Role},
     mark,
 };
@@ -18,18 +19,20 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
     Document, Files, Project, Result, Stage,
+    casebook::{Tests, tests_in},
     conversation::now,
     cover::{Cover, Design},
+    excel,
     markdown::without_sources,
     preface::Preface,
-    templates::{Template, Templates, is_template},
+    templates::{Template, Templates, is_template, is_workbook},
     trace::Altered,
     word::{self, Look},
 };
 
 /// In the project, and beside the versions of a document.
 pub(crate) const FRONT: &str = "front.json";
-const TEMPLATES: &str = "templates";
+pub(crate) const TEMPLATES: &str = "templates";
 /// These are the same for all documents of a project.
 const SHARED: [Role; 4] = [
     Role::Project,
@@ -47,6 +50,8 @@ const LONGEST_TITLE: usize = 32;
 const MOST_BEHIND: usize = 40;
 /// Paragraphs, tables and so on that a preview shows.
 const PREVIEWED: usize = 40;
+/// The same for the rows of a sheet.
+const ROWS_PREVIEWED: usize = 60;
 /// How many parts a line of the history names.
 const MOST_NAMED: usize = 6;
 
@@ -78,6 +83,8 @@ pub struct Chosen {
 #[serde(default)]
 struct Common {
     chosen: Option<Chosen>,
+    /// The same for Excel files.
+    sheets: Option<Chosen>,
     values: BTreeMap<Role, String>,
 }
 
@@ -137,7 +144,7 @@ pub struct NewFront {
 }
 
 /// The first pages of a file, before it is written.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Shown {
     #[serde(flatten)]
     pub front: house::Front,
@@ -148,6 +155,8 @@ pub struct Shown {
     pub fields: BTreeSet<Field>,
     pub contents: bool,
     pub behind: Option<Words>,
+    /// Those of an Excel file, which has no pages.
+    pub sheets: Vec<SheetShown>,
 }
 
 /// Words behind the text, and their width and height on every page that has them, in points.
@@ -192,6 +201,24 @@ struct Parts {
     facts: Facts,
     needs: Needs,
     contents: bool,
+}
+
+/// The text as others get it.
+fn without(text: &str, sources: bool) -> String {
+    if sources {
+        text.into()
+    } else {
+        without_sources(text)
+    }
+}
+
+/// The tests of a document in the file of a company.
+struct Filled {
+    data: Vec<u8>,
+    needs: casebook::Needs,
+    facts: Facts,
+    /// What the file has no column for.
+    lost: Vec<Column>,
 }
 
 fn load<T: DeserializeOwned + Default>(file: &PathBuf) -> T {
@@ -318,6 +345,16 @@ impl Fronts {
         }
     }
 
+    /// The same for a copy of the project in another folder.
+    pub fn at(&self, folder: PathBuf) -> Self {
+        let fronts = Self::new(folder);
+        if let Some(library) = self.library.get() {
+            fronts.share(Arc::clone(library));
+        }
+        fronts.set_author(&self.author());
+        fronts
+    }
+
     pub fn share(&self, library: Arc<Templates>) {
         let _ = self.library.set(library);
     }
@@ -354,7 +391,7 @@ impl Fronts {
             .filter_map(|place| Some((place.read(name)?, place.choices(name))));
         found.next().ok_or_else(|| {
             format!(
-                "File mẫu \"{name}\" không còn trong Fuku. Hãy chọn mẫu khác ở Bìa và mẫu Word."
+                "File mẫu \"{name}\" không còn trong Fuku. Hãy chọn mẫu khác ở menu của tài liệu."
             )
         })
     }
@@ -398,9 +435,18 @@ impl Chosen {
 impl Known {
     /// How the user wants this document to look.
     fn chosen(&self) -> Chosen {
-        let common = self.common.chosen.as_ref().filter(|_| !self.paper);
+        let common = if self.is_workbook() {
+            &self.common.sheets
+        } else {
+            &self.common.chosen
+        };
+        let common = common.as_ref().filter(|_| !self.paper);
         let chosen = self.own.chosen.as_ref().or(common);
         chosen.cloned().unwrap_or_default()
+    }
+
+    fn is_workbook(&self) -> bool {
+        is_workbook(&self.document.name)
     }
 
     fn changes(&self) -> Option<&Vec<Change>> {
@@ -454,6 +500,7 @@ impl Parts {
             fields,
             contents: self.contents,
             behind,
+            sheets: Vec::new(),
         })
     }
 }
@@ -489,7 +536,9 @@ impl Project {
         stage: Option<Stage>,
         (day, begun): (Day, Day),
     ) -> Known {
-        let preface = Preface::read(&document.text);
+        // The headings of a workbook are the names of its sheets.
+        let workbook = is_workbook(&document.name);
+        let preface = Preface::read(if workbook { "" } else { &document.text });
         let (written, history) = (preface.values(), preface.changes());
         let paper = preface.paper;
         let changes = history.as_ref().or(own.changes.as_ref());
@@ -556,7 +605,11 @@ impl Project {
             written: known.written.keys().copied().collect(),
             history: known.history.is_some(),
             paper: known.paper,
-            templates: self.fronts.templates(),
+            templates: {
+                let mut all = self.fronts.templates();
+                all.retain(|template| is_workbook(&template.name) == known.is_workbook());
+                all
+            },
             color: self.documents.look().slide_color,
             first: known.first(),
             next: self.next(&known),
@@ -601,7 +654,9 @@ impl Project {
     /// What is known when the user has changed something, but not saved it.
     fn changed(&self, name: &str, new: &NewFront) -> Result<Known> {
         let known = self.known(name, None)?;
-        let text = {
+        let text = if known.is_workbook() {
+            known.document.text
+        } else {
             let preface = Preface::read(&known.document.text);
             let changes = new.changes.as_ref().or(known.history.as_ref());
             preface.change(&new.values, changes.map_or(&[][..], |changes| changes))
@@ -622,6 +677,9 @@ impl Project {
     /// The first pages of the Word file that the user would get.
     pub fn show_front(&self, name: &str, new: &NewFront) -> Result<Shown> {
         let known = self.changed(name, new)?;
+        if known.is_workbook() {
+            return self.show_workbook(&known, &new.chosen);
+        }
         let choices = Some(new.choices.clone());
         let parts = self.parts(&known, &new.chosen, choices, false, PREVIEWED)?;
         parts.show(new.chosen.words(known.stage), new.chosen.hides_words())
@@ -663,7 +721,12 @@ impl Project {
             own.recorded = version;
         }
         if new.everywhere && !known.paper {
-            common.chosen = Some(new.chosen.clone());
+            let all = if is_workbook(name) {
+                &mut common.sheets
+            } else {
+                &mut common.chosen
+            };
+            *all = Some(new.chosen.clone());
             own.chosen = None;
         } else {
             own.chosen = Some(new.chosen.clone());
@@ -676,6 +739,17 @@ impl Project {
     /// The finished Word, Excel, PowerPoint or PDF file. Sources mean nothing to readers who do not have the files of
     /// the project, such as customers.
     pub fn export(&self, name: &str, version: Option<u32>, sources: bool) -> Result<Vec<u8>> {
+        if is_workbook(name) {
+            let known = self.known(name, version)?;
+            // What the project uses is for tests. Other workbooks stay as they are.
+            let tests = tests_in(&without(&known.document.text, sources), &self.files);
+            let chosen = known.chosen();
+            if !chosen.design.is_empty() && !(known.own.chosen.is_none() && tests.is_empty()) {
+                return self
+                    .filled(&known, &chosen, &tests)
+                    .map(|filled| filled.data);
+            }
+        }
         if !name.ends_with(".docx") {
             return self.documents.export(name, version, &self.files, sources);
         }
@@ -692,6 +766,82 @@ impl Project {
         }
     }
 
+    /// The tests of a document in the Excel file of the company, with what that has places for.
+    fn filled(&self, known: &Known, chosen: &Chosen, tests: &Tests) -> Result<Filled> {
+        let failed = |error| format!("{}: {error}", chosen.design);
+        let (data, _) = self.fronts.template(&chosen.design)?;
+        let form = Casebook::open(&data).map_err(failed)?;
+        let needs = form.needs();
+        let mut facts = Facts {
+            values: known.values.clone(),
+            changes: known.changes().cloned().unwrap_or_default(),
+            today: known.day,
+        };
+        if known.changes().is_none() {
+            facts.changes.push(known.first());
+        }
+        for change in &mut facts.changes {
+            if change.author.trim().is_empty() {
+                change.author = trimmed(&facts.values, Role::Author).into();
+            }
+        }
+        let lost = form.lost(&tests.screens);
+        let data = form.write(&tests.screens, &tests.extras, &facts);
+        Ok(Filled {
+            data: data.map_err(failed)?,
+            needs,
+            facts,
+            lost,
+        })
+    }
+
+    fn show_workbook(&self, known: &Known, chosen: &Chosen) -> Result<Shown> {
+        let text = without_sources(&known.document.text);
+        let filled = if chosen.design.is_empty() {
+            None
+        } else {
+            let tests = tests_in(&text, &self.files);
+            Some(self.filled(known, chosen, &tests)?)
+        };
+        let show =
+            |data: &[u8]| casebook::show(data, ROWS_PREVIEWED).map_err(|error| error.to_string());
+        let Some(Filled {
+            data,
+            needs,
+            facts,
+            lost,
+        }) = filled
+        else {
+            return Ok(Shown {
+                sheets: show(&excel::write(&text, &self.files)?)?,
+                ..Shown::default()
+            });
+        };
+        let name = |column: &Column| match column {
+            Column::Priority => "ưu tiên",
+            Column::Sort => "loại",
+            Column::About => "yêu cầu",
+            Column::Id => "mã",
+            _ => "ghi chú",
+        };
+        let names: Vec<&str> = lost.iter().map(name).collect();
+        let warning = format!(
+            "File mẫu không có cột cho: {}. Phần này không có trong file xuất ra.",
+            names.join(", ")
+        );
+        Ok(Shown {
+            front: house::Front {
+                warnings: (!names.is_empty()).then_some(warning).into_iter().collect(),
+                ..house::Front::default()
+            },
+            roles: needs.roles,
+            history: (!needs.history.is_empty()).then_some(facts.changes),
+            fields: needs.history,
+            sheets: show(&data)?,
+            ..Shown::default()
+        })
+    }
+
     /// `choices` are those of the user for the file of a company, when they are not saved yet. `most` is how many
     /// paragraphs, tables and so on are written.
     fn parts(
@@ -704,11 +854,7 @@ impl Project {
     ) -> Result<Parts> {
         let look = self.documents.look();
         let text = &known.document.text;
-        let text = if sources {
-            text.clone()
-        } else {
-            without_sources(text)
-        };
+        let text = without(text, sources);
         let preface = Preface::read(&text);
         let mut facts = Facts {
             values: known.values.clone(),
@@ -801,7 +947,7 @@ impl Project {
         House::open(&cover.form()?, &choices).map_err(|error| error.to_string())
     }
 
-    /// Word files of companies, for this project and all others.
+    /// Word and Excel files of companies, for this project and all others.
     pub fn add_template(&self, file: &std::path::Path) -> Result<Template> {
         let place = self.fronts.places().next().unwrap_or(&self.fronts.own);
         let name = place.add(file)?;
@@ -1175,6 +1321,190 @@ mod tests {
         desk.project.delete_template(&template.name).unwrap();
         let error = desk.project.export("SRS.docx", None, false).unwrap_err();
         assert!(error.contains("Mẫu công ty.docx"), "{error}");
+    }
+
+    /// An old set of tests of a company: a cover, a sheet that counts, and a sheet for each screen.
+    fn sheets(folder: &Path) -> PathBuf {
+        use rust_xlsxwriter::{Color, Format, Workbook};
+
+        let mut book = Workbook::new();
+        let cover = book.add_worksheet().set_name("Bìa").unwrap();
+        for (row, column, text) in [
+            (2, 0, "HỆ THỐNG BÁN VÉ"),
+            (3, 0, "KỊCH BẢN KIỂM THỬ BÁN VÉ"),
+            (5, 1, "Mã tài liệu"),
+            (5, 2, ":"),
+            (5, 3, "BV_01"),
+            (7, 0, "Người lập:"),
+            (8, 1, "<Họ tên>"),
+            (8, 3, "Trần Văn Cũ"),
+            (12, 0, "Ngày thay đổi"),
+            (12, 1, "Mô tả thay đổi"),
+            (12, 2, "Phiên bản"),
+            (13, 0, "01/02/2020"),
+            (13, 1, "Bản cũ"),
+            (13, 2, "0.9"),
+        ] {
+            cover.write(row, column, text).unwrap();
+        }
+        let total = book.add_worksheet().set_name("Tổng hợp").unwrap();
+        for (column, name) in ["STT", "Tên chức năng", "Đạt", "Tổng"].iter().enumerate() {
+            total.write(0, column as u16, *name).unwrap();
+        }
+        for (row, sheet) in [(1, "Vé tháng"), (2, "Vé ngày")] {
+            total.write(row, 0, row).unwrap();
+            for (column, cell) in [(1, "B1"), (2, "B2"), (3, "B3")] {
+                let formula = format!("='{sheet}'!{cell}");
+                total.write_formula(row, column, &*formula).unwrap();
+            }
+        }
+        total.write(3, 0, "Total").unwrap();
+        total.write_formula(3, 2, "=SUM(C2:C3)").unwrap();
+        total.write(3, 3, 41).unwrap();
+        let yellow = Format::new().set_background_color(Color::Yellow).set_bold();
+        for name in ["Vé tháng", "Vé ngày"] {
+            let sheet = book.add_worksheet().set_name(name).unwrap();
+            sheet.write(0, 0, "Tên chức năng").unwrap();
+            sheet.write(0, 1, name).unwrap();
+            sheet.write(1, 0, "Số ca đạt").unwrap();
+            sheet
+                .write_formula(1, 1, "=COUNTIF($F$6:$F$9,\"P\")")
+                .unwrap();
+            sheet.write(2, 0, "Tổng số").unwrap();
+            sheet.write_formula(2, 1, "=COUNTA($D$6:$D$8)").unwrap();
+            for (column, name) in [
+                "Mã",
+                "Mục đích kiểm thử",
+                "Các bước thực hiện",
+                "Kết quả mong muốn",
+                "Ghi chú",
+                "Kết quả",
+            ]
+            .iter()
+            .enumerate()
+            {
+                sheet.write(4, column as u16, *name).unwrap();
+            }
+            sheet
+                .merge_range(5, 1, 5, 5, "Giao diện cũ", &yellow)
+                .unwrap();
+            for row in 6..9 {
+                for (column, text) in ["CU_01", "Mua vé cũ", "Bấm Mua", "Có vé", "", "P"]
+                    .iter()
+                    .enumerate()
+                {
+                    sheet.write(row, column as u16, *text).unwrap();
+                }
+            }
+            sheet.group_rows(6, 8).unwrap();
+        }
+        let file = folder.join("Mẫu kịch bản.xlsx");
+        book.save(&file).unwrap();
+        file
+    }
+
+    const TESTS: &str = "# Mượn sách\n\n| Mã | Tiêu đề | Tiền điều kiện | Các bước | Dữ liệu | Kết quả mong đợi | Ưu tiên |\n|---|---|---|---|---|---|---|\n| # Trường |\n| ## Mã thẻ |\n| TC_MUON_01 | Để trống | Đã đăng nhập | 1. Mở trang<br>2. Bấm Lưu | Không có | Báo lỗi | Cao |\n| TC_MUON_02 | Thẻ hết hạn | Không có | 1. Nhập mã<br>2. Bấm Lưu | T-09 | Từ chối | Cao |\n\n# Trả sách\n\n| Mã | Tiêu đề | Các bước | Kết quả mong đợi |\n|---|---|---|---|\n| TC_TRA_01 | Trả đúng hạn | Quét sách | Đã trả |\n\n# Dữ liệu\n\n| Ký hiệu | Mã thẻ |\n|---|---|\n| An | T-01 |\n";
+
+    #[test]
+    fn tests_are_written_into_the_workbook_of_a_company() {
+        let away = tempfile::tempdir().unwrap();
+        let desk = desk(&[
+            ("Test.xlsx", TESTS),
+            ("SRS.docx", SRS),
+            (
+                "Việc.xlsx",
+                "# Việc\n\n| Việc | Người |\n|---|---|\n| Viết | An |\n",
+            ),
+        ]);
+        let template = desk.project.add_template(&sheets(away.path())).unwrap();
+        let word = desk.project.front("SRS.docx").unwrap();
+        assert!(word.templates.is_empty(), "it is only for workbooks");
+        let plain = desk.project.export("Việc.xlsx", None, false).unwrap();
+        desk.change("Test.xlsx", |new| {
+            new.chosen.design = template.name.clone();
+            new.values.insert(Role::Code, "TV_TEST".into());
+            new.values
+                .insert(Role::Title, "Kịch bản kiểm thử thư viện".into());
+        });
+        assert_eq!(desk.project.front("SRS.docx").unwrap().chosen.design, "");
+        assert_eq!(
+            desk.text("Test.xlsx"),
+            TESTS,
+            "facts stand beside the tests"
+        );
+        assert_eq!(
+            lines(&desk.project.export("Việc.xlsx", None, false).unwrap()),
+            lines(&plain),
+            "there is nothing to put into such a form"
+        );
+
+        let data = desk.project.export("Test.xlsx", None, false).unwrap();
+        let shown = casebook::show(&data, 100).unwrap();
+        let names: Vec<&str> = shown.iter().map(|sheet| &*sheet.name).collect();
+        assert_eq!(
+            names,
+            ["Bìa", "Tổng hợp", "Mượn sách", "Trả sách", "Dữ liệu"]
+        );
+        let text = |sheet: usize| {
+            let row = |row: &Vec<casebook::CellShown>| {
+                let cells = row.iter().map(|cell| {
+                    if cell.counted && cell.text.is_empty() {
+                        "="
+                    } else {
+                        &*cell.text
+                    }
+                });
+                cells.collect::<Vec<_>>().join("|")
+            };
+            shown[sheet].rows.iter().map(row).collect::<Vec<_>>()
+        };
+        let cover = text(0);
+        assert_eq!(cover[3], "KỊCH BẢN KIỂM THỬ THƯ VIỆN|||");
+        assert_eq!(
+            (&*cover[5], &*cover[8]),
+            ("|Mã tài liệu|:|TV_TEST", "|<Họ tên>||Hoa")
+        );
+        assert!(cover[13].ends_with("|Tạo mới|0.1|"), "{cover:?}");
+        assert_eq!(
+            text(1),
+            [
+                "STT|Tên chức năng|Đạt|Tổng",
+                "1|Mượn sách|=|=",
+                "2|Trả sách|=|=",
+                "Total||=|="
+            ]
+        );
+        let tests = text(2);
+        assert_eq!(tests[0], "Tên chức năng|Mượn sách||||");
+        assert_eq!(
+            tests[5..],
+            [
+                "|Trường",
+                "|Mã thẻ",
+                "TC_MUON_01|Để trống|Điều kiện: Đã đăng nhập\n1. Mở trang\n2. Bấm Lưu|Báo lỗi||",
+                "TC_MUON_02|Thẻ hết hạn|1. Nhập mã\n2. Bấm Lưu\nDữ liệu: T-09|Từ chối||",
+            ]
+        );
+        assert_eq!(
+            shown[2].rows[5][1].across, 5,
+            "the name of a group reaches as far as before"
+        );
+        let all = lines(&data).join("\n");
+        assert!(
+            !all.contains("cũ") && !all.contains("Cũ") && !all.contains("CU_"),
+            "{all}"
+        );
+
+        let front = desk.project.front("Test.xlsx").unwrap();
+        let new = NewFront {
+            chosen: front.chosen,
+            values: front.values,
+            ..NewFront::default()
+        };
+        let preview = desk.project.show_front("Test.xlsx", &new).unwrap();
+        assert_eq!(preview.sheets.len(), 5);
+        assert!(preview.front.warnings[0].contains("ưu tiên"));
+        assert!(preview.roles.contains(&Role::Code) && preview.history.is_some());
     }
 
     #[test]

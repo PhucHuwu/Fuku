@@ -10,7 +10,7 @@ mod looks;
 pub(in crate::docx) mod numbers;
 mod pages;
 mod places;
-mod roles;
+pub(crate) mod roles;
 mod start;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -90,7 +90,7 @@ pub struct Needs {
 }
 
 /// What people see before they write a file.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Front {
     pub pages: Vec<Page>,

@@ -434,7 +434,7 @@ fn write_cell(
     Ok(())
 }
 
-fn lines(block: &Block) -> Vec<String> {
+pub(crate) fn lines(block: &Block) -> Vec<String> {
     match block {
         Block::Paragraph(spans) => plain(spans).lines().map(Into::into).collect(),
         Block::Code(text) | Block::Diagram((_, text)) => text.lines().map(Into::into).collect(),

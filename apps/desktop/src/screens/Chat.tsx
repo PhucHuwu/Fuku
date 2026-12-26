@@ -831,6 +831,8 @@ const ACTIONS: Record<string, [string, IconName]> = {
   screen: ["Lập test cho màn hình", "check"],
   confirm: ["Xác nhận nguồn của", "check"],
   fits: ["Xác nhận vẫn đúng:", "check"],
+  changes: ["Xem thay đổi", "compare"],
+  terms: ["Lưu thuật ngữ", "book"],
   skill: ["Dùng skill", "skill"],
   learn: ["Lưu skill", "skill"],
   service: ["Tra cứu", "connect"],

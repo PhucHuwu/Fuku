@@ -99,6 +99,7 @@ Người dùng thêm skill từ thư mục, từ file .zip, hoặc nhờ AI **h�
 Có hai phần, dùng cùng nhau được:
 
 - **Cấu trúc và cách viết:** skill "Học mẫu tài liệu" ghi lại các mục, tên cột, cách đánh mã và cách viết của mẫu thành một skill riêng.
+- **Định dạng của file Excel:** người dùng đưa bộ kịch bản kiểm thử của công ty vào "Mẫu Excel của công ty". Fuku giữ bìa, sheet tổng hợp, công thức và cách trình bày, rồi điền test case của dự án vào.
 - **Định dạng của file Word:** người dùng đưa file của công ty vào "Bìa và mẫu Word". Fuku giữ bìa, header, footer, kiểu chữ, kiểu bảng và kiểu đánh số, bỏ nội dung cũ, rồi đưa tài liệu của dự án vào.
 
 Phần định dạng làm hoàn toàn bằng code, không cần AI:

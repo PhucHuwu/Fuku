@@ -15,10 +15,11 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
-    Answered, Change, Comment, Confirmed, Conversation, Deck, Deleted, Diagram, Document, Facts,
-    Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message, NewFront,
-    Outdated, Point, Posed, Program, Questions, Reading, Replies, Returned, Shown, Skill, Stage,
-    Template, Tracing, Wishes, whole, write_sample,
+    Answered, Baseline, Change, Comment, Confirmed, Conversation, Deck, Deleted, Diagram, Document,
+    Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message,
+    Misused, NewFront, Outdated, Picked, Places, Point, Posed, Program, Quality, Questions,
+    Reading, Replies, Returned, Shift, Shown, Skill, Stage, Template, Term, Tracing, Wanted,
+    Wishes, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -858,6 +859,129 @@ pub async fn trace_coverage(
 ) -> Answer<String> {
     let project = desk.project(folder)?;
     blocking(move || project.trace(&requirements, &tests)).await
+}
+
+#[tauri::command]
+pub fn baselines(desk: OnDesk, folder: PathBuf) -> Answer<Vec<Baseline>> {
+    Ok(desk.project(folder)?.baselines())
+}
+
+/// Keeps all documents as they are now.
+#[tauri::command]
+pub async fn make_baseline(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    note: String,
+) -> Answer<Baseline> {
+    desk.idle()?;
+    let project = desk.project(folder)?;
+    blocking(move || project.make_baseline(&name, &note)).await
+}
+
+#[tauri::command]
+pub fn change_baseline(
+    desk: OnDesk,
+    folder: PathBuf,
+    id: String,
+    name: String,
+    note: String,
+) -> Answer {
+    desk.project(folder)?.change_baseline(&id, &name, &note)
+}
+
+#[tauri::command]
+pub fn delete_baseline(desk: OnDesk, folder: PathBuf, id: String) -> Answer {
+    desk.project(folder)?.delete_baseline(&id)
+}
+
+/// What has changed from a baseline to another one, or to now.
+#[tauri::command]
+pub async fn compare_baseline(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    id: String,
+    to: Option<String>,
+) -> Answer<Vec<Shift>> {
+    let project = desk.project(folder)?;
+    blocking(move || project.compare_baseline(&id, to.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn export_changes(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    id: String,
+    to: Option<String>,
+    file: PathBuf,
+) -> Answer {
+    let project = desk.project(folder)?;
+    blocking(move || write(&file, &project.export_changes(&id, to.as_deref())?)).await
+}
+
+/// Saves all documents of a baseline in one zip file. Returns what is wrong with those that are left out.
+#[tauri::command]
+pub async fn export_baseline(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    id: String,
+    sources: bool,
+    file: PathBuf,
+) -> Answer<Vec<String>> {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let (data, problems) = project.open_baseline(&id)?.export_all(sources)?;
+        write(&file, &data)?;
+        Ok(problems)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn terms(desk: OnDesk, folder: PathBuf) -> Answer<Vec<Term>> {
+    Ok(desk.project(folder)?.terms())
+}
+
+/// The next agent hears of them.
+#[tauri::command]
+pub fn save_terms(desk: OnDesk, folder: PathBuf, terms: Vec<Term>) -> Answer {
+    desk.project(folder)?.save_terms(terms)?;
+    desk.forget();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn misused_words(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Misused>> {
+    let project = desk.project(folder)?;
+    blocking(move || project.misused_words()).await
+}
+
+/// All places with some words in the documents.
+#[tauri::command]
+pub async fn places(desk: OnDesk<'_>, folder: PathBuf, wanted: Wanted) -> Answer<Vec<Places>> {
+    let project = desk.project(folder)?;
+    blocking(move || project.places(&wanted)).await
+}
+
+/// Returns the documents that were changed, with the versions they had before.
+#[tauri::command]
+pub async fn replace_text(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    wanted: Wanted,
+    text: String,
+    picked: Vec<Picked>,
+) -> Answer<Vec<(String, u32)>> {
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    blocking(move || project.replace(&wanted, &text, &picked)).await
+}
+
+/// What makes requirements hard to build or to test.
+#[tauri::command]
+pub async fn qualities(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Quality>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.qualities())).await
 }
 
 /// Which documents of the whole project name which requirements.

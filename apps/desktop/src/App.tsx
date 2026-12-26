@@ -451,6 +451,12 @@ export function App() {
     return refresh();
   };
   /** Offers to take back something that was done with documents. */
+  const replaced = (count: number, changed: [string, number][]) => {
+    offerUndo(`Đã thay ${count} chỗ trong ${changed.length} tài liệu`, async () => {
+      for (const [name, version] of changed) await api.restoreDocument(folder!, name, version);
+    });
+    void reload();
+  };
   const offerUndo = (text: string, act: () => unknown) => setUndo({ text, act: async () => (await act(), reload()) });
   const preview = folder && shown && BESIDE.includes(page);
   const large = preview && expanded;
@@ -708,7 +714,7 @@ export function App() {
                     onSample={() => attempt(async () => enter(await api.sampleProject()))}
                   />
                 ) : page === "instructions" ? (
-                  <Instructions key={folder} folder={folder} onStart={(text) => write(null, text)} />
+                  <Instructions key={folder} folder={folder} change={overview.documents} onStart={(text) => write(null, text)} onReplaced={replaced} />
                 ) : page === "questions" ? (
                   <Questions
                     key={folder}
@@ -743,6 +749,8 @@ export function App() {
                     onForget={() => setUndo(null)}
                     onCreate={setCreating}
                     onChat={enterChat}
+                    onAsk={(text) => write(null, text, null)}
+                    onReplaced={replaced}
                     onUndo={offerUndo}
                   />
                 ) : (
