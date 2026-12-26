@@ -9,6 +9,11 @@ updates:
     groups:
       rust:
         update-types: [minor, patch]
+    # Tauri passes on the objects of these crates, so crates/capture has to have the versions that Tauri uses.
+    ignore:
+      - dependency-name: windows
+      - dependency-name: webview2-com
+      - dependency-name: webkit2gtk
   - package-ecosystem: npm
     directory: /apps/desktop
     schedule:

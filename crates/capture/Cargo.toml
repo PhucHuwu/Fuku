@@ -14,7 +14,7 @@ tauri = { version = "2.13", default-features = false, features = ["wry"] }
 cairo-rs = { version = "0.22", features = ["png"] }
 webkit2gtk = "3.1"
 
-# These have to be the versions that Tauri uses.
+# These have to be the versions that Tauri uses, so Dependabot leaves them alone. See .github/dependabot.yml.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }
