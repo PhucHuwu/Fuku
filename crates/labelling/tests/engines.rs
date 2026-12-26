@@ -98,10 +98,10 @@ async fn corrects_its_labels(engine: Engine, protocol: Protocol) {
     let results = &calls.last().unwrap().results;
     assert!(results[0].contains("b9 Mã yêu cầu: FR01"), "{results:?}");
     assert!(
-        results[1].contains("Chưa đạt") && results[1].contains("b999"),
+        results[1].contains("Not passed") && results[1].contains("b999"),
         "{results:?}"
     );
-    assert!(results[2].contains("Đã đạt"), "{results:?}");
+    assert!(results[2].contains("Passed"), "{results:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

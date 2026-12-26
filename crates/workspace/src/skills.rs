@@ -63,8 +63,10 @@ pub struct Skills {
 pub struct Skill {
     pub id: String,
     pub title: String,
-    /// Tells the agent when to use the skill.
+    /// Tells the agent what the skill does and when to use it. In English for the skills of Fuku.
     pub description: String,
+    /// Tells the user what the skill does.
+    pub summary: String,
     /// `ba`, `tester` or `common`.
     pub role: String,
     /// Start of a message that uses the skill.
@@ -129,7 +131,7 @@ impl Skills {
         };
         let mut text = skill.instructions;
         if !files.is_empty() {
-            text += "\n\nFile kèm theo skill, đọc bằng use_skill với file:\n";
+            text += "\n\nFiles of the skill, to read with use_skill and file:\n";
             text += &files.join("\n");
         }
         Ok(text)
@@ -186,22 +188,24 @@ impl Skills {
     pub fn save(
         &self,
         title: &str,
+        summary: &str,
         description: &str,
         output: &str,
         instructions: &str,
     ) -> Result<Skill> {
         let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-        let (title, description, output) = (line(title), line(description), line(output));
+        let [title, summary, description, output] = [title, summary, description, output].map(line);
         if title.is_empty() || description.is_empty() || instructions.trim().is_empty() {
             return Err("Skill cần có tên, mô tả và hướng dẫn.".into());
         }
         let id = id_of(&title);
-        let output = match &output[..] {
-            "" => output,
-            _ => format!("output: {output}\n"),
+        let more = |name: &str, value: &str| match value {
+            "" => String::new(),
+            _ => format!("{name}: {value}\n"),
         };
+        let more = more("summary", &summary) + &more("output", &output);
         let text = format!(
-            "---\nname: {id}\ntitle: {title}\ndescription: {description}\n{output}---\n\n{}\n",
+            "---\nname: {id}\ntitle: {title}\ndescription: {description}\n{more}---\n\n{}\n",
             instructions.trim()
         );
         self.put(&id, &text)?;
@@ -365,10 +369,13 @@ fn parse(id: &str, text: &str, own: bool) -> Option<Skill> {
         let value = value.1.trim_matches(['"', '\'']);
         (!value.is_empty()).then(|| value.to_string())
     };
+    let description = get("description")?;
     Some(Skill {
         id: id.into(),
         title: get("title").or_else(|| get("name"))?,
-        description: get("description")?,
+        // Skills that were written for other programs have only one text.
+        summary: get("summary").unwrap_or_else(|| description.clone()),
+        description,
         role: get("role")
             .filter(|role| role == "ba" || role == "tester")
             .unwrap_or("common".into()),
@@ -419,6 +426,21 @@ pub fn id_of(title: &str) -> String {
 /// Windows does not allow folders with these names.
 const RESERVED: [&str; 6] = ["con", "nul", "aux", "prn", "com1", "lpt1"];
 
+/// Whether a text is in English but for what stands in quotes.
+#[cfg(test)]
+pub(crate) fn in_english(text: &str) -> bool {
+    let outside = text.split('"').step_by(2);
+    !text.is_empty()
+        && outside
+            .into_iter()
+            .all(|part| !part.contains(is_vietnamese))
+}
+
+#[cfg(test)]
+fn is_vietnamese(char: char) -> bool {
+    matches!(char, 'À'..='ỹ') && !matches!(char, '×' | '÷')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,6 +459,11 @@ mod tests {
         for skill in skills {
             assert!(
                 !skill.example.is_empty() && skill.instructions.starts_with("# "),
+                "{skill:?}"
+            );
+            // The agent reads English, the user the language of the interface.
+            assert!(
+                in_english(&skill.description) && skill.summary != skill.description,
                 "{skill:?}"
             );
             for name in &skill.output {
@@ -480,14 +507,19 @@ mod tests {
         let saved = skills
             .save(
                 "SRS mẫu Công ty Đỏ",
-                "Khi viết SRS\ncho Đỏ",
+                "Viết SRS theo mẫu",
+                "Use it for an SRS\nof Đỏ",
                 "SRS Đỏ.docx, không phải file, .xlsx",
                 "# Cách viết",
             )
             .unwrap();
         assert_eq!(
-            (&saved.id[..], &saved.description[..]),
-            ("srs-mau-cong-ty-do", "Khi viết SRS cho Đỏ")
+            (&saved.id[..], &saved.description[..], &saved.summary[..]),
+            (
+                "srs-mau-cong-ty-do",
+                "Use it for an SRS of Đỏ",
+                "Viết SRS theo mẫu"
+            )
         );
         assert_eq!(saved.output, ["SRS Đỏ.docx"]);
 
@@ -506,7 +538,7 @@ mod tests {
         }
         assert_eq!(install(&skills, &folder.path().join("plugin")), ["srs"]);
         let own = skills.load("srs").unwrap();
-        assert!(own.own && own.description == "Của tôi");
+        assert!(own.own && own.description == "Của tôi" && own.summary == "Của tôi");
         assert!(
             skills
                 .instructions("srs")

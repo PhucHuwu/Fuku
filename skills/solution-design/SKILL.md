@@ -1,43 +1,44 @@
 ---
 name: solution-design
 title: Viết tài liệu giải pháp
-description: Viết tài liệu giải pháp cho một yêu cầu hoặc thay đổi: luồng nghiệp vụ, thay đổi cơ sở dữ liệu, từng API hoặc hàm với dữ liệu vào, dữ liệu ra và các bước xử lý.
+description: Write a solution design for a requirement or a change: business flow, database changes, and every API or function with its input, output and processing steps. Use it for a technical solution, a detailed design or "tài liệu giải pháp".
+summary: Viết tài liệu giải pháp cho một yêu cầu hoặc thay đổi: luồng nghiệp vụ, thay đổi cơ sở dữ liệu, từng API hoặc hàm với dữ liệu vào, dữ liệu ra và các bước xử lý.
 role: ba
 example: Viết tài liệu giải pháp cho 
 output: Tài liệu giải pháp.docx
 ---
 
-# Viết tài liệu giải pháp
+# Write a solution design
 
-Kết quả: `Tài liệu giải pháp.docx`. Developer đọc xong là code được, tester đọc xong là biết phải kiểm tra gì, không ai phải hỏi lại.
+Result: `Tài liệu giải pháp.docx`. A developer who has read it can write the code, and a tester knows what to check, without asking anyone.
 
-## Trình tự
-1. Đọc yêu cầu, rồi tìm mã nguồn liên quan: route, controller, service, câu SQL, việc chạy theo lịch, file cấu hình. Tên API, bảng, cột, hằng số lấy đúng từ nguồn. Thứ chưa có mà giải pháp cần thì đề xuất tên và ghi "(đề xuất)".
-2. Trước khi viết, lập danh sách: module bị đụng tới; API và hàm **thêm mới**, **sửa**, **bỏ**; bảng và cột thay đổi; hệ thống khác được gọi tới.
-3. Có nhiều cách làm khác hẳn nhau, hoặc yêu cầu thiếu điều làm đổi cả giải pháp: hỏi bằng `ask_user`, kèm cách bạn đề xuất.
-4. Nhiều API thì `show_plan` theo module, viết mỗi module một lần `add_to_document`.
-5. Chạy `check_document` và sửa hết lỗi trước khi báo xong.
+## Steps
+1. Read the requirement, then find the source code that matters: routes, controllers, services, SQL, scheduled jobs, configuration files. Take the names of APIs, tables, columns and constants exactly from the source. If the solution needs something that does not exist yet, propose a name and mark it "(đề xuất)".
+2. Before writing, list the modules that are touched; the APIs and functions that are **new**, **changed** or **removed**; the tables and columns that change; the other systems that are called.
+3. If there are very different ways to do it, or the requirement lacks something that would change the whole solution, ask with `ask_user` and include the way you propose.
+4. With many APIs, call `show_plan` by module and write one `add_to_document` for each module.
+5. Run `check_document` and fix every error before you say that it is done.
 
-Người dùng có mẫu riêng thì theo mẫu đó: đúng tên mục, đúng thứ tự, đúng cột. Thay đổi nhỏ thì bỏ các mục không có gì để nói.
+If the user has a template, follow it: same section names, same order, same columns. For a small change, leave out sections that have nothing to say.
 
-## Cấu trúc
-Đầu tài liệu: tên giải pháp, bảng thông tin (dự án, mã yêu cầu, phiên bản, ngày, người viết, người duyệt), bảng Lịch sử thay đổi, rồi [TOC].
+## Structure
+Start of the document: name of the solution, table of facts (Dự án, Mã yêu cầu, Phiên bản, Ngày, Người viết, Người duyệt), the table "Lịch sử thay đổi", then [TOC].
 
-1. **Căn cứ**: yêu cầu nào, ai đưa ra, tài liệu liên quan. Mục tiêu trong vài dòng, và điều giải pháp này **không** làm.
+1. **Căn cứ**: which requirement, who raised it, related documents. The goal in a few lines, and what this solution does **not** do.
 2. **Nội dung thay đổi**
-   - Bảng Hiện tại, Sau thay đổi, Lý do. Mỗi dòng một thay đổi mà người dùng hoặc hệ thống khác nhận thấy được.
-   - Luồng nghiệp vụ sau thay đổi: flowchart (`flowchart`), hoặc sequence diagram (`sequence`) khi có từ hai hệ thống trở lên. Xem skill `diagrams`.
-   - Thay đổi cơ sở dữ liệu: mỗi bảng một mục, ghi Thêm, Sửa hay Bỏ cho từng cột: Tên cột, Kiểu, Null, Mặc định, Ý nghĩa, Thay đổi. Cần index, dữ liệu khởi tạo, chuyển dữ liệu cũ thì viết ở đây.
-3. **Mỗi module một chương**, trong đó mỗi nhóm chức năng một mục, mỗi API hoặc hàm một mục con theo phần bên dưới.
-4. **Ảnh hưởng và triển khai**: chức năng, báo cáo, hệ thống khác bị ảnh hưởng; cấu hình mới; thứ tự triển khai; cách quay lại bản cũ; điều cần theo dõi sau khi lên.
+   - Table Hiện tại, Sau thay đổi, Lý do. One row for each change that users or other systems can notice.
+   - Business flow after the change: a flowchart (`flowchart`), or a sequence diagram (`sequence`) when two or more systems take part. See the skill `diagrams`.
+   - Database changes: one section for each table, saying Thêm, Sửa or Bỏ for each column: Tên cột, Kiểu, Null, Mặc định, Ý nghĩa, Thay đổi. Indexes, initial data and migration of old data belong here.
+3. **One chapter for each module**, in it one section for each group of functions, and one subsection for each API or function as described below.
+4. **Ảnh hưởng và triển khai**: functions, reports and other systems that are affected; new configuration; order of deployment; how to go back to the old version; what to watch after release.
 5. **Điểm cần xác nhận**: STT, Nội dung, Đề xuất, Ảnh hưởng tới, Người trả lời.
 
-## Mỗi API hoặc hàm
-Tên mục là việc nó làm, ví dụ "API hủy lịch khám", kèm "(thêm mới)" hoặc "(sửa)".
+## Each API or function
+The heading is what it does, for example "API hủy lịch khám", followed by "(thêm mới)" or "(sửa)".
 
-**Thông tin chung**: mô tả một câu, phương thức và đường dẫn, header, quyền được gọi, nơi gọi nó. Hàm không phải API thì ghi tên hàm và module.
+**Thông tin chung**: one sentence of description, method and path, headers, who may call it, where it is called from. For a function that is not an API, give its name and module.
 
-**Dữ liệu vào** và **Dữ liệu ra**, mỗi thứ một bảng. Tên bảng nằm ở ô đầu của dòng đầu, các ô khác để trống, dòng ngay dưới là tên cột in đậm:
+**Dữ liệu vào** and **Dữ liệu ra**, one table each. The name of the table is in the first cell of the first row, the other cells of that row are empty, and the row right below has the column names in bold:
 
 | Dữ liệu vào | | | | | |
 |---|---|---|---|---|---|
@@ -45,9 +46,9 @@ Tên mục là việc nó làm, ví dụ "API hủy lịch khám", kèm "(thêm 
 | 1 | appointmentId | String | 36 | Có | Mã lịch khám cần hủy |
 | 2 | reason | String | 500 | Không | Lý do hủy |
 
-Trường nằm trong một đối tượng thì đánh số theo cha: 3, 3.1, 3.2. Trường có tập giá trị cố định thì ghi đủ các giá trị và ý nghĩa.
+Fields inside an object are numbered after their parent: 3, 3.1, 3.2. For a field with fixed values, list every value and its meaning.
 
-**Các bước xử lý** cũng là một bảng. Viết riêng dòng tên cột, cách một dòng trống, rồi tới danh sách đánh số: Fuku cho mỗi bước thành một dòng của bảng, nên trong một bước dùng được nhiều đoạn, gạch đầu dòng, bước con và khối code.
+**Các bước xử lý** is a table, too. Write only the row of column names, one empty line, then a numbered list. Fuku turns each step into a row of the table, so a step can have several paragraphs, bullets, substeps and code blocks.
 
 | STT | Xử lý |
 |---|---|
@@ -65,9 +66,9 @@ Trường nằm trong một đối tượng thì đánh số theo cha: 3, 3.1, 3
 
 **Lỗi trả về**: Mã lỗi, Khi nào, Thông báo cho người dùng.
 
-## Quy tắc
-- Mỗi bước là một việc: lấy gì, ở đâu, điều kiện gì, sai thì trả gì, xong thì đi bước nào. Nhánh nào cũng phải có điểm dừng.
-- Nói đủ các trường hợp hỏng: dữ liệu sai, không tìm thấy, gọi hệ thống khác bị lỗi hoặc quá thời gian, gọi lại hai lần, hai người cùng sửa.
-- Bước dựa vào mã nguồn có sẵn thì dẫn nguồn. Phần hiện tại giữ nguyên thì nói là giữ nguyên, không chép lại cả đoạn mã.
-- Câu SQL và ví dụ JSON, XML dùng tham số hoặc dữ liệu giả.
-- Không đưa mật khẩu, token, khóa hay địa chỉ máy chủ thật vào tài liệu. Ghi tên mục cấu hình chứa nó.
+## Rules
+- One step does one thing: what it takes, from where, under which condition, what it returns when that fails, and which step comes next. Every branch has an end.
+- Cover what can go wrong: wrong data, nothing found, another system fails or times out, the same call comes twice, two people edit at once.
+- A step based on existing code cites its source. Where the present behaviour stays, say so and do not copy the code.
+- SQL and JSON or XML examples use parameters or made-up data.
+- Never put real passwords, tokens, keys or server addresses into the document. Name the configuration entry that holds them.

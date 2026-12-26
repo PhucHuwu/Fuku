@@ -50,10 +50,10 @@ test("skills and what the shop offers have English names", () => {
   expect(Object.keys(skills).length).toBeGreaterThan(20);
   for (const skill of Object.values(skills)) {
     const head = skill.split("---")[1]!;
-    for (const [, text] of head.matchAll(/^(?:title|description|example): (.*)$/gm)) check(text!);
+    for (const [, text] of head.matchAll(/^(?:title|summary|example): (.*)$/gm)) check(text!);
   }
   JSON.stringify(SHOP, (name, value: unknown) => {
-    if (["title", "description", "example", "category"].includes(name)) check(value as string);
+    if (["title", "summary", "description", "example", "category"].includes(name)) check(value as string);
     return value;
   });
   expect(missing).toEqual([]);

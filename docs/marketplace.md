@@ -20,13 +20,16 @@ Nothing from the marketplace runs programs on the computer of the user. MCP serv
 {
   "id": "brd",
   "title": "Viết BRD",
-  "description": "Viết tài liệu yêu cầu nghiệp vụ (BRD): vấn đề, mục tiêu, phạm vi…",
+  "description": "Write a business requirements document (BRD)… Use it before an SRS…",
+  "summary": "Viết tài liệu yêu cầu nghiệp vụ (BRD): vấn đề, mục tiêu, phạm vi…",
   "role": "ba",
   "category": "BA",
   "example": "Viết BRD cho dự án",
   "output": "BRD.docx"
 }
 ```
+
+The AI reads the `description`, in English. The user reads the `title`, `summary` and `example`. See [Writing skills](skills.md#the-file).
 
 ## Add a skill from another repository
 
@@ -47,7 +50,7 @@ curl -sSL https://raw.githubusercontent.com/OWNER/REPOSITORY/COMMIT/PATH/SKILL.m
 {
   "id": "microsoft-learn",
   "title": "Microsoft Learn",
-  "description": "What the AI can look up there, in Vietnamese",
+  "description": "What the AI can look up there, in Vietnamese, for the user",
   "url": "https://learn.microsoft.com/api/mcp",
   "author": "Microsoft",
   "category": "Tra cứu",
@@ -68,7 +71,7 @@ List the members with their kind: `"members": ["skill/brd", "service/atlassian"]
 
 ## English names
 
-Add the title, description, example and category to `apps/desktop/src/core.en.ts`, unless they are English already. A test finds the ones that are missing.
+Add the title, summary of a skill, description of a service or plugin, example and category to `apps/desktop/src/core.en.ts`, unless they are English already. A test finds the ones that are missing.
 
 ## Check
 

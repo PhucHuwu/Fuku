@@ -176,6 +176,7 @@ export const EN = {
   Phải: "Right",
   "Tài liệu": "Documents",
   "Quy ước dự án": "Project conventions",
+  "Chỉ dẫn cho AI": "Instructions for the AI",
   // models.ts
   "Mạnh nhất và tốn nhất, tùy gói": "Strongest and most expensive, depending on the plan",
   "Kỹ, cho tài liệu khó": "Careful, for difficult documents",

@@ -5,6 +5,7 @@ import { bySense, clean, filesOf, freeName, makers, orderText, type Order } from
 const skill = (title: string, output: string[], own = false): Skill => ({
   id: title,
   title,
+  summary: "",
   description: "",
   role: "ba",
   example: "",

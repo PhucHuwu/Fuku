@@ -1,24 +1,24 @@
-# Viết BRD
+# Write a BRD
 
-Kết quả: `BRD.docx`. BRD nói **vì sao** và **cần gì** ở mức nghiệp vụ. Không ghi màn hình, bảng dữ liệu hay công nghệ: phần đó thuộc SRS.
+Result: `BRD.docx`. A BRD says **why** and **what is needed** on the business level. No screens, tables of data or technology: those belong into the SRS.
 
-## Cách làm
-1. Tìm trong nguồn: vấn đề hiện tại, ai bị ảnh hưởng, số liệu cho thấy vấn đề, mục tiêu, ràng buộc. Thiếu số liệu hoặc mục tiêu thì hỏi người dùng, tối đa 4 câu một lần.
-2. Viết theo mục dưới đây. Mỗi câu lấy từ nguồn đều có trích dẫn.
-3. Tự kiểm: mỗi yêu cầu nghiệp vụ gắn với ít nhất một mục tiêu; mỗi mục tiêu đo được; không có yêu cầu nào mô tả cách làm.
+## Steps
+1. Look in the sources for the present problem, who is affected, figures that show it, goals, constraints. If figures or goals are missing, ask the user, at most 4 questions at a time.
+2. Write the sections below. Every statement from a source has a citation.
+3. Check it yourself: each business requirement belongs to at least one goal; each goal can be measured; no requirement describes how it is done.
 
-## Cấu trúc
-1. **Tóm tắt**: vấn đề, đề xuất, lợi ích chính. Không quá nửa trang.
-2. **Bối cảnh và vấn đề**: hiện trạng, hậu quả, số liệu. Từ ba số liệu cùng loại thì thêm biểu đồ (khối `chart`). Người dùng muốn phân tích SWOT thì dùng khối `grid`.
-3. **Mục tiêu nghiệp vụ**: bảng Mã (MT01), Mục tiêu, Chỉ số đo, Hiện tại, Cần đạt, Thời hạn.
-4. **Phạm vi**: trong phạm vi, ngoài phạm vi, để giai đoạn sau.
-5. **Stakeholder**: bảng Bên, Vai trò, Mong muốn, Quyền lực, Mức quan tâm; từ bốn bên thì thêm ma trận stakeholder (khối `grid`).
-6. **Quy trình**: hiện tại và tương lai, mỗi quy trình một flowchart, rồi nêu khác biệt.
-7. **Yêu cầu nghiệp vụ**: bảng Mã (YC01), Yêu cầu, Mục tiêu liên quan, Ưu tiên (MoSCoW), Nguồn.
-8. **Quy tắc nghiệp vụ**: mã QT01.
+## Structure
+1. **Tóm tắt**: problem, proposal, main benefits. At most half a page.
+2. **Bối cảnh và vấn đề**: situation, consequences, figures. From three figures of the same kind on, add a chart (block `chart`). If the user wants a SWOT analysis, use the block `grid`.
+3. **Mục tiêu nghiệp vụ**: table Mã (MT01), Mục tiêu, Chỉ số đo, Hiện tại, Cần đạt, Thời hạn.
+4. **Phạm vi**: in scope, out of scope, left for later.
+5. **Stakeholder**: table Bên, Vai trò, Mong muốn, Quyền lực, Mức quan tâm; from four parties on, add a stakeholder matrix (block `grid`).
+6. **Quy trình**: present and future, one flowchart each, then the differences.
+7. **Yêu cầu nghiệp vụ**: table Mã (YC01), Yêu cầu, Mục tiêu liên quan, Ưu tiên (MoSCoW), Nguồn.
+8. **Quy tắc nghiệp vụ**: IDs QT01.
 9. **Giả định, ràng buộc, phụ thuộc**.
-10. **Rủi ro**: bảng Mã (R-01), Rủi ro, Khả năng xảy ra, Ảnh hưởng, Cách giảm; từ bốn rủi ro thì thêm ma trận rủi ro (khối `grid`).
-11. **Chi phí và lợi ích**: chỉ ghi số có trong nguồn hoặc người dùng cho. Không tự nghĩ ra số.
-12. **Câu hỏi còn mở** và **Phê duyệt** (bảng ký tên).
+10. **Rủi ro**: table Mã (R-01), Rủi ro, Khả năng xảy ra, Ảnh hưởng, Cách giảm; from four risks on, add a risk matrix (block `grid`).
+11. **Chi phí và lợi ích**: only figures from the sources or the user. Never make them up.
+12. **Câu hỏi còn mở** and **Phê duyệt** (table for signatures).
 
-Cách khai báo các hình nằm trong skill `diagrams`.
+The syntax of the pictures is in the skill `diagrams`.

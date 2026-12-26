@@ -1,36 +1,37 @@
 ---
 name: test-cases
 title: Viết test case
-description: Viết bộ test case từ SRS, user story, mô tả hoặc mã nguồn, có đủ trường hợp đúng, sai, biên, phân quyền.
+description: Write a set of test cases from an SRS, user stories, a description or source code, covering valid, invalid, boundary and permission cases. Use it when the user asks for test cases or a test script for screens and functions.
+summary: Viết bộ test case từ SRS, user story, mô tả hoặc mã nguồn, có đủ trường hợp đúng, sai, biên, phân quyền.
 role: tester
 example: Viết test case cho 
 output: Test case.xlsx
 ---
 
-# Viết test case
+# Write test cases
 
-Kết quả: `Test case.xlsx`, mỗi chức năng một sheet.
+Result: `Test case.xlsx`, one sheet for each function.
 
-## Trình tự
-1. Đọc yêu cầu. Lập danh sách điều kiện cần kiểm tra cho từng yêu cầu trước khi viết bước.
-2. Người dùng chưa nói viết chi tiết tới đâu, dự án cũng không có mẫu hay quy ước về việc này: hỏi bằng `ask_user` một câu, "Theo chức năng" (mỗi yêu cầu vài test) hay "Tới từng thành phần của màn hình" (mỗi ô nhập, nút, danh sách đều có test riêng).
-3. Chọn kỹ thuật:
-   - Màn hình, khi viết tới từng thành phần: mỗi màn hình gọi `screen_tests` một lần, ghi thẳng vào sheet của màn hình đó. Khai báo đủ mọi thành phần theo SRS, wireframe hoặc mã nguồn, chỉ điền giới hạn, câu báo lỗi và hành vi có trong nguồn. Rồi viết tiếp nhóm `# Chức năng` vào cuối bảng đó bằng `edit_document`: luồng đúng, luồng sai, quyền, dữ liệu được lưu, lịch sử thao tác. Không chép lại các test đã được lập.
-   - Trường nhập, khi viết theo chức năng: gọi `boundary_values` để có boundary value, rồi thêm equivalence partitioning, ký tự đặc biệt, tiếng Việt có dấu.
-   - Nhiều điều kiện kết hợp: gọi `combine_conditions` để có decision table. Mỗi dòng của bảng là một test.
-   - Có trạng thái: mỗi mũi tên của state diagram hoặc mỗi dòng của bảng chuyển trạng thái là một test, thêm các bước chuyển không được phép.
-   - Phân quyền: mỗi vai trò, và khi chưa đăng nhập.
-   - Thao tác thật: bấm hai lần, quay lại, mất mạng, hai người cùng sửa.
-4. Viết mỗi chức năng một lần `add_to_document`.
-5. Chạy `trace_coverage` giữa tài liệu yêu cầu và file test case, hoặc `trace_project` khi yêu cầu nằm ở nhiều tài liệu. Yêu cầu nào chưa có test thì viết thêm.
-6. Chạy `check_document` và sửa lỗi.
+## Steps
+1. Read the requirements. For each one, list the conditions to check before you write any steps.
+2. If the user has not said how detailed the tests should be, and the project has no template or convention for it, ask one question with `ask_user`: "Theo chức năng" (a few tests for each requirement) or "Tới từng thành phần của màn hình" (every field, button and list has its own tests).
+3. Choose the technique:
+   - Screens, when tests go down to each element: call `screen_tests` once for each screen and let it write straight into the sheet of that screen. Declare every element that the SRS, the wireframe or the source code has. Fill in only limits, error messages and behaviour that a source states. Then append the group `# Chức năng` to that table with `edit_document`: valid flows, invalid flows, permissions, stored data, history of actions. Do not repeat tests that were already made.
+   - Input fields, when tests go by function: call `boundary_values` for the boundary values, then add equivalence partitioning, special characters and Vietnamese with accents.
+   - Several conditions together: call `combine_conditions` for the decision table. Each row of it is one test.
+   - States: one test for each arrow of the state diagram or each row of the table of transitions, plus the transitions that are not allowed.
+   - Permissions: each role, and somebody who is not signed in.
+   - What people really do: click twice, go back, lose the connection, two people editing the same thing.
+4. Write one `add_to_document` for each function.
+5. Run `trace_coverage` with the requirements and the test case file, or `trace_project` when the requirements are in several documents. Write tests for the requirements that have none.
+6. Run `check_document` and fix the errors.
 
-## Cột
+## Columns
 Mã | Yêu cầu | Tiêu đề | Tiền điều kiện | Các bước | Dữ liệu | Kết quả mong đợi | Ưu tiên | Loại
 
-Người dùng có mẫu thì dùng đúng các cột của mẫu.
+If the user has a template, use exactly its columns.
 
-Sheet dài thì chia nhóm bằng dòng chỉ có một ô, bắt đầu bằng dấu `#`. Thêm một dấu `#` là vào sâu một cấp. Trong Excel các nhóm gập lại được:
+Divide a long sheet into groups with rows that have a single cell starting with `#`. One more `#` goes one level deeper. The groups fold in Excel:
 
 | Mã | Yêu cầu | Tiêu đề | Tiền điều kiện | Các bước | Dữ liệu | Kết quả mong đợi | Ưu tiên | Loại |
 |---|---|---|---|---|---|---|---|---|
@@ -40,8 +41,8 @@ Sheet dài thì chia nhóm bằng dòng chỉ có một ô, bắt đầu bằng 
 | # Chức năng |
 | TC_DK_002 | UC01 | Đăng ký đúng | Email chưa dùng | 1. Nhập đủ các trường<br>2. Bấm Đăng ký | an@example.com | Hiện trang chủ | Cao | Chức năng |
 
-## Quy tắc
-- Mã duy nhất trong cả file, ví dụ TC_DATLICH_001. Cột Yêu cầu ghi đúng mã trong tài liệu, ví dụ UC01.
-- Mỗi test kiểm tra một điều. Các bước đánh số, ngăn bằng `<br>`.
-- Dữ liệu là giá trị cụ thể, không viết "nhập dữ liệu hợp lệ".
-- Kết quả mong đợi quan sát được: chữ hiện ra, trạng thái, dữ liệu được lưu. Yêu cầu không nói rõ thì ghi "(Giả định, cần xác nhận)".
+## Rules
+- IDs are unique in the whole file, for example TC_DATLICH_001. The column Yêu cầu has the exact ID from the document, for example UC01.
+- One test checks one thing. Number the steps and separate them with `<br>`.
+- Data are concrete values, never "nhập dữ liệu hợp lệ".
+- Expected results can be observed: the text that appears, a state, stored data. If the requirement does not say it, mark it "(Giả định, cần xác nhận)".

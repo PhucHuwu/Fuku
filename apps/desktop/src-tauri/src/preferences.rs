@@ -132,36 +132,36 @@ impl Preferences {
     pub fn user(&self) -> User {
         let length = match self.length {
             Length::Short => {
-                "- Trả lời trong khung chat thật ngắn: nhiều nhất 3 câu, chỉ nêu kết quả và điều cần xác nhận."
+                "- Keep answers in the chat very short: at most 3 sentences, only the result and what has to be confirmed."
             }
             Length::Usual => "",
             Length::Long => {
-                "- Trả lời trong khung chat chi tiết: nêu đã làm gì, dựa vào nguồn nào, vì sao chọn cách đó và nên làm gì tiếp."
+                "- Give detailed answers in the chat: what you did, which sources it is based on, why you chose this way, and what to do next."
             }
         };
         let doubt = match self.doubt {
             Doubt::Ask => {
-                "- Còn điểm nào chưa rõ, kể cả điểm nhỏ, thì hỏi bằng ask_user trước khi viết, không tự giả định."
+                "- If anything is unclear, even a small point, ask with ask_user before you write. Do not assume."
             }
             Doubt::Usual => "",
             Doubt::Assume => {
-                "- Không dừng lại để hỏi. Điểm chưa rõ thì chọn phương án hợp lý nhất, ghi \"(Giả định, cần xác nhận)\" trong tài liệu và liệt kê các giả định khi trả lời."
+                "- Do not stop to ask. Where something is unclear, take the most sensible option, mark it \"(Giả định, cần xác nhận)\" in the document and list the assumptions in your answer."
             }
         };
         let check = if self.check {
-            "- Viết hoặc sửa xong tài liệu nào cũng chạy check_document cho tài liệu đó và sửa lỗi trước khi báo xong."
+            "- After you write or change any document, run check_document on it and fix the errors before you say that it is done."
         } else {
             ""
         };
         let outline = if self.outline {
-            "- Trước khi viết một tài liệu mới dài từ 4 mục trở lên, đưa dàn ý cho người dùng duyệt bằng propose_outline."
+            "- Before you write a new document of 4 or more sections, let the user approve an outline with propose_outline."
         } else {
             ""
         };
         let language = match self.language {
             Language::Vi => "",
             Language::En => {
-                "- Người dùng dùng giao diện tiếng Anh. Mọi thứ nói với họ viết bằng tiếng Anh: câu trả lời trong khung chat, câu hỏi và phương án của ask_user, các bước của kế hoạch, nhận xét. Nội dung và tên tài liệu, cả dàn ý, vẫn viết bằng tiếng Việt, trừ khi họ yêu cầu ngôn ngữ khác."
+                "- The user has the interface in English. Everything that you tell them is in English: answers in the chat, questions and options of ask_user, steps of the plan, comments, names and summaries of skills. Content and names of documents, and outlines, are still in Vietnamese unless they ask for another language."
             }
         };
         let rules = [language, length, doubt, outline, check].into_iter();
@@ -177,10 +177,10 @@ impl About {
     /// As the agent reads it.
     pub fn text(&self) -> String {
         let lines = [
-            ("Tên", &self.name),
-            ("Vai trò", &self.role),
-            ("Tổ chức", &self.organisation),
-            ("Mong muốn", &self.wishes),
+            ("Name", &self.name),
+            ("Role", &self.role),
+            ("Organisation", &self.organisation),
+            ("Wishes", &self.wishes),
         ];
         let told = lines.iter().filter(|(_, text)| !text.trim().is_empty());
         let told: Vec<_> = told
@@ -262,7 +262,7 @@ mod tests {
         };
         preferences.save(folder.path()).unwrap();
         assert_eq!(Preferences::load(folder.path()), preferences);
-        assert_eq!(preferences.about.text(), "Tên: Lan\nMong muốn: Viết ngắn");
+        assert_eq!(preferences.about.text(), "Name: Lan\nWishes: Viết ngắn");
         preferences.about.wishes = "x".repeat(LONGEST);
         assert!(preferences.save(folder.path()).is_err());
     }
@@ -277,10 +277,10 @@ mod tests {
         preferences.outline = true;
         let rules = preferences.user().rules;
         assert_eq!(rules.lines().count(), 4);
-        assert!(rules.contains("Không dừng lại để hỏi"));
+        assert!(rules.contains("Do not stop to ask"));
         preferences.language = Language::En;
         let rules = preferences.user().rules;
-        assert!(rules.starts_with("- Người dùng dùng giao diện tiếng Anh."));
+        assert!(rules.starts_with("- The user has the interface in English."));
         let context = |used, size| Context { used, size };
         assert!(preferences.is_nearly_full(context(80, Some(100))));
         assert!(!preferences.is_nearly_full(context(79, Some(100))));

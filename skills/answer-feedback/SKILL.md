@@ -1,34 +1,35 @@
 ---
 name: answer-feedback
 title: Tiếp thu, giải trình góp ý
-description: Lập bảng tổng hợp góp ý của khách hàng hoặc người duyệt, nêu tiếp thu hay giải trình từng ý, rồi sửa tài liệu theo những ý được tiếp thu.
+description: Collect the feedback of customers or approvers in a table, say for each point whether it is accepted or why not, then change the document accordingly. Use it when feedback on a document has come back ("tiếp thu, giải trình").
+summary: Lập bảng tổng hợp góp ý của khách hàng hoặc người duyệt, nêu tiếp thu hay giải trình từng ý, rồi sửa tài liệu theo những ý được tiếp thu.
 role: ba
 example: Lập bảng tiếp thu, giải trình góp ý trong file 
 output: Tổng hợp góp ý.xlsx, Tổng hợp góp ý.docx
 ---
 
-# Tiếp thu, giải trình góp ý
+# Respond to feedback
 
-Kết quả: `Tổng hợp góp ý ….xlsx` (hoặc `.docx` khi người dùng cần bản để ký), và tài liệu đã sửa theo những ý được tiếp thu.
+Result: `Tổng hợp góp ý ….xlsx` (or `.docx` when the user needs a version to sign), and the document changed according to the accepted points.
 
-## Cách làm
-1. Gom mọi góp ý, không bỏ ý nào:
-   - File Word, Excel, PDF được gửi lại: `read_feedback` với file đó và tên tài liệu gốc. Công cụ trả về nhận xét, track changes, chỗ sửa thẳng vào chữ và ô đã điền, kèm người góp ý và chỗ trong tài liệu.
-   - Nhận xét đang nằm cạnh tài liệu trong Fuku: `read_feedback` với `path` để trống.
-   - Câu trả lời của khách: `read_questions`.
-   - Biên bản họp, email trong dự án: `search`.
-2. Mỗi ý một dòng, giữ lời của người góp ý. Nhiều người nêu cùng một ý thì gộp lại và ghi đủ tên. Một nhận xét có hai ý thì tách hai dòng.
-3. Với mỗi ý, đọc lại chỗ đó trong tài liệu và nguồn liên quan, rồi xếp vào một loại:
-   - **Tiếp thu**: ý đúng và sửa được.
-   - **Tiếp thu một phần**: nói rõ phần nào sửa, phần nào không và vì sao.
-   - **Giải trình**: không sửa, vì tài liệu đã đúng hoặc ý trái với điều đã chốt. Nêu căn cứ có dẫn nguồn.
-   - **Cần làm rõ**: ý chưa hiểu được, trái với góp ý khác, hoặc đổi phạm vi, chi phí, thời hạn, cam kết. Không tự quyết, viết sẵn một câu hỏi ngắn.
-4. Lập bảng: STT, Người góp ý, Vị trí (mục và mã), Nội dung góp ý, Loại, Tiếp thu hoặc giải trình, Đã sửa ở. File Excel có thêm sheet Tổng hợp: số ý theo người và theo loại, danh sách ý cần làm rõ.
-5. Ý chỉ sửa câu chữ hoặc bổ sung điều đã có trong nguồn thì sửa luôn vào tài liệu bằng `edit_document`. Ý đổi nghiệp vụ thì hỏi người dùng trước, gom các câu vào một lần `ask_user`.
-6. Sửa đúng những chỗ đã ghi trong bảng. Xong thì `check_document`, và `trace_project` khi có yêu cầu đã đổi. Điền cột Đã sửa ở theo đúng những gì đã sửa thật.
-7. Kết luận trong chat dưới 6 dòng: bao nhiêu ý, mỗi loại bao nhiêu, ý nào cần làm rõ với ai.
+## Steps
+1. Collect all feedback and leave nothing out:
+   - A Word, Excel or PDF file that was sent back: `read_feedback` with that file and the name of the original document. It returns comments, tracked changes, direct edits and filled-in cells, with their author and place.
+   - Comments beside the document in Fuku: `read_feedback` with an empty `path`.
+   - Answers of the customer: `read_questions`.
+   - Minutes and emails in the project: `search`.
+2. One row for each point, in the words of the person who made it. If several people say the same, merge the rows and give all names. A comment with two points becomes two rows.
+3. For each point, read that place in the document and the sources that matter, then put it into one class:
+   - **Tiếp thu**: the point is right and can be applied.
+   - **Tiếp thu một phần**: say which part is changed, which is not, and why.
+   - **Giải trình**: no change, because the document is right or the point goes against something settled. Give the reason with its source.
+   - **Cần làm rõ**: the point cannot be understood, contradicts other feedback, or changes scope, cost, deadline or commitments. Do not decide it yourself. Prepare one short question.
+4. Make the table: STT, Người góp ý, Vị trí (section and ID), Nội dung góp ý, Loại, Tiếp thu hoặc giải trình, Đã sửa ở. An Excel file also has a sheet Tổng hợp: number of points by person and by class, and the list of points to clarify.
+5. If a point only changes wording or adds something that is already in a source, apply it with `edit_document`. If it changes the business, ask the user first, with all questions in one `ask_user`.
+6. Change exactly the places in the table. Then run `check_document`, and `trace_project` if requirements have changed. Fill in the column Đã sửa ở with what was really changed.
+7. Conclude in the chat in under 6 lines: how many points, how many of each class, what has to be clarified with whom.
 
-## Câu chữ
-- Tiếp thu thì nói việc đã làm: "Đã thêm hạn hủy 24 giờ vào UC05". Không viết "sẽ xem xét", "ghi nhận".
-- Giải trình nêu căn cứ trước, kết luận sau, một tới hai câu. Không đổ lỗi, không chê người góp ý.
-- Ý khen hoặc ý chỉ để biết vẫn có dòng riêng, loại Tiếp thu, ghi "Không cần sửa".
+## Wording
+- For accepted points, say what was done: "Đã thêm hạn hủy 24 giờ vào UC05". Never "sẽ xem xét" or "ghi nhận".
+- For points that are not accepted, give the reason first and the conclusion after it, in one or two sentences. Do not blame or criticise anyone.
+- Praise and remarks for information still get a row, with the class Tiếp thu and "Không cần sửa".

@@ -73,7 +73,7 @@ struct Reference {
 
 /// Begins the paths of files in folders for reference.
 const MARK: char = '@';
-const ABOUT_REFERENCES: &str = "\nThư mục tham khảo nằm ngoài dự án, người dùng cho đọc. Đọc, tìm và ghi nguồn như file của dự án, đường dẫn có cả tên thư mục, ví dụ @Tên/a.docx:\n";
+const ABOUT_REFERENCES: &str = "\nFolders outside of the project that the user lets you read. Read, search and cite them like files of the project, with the name of the folder in the path, for example @Name/a.docx:\n";
 const NOT_THERE: &str = "Không mở được thư mục tham khảo";
 
 type Known = HashMap<PathBuf, (Stamp, Result<Arc<Reading>>)>;
@@ -524,7 +524,7 @@ impl Files {
             for one in references {
                 let count = match self.list_reference(&one) {
                     Some(files) => format!("{} file", files.len()),
-                    None => "không mở được lúc này".into(),
+                    None => "cannot be opened right now".into(),
                 };
                 let _ = writeln!(text, "{}/ ({count})", one.name);
             }
@@ -559,7 +559,7 @@ impl Files {
         }
         let unit = unit(&reading);
         let more = if last < count {
-            format!("\nCòn nữa. Đọc tiếp với start = {}.", last + 1)
+            format!("\nThere is more. Go on with start = {}.", last + 1)
         } else {
             String::new()
         };
@@ -606,7 +606,7 @@ impl Files {
         if matches > MOST_MATCHES {
             let _ = writeln!(
                 text,
-                "Còn {} kết quả nữa. Hãy tìm cụ thể hơn.",
+                "{} more matches. Search for something more exact.",
                 matches - MOST_MATCHES
             );
         }
@@ -967,7 +967,7 @@ mod tests {
         assert!(files.page(&other, 1).is_ok());
         let text = files.describe("", 99);
         assert!(text.contains("\n@Quy định/ (1 file)\n"), "{text}");
-        assert!(text.contains("\n@quy định 2/ (không mở được lúc này)\n"));
+        assert!(text.contains("\n@quy định 2/ (cannot be opened right now)\n"));
         assert!(files.describe("@Quy định/", 9).contains("a/luat.txt"));
         for path in [
             "@Quy định/../ngoài.txt",

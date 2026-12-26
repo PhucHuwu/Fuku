@@ -776,7 +776,7 @@ impl Project {
         } = remarks(&data)?;
         if comments.is_empty() && changes.is_empty() {
             return Ok(format!(
-                "{refused}{path} không có nhận xét hay chỗ sửa nào được theo dõi. Nếu file được làm từ một tài liệu trong Fuku thì gọi lại kèm document để so với bản đã gửi."
+                "{refused}{path} has no comments and no tracked changes. If the file was made from a document in Fuku, call again with document to compare it with what was sent."
             ));
         }
         let mut text = format!("{refused}{path}\n");
@@ -860,17 +860,14 @@ impl Project {
         let found = remarks(&self.files.content(path).ok()?).ok()?;
         let count = |count: usize, what: &str| (count > 0).then(|| format!("{count} {what}"));
         let parts = [
-            count(found.comments.len(), "nhận xét"),
-            count(
-                found.changes.len(),
-                "chỗ sửa còn được theo dõi (track changes)",
-            ),
+            count(found.comments.len(), "comment(s)"),
+            count(found.changes.len(), "tracked change(s)"),
         ];
         let parts: Vec<String> = parts.into_iter().flatten().collect();
         (!parts.is_empty()).then(|| {
             format!(
-                "\nFile này còn có {}, không nằm trong nội dung ở trên. Đọc bằng read_feedback.\n",
-                parts.join(" và ")
+                "\nThis file also has {}, which are not in the content above. Read them with read_feedback.\n",
+                parts.join(" and ")
             )
         })
     }
@@ -1184,7 +1181,7 @@ mod tests {
         let told = project.describe_feedback("Biểu phí.xlsx", "Test case.xlsx");
         assert!(told.unwrap().ends_with(list));
         let mention = project.mention_feedback("Biểu phí.xlsx").unwrap();
-        assert!(mention.contains("1 nhận xét, không nằm"), "{mention}");
+        assert!(mention.contains("1 comment(s), which are not"), "{mention}");
         assert_eq!(project.mention_feedback("a.txt"), None);
     }
 

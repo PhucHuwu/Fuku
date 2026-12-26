@@ -322,7 +322,7 @@ impl Project {
     pub(crate) fn describe_changes(self: &Arc<Self>, name: Option<&str>) -> Result<String> {
         let all = self.baselines();
         let Some(newest) = all.first() else {
-            return Ok("Dự án chưa có baseline nào. Người dùng chốt baseline ở trang Tài liệu, mục Baseline.".into());
+            return Ok("The project has no baseline yet. The user creates one on the page \"Tài liệu\", section \"Baseline\" (\"Documents\", \"Baselines\" in the English interface).".into());
         };
         let list = || {
             let names = all.iter().map(|one| format!("\"{}\"", one.name));

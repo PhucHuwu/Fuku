@@ -1,21 +1,22 @@
 ---
 name: user-stories
 title: Viết user story
-description: Viết user story kèm acceptance criteria, chia theo epic, từ yêu cầu hoặc tài liệu.
+description: Write user stories with acceptance criteria, grouped by epic, from requirements or documents. Use it when the user works with a backlog, Agile or Scrum.
+summary: Viết user story kèm acceptance criteria, chia theo epic, từ yêu cầu hoặc tài liệu.
 role: ba
 example: Viết user story và acceptance criteria cho 
 output: User story.docx, User story.xlsx
 ---
 
-# Viết user story
+# Write user stories
 
-Kết quả: `User story.docx`, hoặc `User story.xlsx` khi người dùng cần nhập vào công cụ quản lý việc.
+Result: `User story.docx`, or `User story.xlsx` when the user wants to import them into a tool.
 
-## Cách làm
-1. Tìm vai trò, mục tiêu và giá trị. Vai trò phải là người dùng thật, không phải "hệ thống".
-2. Nhóm theo epic. Story quá lớn thì tách theo luồng, theo quy tắc hoặc theo loại dữ liệu, không tách theo tầng kỹ thuật.
-3. Mỗi story: mã US01, "Là …, tôi muốn … để …", ưu tiên (MoSCoW), phụ thuộc.
-4. Acceptance criteria: dạng "Cho … / Khi … / Thì …", có trường hợp đúng, trường hợp sai và biên. Mỗi story 3–7 tiêu chí, mã AC01.1.
-5. Kiểm tra theo INVEST. Story chưa ước lượng được thì ghi câu hỏi cần trả lời.
+## Steps
+1. Find roles, goals and values. A role is a real user, not "hệ thống".
+2. Group them by epic. Split a story that is too large by flow, by rule or by kind of data, never by technical layer.
+3. Each story: ID US01, "Là …, tôi muốn … để …", priority (MoSCoW), dependencies.
+4. Acceptance criteria: "Cho … / Khi … / Thì …", with valid, invalid and boundary cases. 3–7 criteria for each story, with IDs AC01.1.
+5. Check against INVEST. If a story cannot be estimated yet, write down the question that has to be answered.
 
-Bản Excel dùng cột: Epic, Mã, User story, Acceptance criteria, Ưu tiên, Phụ thuộc, Ghi chú.
+The Excel version has the columns Epic, Mã, User story, Acceptance criteria, Ưu tiên, Phụ thuộc, Ghi chú.

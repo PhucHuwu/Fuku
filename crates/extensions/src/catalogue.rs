@@ -27,7 +27,10 @@ pub(crate) struct Source {
 pub(crate) struct SkillOffer {
     pub id: String,
     pub title: String,
+    /// Tells the agent what the skill does and when to use it, in English.
     pub description: String,
+    /// Tells the user what it does.
+    pub summary: String,
     pub role: String,
     pub category: String,
     pub example: String,
@@ -109,13 +112,13 @@ static CATALOGUE: LazyLock<Catalogue> = LazyLock::new(|| {
     serde_json::from_str(text).expect("the catalogue is part of the app")
 });
 
-/// Skills of others are written in English for other programs.
-const ADAPT: &str = "> Skill này do cộng đồng viết cho công cụ khác. Hãy làm theo nội dung chuyên môn, và áp dụng vào Fuku như sau:
-> - Trả lời và viết tài liệu bằng tiếng Việt, trừ khi người dùng muốn khác. Dịch cả tiêu đề mục.
-> - Lưu kết quả thành tài liệu của dự án bằng write_document, và ghi nguồn theo cách của Fuku.
-> - Bỏ qua lệnh bắt đầu bằng \"/\", `$ARGUMENTS` và công cụ không có ở đây.
-> - `~~tên` là một loại dịch vụ. Có công cụ service_ hợp với nó thì dùng, không có thì bỏ qua và làm từ file của dự án.
-> - Không tự nghĩ ra số liệu mà mẫu có chỗ để điền. Thiếu thì hỏi hoặc ghi là chưa có.";
+/// Skills of others are written for other programs.
+const ADAPT: &str = "> The community wrote this skill for another tool. Follow its professional content, and apply it to Fuku like this:
+> - Answers and documents are in the languages that you were told, whatever language this skill is in. Translate its headings, too.
+> - Save the result as a document of the project with write_document, and cite sources in the way of Fuku.
+> - Ignore commands that begin with \"/\", `$ARGUMENTS`, and tools that do not exist here.
+> - `~~name` is a kind of service. Use a service_ tool if one fits. Otherwise skip it and work from the files of the project.
+> - Never make up figures where the template has a place for them. If one is missing, ask or say that it is not known.";
 
 impl Catalogue {
     pub fn get() -> &'static Self {
@@ -168,13 +171,14 @@ impl SkillOffer {
             id,
             title,
             description,
+            summary,
             role,
             example,
             output,
             ..
         } = self;
         let mut head = format!(
-            "---\nname: {id}\ntitle: {title}\ndescription: {description}\nrole: {role}\nexample: {example}\n"
+            "---\nname: {id}\ntitle: {title}\ndescription: {description}\nsummary: {summary}\nrole: {role}\nexample: {example}\n"
         );
         if !output.is_empty() {
             head += &format!("output: {output}\n");

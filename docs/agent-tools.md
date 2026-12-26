@@ -20,8 +20,8 @@ Add a tool when the work has to be exact and code can do it: counting, comparing
 ## Adding a tool
 
 1. Write the work as a function of the crate that owns the data, with tests that need no AI.
-2. Describe the input as a struct with `Deserialize` and `JsonSchema`. The comments of its fields are read by the model.
-3. Add a `tool!` in `agent.rs`. Its description, in Vietnamese, says what it does and when to use it.
+2. Describe the input as a struct with `Deserialize` and `JsonSchema`. The comments of its fields are read by the model, so write them in English like all texts for the AI.
+3. Add a `tool!` in `agent.rs`. Its description says what it does and when to use it.
 4. Return text that the model can act on. For a mistake, say what is wrong and what to do instead.
 5. Report a step, so that the user sees what the AI is doing.
 6. If a skill should use the tool, name it there.

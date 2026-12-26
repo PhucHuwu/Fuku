@@ -133,24 +133,24 @@ pub struct Spent {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Question {
-    /// Một câu hỏi ngắn, dễ hiểu
+    /// A short question in plain words, in the language of the user
     pub question: String,
-    /// 2 đến 5 phương án ngắn. Phương án nên chọn đứng đầu. Người dùng luôn tự viết được ý khác nên không cần phương án "Khác"
+    /// 2 to 5 short options, the recommended one first. The user can always write something else, so no option "Other" is needed
     #[serde(default)]
     pub options: Vec<String>,
-    /// true khi chọn được nhiều phương án
+    /// true if several options can be chosen
     #[serde(default)]
     pub multiple: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Step {
-    /// Việc cần làm, vài từ
+    /// What to do, in a few words, in the language of the user
     pub text: String,
     pub state: State,
 }
 
-/// todo là chưa làm, doing là đang làm, done là đã xong
+/// todo: not started, doing: in progress, done: finished
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum State {

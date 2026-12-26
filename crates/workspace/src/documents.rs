@@ -176,13 +176,13 @@ impl Document {
             part.push('\n');
             last += 1;
         }
-        let mut head = format!("(Dòng {first}–{last} trên {count}.");
+        let mut head = format!("(Lines {first}–{last} of {count}.");
         if last < count {
-            let _ = write!(head, " Còn nữa: đọc tiếp với start = {}.", last + 1);
+            let _ = write!(head, " There is more: go on with start = {}.", last + 1);
         }
-        head.push_str(" Dòng này và mục lục không thuộc tài liệu.)\n");
+        head.push_str(" This line and the contents are not part of the document.)\n");
         if start <= 1 {
-            head.push_str("Mục lục, số đầu là số dòng:\n");
+            head.push_str("Contents, each with the number of its line:\n");
             let mut code = false;
             for (index, line) in lines.iter().enumerate() {
                 code ^= line.trim_start().starts_with("```");
@@ -322,21 +322,23 @@ impl Documents {
             if let Some(Standing { stage, version, .. }) = self.standing(&name, latest) {
                 approved |= stage == Stage::Approved;
                 notes.push(match stage {
-                    Stage::Review => "chờ duyệt".into(),
-                    Stage::Approved if version == latest => "đã duyệt".into(),
-                    Stage::Approved => format!("đã sửa sau khi duyệt bản {version}"),
+                    Stage::Review => "waiting for approval".into(),
+                    Stage::Approved if version == latest => "approved".into(),
+                    Stage::Approved => format!("changed after version {version} was approved"),
                 });
             }
             let by_user = match self.origins(&name).get(&latest) {
-                Some(Origin::User) => Some("người dùng đã tự sửa".into()),
-                Some(Origin::Restored { from }) => Some(format!("người dùng đã đưa về bản {from}")),
+                Some(Origin::User) => Some("changed by the user".into()),
+                Some(Origin::Restored { from }) => {
+                    Some(format!("the user went back to version {from}"))
+                }
                 _ => None,
             };
             touched |= by_user.is_some();
             notes.extend(by_user);
             let comments = self.comments(&name).len();
             if comments > 0 {
-                notes.push(format!("có {comments} nhận xét"));
+                notes.push(format!("{comments} comment(s)"));
             }
             if notes.is_empty() {
                 name
@@ -345,8 +347,8 @@ impl Documents {
             }
         };
         let names: Vec<String> = self.newest().into_iter().map(one).collect();
-        let rule = "\nTài liệu đã duyệt thì chỉ sửa khi người dùng yêu cầu sửa chính nó. Sửa xong thì nhắc họ duyệt lại bản mới.";
-        let read = "\nTài liệu người dùng đã tự sửa hoặc đưa về bản cũ thì khác với lần cuối bạn viết. Đọc lại trước khi sửa, và không tự đưa phần họ đã bỏ trở lại.";
+        let rule = "\nChange an approved document only when the user asks for a change of that very document. Then remind them to approve the new version.";
+        let read = "\nDocuments that the user has changed or taken back to an older version differ from what you wrote last. Read them again before you change them, and do not bring back what the user has removed.";
         [
             &names.join(", ")[..],
             if approved { rule } else { "" },
@@ -1020,15 +1022,23 @@ mod tests {
 
         documents.set_stage(name, Some(Stage::Review)).unwrap();
         save("hai");
-        assert!(documents.describe().starts_with("SRS.docx (chờ duyệt), b"));
+        assert!(
+            documents
+                .describe()
+                .starts_with("SRS.docx (waiting for approval), b")
+        );
         documents.set_stage(name, Some(Stage::Approved)).unwrap();
         assert_eq!(standing(), Some((Stage::Approved, 2)));
-        assert!(documents.describe().starts_with("SRS.docx (đã duyệt), b"));
+        assert!(documents.describe().starts_with("SRS.docx (approved), b"));
 
         // It holds for the text, not for what is written later.
         save("ba");
         assert_eq!(standing(), Some((Stage::Approved, 2)));
-        assert!(documents.describe().contains("sau khi duyệt bản 2"));
+        assert!(
+            documents
+                .describe()
+                .contains("after version 2 was approved")
+        );
         documents.restore(name, 2, &files).unwrap();
         assert_eq!(standing(), Some((Stage::Approved, 4)));
 

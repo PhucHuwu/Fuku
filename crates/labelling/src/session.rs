@@ -65,7 +65,7 @@ impl std::error::Error for LabellingError {}
 
 #[derive(Deserialize, JsonSchema)]
 struct ReadSample {
-    #[schemars(description = "Trang chữ cần đọc, bắt đầu từ 1")]
+    #[schemars(description = "The page of text to read, from 1")]
     page: usize,
 }
 
@@ -133,18 +133,18 @@ fn tools(
     let report = Arc::clone(&progress);
     let read = Tool::new(
         "read_sample",
-        "Đọc một trang chữ của file mẫu, kèm mã của từng đoạn, dòng và ô",
+        "Read a page of text of the sample, with the ID of each paragraph, row and cell",
         move |ReadSample { page }| {
             let count = pages.len();
             let index = page.checked_sub(1).filter(|&index| index < count);
-            let index = index.ok_or(format!("File mẫu có các trang từ 1 đến {count}."))?;
+            let index = index.ok_or(format!("The sample has the pages 1 to {count}."))?;
             report(Progress::Reading { page, pages: count });
             Ok(format!("Trang {page}/{count}\n{}", pages[index]))
         },
     );
     let save = Tool::new(
         "save_labels",
-        "Lưu toàn bộ nhãn của file mẫu và kiểm tra chúng. Trả về lỗi, cảnh báo và phần chữ sẽ giữ nguyên",
+        "Save all labels of the sample and check them. Returns errors, warnings and the text that stays as it is",
         move |mut labels: Labels| {
             for block in &mut labels.blocks {
                 block.text = block.text.replace(LINE_BREAK, "\n");
@@ -152,7 +152,7 @@ fn tools(
             let attempt = {
                 let mut state = lock(&state);
                 if state.attempts >= MAX_ATTEMPTS {
-                    return Err("Đã hết số lần lưu. Hãy dừng ở đây.".into());
+                    return Err("No more attempts to save are left. Stop here.".into());
                 }
                 state.attempts += 1;
                 state.attempts

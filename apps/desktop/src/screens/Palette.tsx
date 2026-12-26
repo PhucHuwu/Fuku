@@ -149,7 +149,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
             key: skill.id,
             icon: <SkillIcon id={skill.id} title={skill.title} />,
             text: skill.title,
-            note: skill.description,
+            note: skill.summary,
             act: () => onUse(skill),
           }))
       : [],

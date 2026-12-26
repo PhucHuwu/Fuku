@@ -11,7 +11,8 @@
     {
       "id": "brd",
       "title": "Viết BRD",
-      "description": "Viết tài liệu yêu cầu nghiệp vụ (BRD): vấn đề, mục tiêu, phạm vi, stakeholder, yêu cầu nghiệp vụ và lợi ích.",
+      "description": "Write a business requirements document (BRD): problem, goals, scope, stakeholders, business requirements and benefits. Use it before an SRS, when the question is why and what the business needs.",
+      "summary": "Viết tài liệu yêu cầu nghiệp vụ (BRD): vấn đề, mục tiêu, phạm vi, stakeholder, yêu cầu nghiệp vụ và lợi ích.",
       "role": "ba",
       "category": "BA",
       "example": "Viết BRD cho dự án",
@@ -20,7 +21,8 @@
     {
       "id": "api-spec",
       "title": "Đặc tả API",
-      "description": "Viết đặc tả API cho người tích hợp: từng endpoint, parameter, error code, ví dụ, từ mã nguồn hoặc yêu cầu.",
+      "description": "Write an API specification for integrators: every endpoint with parameters, error codes and examples, from source code or requirements. Use it when others have to call an API of the project.",
+      "summary": "Viết đặc tả API cho người tích hợp: từng endpoint, parameter, error code, ví dụ, từ mã nguồn hoặc yêu cầu.",
       "role": "ba",
       "category": "BA",
       "example": "Viết đặc tả API cho",
@@ -29,7 +31,8 @@
     {
       "id": "acceptance-record",
       "title": "Biên bản nghiệm thu",
-      "description": "Lập biên bản nghiệm thu, bàn giao từ yêu cầu và kết quả test, có phần ký tên.",
+      "description": "Make a record of acceptance and handover from requirements and test results, with room for signatures. Use it when a project or a phase is handed over to the customer.",
+      "summary": "Lập biên bản nghiệm thu, bàn giao từ yêu cầu và kết quả test, có phần ký tên.",
       "role": "common",
       "category": "PM",
       "example": "Lập biên bản nghiệm thu cho",
@@ -38,7 +41,8 @@
     {
       "id": "wbs",
       "title": "Kế hoạch và WBS",
-      "description": "Chia dự án thành work package, ước lượng, dependency, milestone và người phụ trách.",
+      "description": "Divide a project into work packages with estimates, dependencies, milestones and people responsible. Use it for a WBS, a project plan or a schedule.",
+      "summary": "Chia dự án thành work package, ước lượng, dependency, milestone và người phụ trách.",
       "role": "common",
       "category": "PM",
       "example": "Lập WBS cho dự án",
@@ -47,7 +51,8 @@
     {
       "id": "uat-script",
       "title": "UAT script",
-      "description": "Viết kịch bản UAT để người dùng nghiệp vụ tự làm, không dùng từ kỹ thuật.",
+      "description": "Write a UAT script that business users can follow by themselves, without technical words. Use it when the customer or end users test before acceptance.",
+      "summary": "Viết kịch bản UAT để người dùng nghiệp vụ tự làm, không dùng từ kỹ thuật.",
       "role": "tester",
       "category": "Tester",
       "example": "Viết kịch bản UAT cho",
@@ -56,7 +61,8 @@
     {
       "id": "release-notes",
       "title": "Release notes",
-      "description": "Viết release notes cho người dùng và cho đội vận hành từ danh sách thay đổi.",
+      "description": "Write release notes for users and for the operations team from a list of changes. Use it when a version is about to be released.",
+      "summary": "Viết release notes cho người dùng và cho đội vận hành từ danh sách thay đổi.",
       "role": "common",
       "category": "Tester",
       "example": "Viết ghi chú phát hành cho phiên bản",
@@ -65,7 +71,8 @@
     {
       "id": "write-spec",
       "title": "Viết PRD",
-      "description": "Viết tài liệu yêu cầu sản phẩm (PRD) từ một ý tưởng hoặc vấn đề: mục tiêu, phạm vi, success metrics, acceptance criteria.",
+      "description": "Write a product requirements document (PRD) from an idea or problem: goals, scope, success metrics, acceptance criteria. Use it for a PRD or a feature spec of a product, not for an SRS.",
+      "summary": "Viết tài liệu yêu cầu sản phẩm (PRD) từ một ý tưởng hoặc vấn đề: mục tiêu, phạm vi, success metrics, acceptance criteria.",
       "role": "ba",
       "category": "Product",
       "example": "Viết PRD cho tính năng",
@@ -77,7 +84,8 @@
     {
       "id": "competitive-brief",
       "title": "Phân tích đối thủ",
-      "description": "So sánh sản phẩm với các đối thủ: tính năng, định vị, điểm mạnh và khoảng trống.",
+      "description": "Compare the product with its competitors: features, positioning, strengths and gaps. Use it for competitive analysis.",
+      "summary": "So sánh sản phẩm với các đối thủ: tính năng, định vị, điểm mạnh và khoảng trống.",
       "role": "ba",
       "category": "Product",
       "example": "Phân tích đối thủ của",
@@ -89,7 +97,8 @@
     {
       "id": "product-brainstorming",
       "title": "Brainstorm sản phẩm",
-      "description": "Cùng suy nghĩ về vấn đề, giả định và hướng giải quyết trước khi viết yêu cầu.",
+      "description": "Think through a problem, assumptions and possible solutions with the user before requirements are written. Use it when an idea is still open.",
+      "summary": "Cùng suy nghĩ về vấn đề, giả định và hướng giải quyết trước khi viết yêu cầu.",
       "role": "ba",
       "category": "Product",
       "example": "Cùng tôi nghĩ ý tưởng cho",
@@ -100,7 +109,8 @@
     {
       "id": "roadmap-update",
       "title": "Cập nhật roadmap",
-      "description": "Lập hoặc sắp xếp lại roadmap sản phẩm, có thứ tự ưu tiên và dependency.",
+      "description": "Create or reorder a product roadmap with priorities and dependencies.",
+      "summary": "Lập hoặc sắp xếp lại roadmap sản phẩm, có thứ tự ưu tiên và dependency.",
       "role": "ba",
       "category": "Product",
       "example": "Lập lộ trình cho",
@@ -112,7 +122,8 @@
     {
       "id": "sprint-planning",
       "title": "Sprint planning",
-      "description": "Chọn việc cho sprint theo capacity của nhóm, đặt sprint goal, chỉ ra rủi ro.",
+      "description": "Choose work for a sprint by the capacity of the team, set a sprint goal and point out risks.",
+      "summary": "Chọn việc cho sprint theo capacity của nhóm, đặt sprint goal, chỉ ra rủi ro.",
       "role": "common",
       "category": "Product",
       "example": "Lập kế hoạch sprint từ",
@@ -124,7 +135,8 @@
     {
       "id": "stakeholder-update",
       "title": "Báo cáo cho stakeholder",
-      "description": "Viết bản cập nhật tình hình hợp với người đọc: lãnh đạo, khách hàng hoặc đội dự án.",
+      "description": "Write a status update that fits its readers: executives, customers or the project team.",
+      "summary": "Viết bản cập nhật tình hình hợp với người đọc: lãnh đạo, khách hàng hoặc đội dự án.",
       "role": "common",
       "category": "Product",
       "example": "Viết bản cập nhật cho lãnh đạo về",
@@ -136,7 +148,8 @@
     {
       "id": "synthesize-research",
       "title": "Tổng hợp user research",
-      "description": "Rút ra chủ đề, insight và đề xuất từ phỏng vấn, khảo sát, feedback.",
+      "description": "Draw themes, insights and recommendations from interviews, surveys and feedback.",
+      "summary": "Rút ra chủ đề, insight và đề xuất từ phỏng vấn, khảo sát, feedback.",
       "role": "ba",
       "category": "Product",
       "example": "Tổng hợp phản hồi người dùng trong",
@@ -148,7 +161,8 @@
     {
       "id": "metrics-review",
       "title": "Đánh giá product metrics",
-      "description": "Đọc số liệu sản phẩm, chỉ ra xu hướng, điểm bất thường và việc nên làm.",
+      "description": "Read product metrics and point out trends, anomalies and what to do about them.",
+      "summary": "Đọc số liệu sản phẩm, chỉ ra xu hướng, điểm bất thường và việc nên làm.",
       "role": "ba",
       "category": "Product",
       "example": "Đánh giá chỉ số trong",
@@ -160,7 +174,8 @@
     {
       "id": "process-doc",
       "title": "Viết SOP",
-      "description": "Viết quy trình vận hành chuẩn (SOP) có các bước, bảng RACI và trường hợp ngoại lệ.",
+      "description": "Write a standard operating procedure (SOP) with steps, a RACI table and exceptions.",
+      "summary": "Viết quy trình vận hành chuẩn (SOP) có các bước, bảng RACI và trường hợp ngoại lệ.",
       "role": "ba",
       "category": "Vận hành",
       "example": "Viết SOP cho quy trình",
@@ -172,7 +187,8 @@
     {
       "id": "process-optimization",
       "title": "Cải tiến quy trình",
-      "description": "Tìm bottleneck, bước thừa trong quy trình hiện tại và đề xuất quy trình mới.",
+      "description": "Find bottlenecks and unnecessary steps in a process and propose a better one.",
+      "summary": "Tìm bottleneck, bước thừa trong quy trình hiện tại và đề xuất quy trình mới.",
       "role": "ba",
       "category": "Vận hành",
       "example": "Tìm cách cải tiến quy trình",
@@ -184,7 +200,8 @@
     {
       "id": "risk-assessment",
       "title": "Đánh giá rủi ro",
-      "description": "Lập risk register: khả năng xảy ra, mức ảnh hưởng, cách giảm và người phụ trách.",
+      "description": "Make a risk register: likelihood, impact, mitigation and owner of each risk.",
+      "summary": "Lập risk register: khả năng xảy ra, mức ảnh hưởng, cách giảm và người phụ trách.",
       "role": "common",
       "category": "Vận hành",
       "example": "Đánh giá rủi ro của",
@@ -196,7 +213,8 @@
     {
       "id": "status-report",
       "title": "Báo cáo tình trạng dự án",
-      "description": "Báo cáo tiến độ, chỉ số, rủi ro và việc cần quyết định.",
+      "description": "Report on a project: progress, figures, risks and decisions that are needed.",
+      "summary": "Báo cáo tiến độ, chỉ số, rủi ro và việc cần quyết định.",
       "role": "common",
       "category": "Vận hành",
       "example": "Viết báo cáo tình trạng dự án từ",
@@ -208,7 +226,8 @@
     {
       "id": "change-request",
       "title": "Change request",
-      "description": "Viết change request có phân tích ảnh hưởng, rollback plan và người duyệt.",
+      "description": "Write a change request with an impact analysis, a rollback plan and approvers. Use it for the formal request; for analysis alone use change-impact.",
+      "summary": "Viết change request có phân tích ảnh hưởng, rollback plan và người duyệt.",
       "role": "ba",
       "category": "Vận hành",
       "example": "Viết yêu cầu thay đổi cho",
@@ -220,7 +239,8 @@
     {
       "id": "runbook",
       "title": "Runbook",
-      "description": "Viết hướng dẫn từng bước cho việc vận hành lặp lại, có cách kiểm tra và xử lý sự cố.",
+      "description": "Write step-by-step instructions for a recurring operational task, with checks and troubleshooting.",
+      "summary": "Viết hướng dẫn từng bước cho việc vận hành lặp lại, có cách kiểm tra và xử lý sự cố.",
       "role": "common",
       "category": "Vận hành",
       "example": "Viết sổ tay vận hành cho",
@@ -232,7 +252,8 @@
     {
       "id": "vendor-review",
       "title": "Đánh giá vendor",
-      "description": "So sánh vendor theo chi phí, rủi ro, điều khoản và đưa ra khuyến nghị.",
+      "description": "Compare vendors by cost, risk and terms, and give a recommendation.",
+      "summary": "So sánh vendor theo chi phí, rủi ro, điều khoản và đưa ra khuyến nghị.",
       "role": "ba",
       "category": "Vận hành",
       "example": "Đánh giá nhà cung cấp",
@@ -244,7 +265,8 @@
     {
       "id": "capacity-plan",
       "title": "Capacity plan",
-      "description": "Tính capacity của nhóm so với khối lượng việc và chỉ ra chỗ thiếu.",
+      "description": "Compare the capacity of a team with its workload and show where it is short.",
+      "summary": "Tính capacity của nhóm so với khối lượng việc và chỉ ra chỗ thiếu.",
       "role": "common",
       "category": "Vận hành",
       "example": "Lập kế hoạch nhân lực cho",
@@ -256,7 +278,8 @@
     {
       "id": "compliance-tracking",
       "title": "Theo dõi compliance",
-      "description": "Liệt kê yêu cầu compliance, bằng chứng cần có và tình trạng từng mục.",
+      "description": "List compliance requirements, the evidence they need and the status of each.",
+      "summary": "Liệt kê yêu cầu compliance, bằng chứng cần có và tình trạng từng mục.",
       "role": "common",
       "category": "Vận hành",
       "example": "Lập bảng theo dõi tuân thủ",
@@ -268,7 +291,8 @@
     {
       "id": "testing-strategy",
       "title": "Test strategy",
-      "description": "Chọn loại test, coverage và thứ tự ưu tiên cho một hệ thống hoặc tính năng.",
+      "description": "Choose kinds of tests, coverage and priorities for a system or feature. Use it for the strategy alone; for a complete plan use test-plan.",
+      "summary": "Chọn loại test, coverage và thứ tự ưu tiên cho một hệ thống hoặc tính năng.",
       "role": "tester",
       "category": "Kỹ thuật",
       "example": "Lập test strategy cho",
@@ -280,7 +304,8 @@
     {
       "id": "deploy-checklist",
       "title": "Deploy checklist",
-      "description": "Lập checklist trước, trong và sau khi deploy bản mới.",
+      "description": "Make a checklist for before, during and after a deployment.",
+      "summary": "Lập checklist trước, trong và sau khi deploy bản mới.",
       "role": "tester",
       "category": "Kỹ thuật",
       "example": "Lập danh sách kiểm tra triển khai cho",
@@ -292,7 +317,8 @@
     {
       "id": "incident-response",
       "title": "Incident report",
-      "description": "Ghi timeline, thông báo tình hình và viết postmortem sau sự cố, không đổ lỗi.",
+      "description": "Record the timeline of an incident, write status updates and a blameless postmortem.",
+      "summary": "Ghi timeline, thông báo tình hình và viết postmortem sau sự cố, không đổ lỗi.",
       "role": "tester",
       "category": "Kỹ thuật",
       "example": "Viết báo cáo sự cố",
@@ -304,7 +330,8 @@
     {
       "id": "architecture",
       "title": "Viết ADR",
-      "description": "Ghi lại một quyết định kiến trúc (ADR): các phương án, trade-off và lý do chọn.",
+      "description": "Record an architecture decision (ADR): options, trade-offs and the reason for the choice.",
+      "summary": "Ghi lại một quyết định kiến trúc (ADR): các phương án, trade-off và lý do chọn.",
       "role": "common",
       "category": "Kỹ thuật",
       "example": "Viết ADR về",
@@ -316,7 +343,8 @@
     {
       "id": "system-design",
       "title": "System design",
-      "description": "Mô tả component, dữ liệu, interface và các trade-off của một hệ thống.",
+      "description": "Describe the components, data, interfaces and trade-offs of a system.",
+      "summary": "Mô tả component, dữ liệu, interface và các trade-off của một hệ thống.",
       "role": "common",
       "category": "Kỹ thuật",
       "example": "Thiết kế hệ thống cho",
@@ -328,7 +356,8 @@
     {
       "id": "documentation",
       "title": "Viết tài liệu kỹ thuật",
-      "description": "Viết README, hướng dẫn cho người mới và tài liệu tham khảo.",
+      "description": "Write technical documentation: a README, onboarding guides and reference pages.",
+      "summary": "Viết README, hướng dẫn cho người mới và tài liệu tham khảo.",
       "role": "common",
       "category": "Kỹ thuật",
       "example": "Viết tài liệu kỹ thuật cho",
@@ -340,7 +369,8 @@
     {
       "id": "accessibility-review",
       "title": "Kiểm tra accessibility",
-      "description": "Rà soát giao diện theo WCAG 2.1 AA: tương phản, bàn phím, screen reader.",
+      "description": "Check a user interface against WCAG 2.1 AA: contrast, keyboard, screen readers.",
+      "summary": "Rà soát giao diện theo WCAG 2.1 AA: tương phản, bàn phím, screen reader.",
       "role": "tester",
       "category": "Design",
       "example": "Kiểm tra khả năng tiếp cận của",
@@ -352,7 +382,8 @@
     {
       "id": "design-critique",
       "title": "Góp ý design",
-      "description": "Nhận xét giao diện về usability, hierarchy và tính nhất quán, từ ảnh màn hình.",
+      "description": "Comment on the usability, hierarchy and consistency of a user interface, from screenshots.",
+      "summary": "Nhận xét giao diện về usability, hierarchy và tính nhất quán, từ ảnh màn hình.",
       "role": "ba",
       "category": "Design",
       "example": "Góp ý thiết kế màn hình",
@@ -363,7 +394,8 @@
     {
       "id": "design-handoff",
       "title": "Design handoff",
-      "description": "Viết đặc tả handoff: kích thước, trạng thái, tương tác và edge case.",
+      "description": "Write a handoff specification for developers: sizes, states, interactions and edge cases.",
+      "summary": "Viết đặc tả handoff: kích thước, trạng thái, tương tác và edge case.",
       "role": "ba",
       "category": "Design",
       "example": "Viết tài liệu bàn giao thiết kế cho",
@@ -375,7 +407,8 @@
     {
       "id": "user-research",
       "title": "Kế hoạch user research",
-      "description": "Lập kế hoạch, câu hỏi phỏng vấn và khảo sát người dùng.",
+      "description": "Plan user research and write interview questions and surveys.",
+      "summary": "Lập kế hoạch, câu hỏi phỏng vấn và khảo sát người dùng.",
       "role": "ba",
       "category": "Design",
       "example": "Lập kế hoạch phỏng vấn người dùng về",
@@ -387,7 +420,8 @@
     {
       "id": "ux-copy",
       "title": "Viết UX copy",
-      "description": "Viết và sửa nhãn nút, thông báo lỗi, empty state cho rõ và nhất quán.",
+      "description": "Write or improve the texts of an interface, such as buttons, error messages and empty states, so that they are clear and consistent.",
+      "summary": "Viết và sửa nhãn nút, thông báo lỗi, empty state cho rõ và nhất quán.",
       "role": "ba",
       "category": "Design",
       "example": "Viết chữ giao diện cho",
@@ -399,7 +433,8 @@
     {
       "id": "kb-article",
       "title": "Bài viết knowledge base",
-      "description": "Viết bài cho trang trợ giúp từ cách đã xử lý một vấn đề.",
+      "description": "Write an article for a help centre from the way a problem was solved.",
+      "summary": "Viết bài cho trang trợ giúp từ cách đã xử lý một vấn đề.",
       "role": "common",
       "category": "Khách hàng",
       "example": "Viết bài trợ giúp về",
@@ -411,7 +446,8 @@
     {
       "id": "draft-response",
       "title": "Trả lời khách hàng",
-      "description": "Soạn thư trả lời khách hàng hợp với tình huống và mối quan hệ.",
+      "description": "Draft a reply to a customer that fits the situation and the relationship.",
+      "summary": "Soạn thư trả lời khách hàng hợp với tình huống và mối quan hệ.",
       "role": "common",
       "category": "Khách hàng",
       "example": "Soạn thư trả lời khách hàng về",
@@ -422,7 +458,8 @@
     {
       "id": "ticket-triage",
       "title": "Triage ticket",
-      "description": "Phân loại, đặt priority và chuyển đúng người cho từng ticket hỗ trợ.",
+      "description": "Classify support tickets, set their priority and send each to the right people.",
+      "summary": "Phân loại, đặt priority và chuyển đúng người cho từng ticket hỗ trợ.",
       "role": "tester",
       "category": "Khách hàng",
       "example": "Phân loại các yêu cầu trong",
@@ -434,7 +471,8 @@
     {
       "id": "customer-escalation",
       "title": "Escalate vấn đề khách hàng",
-      "description": "Đóng gói một vấn đề của khách để chuyển cho kỹ thuật hoặc lãnh đạo.",
+      "description": "Prepare a customer's problem for escalation to engineering or management.",
+      "summary": "Đóng gói một vấn đề của khách để chuyển cho kỹ thuật hoặc lãnh đạo.",
       "role": "tester",
       "category": "Khách hàng",
       "example": "Viết bản chuyển cấp cho vấn đề",
@@ -446,7 +484,8 @@
     {
       "id": "review-contract",
       "title": "Rà soát hợp đồng",
-      "description": "So hợp đồng với quy định của công ty, chỉ ra điều khoản lệch. Không thay cho luật sư.",
+      "description": "Compare a contract with the company's rules and point out clauses that differ. It does not replace a lawyer.",
+      "summary": "So hợp đồng với quy định của công ty, chỉ ra điều khoản lệch. Không thay cho luật sư.",
       "role": "common",
       "category": "Pháp lý",
       "example": "Rà soát hợp đồng",
@@ -458,7 +497,8 @@
     {
       "id": "triage-nda",
       "title": "Xem nhanh NDA",
-      "description": "Xếp nhanh NDA: ký được, cần xem thêm hoặc cần luật sư.",
+      "description": "Sort an NDA quickly: ready to sign, needs another look, or needs a lawyer.",
+      "summary": "Xếp nhanh NDA: ký được, cần xem thêm hoặc cần luật sư.",
       "role": "common",
       "category": "Pháp lý",
       "example": "Xem nhanh NDA",

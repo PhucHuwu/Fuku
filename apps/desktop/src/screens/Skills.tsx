@@ -61,7 +61,7 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
   const words = fold(wanted).split(/\s+/).filter(Boolean);
   const fits = (text: string) => words.every((word) => fold(text).includes(word));
   const found = [...skills.filter((skill) => skill.own), ...ROLES.flatMap(({ role }) => skills.filter((skill) => !skill.own && skill.role === role))].filter((skill) =>
-    fits(`${skill.title} ${skill.description}`),
+    fits(`${skill.title} ${skill.summary}`),
   );
   const within = (part: Part) => found.filter((skill) => part === "all" || (part === "own" ? skill.own : !skill.own && skill.role === part));
   const offered: Offered[] = [...prompts, ...readyPrompts(prompts)].filter(({ title, text }) => fits(`${title} ${text}`));
@@ -166,8 +166,8 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
                   {t("Dùng")}
                 </button>
               </header>
-              <p className="muted" title={skill.description}>
-                {skill.description}
+              <p className="muted" title={skill.summary}>
+                {skill.summary}
               </p>
             </article>
           )}
@@ -196,7 +196,8 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
       )}
       {shown && (
         <Dialog title={shown.title} onClose={() => setShown(null)}>
-          <p className="muted">{shown.description}</p>
+          <p className="muted">{shown.summary}</p>
+          <h3>{t("Chỉ dẫn cho AI")}</h3>
           <div className="rich guide">
             <Rich text={shown.instructions} onCite={() => undefined} />
           </div>

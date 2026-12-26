@@ -330,10 +330,11 @@ export type Reference = {
   /** Nothing when the folder cannot be opened now. */
   files: Found[] | null;
 };
-/** `output` has the names of the files that it can make, the usual one first. */
+/** `output` has the names of the files that it can make, the usual one first. `summary` is for the user, `description` for the AI. */
 export type Skill = {
   id: string;
   title: string;
+  summary: string;
   description: string;
   role: Role;
   example: string;
@@ -688,7 +689,7 @@ export const api = {
   /** The skills that a project uses. */
   skills: (folder: string | null) =>
     invoke<Skill[]>("skills", { folder }).then((skills) =>
-      skills.map((one) => ({ ...one, title: named(one.title), description: named(one.description), example: named(one.example) })),
+      skills.map((one) => ({ ...one, title: named(one.title), summary: named(one.summary), example: named(one.example) })),
     ),
   deleteSkill: (id: string) => invoke<void>("delete_skill", { id }),
   exportSkill: (id: string, file: string) => invoke<void>("export_skill", { id, file }),

@@ -25,50 +25,50 @@ const DIGITS: &str = "0987654321";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
-    /// Số, có thể có phần thập phân
+    /// A number, maybe with decimals
     Number,
-    /// Chữ, giới hạn là số ký tự
+    /// Text; limits are numbers of characters
     Text,
-    /// Chuỗi chỉ gồm chữ số như số điện thoại, CCCD, OTP; giới hạn là số chữ số
+    /// Only digits, such as a phone number, an ID card number or an OTP; limits are numbers of digits
     Digits,
-    /// Ngày, giới hạn dạng dd/mm/yyyy
+    /// A date; limits as dd/mm/yyyy
     Date,
-    /// Giờ trong ngày, giới hạn dạng HH:MM
+    /// A time of day; limits as HH:MM
     Time,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct Field {
-    /// Tên trường như trong yêu cầu
+    /// Name of the field as in the requirements
     pub name: String,
     pub kind: Kind,
-    /// Nhỏ nhất được chấp nhận, ví dụ 1 hoặc 0.5 hoặc 01/01/2026. Số viết dấu chấm thập phân, không ngăn cách hàng nghìn. Để trống nếu yêu cầu không nói
+    /// The smallest value that is accepted, for example 1 or 0.5 or 01/01/2026. Numbers have a decimal point and no thousands separator. Empty if the requirements do not say it
     #[serde(default)]
     pub min: String,
-    /// Lớn nhất được chấp nhận. Để trống nếu yêu cầu không nói
+    /// The largest value that is accepted. Empty if the requirements do not say it
     #[serde(default)]
     pub max: String,
-    /// Bước nhỏ nhất: số thì ví dụ 0.01 hoặc 1000, giờ thì số phút. Để trống là 1 hoặc theo số chữ số thập phân của giới hạn
+    /// The smallest step: for numbers for example 0.01 or 1000, for times a number of minutes. If empty, it is 1 or follows the decimals of the limits
     #[serde(default)]
     pub step: String,
-    /// Có bắt buộc nhập không
+    /// Whether the field must be filled in
     pub required: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct Factor {
-    /// Tên điều kiện, ví dụ Loại bạn đọc
+    /// Name of the condition, for example Loại bạn đọc
     pub name: String,
-    /// Các giá trị hợp lệ, mỗi giá trị đại diện một trường hợp khác nhau
+    /// Valid values, each for a different case
     pub values: Vec<String>,
-    /// Các giá trị phải bị từ chối. Mỗi giá trị nằm riêng trong một dòng, để test không đạt thì biết ngay do đâu
+    /// Values that must be refused. Each gets a row of its own, so that a failed test shows its cause at once
     #[serde(default)]
     pub invalid: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct Choice {
-    /// Tên điều kiện
+    /// Name of the condition
     pub factor: String,
     pub value: String,
 }
@@ -76,9 +76,9 @@ pub struct Choice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Cover {
-    /// Mọi tổ hợp, dùng cho decision table
+    /// All combinations, for a decision table
     All,
-    /// Mọi cặp giá trị của hai điều kiện bất kỳ, ít dòng hơn nhiều
+    /// Every pair of values of any two conditions, with far fewer rows
     Pairs,
 }
 
@@ -94,7 +94,7 @@ pub struct Table {
 /// The values around the limits of each field.
 pub fn boundaries(fields: &[Field]) -> Result<Table> {
     if fields.is_empty() || fields.len() > MOST_FIELDS {
-        return Err(format!("Mỗi lần từ 1 đến {MOST_FIELDS} trường."));
+        return Err(format!("Give 1 to {MOST_FIELDS} fields at a time."));
     }
     let mut table =
         String::from("| Trường | Trường hợp | Giá trị | Mong đợi |\n|---|---|---|---|\n");
@@ -102,9 +102,9 @@ pub fn boundaries(fields: &[Field]) -> Result<Table> {
     for field in fields {
         let name = field.name.trim();
         if name.is_empty() {
-            return Err("Có trường chưa có tên.".into());
+            return Err("One of the fields has no name.".into());
         }
-        let cases = cases(field).map_err(|problem| format!("Trường “{name}”: {problem}"))?;
+        let cases = cases(field).map_err(|problem| format!("Field “{name}”: {problem}"))?;
         for Case { what, value, valid } in cases {
             let expected = if valid {
                 "Chấp nhận"
@@ -114,13 +114,13 @@ pub fn boundaries(fields: &[Field]) -> Result<Table> {
             row(&mut table, &[name, &what, &value, expected]);
         }
         let missing = match (field.min.trim(), field.max.trim()) {
-            ("", "") => "giới hạn dưới và trên",
-            ("", _) => "giới hạn dưới",
-            (_, "") => "giới hạn trên",
+            ("", "") => "lower and upper limit",
+            ("", _) => "lower limit",
+            (_, "") => "upper limit",
             _ => continue,
         };
         notes.push(format!(
-            "Trường “{name}” chưa biết {missing}, nên chưa có giá trị quanh đó. Hãy tìm trong nguồn hoặc hỏi người dùng."
+            "The {missing} of the field “{name}” is not known, so there are no values around it. Look for it in the sources or ask the user."
         ));
     }
     Ok(Table {
@@ -146,7 +146,7 @@ pub(crate) fn cases(field: &Field) -> Result<Vec<Case>> {
     if let (Some(min), Some(max)) = (min, max)
         && min > max
     {
-        return Err("giới hạn dưới lớn hơn giới hạn trên.".into());
+        return Err("the lower limit is above the upper limit.".into());
     }
     let step = scale.step;
     let mut points = Vec::new();
@@ -275,7 +275,7 @@ impl Scale {
         if !step.is_empty() && matches!(kind, Kind::Number | Kind::Time) {
             scale.step = number(step, decimals)?;
             if scale.step <= 0 {
-                return Err("bước phải lớn hơn 0.".into());
+                return Err("the step has to be greater than 0.".into());
             }
         }
         Ok(scale)
@@ -286,10 +286,12 @@ impl Scale {
             Kind::Number => number(text, self.decimals),
             Kind::Text | Kind::Digits => match number(text, 0)? {
                 length @ 0..=LONGEST => Ok(length),
-                _ => Err(format!("độ dài phải từ 0 đến {LONGEST}.")),
+                _ => Err(format!("the length has to be from 0 to {LONGEST}.")),
             },
-            Kind::Date => date(text).ok_or_else(|| format!("“{text}” không phải ngày dd/mm/yyyy.")),
-            Kind::Time => time(text).ok_or_else(|| format!("“{text}” không phải giờ HH:MM.")),
+            Kind::Date => {
+                date(text).ok_or_else(|| format!("“{text}” is not a date as dd/mm/yyyy."))
+            }
+            Kind::Time => time(text).ok_or_else(|| format!("“{text}” is not a time as HH:MM.")),
         }
     }
 
@@ -337,7 +339,7 @@ fn cycle(pattern: &str, length: usize) -> String {
 }
 
 fn number(text: &str, decimals: usize) -> Result<i128> {
-    let wrong = || format!("“{text}” không phải số. Viết như 1000 hoặc 0.5.");
+    let wrong = || format!("“{text}” is not a number. Write it like 1000 or 0.5.");
     let (sign, digits) = text.strip_prefix('-').map_or((1, text), |rest| (-1, rest));
     let (whole, part) = digits.split_once('.').unwrap_or((digits, ""));
     let plain = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
@@ -350,7 +352,7 @@ fn number(text: &str, decimals: usize) -> Result<i128> {
         return Err(wrong());
     }
     if decimals > DECIMALS || part.len() > decimals {
-        return Err(format!("“{text}” có quá nhiều chữ số thập phân."));
+        return Err(format!("“{text}” has too many decimals."));
     }
     let all: i128 = format!("{whole}{part:0<decimals$}")
         .parse()
@@ -434,7 +436,7 @@ pub fn combinations(factors: &[Factor], impossible: &[Vec<Choice>], cover: Cover
             if !never.is_empty() {
                 let names: Vec<_> = never.iter().map(|pair| plan.describe(pair)).collect();
                 notes.push(format!(
-                    "Các cặp không thể xảy ra nên không có dòng nào: {}.",
+                    "Pairs that cannot happen and so have no row: {}.",
                     names.join("; ")
                 ));
             }
@@ -442,9 +444,7 @@ pub fn combinations(factors: &[Factor], impossible: &[Vec<Choice>], cover: Cover
         }
     };
     let Some(first) = rows.first() else {
-        return Err(
-            "Các điều kiện loại trừ không để lại tổ hợp nào. Hãy xem lại impossible.".into(),
-        );
+        return Err("The exclusions leave no combination. Look at impossible again.".into());
     };
     let wrong: usize = factors.iter().map(|factor| factor.invalid.len()).sum();
     if rows.len() + wrong > MOST_ROWS {
@@ -491,13 +491,13 @@ pub fn combinations(factors: &[Factor], impossible: &[Vec<Choice>], cover: Cover
         .map(|factor| factor.values.len())
         .fold(1, usize::saturating_mul);
     let covers = match cover {
-        Cover::All => "mọi tổ hợp có thể xảy ra",
-        Cover::Pairs => "mọi cặp giá trị có thể xảy ra",
+        Cover::All => "all combinations that can happen",
+        Cover::Pairs => "all pairs of values that can happen",
     };
     notes.insert(
         0,
         format!(
-            "{} dòng hợp lệ phủ {covers}, trên tổng {every} tổ hợp. {wrong} dòng không hợp lệ.",
+            "{} valid rows cover {covers}, out of {every} combinations. {wrong} invalid rows.",
             rows.len()
         ),
     );
@@ -510,18 +510,18 @@ pub fn combinations(factors: &[Factor], impossible: &[Vec<Choice>], cover: Cover
 
 fn too_many() -> String {
     format!(
-        "Quá {MOST_ROWS} dòng. Hãy dùng cover = \"pairs\", hoặc bớt điều kiện và gộp các giá trị xử lý như nhau."
+        "More than {MOST_ROWS} rows. Use cover = \"pairs\", or leave out conditions and merge values that are handled alike."
     )
 }
 
 impl<'a> Plan<'a> {
     fn new(factors: &'a [Factor], impossible: &[Vec<Choice>]) -> Result<Self> {
         if factors.len() < 2 || factors.len() > MOST_FACTORS {
-            return Err(format!("Cần từ 2 đến {MOST_FACTORS} điều kiện."));
+            return Err(format!("Give 2 to {MOST_FACTORS} conditions."));
         }
         if impossible.len() > MOST_IMPOSSIBLE {
             return Err(format!(
-                "Nhiều nhất {MOST_IMPOSSIBLE} tổ hợp không thể xảy ra."
+                "Give at most {MOST_IMPOSSIBLE} combinations that cannot happen."
             ));
         }
         let mut names = HashSet::new();
@@ -532,13 +532,13 @@ impl<'a> Plan<'a> {
         } in factors
         {
             if name.trim().is_empty() || !names.insert(name.trim()) {
-                return Err("Mỗi điều kiện cần một tên riêng.".into());
+                return Err("Every condition needs a name of its own.".into());
             }
             let all: HashSet<_> = values.iter().chain(invalid).collect();
             let count = values.len() + invalid.len();
             if values.is_empty() || count > MOST_VALUES || all.len() < count {
                 return Err(format!(
-                    "Điều kiện “{name}” cần ít nhất một giá trị hợp lệ, tổng cộng nhiều nhất {MOST_VALUES}, không trùng nhau."
+                    "The condition “{name}” needs at least one valid value and at most {MOST_VALUES} values, all different."
                 ));
             }
         }
@@ -556,14 +556,14 @@ impl<'a> Plan<'a> {
         for rule in impossible {
             if rule.len() < 2 {
                 return Err(
-                    "Mỗi mục trong impossible cần ít nhất hai giá trị không đi cùng nhau.".into(),
+                    "Every entry of impossible needs at least two values that cannot occur together.".into(),
                 );
             }
             let mut choices = Vec::new();
             for choice in rule {
                 choices.push(find(choice).ok_or_else(|| {
                     format!(
-                        "impossible nhắc tới “{} = {}” nhưng không có giá trị hợp lệ này.",
+                        "impossible mentions “{} = {}”, but there is no such valid value.",
                         choice.factor, choice.value
                     )
                 })?);
@@ -581,7 +581,7 @@ impl<'a> Plan<'a> {
             let factor = &self.factors[factor];
             format!("{} = {}", factor.name.trim(), factor.values[value])
         };
-        format!("{} với {}", name(pair[0]), name(pair[1]))
+        format!("{} with {}", name(pair[0]), name(pair[1]))
     }
 
     fn allows(&self, row: &Partial) -> bool {
@@ -897,7 +897,7 @@ mod tests {
     #[test]
     fn unknown_limits_are_told() {
         let table = boundaries(&[field(Kind::Number, "0", "")]).unwrap();
-        assert!(table.notes[0].contains("giới hạn trên"));
+        assert!(table.notes[0].contains("upper limit"));
         assert!(
             table
                 .table

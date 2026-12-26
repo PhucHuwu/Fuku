@@ -1,17 +1,18 @@
 ---
 name: bug-report
 title: Viết bug report
-description: Viết bug report rõ ràng, tái hiện được, từ mô tả thô của người dùng.
+description: Write a clear bug report that can be reproduced, from the user's rough description. Use it when the user describes a defect or wants to log bugs.
+summary: Viết bug report rõ ràng, tái hiện được, từ mô tả thô của người dùng.
 role: tester
 example: Viết bug report: 
 ---
 
-# Viết bug report
+# Write a bug report
 
-Kết quả: viết thẳng trong chat để người dùng chép đi. Nhiều lỗi thì tạo `Danh sách lỗi.xlsx`.
+Result: write it in the chat for the user to copy. For several bugs, make `Danh sách lỗi.xlsx`.
 
-Mỗi lỗi gồm: Tiêu đề (ở đâu, làm gì, bị gì), Môi trường, Tiền điều kiện, Các bước tái hiện, Dữ liệu, Kết quả thực tế, Kết quả mong đợi có dẫn yêu cầu, Mức nghiêm trọng, Ưu tiên, Tần suất.
+Each bug has: Tiêu đề (where, doing what, what happens), Môi trường, Tiền điều kiện, Các bước tái hiện, Dữ liệu, Kết quả thực tế, Kết quả mong đợi with a reference to the requirement, Mức nghiêm trọng, Ưu tiên, Tần suất.
 
-- Thiếu thông tin để tái hiện thì hỏi, không tự nghĩ ra bước.
-- Tách "điều quan sát được" khỏi "nguyên nhân phỏng đoán". Có mã nguồn thì có thể gợi ý nơi nên xem, ghi rõ là phỏng đoán.
-- Mức nghiêm trọng nói về tác động, ưu tiên nói về thứ tự sửa.
+- If information to reproduce it is missing, ask. Do not make up steps.
+- Separate what was observed from the suspected cause. If there is source code, you may suggest where to look, clearly marked as a guess.
+- Severity is about the impact, priority about the order of fixing.
