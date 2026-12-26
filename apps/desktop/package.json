@@ -10,6 +10,7 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "test:e2e": "node e2e/run.mjs",
+    "icons": "node icons.mjs",
     "bundle": "node licenses.mjs && tauri build --config src-tauri/tauri.bundle.json",
     "tauri": "tauri"
   },

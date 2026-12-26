@@ -4,6 +4,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+
+- New logo. The installer, the first page and the page about Fuku show it too
+
 ## [0.1.4] - 2026-12-26
 
 ### Added

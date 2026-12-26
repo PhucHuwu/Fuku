@@ -137,6 +137,22 @@ jobs:
       - name: Write documents with the installed app
         working-directory: apps/desktop
         run: npm run test:e2e -- $env:LOCALAPPDATA/Fuku/Fuku.exe $env:EDGEWEBDRIVER/msedgedriver.exe pictures
+      # What the test above cannot see: the pages of the installer, and the icons in the title bar and on the taskbar. For people to look at.
+      - name: Take pictures of the installer and the window
+        continue-on-error: true
+        run: |
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          function Save-Screen($name, $program) {
+            $started = Start-Process $program -PassThru
+            Start-Sleep 10
+            $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
+            $picture = [System.Drawing.Bitmap]::new($size.Width, $size.Height)
+            [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $size)
+            $picture.Save("$PWD/apps/desktop/pictures/windows-$name.png")
+            $started.Kill()
+          }
+          Save-Screen installer (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
+          Save-Screen app $env:LOCALAPPDATA/Fuku/Fuku.exe
       - name: Uninstall
         run: |
           Start-Process $env:LOCALAPPDATA/Fuku/uninstall.exe -ArgumentList /S -Wait

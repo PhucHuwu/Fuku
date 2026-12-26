@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="apps/desktop/src-tauri/icons/128x128.png" width="80" alt="">
+  <img src="apps/desktop/src-tauri/icons/logo.svg" width="96" alt="">
   <h1>Fuku</h1>
   <p><strong>Write software documents by talking to an AI about your project.</strong></p>
   <p>

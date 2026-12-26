@@ -701,6 +701,7 @@ export function App() {
                 {notice}
                 {page === "connection" ? (
                   <ConnectionScreen
+                    first
                     connections={connections}
                     services={services}
                     onChange={loadConnections}
