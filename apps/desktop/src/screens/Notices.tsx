@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import { useEffect, useState } from "react";
-import { api, type Comment, type Outdated } from "../api";
+import { api, type Comment, type NewComment, type Outdated } from "../api";
 import { commentCount, commentsText, fileName, outdatedText } from "../logic";
 import { staleText } from "../trace";
 import { Delete, Icon } from "../ui";
@@ -149,7 +149,7 @@ export function Stale({ folder, name, change, onOpen }: StaleProps) {
 type CommentsProps = {
   name: string;
   comments: Comment[];
-  onChange: (comments: Comment[]) => Promise<unknown>;
+  onChange: (...changes: NewComment[]) => Promise<unknown>;
   /** Leads to the words that a comment is about. */
   onFind: (quote: string) => void;
   /** Writes the corrections in comments into the document. Not when an old version is shown. */
@@ -168,9 +168,10 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
   const [writing, setWriting] = useState<{ key: string; text: string } | null>(null);
   if (comments.length === 0) return null;
   const chosen = comments.filter((one) => !left.has(keyOf(one)));
+  const drop = (some: Comment[]) => onChange(...some.map((one): NewComment => [one, null]));
   const send = async () => {
     setSending(true);
-    if (await onSend(commentsText(name, chosen))) await onChange(comments.filter((one) => !chosen.includes(one)));
+    if (await onSend(commentsText(name, chosen))) await drop(chosen);
     setSending(false);
   };
   const take = async (some: Comment[]) => {
@@ -185,7 +186,7 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
   const change = async (comment: Comment, text: string) => {
     setWriting(null);
     // The words are now those of the user.
-    if (text.trim() && text !== comment.text) await onChange(comments.map((one) => (one === comment ? { quote: one.quote, text: text.trim() } : one)));
+    if (text.trim() && text !== comment.text) await onChange([comment, { quote: comment.quote, text: text.trim() }]);
   };
   return (
     <details className="notice note-list" aria-label={t("Nhận xét")} open>
@@ -255,12 +256,7 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
               <button className="icon" aria-label={t("Viết lại nhận xét {0}", index + 1)} title={t("Viết lại")} onClick={() => setWriting({ key, text })}>
                 <Icon name="edit" />
               </button>
-              <button
-                className="icon"
-                aria-label={t("Bỏ nhận xét {0}", index + 1)}
-                title={t("Bỏ")}
-                onClick={() => void onChange(comments.filter((one) => one !== comment))}
-              >
+              <button className="icon" aria-label={t("Bỏ nhận xét {0}", index + 1)} title={t("Bỏ")} onClick={() => void drop([comment])}>
                 <Icon name="close" />
               </button>
             </li>
@@ -277,7 +273,7 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
             {t("Nhận {0} chỗ sửa", corrected.length)}
           </button>
         )}
-        {comments.length > 1 && <Delete label={t("Bỏ hết nhận xét")} text={t("Bỏ hết")} sure={t("Bỏ hết?")} onDelete={() => void onChange([])} />}
+        {comments.length > 1 && <Delete label={t("Bỏ hết nhận xét")} text={t("Bỏ hết")} sure={t("Bỏ hết?")} onDelete={() => void drop(comments)} />}
       </div>
     </details>
   );

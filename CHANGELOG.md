@@ -4,6 +4,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- A comment could get lost when another one was added right after it, or while the AI was noting its own
+
 ## [0.1.5] - 2026-12-26
 
 ### Added

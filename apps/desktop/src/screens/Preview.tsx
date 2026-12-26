@@ -2,10 +2,10 @@ import { t } from "../i18n";
 import { askWhere, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { api, type Comment, type Deck, type Document, type Heading, type Message, type Point, type Reading, type Stage } from "../api";
+import { api, type Comment, type Deck, type Document, type Heading, type Message, type NewComment, type Point, type Reading, type Stage } from "../api";
 import { Ask, Drawable } from "../Diagram";
 import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
-import { clock, exportName, fileName, isPicture, placeIn, sheets, splitName, stageName, when } from "../logic";
+import { clock, exportName, fileName, inOrder, isPicture, placeIn, sheets, splitName, stageName, when } from "../logic";
 import { spotsOf, useMarks, type Edits } from "../marks";
 import { QUICK } from "../quick";
 import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, selected, useContextMenu, type Item } from "../ui";
@@ -213,14 +213,11 @@ function DocumentView({
   }, [mode]);
   const edited = useEdited(folder, document);
   useMarks(body, comments, edited?.edits ?? null, excel || pdf, mode === "read" && document);
+  const [follow] = useState(() => inOrder(setComments));
   useEffect(() => {
-    api.comments(folder, name).then(setComments, () => undefined);
-  }, [folder, name, change, again]);
-  const note = (comments: Comment[]) =>
-    attempt(async () => {
-      await api.saveComments(folder, name, comments);
-      setComments(comments);
-    });
+    follow(api.comments(folder, name)).catch(() => undefined);
+  }, [folder, name, change, again, follow]);
+  const note = (...changes: NewComment[]) => attempt(() => follow(api.changeComments(folder, name, changes)));
 
   useEffect(() => {
     let current = true;
@@ -708,7 +705,7 @@ function DocumentView({
           onSearch={onSearch}
           onQuote={(text) => onQuote(joined(text))}
           onQuick={(quote, text) => void send(text, { quote: joined(quote) })}
-          onNote={(quote, text) => void note([...comments, { quote, text }])}
+          onNote={(quote, text) => void note([null, { quote, text }])}
         >
           <Drawable value={drawable}>
             <Finding.Provider value={finding || sought !== null}>
