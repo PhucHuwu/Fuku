@@ -1332,6 +1332,22 @@ try {
   await page.clickOn('//*[@role="menuitem"][contains(., "Bỏ khỏi dự án này")]');
   await page.see("AI chỉ đọc được thư mục dự án");
   assert(existsSync(join(rules, "luu-tru.txt")), "the folder itself stays");
+  const single = join(folder, "bieu-phi.txt");
+  writeFileSync(single, "Biểu phí\n\nKhám lần đầu 200.000 đồng.\n");
+  await page.find('//main//button[contains(., "Thêm file")]');
+  const refused = await page.command("refer", { folder: project, from: [single, join(rules, "không có.txt")] });
+  assert.equal(refused.length, 1, "one file is not there, the other one is taken");
+  await page.clickOn('//nav//button[contains(., "Skill")]');
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//*[@role="radio"][starts-with(., "Tham khảo")]');
+  await page.clickOn('//button[@title="@File đã thêm/bieu-phi.txt"]');
+  await page.find('//aside//*[contains(., "200.000 đồng")]');
+  await fits();
+  await picture("references-single");
+  await page.clickOn('//button[@aria-label="Xóa bieu-phi.txt"]');
+  await page.clickOn('//main//button[text()="Xóa hẳn?"]');
+  await page.see("AI chỉ đọc được thư mục dự án");
+  assert(existsSync(single), "the file of the user stays");
 
   step("let the AI change a part with one click, and take back some of it");
   await page.clickOn('//nav//button[contains(., "Cuộc trò chuyện mới")]');

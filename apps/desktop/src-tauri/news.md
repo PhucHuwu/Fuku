@@ -16,6 +16,7 @@
 - **Đưa sang công cụ khác.** Test case thành file nhập cho Azure DevOps, TestRail, Xray, Zephyr; user story và yêu cầu cho Jira, Azure Boards; scenario Gherkin cho automation test; cả tài liệu thành trang web hoặc Markdown. Fuku báo trước chỗ còn thiếu.
 - **Slide PowerPoint.** AI làm slide từ tài liệu của dự án: thẻ, bảng, sơ đồ tự vừa slide, có ghi chú cho người nói. Xem trước, trình chiếu ngay trong Fuku, chọn font và màu, rồi xuất file .pptx. Fuku cũng đọc được file PowerPoint có sẵn.
 - **Biểu đồ số liệu, Gantt chart, mind map, ma trận.** AI vẽ được thêm bốn loại hình trong Word, Excel, PDF và slide. Bạn cũng tự vẽ được từ một bảng có sẵn trong tài liệu: rê chuột vào bảng, bấm "Vẽ biểu đồ", chọn kiểu rồi thêm vào, không tốn lượt AI.
+- **Thêm từng file tham khảo.** Tab Tham khảo nhận cả file lẻ, không chỉ thư mục. Kéo thả file vào trang Tài liệu cũng được.
 - **Baseline.** Chốt cả bộ tài liệu tại một thời điểm, về sau xem đã đổi những gì, xuất danh sách thay đổi ra Excel hoặc xuất lại đúng bộ đã chốt.
 - **Thuật ngữ của dự án.** Khai báo từ phải dùng và các từ không được viết thay. AI viết theo, Fuku chỉ ra chỗ viết khác và thay giúp.
 - **Thay chữ trong mọi tài liệu.** Xem từng chỗ trước khi thay, hoàn tác được.

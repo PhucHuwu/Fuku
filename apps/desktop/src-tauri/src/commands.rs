@@ -1274,6 +1274,8 @@ pub struct Reference {
     key: String,
     place: PathBuf,
     everywhere: bool,
+    /// Whether Fuku keeps it for the single files that were added in this project.
+    own: bool,
     /// Nothing when the folder cannot be opened now, such as on a drive that is not connected.
     files: Option<Vec<Found>>,
 }
@@ -1286,12 +1288,14 @@ pub async fn references(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Referen
         let folder = folder.to_string_lossy();
         let items = desk.extensions.list(Some(&folder));
         let everywhere = |key: &str| items.iter().any(|item| item.key == key && item.everywhere);
+        let own = desk.extensions.own_references(&folder);
         let mut listed = project.files.list_references();
         let folders = desk.extensions.references(&folder).into_iter();
         let folders = folders.map(|(key, _, place)| {
             let found = listed.iter_mut().find(|(known, _)| *known == place);
             Reference {
                 everywhere: everywhere(&key),
+                own: place == own,
                 files: found.and_then(|(_, files)| files.take()),
                 key,
                 place,
@@ -1300,6 +1304,26 @@ pub async fn references(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Referen
         Ok(folders.collect())
     })
     .await
+}
+
+/// Lets the agent read files and folders outside of the project. Returns what went wrong with single ones.
+#[tauri::command]
+pub async fn refer(desk: OnDesk<'_>, folder: PathBuf, from: Vec<PathBuf>) -> Answer<Vec<String>> {
+    let project = desk.project(folder.clone())?;
+    let desk = Arc::clone(&desk);
+    blocking(move || {
+        desk.forget();
+        let folder = folder.to_string_lossy();
+        desk.extensions.refer(&project.files, &folder, &from)
+    })
+    .await
+}
+
+/// Deletes one of the files that were added for reference, or all of them. They are copies.
+#[tauri::command]
+pub fn delete_references(desk: OnDesk, folder: String, name: Option<String>) -> Answer {
+    desk.forget();
+    desk.extensions.delete_references(&folder, name.as_deref())
 }
 
 #[tauri::command]

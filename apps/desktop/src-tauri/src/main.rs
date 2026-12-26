@@ -133,6 +133,8 @@ fn main() {
             commands::add_service,
             commands::add_library,
             commands::references,
+            commands::refer,
+            commands::delete_references,
             commands::drop_reference,
             commands::switch_extension,
             commands::remove_extension,

@@ -323,6 +323,8 @@ export type Reference = {
   place: string;
   /** Whether all projects use it. */
   everywhere: boolean;
+  /** Whether Fuku keeps it for the single files that were added in this project. */
+  own: boolean;
   /** Nothing when the folder cannot be opened now. */
   files: Found[] | null;
 };
@@ -658,6 +660,9 @@ export const api = {
   addService: (title: string, url: string, folder: string | null) => invoke<string>("add_service", { title, url, folder }),
   /** Folders outside of the project that the AI may read. */
   references: (folder: string) => invoke<Reference[]>("references", { folder }),
+  /** Lets the AI read files and folders outside of the project. Returns what went wrong with single ones. */
+  refer: (folder: string, from: string[]) => invoke<string[]>("refer", { folder, from }),
+  deleteReferences: (folder: string, name: string | null) => invoke<void>("delete_references", { folder, name }),
   dropReference: (key: string, folder: string) => invoke<void>("drop_reference", { key, folder }),
   addLibrary: (from: string, folder: string | null) => invoke<string>("add_library", { from, folder }),
   switchExtension: (key: string, folder: string | null, on: boolean) => invoke<void>("switch_extension", { key, folder, on }),
