@@ -107,6 +107,9 @@ fn has(text: &str, word: &str) -> bool {
     text.match_indices(word).any(|(at, _)| whole(at))
 }
 
+/// Words of somebody else, often with a question about them.
+static QUOTED: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"[^\"\n]*\"|“[^”\n]*”").unwrap());
+
 /// What a requirement says, without its id and in small letters.
 fn plain(id: &str, text: &str) -> String {
     text.replacen(id, "", 1).to_lowercase()
@@ -115,6 +118,7 @@ fn plain(id: &str, text: &str) -> String {
 /// `row` holds only what stands in one row of a table.
 fn remarks(id: &str, text: &str, row: bool) -> Vec<Remark> {
     let text = plain(id, text);
+    let said = QUOTED.replace_all(&text, "\"\"");
     let kind = kind(id);
     let mut found = Vec::new();
     let mut add = |fault, words: &str| {
@@ -124,27 +128,27 @@ fn remarks(id: &str, text: &str, row: bool) -> Vec<Remark> {
         });
     };
     let number = text.contains(|char: char| char.is_ascii_digit());
-    for word in VAGUE.iter().filter(|word| has(&text, word)) {
+    for word in VAGUE.iter().filter(|word| has(&said, word)) {
         add(Fault::Vague, word);
     }
     let covered = |word: &str| {
         VAGUE
             .iter()
-            .any(|vague| vague.contains(word) && has(&text, vague))
+            .any(|vague| vague.contains(word) && has(&said, vague))
     };
     for word in SPEEDS
         .iter()
-        .filter(|word| has(&text, word) && !covered(word))
+        .filter(|word| has(&said, word) && !covered(word))
     {
         if !number {
             add(Fault::Vague, word);
         }
     }
-    for word in ESCAPES.iter().filter(|word| has(&text, word)) {
+    for word in ESCAPES.iter().filter(|word| has(&said, word)) {
         add(Fault::Escape, word);
     }
     let words = |text: &str| text.split_whitespace().count();
-    if let Some(either) = EITHER.find(&text) {
+    if let Some(either) = EITHER.find(&said) {
         add(Fault::Several, either.as_str());
     } else if row {
         let duties = SENTENCE.split(&text).filter(|one| DUTY.is_match(one));
@@ -152,7 +156,7 @@ fn remarks(id: &str, text: &str, row: bool) -> Vec<Remark> {
             add(Fault::Several, "");
         }
     }
-    if QUALITIES.contains(&kind) && !number && MEASURED.iter().any(|word| has(&text, word)) {
+    if QUALITIES.contains(&kind) && !number && MEASURED.iter().any(|word| has(&said, word)) {
         add(Fault::Unmeasured, "");
     }
     if words(&text.replace('|', " ")) < SHORTEST {
@@ -302,6 +306,9 @@ mod tests {
         let several =
             "FR06 | Hệ thống phải lưu lịch. Hệ thống phải gửi email. Hệ thống phải khóa giờ đó.";
         assert_eq!(faults("FR06", several, true), [Fault::Several]);
+        // Somebody asks what the customer has meant.
+        let asked = "FR07 | Hệ thống phải cho thủ thư ghi mượn sách | Nguồn ghi \"nhanh chóng\": tối đa bao lâu?";
+        assert_eq!(faults("FR07", asked, true), []);
         // A section may well have several sentences.
         assert_eq!(faults("FR06", several, false), []);
         let story = "US01 Đặt lịch\nLà bệnh nhân, tôi muốn đặt lịch để không phải chờ";

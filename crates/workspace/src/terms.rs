@@ -23,7 +23,9 @@ pub struct Term {
     /// Nghĩa trong dự án này, một câu ngắn.
     #[serde(default)]
     pub meaning: String,
-    /// Các từ khác cùng nghĩa mà tài liệu không được dùng, ví dụ `cuộc hẹn`, `booking`.
+    /// Các từ khác cùng nghĩa mà tài liệu không được dùng, ví dụ `cuộc hẹn`, `booking`. Fuku thay chúng bằng từ phải
+    /// dùng ở mọi chỗ, nên chỉ ghi từ trọn nghĩa mà thay vào chỗ nào câu cũng đúng. Không ghi cụm dở dang như `cuộc hẹn
+    /// của`, cũng không ghi từ còn có nghĩa khác.
     #[serde(default)]
     pub avoid: Vec<String>,
 }
