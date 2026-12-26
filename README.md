@@ -43,7 +43,7 @@ The AI is the one they already have. Fuku drives command line programs such as C
 You can check where the file comes from:
 
 ```bash
-gh attestation verify Fuku_0.1.2_x64-setup.exe --repo PhucHuwu/Fuku
+gh attestation verify Fuku_0.1.3_x64-setup.exe --repo PhucHuwu/Fuku
 ```
 
 ## Build from source
