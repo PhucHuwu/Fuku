@@ -227,7 +227,7 @@ impl Service {
         }
         if let Some((end, _)) = answer.text.char_indices().nth(LONGEST) {
             answer.text.truncate(end);
-            answer.text += "\n(Còn nữa. Hãy hỏi hẹp hơn để xem phần còn lại.)";
+            answer.text += "\n(There is more. Ask for less at a time to see the rest.)";
         }
         if result.is_error == Some(true) {
             return Err(answer.text);

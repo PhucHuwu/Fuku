@@ -1,20 +1,21 @@
 ---
 name: code-to-spec
 title: Mô tả chức năng từ mã nguồn
-description: Đọc mã nguồn có sẵn và mô tả lại chức năng, màn hình, quy tắc bằng ngôn ngữ nghiệp vụ.
+description: Read existing source code and describe its functions, screens and rules in business language. Use it when software exists but its documentation does not.
+summary: Đọc mã nguồn có sẵn và mô tả lại chức năng, màn hình, quy tắc bằng ngôn ngữ nghiệp vụ.
 role: ba
 example: Đọc mã nguồn và mô tả chức năng 
 output: Mô tả chức năng.docx
 ---
 
-# Mô tả chức năng từ mã nguồn
+# Describe functions from source code
 
-Kết quả: `Mô tả chức năng ….docx`, viết cho người không biết lập trình.
+Result: `Mô tả chức năng ….docx`, written for people who cannot program.
 
-## Cách làm
-1. `list_files` để biết cấu trúc, đọc README và file khai báo đường dẫn, menu, API.
-2. Đi theo từng chức năng: màn hình → xử lý → dữ liệu. Tìm điều kiện kiểm tra, thông báo lỗi, phân quyền, hằng số.
-3. Với mỗi chức năng: ai dùng, mở từ đâu, các trường nhập và ràng buộc, các bước, quy tắc, thông báo, dữ liệu thay đổi.
-4. Lập danh sách chỗ đáng ngờ: chức năng dở dang, quy tắc mâu thuẫn, giá trị viết cứng.
+## Steps
+1. Use `list_files` to learn the structure. Read the README and the files that declare routes, menus and APIs.
+2. Follow each function from the screen to the processing to the data. Look for validations, error messages, permissions and constants.
+3. For each function: who uses it, where it is opened, input fields and their constraints, steps, rules, messages, data that change.
+4. List what looks doubtful: unfinished functions, contradicting rules, hard-coded values.
 
-Đây là mô tả **hệ thống đang làm gì**, không phải nên làm gì. Mỗi quy tắc dẫn tới dòng mã nguồn. Dịch tên biến sang từ nghiệp vụ, chỉ giữ tên gốc trong ngoặc khi cần đối chiếu. Không chép mã nguồn vào tài liệu.
+Describe **what the system does**, not what it should do. Every rule cites its line of source code. Turn names of variables into business words, and keep the original in brackets only where it helps to compare. Do not copy source code into the document.

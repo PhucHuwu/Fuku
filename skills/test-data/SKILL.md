@@ -1,29 +1,30 @@
 ---
 name: test-data
 title: Sinh dữ liệu test
-description: Sinh dữ liệu test từ yêu cầu hoặc mã nguồn: boundary value của từng trường, decision table, tổ hợp điều kiện pairwise.
+description: Generate test data from requirements or source code: boundary values of each field, decision tables, pairwise combinations of conditions. Use it when the user asks for test data or combinations rather than complete test cases.
+summary: Sinh dữ liệu test từ yêu cầu hoặc mã nguồn: boundary value của từng trường, decision table, tổ hợp điều kiện pairwise.
 role: tester
 example: Sinh dữ liệu test cho 
 output: Dữ liệu test.xlsx
 ---
 
-# Sinh dữ liệu test
+# Generate test data
 
-Kết quả: `Dữ liệu test.xlsx`. Các giá trị và tổ hợp do công cụ tính, không tự liệt kê.
+Result: `Dữ liệu test.xlsx`. The tools compute values and combinations. Do not list them yourself.
 
-## Trình tự
-1. Đọc yêu cầu và mã nguồn liên quan. Ghi lại từng trường nhập với kiểu, giới hạn, có bắt buộc không, và từng quy tắc phụ thuộc nhiều điều kiện.
-2. Các nguồn nói khác nhau về một giới hạn, hoặc thiếu giới hạn mà không đoán được: hỏi bằng `ask_user`. Đừng tự đặt con số.
-3. Viết sheet `Trường nhập` bằng `write_document`: Trường | Kiểu | Nhỏ nhất | Lớn nhất | Bắt buộc | Nguồn. Giới hạn nào không có nguồn thì ghi "(Giả định, cần xác nhận)".
-4. Gọi `boundary_values` một lần cho mọi trường, document là `Dữ liệu test.xlsx`, sheet là `Boundary value`.
-5. Mỗi quy tắc nhiều điều kiện là một lần gọi `combine_conditions`, ghi vào một sheet riêng mang tên quy tắc:
-   - Kết quả phụ thuộc vào mọi điều kiện, ít tổ hợp: cover = all.
-   - Nhiều điều kiện gần như độc lập, như trình duyệt, vai trò, loại thanh toán: cover = pairs.
-   - Tổ hợp không thể xảy ra thì khai báo trong impossible. Tổ hợp bị cấm nhưng người dùng vẫn làm được thì giữ lại, vì đó là test cần có.
-6. Với decision table, thêm cột `Kết quả mong đợi` theo yêu cầu bằng `edit_document`. Yêu cầu không nói rõ thì ghi "(Giả định, cần xác nhận)".
-7. Báo ngắn: có bao nhiêu trường, bao nhiêu dòng, giới hạn nào còn thiếu.
+## Steps
+1. Read the requirements and the source code that matter. Note each input field with its type, limits and whether it is required, and each rule that depends on several conditions.
+2. If sources disagree about a limit, or a limit is missing and cannot be inferred, ask with `ask_user`. Do not make up a number.
+3. Write the sheet `Trường nhập` with `write_document`: Trường | Kiểu | Nhỏ nhất | Lớn nhất | Bắt buộc | Nguồn. Mark limits without a source "(Giả định, cần xác nhận)".
+4. Call `boundary_values` once for all fields, with the document `Dữ liệu test.xlsx` and the sheet `Boundary value`.
+5. Call `combine_conditions` once for each rule with several conditions, into a sheet of its own that has the name of the rule:
+   - The result depends on all conditions and there are few combinations: cover = all.
+   - Many conditions that are nearly independent, such as browser, role, kind of payment: cover = pairs.
+   - Declare combinations that cannot happen in `impossible`. Keep combinations that are forbidden but that users can still try, because those tests are needed.
+6. Add the column `Kết quả mong đợi` to decision tables with `edit_document`, according to the requirements. If they do not say it, mark it "(Giả định, cần xác nhận)".
+7. Report briefly: how many fields, how many rows, which limits are missing.
 
-## Quy tắc
-- Điều kiện là số thì dùng giá trị cụ thể quanh giới hạn, ví dụ Số sách đang mượn: 0, 2, 3, không ghi "nhiều".
-- Dữ liệu là giả. Không dùng tên, số điện thoại, CCCD của người thật có trong tài liệu.
-- Người dùng cần test case đầy đủ thì dùng skill Viết test case.
+## Rules
+- For conditions that are numbers, use concrete values around the limit, for example Số sách đang mượn: 0, 2, 3, never "nhiều".
+- Data are made up. Do not use names, phone numbers or ID numbers of real people from the documents.
+- If the user needs complete test cases, use the skill `test-cases`.

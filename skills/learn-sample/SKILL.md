@@ -1,29 +1,30 @@
 ---
 name: learn-sample
 title: Học mẫu tài liệu
-description: Học cấu trúc và cách viết từ tài liệu mẫu của người dùng rồi lưu thành skill riêng để dùng lại.
+description: Learn the structure and style of the user's sample document and save them as a skill to use again. Use it when the user gives a sample or template and wants future documents to look like it.
+summary: Học cấu trúc và cách viết từ tài liệu mẫu của người dùng rồi lưu thành skill riêng để dùng lại.
 role: common
 example: Học mẫu từ file 
 ---
 
-# Học mẫu tài liệu
+# Learn from a sample document
 
-Kết quả: một skill mới, lưu bằng `save_skill`.
+Result: a new skill, saved with `save_skill`.
 
-1. Đọc hết tài liệu mẫu, có nhiều mẫu cùng loại thì đọc cả và tìm phần giống nhau.
-2. Tách **khung cố định** khỏi **nội dung của dự án cũ**. Ghi lại:
-   - Các mục theo đúng thứ tự và đúng tên; mục nào luôn có, mục nào tùy chọn.
-   - Từng bảng: tên cột đúng từng chữ, thứ tự, giá trị được dùng trong cột phân loại.
-   - Dòng chia nhóm trong bảng tính: có mấy cấp, tên từng cấp, và mỗi nhóm nhỏ nhất thường gồm những dòng gì. Với kịch bản kiểm thử, ghi lại bộ kiểm tra lặp lại cho từng loại thành phần như textbox, combobox, button.
-   - Cách đánh mã, cách viết câu, mức chi tiết, câu chữ lặp lại ở mọi mẫu.
-3. Tóm tắt cho người dùng và hỏi điểm chưa chắc.
-4. Người dùng đồng ý thì lưu. Hướng dẫn trong skill viết cho người chưa từng thấy mẫu: trình tự, cấu trúc, cột, quy tắc, và một ví dụ ngắn với dữ liệu bịa. Ghi `output` là tên file mà skill làm ra, ví dụ `SRS.docx`, để người dùng chọn được skill này trong hộp "Tạo tài liệu".
+1. Read the whole sample. If there are several of the same kind, read all of them and find what they have in common.
+2. Separate the **fixed frame** from the **content of the old project**. Note:
+   - Sections in their exact order and with their exact names; which are always there and which are optional.
+   - Each table: exact column names, their order, the values used in columns that classify.
+   - Rows that divide a spreadsheet into groups: how many levels, the names of each level, and which rows the smallest groups usually have. For test scripts, note the set of checks that comes back for each kind of element such as textbox, combobox, button.
+   - How IDs are formed, how sentences are written, the level of detail, phrases that every sample repeats.
+3. Summarise it for the user and ask about what is uncertain.
+4. Save it when the user agrees. Write the instructions of the skill in English, for an AI that has never seen the sample: steps, structure, columns, rules, and a short example with made-up data. Names of sections and columns and fixed phrases stay exactly as in the sample, in their language. Set `output` to the name of the file that the skill makes, for example `SRS.docx`, so that the user can choose the skill in the dialog for a new document.
 
-Khi mẫu có các kiểu bảng sau, ghi vào skill cả cách viết chúng trong Fuku, kèm ví dụ:
-- Dòng chia nhóm: một dòng chỉ có một ô, bắt đầu bằng `#`, như `| ## Textbox Email |`. Thêm một dấu `#` là sâu thêm một cấp.
-- Bảng có dòng tên nằm trên dòng cột: tên ở ô đầu của dòng đầu, các ô khác để trống, dòng ngay dưới là tên cột in đậm.
-- Bảng các bước, mỗi bước có nhiều đoạn, gạch đầu dòng hoặc khối code: viết bảng hai cột chỉ có dòng tên cột, một dòng trống, rồi danh sách đánh số. Mỗi mục của danh sách thành một dòng của bảng.
+If the sample has one of these kinds of tables, also put into the skill how to write it in Fuku, with an example:
+- Rows that divide into groups: a row with a single cell that starts with `#`, such as `| ## Textbox Email |`. One more `#` is one level deeper.
+- A table with a row for its name above the column names: the name in the first cell of the first row, the other cells empty, and the column names in bold in the row right below.
+- A table of steps where a step has several paragraphs, bullets or code blocks: write a table of two columns with only the row of column names, one empty line, then a numbered list. Each item of the list becomes a row of the table.
 
-Skill giữ cấu trúc và cách viết. Mẫu là file Word và người dùng muốn file xuất ra giống mẫu cả bìa, header, kiểu chữ và kiểu bảng thì chỉ họ mở tài liệu, bấm mũi tên cạnh nút Xuất, chọn "Bìa và mẫu Word" rồi thêm chính file đó.
+A skill keeps structure and style. If the sample is a Word file and the user wants exported files to look the same, with its cover, headers, fonts and table styles, tell them to open the document, click the arrow next to the export button, choose "Bìa và mẫu Word" ("Cover and Word template" in English) and add that file.
 
-Không đưa tên khách hàng, tên người, số liệu hoặc nội dung thật của mẫu vào skill.
+Never put names of customers or people, figures or real content of the sample into the skill.

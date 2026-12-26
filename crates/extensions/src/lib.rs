@@ -335,7 +335,7 @@ impl Extensions {
             let source = offer.and_then(|offer| offer.source());
             let mut item = item(key("skill", &skill.id), Kind::Skill);
             item.title.clone_from(&skill.title);
-            item.description.clone_from(&skill.description);
+            item.description.clone_from(&skill.summary);
             item.page.clone_from(&skill.source);
             if !skill.own {
                 item.origin = Origin::BuiltIn;
@@ -357,7 +357,7 @@ impl Extensions {
             items.push(Item {
                 origin: source.map_or(Origin::Fuku, |_| Origin::Community),
                 title: offer.title.clone(),
-                description: offer.description.clone(),
+                description: offer.summary.clone(),
                 category: offer.category.clone(),
                 author: source.map_or("Fuku", |source| &source.author).into(),
                 licence: source.map_or("", |source| &source.licence).into(),

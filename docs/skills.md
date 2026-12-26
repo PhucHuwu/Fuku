@@ -13,13 +13,16 @@ A skill teaches the AI how to write one kind of document: what to read, what to 
 ---
 name: meeting-minutes
 title: Viết biên bản họp
-description: Biến ghi chú hoặc bản ghi lời họp thành biên bản có quyết định và việc cần làm.
+description: Turn notes or a transcript of a meeting into minutes with decisions and action items. Use it when the user has raw notes, a recording transcript or a chat from a meeting.
+summary: Biến ghi chú hoặc bản ghi lời họp thành biên bản có quyết định và việc cần làm.
 role: common
 example: Viết biên bản họp từ 
 output: Biên bản họp.docx
 ---
 
-# Viết biên bản họp
+# Write meeting minutes
+
+Result: `Biên bản họp ….docx`, about 1–2 pages.
 
 …instructions…
 ```
@@ -27,15 +30,22 @@ output: Biên bản họp.docx
 | Field | Meaning |
 |---|---|
 | `name` | Same as the folder. Lowercase English letters and hyphens |
-| `title` | What the user sees |
-| `description` | **When** to use the skill. The AI chooses by this text, so name the words that users say |
+| `title` | The name that the user sees |
+| `description` | For the AI, in English: what the skill does and **when** to use it. The AI chooses by this text |
+| `summary` | For the user: what the skill does. Without it, the app shows the `description` |
 | `role` | `ba`, `tester` or `common` |
 | `example` | How a message that uses the skill begins |
 | `output` | Names of the files it makes, the usual one first, with commas between them. They end with `.docx`, `.xlsx`, `.pptx` or `.pdf`. Leave it out if the skill makes no document of its own |
 
-Skills that come with Fuku are written in Vietnamese, because their readers and their documents are Vietnamese. Terms that professionals use in English stay in English: *acceptance criteria*, *boundary value*, *stakeholder*. Skills of your own can be in any language.
+Each text has one reader:
 
-The interface is also in English. For a skill that comes with Fuku, add its `title`, `description` and `example` to `apps/desktop/src/core.en.ts`. A test finds the ones that are missing.
+- **The AI** reads the `description` and the instructions. In skills that come with Fuku they are in English, because models follow it most exactly.
+- **The user** reads the `title`, `summary` and `example`. They are in Vietnamese and shown in the language of the interface. Terms that professionals use in English stay in English: *acceptance criteria*, *boundary value*, *stakeholder*.
+- **The document** is in Vietnamese. In the instructions, give names of files, sections and columns, fixed phrases such as "(Giả định, cần xác nhận)" and examples in Vietnamese, exactly as they should appear.
+
+Skills of your own can be in any language.
+
+For a skill that comes with Fuku, add its `title`, `summary` and `example` in English to `apps/desktop/src/core.en.ts`. A test finds the ones that are missing.
 
 ## What makes a good skill
 

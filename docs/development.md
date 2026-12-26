@@ -98,6 +98,7 @@ The user interface is written in Vietnamese and translated into English. Vietnam
 - If the same Vietnamese word needs two English ones, say which is meant after a `§`: `t("Tròn§corner")`. Nobody sees that part.
 - Words of the syntax of diagrams and tables, and everything that goes into a document, stay Vietnamese.
 - Something without an English entry is shown in Vietnamese, so a missing one is no reason for the app to fail. The end-to-end test looks for Vietnamese words on the pages of the English interface.
+- Texts for the AI are in English: its instructions (`role.md`, `latex-guide.md` and `agent.rs` in `crates/workspace/src`), tools, and skills. They are not translated.
 - The AI hears which language the user has chosen (`preferences.rs`) and answers in it.
 
 ## Trying things from the terminal

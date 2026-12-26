@@ -14,17 +14,17 @@ pub fn feedback(result: &CheckResult) -> Result<String, String> {
         result.issues.iter().partition(|issue| issue.is_error());
     let mut out = String::new();
     if result.success.is_none() {
-        out.push_str("Chưa đạt.\n");
-        list(&mut out, "Lỗi phải sửa", &errors);
-        list(&mut out, "Cảnh báo", &warnings);
+        out.push_str("Not passed.\n");
+        list(&mut out, "Errors to correct", &errors);
+        list(&mut out, "Warnings", &warnings);
         counts(&mut out, result);
         return Err(out);
     }
-    out.push_str("Đã đạt: điền lại nội dung cũ thì giống bản gốc.\n");
+    out.push_str("Passed: with the old content filled in, it is the same as the original.\n");
     counts(&mut out, result);
     list(
         &mut out,
-        "Cảnh báo, chỉ sửa nếu đúng là nhãn sai",
+        "Warnings, to correct only if a label is really wrong",
         &warnings,
     );
     let mut seen = HashSet::new();
@@ -33,7 +33,7 @@ pub fn feedback(result: &CheckResult) -> Result<String, String> {
         .iter()
         .filter(|kept| seen.insert(&kept.text))
         .collect();
-    out.push_str("Chữ sẽ giữ nguyên trong mọi tài liệu mới:\n");
+    out.push_str("Text that stays as it is in every new document:\n");
     for kept in kept.iter().take(MOST_KEPT) {
         let text = kept.text.replace('\n', crate::outline::LINE_BREAK);
         let start: String = text.chars().take(LONGEST_KEPT).collect();
@@ -41,9 +41,9 @@ pub fn feedback(result: &CheckResult) -> Result<String, String> {
         let _ = writeln!(out, "- {}: {start}{more}", kept.id);
     }
     if kept.len() > MOST_KEPT {
-        let _ = writeln!(out, "- và {} chỗ khác", kept.len() - MOST_KEPT);
+        let _ = writeln!(out, "- and {} more", kept.len() - MOST_KEPT);
     }
-    out.push_str("Nếu trong đó còn nội dung riêng của dự án cũ, hãy sửa nhãn và lưu lại. Nếu không, hãy kết thúc.");
+    out.push_str("If content of the old project is still in it, correct the labels and save again. Otherwise stop.");
     Ok(out)
 }
 
@@ -56,7 +56,7 @@ fn list(out: &mut String, title: &str, issues: &[&Issue]) {
         let _ = writeln!(out, "- {}", issue.message);
     }
     if issues.len() > MOST_ISSUES {
-        let _ = writeln!(out, "- và {} mục khác", issues.len() - MOST_ISSUES);
+        let _ = writeln!(out, "- and {} more", issues.len() - MOST_ISSUES);
     }
 }
 
@@ -66,7 +66,7 @@ fn counts(out: &mut String, result: &CheckResult) {
     }
     let counts = result.counts.iter();
     let counts: Vec<String> = counts
-        .map(|(name, count)| format!("{name} {count} lần"))
+        .map(|(name, count)| format!("{name} {count} times"))
         .collect();
-    let _ = writeln!(out, "Số lần lặp tìm thấy: {}.", counts.join(", "));
+    let _ = writeln!(out, "Repetitions found: {}.", counts.join(", "));
 }

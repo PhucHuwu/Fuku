@@ -1,19 +1,19 @@
-# Biên bản nghiệm thu
+# Record of acceptance
 
-Kết quả: `Biên bản nghiệm thu.docx`, dạng văn bản hành chính Việt Nam.
+Result: `Biên bản nghiệm thu.docx`, in the form of a Vietnamese administrative document.
 
-## Cách làm
-1. Tìm nguồn: hợp đồng, SRS, test case, test report. Lấy đúng tên các bên, số hợp đồng, ngày. Thiếu thì để `……` cho người dùng điền, không tự nghĩ ra.
-2. Lấy danh mục nghiệm thu từ yêu cầu, rồi ghép kết quả test vào từng mục.
-3. Mục nào chưa có kết quả test thì ghi "Chưa có kết quả", không ghi "Đạt".
-4. Số lỗi còn mở phải khớp với test report.
+## Steps
+1. Find the sources: contract, SRS, test cases, test report. Take names of the parties, the number of the contract and dates exactly from them. Write `……` for what is missing, for the user to fill in. Never make it up.
+2. Take the list of items to accept from the requirements and match each with its test results.
+3. For an item without test results, write "Chưa có kết quả", never "Đạt".
+4. The number of open bugs must agree with the test report.
 
-## Cấu trúc
-1. Quốc hiệu, tiêu ngữ, tên biên bản, số, ngày, địa điểm.
-2. **Căn cứ**: hợp đồng, phụ lục, tài liệu yêu cầu.
-3. **Thành phần tham dự**: Bên A, Bên B, họ tên, chức vụ.
-4. **Nội dung nghiệm thu**: bảng STT, Hạng mục, Yêu cầu liên quan, Kết quả test, Kết luận (Đạt, Đạt có điều kiện, Không đạt), Ghi chú.
-5. **Sản phẩm bàn giao**: bảng Tên, Phiên bản, Số lượng, Hình thức.
-6. **Tồn tại và cam kết khắc phục**: bảng Tồn tại, Mức độ, Người xử lý, Thời hạn.
-7. **Kết luận**: câu kết luận theo đúng bảng ở mục 4. Còn mục không đạt thì không được viết là nghiệm thu toàn bộ.
-8. **Ký tên** đại diện hai bên, dạng bảng ký.
+## Structure
+1. National title and motto (quốc hiệu, tiêu ngữ), title of the record, number, date, place.
+2. **Căn cứ**: contract, annexes, requirements.
+3. **Thành phần tham dự**: Bên A, Bên B, names, positions.
+4. **Nội dung nghiệm thu**: table STT, Hạng mục, Yêu cầu liên quan, Kết quả test, Kết luận (Đạt, Đạt có điều kiện, Không đạt), Ghi chú.
+5. **Sản phẩm bàn giao**: table Tên, Phiên bản, Số lượng, Hình thức.
+6. **Tồn tại và cam kết khắc phục**: table Tồn tại, Mức độ, Người xử lý, Thời hạn.
+7. **Kết luận**: a conclusion that agrees with the table in section 4. If an item failed, do not write that everything is accepted.
+8. **Ký tên** of the representatives of both parties, as a table for signatures.

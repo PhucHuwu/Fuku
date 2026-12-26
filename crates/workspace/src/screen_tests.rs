@@ -26,21 +26,21 @@ const HEAD: [&str; 9] = [
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct Screen {
-    /// Tên màn hình như trong yêu cầu
+    /// Name of the screen as in the requirements
     pub screen: String,
-    /// Phần đầu của mã test, ví dụ TC_DANGNHAP. Fuku tự đánh số nối tiếp các mã đã có trong file
+    /// Start of the test IDs, for example TC_DANGNHAP. Fuku adds numbers that continue those in the file
     pub code: String,
-    /// Mã yêu cầu mà màn hình này thuộc về, ví dụ UC01. Để trống nếu không có
+    /// ID of the requirement that this screen belongs to, for example UC01. Empty if there is none
     #[serde(default)]
     pub requirement: String,
-    /// Tiền điều kiện chung, ví dụ Đã đăng nhập bằng quyền quản trị
+    /// Precondition of all tests, for example Đã đăng nhập bằng quyền quản trị
     #[serde(default)]
     pub before: String,
-    /// Tên nút chính để gửi hoặc lưu dữ liệu, ví dụ Đăng nhập
+    /// Name of the main button that sends or saves the data, for example Đăng nhập
     pub submit: String,
-    /// Mọi thành phần trên màn hình, đúng thứ tự khi nhấn Tab
+    /// All elements of the screen, in the order of the Tab key
     pub controls: Vec<Control>,
-    /// Có thêm test an toàn thông tin cho các ô nhập chữ (chèn script, chèn câu lệnh SQL) không
+    /// Whether to add security tests for text fields (script injection, SQL injection)
     #[serde(default)]
     pub security: bool,
 }
@@ -48,55 +48,55 @@ pub struct Screen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Sort {
-    /// Ô nhập chữ; min, max là số ký tự
+    /// A text field; min and max are numbers of characters
     Text,
-    /// Ô mật khẩu; min, max là số ký tự
+    /// A password field; min and max are numbers of characters
     Password,
     Email,
-    /// Chuỗi chỉ gồm chữ số như số điện thoại, CCCD, OTP; min, max là số chữ số
+    /// Only digits, such as a phone number, an ID card number or an OTP; min and max are numbers of digits
     Digits,
     Number,
-    /// min, max dạng dd/mm/yyyy
+    /// min and max as dd/mm/yyyy
     Date,
-    /// Danh sách chọn, options là các lựa chọn
+    /// A dropdown; options are its entries
     Select,
     Radio,
     Checkbox,
     Button,
     Link,
-    /// Tải file lên; options là các đuôi file được nhận, max là số MB
+    /// A file upload; options are the accepted extensions, max is the size in MB
     Upload,
-    /// Chữ, logo hoặc hình chỉ để xem
+    /// Text, a logo or a picture that is only shown
     Label,
-    /// Bảng dữ liệu, options là tên các cột
+    /// A table of data; options are the names of its columns
     Table,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct Control {
-    /// Tên như trên màn hình
+    /// Name as on the screen
     pub name: String,
     pub kind: Sort,
     #[serde(default)]
     pub required: bool,
-    /// Giá trị mặc định. Để trống nếu yêu cầu không nói
+    /// Default value. Empty if the requirements do not say it
     #[serde(default)]
     pub default: String,
-    /// Giới hạn dưới. Để trống nếu yêu cầu không nói
+    /// Lower limit. Empty if the requirements do not say it
     #[serde(default)]
     pub min: String,
-    /// Giới hạn trên. Để trống nếu yêu cầu không nói
+    /// Upper limit. Empty if the requirements do not say it
     #[serde(default)]
     pub max: String,
     #[serde(default)]
     pub options: Vec<String>,
-    /// Giá trị không được trùng với dữ liệu đã có
+    /// The value must not exist in the data yet
     #[serde(default)]
     pub unique: bool,
-    /// Việc xảy ra khi bấm nút, mở link hoặc chọn. Để trống nếu yêu cầu không nói
+    /// What happens on a click or choice, in the language of the document. Empty if the requirements do not say it
     #[serde(default)]
     pub effect: String,
-    /// Nguyên văn thông báo khi giá trị sai. Để trống nếu yêu cầu không nói
+    /// The exact message for a wrong value. Empty if the requirements do not say it
     #[serde(default)]
     pub message: String,
 }
@@ -233,16 +233,16 @@ const SAFETY: (&str, &str) = ("Cao", "Bảo mật");
 pub fn tests(screen: &Screen, known: &str) -> Result<Table> {
     let code = screen.code.trim();
     if code.is_empty() || code.contains(|char: char| char.is_whitespace() || char == '|') {
-        return Err("Phần đầu của mã test phải có, và không có dấu cách.".into());
+        return Err("Give the start of the test IDs, without spaces.".into());
     }
     if screen.screen.trim().is_empty() || screen.submit.trim().is_empty() {
-        return Err("Hãy cho biết tên màn hình và tên nút chính.".into());
+        return Err("Give the name of the screen and of its main button.".into());
     }
     if screen.controls.is_empty() || screen.controls.len() > MOST_CONTROLS {
-        return Err(format!("Mỗi màn hình từ 1 đến {MOST_CONTROLS} thành phần."));
+        return Err(format!("Give 1 to {MOST_CONTROLS} elements for a screen."));
     }
     if screen.controls.iter().any(|one| one.name.trim().is_empty()) {
-        return Err("Có thành phần chưa có tên.".into());
+        return Err("One of the elements has no name.".into());
     }
     let mut out = Writer {
         screen,
@@ -626,7 +626,7 @@ fn notes(screen: &Screen) -> Vec<String> {
     let blank = |text: &str| text.trim().is_empty();
     let gaps = [
         (
-            "giới hạn trên",
+            "upper limit",
             list(&|one| {
                 (one.typed() || one.kind == Sort::Upload)
                     && one.kind != Sort::Date
@@ -634,7 +634,7 @@ fn notes(screen: &Screen) -> Vec<String> {
             }),
         ),
         (
-            "danh sách lựa chọn, loại file hoặc các cột",
+            "options, accepted files or columns",
             list(&|one| {
                 matches!(
                     one.kind,
@@ -643,11 +643,11 @@ fn notes(screen: &Screen) -> Vec<String> {
             }),
         ),
         (
-            "việc xảy ra khi bấm",
+            "effect of a click",
             list(&|one| matches!(one.kind, Sort::Button | Sort::Link) && blank(&one.effect)),
         ),
         (
-            "thông báo khi nhập sai",
+            "message for a wrong value",
             list(&|one| {
                 (one.required || one.unique || !blank(&one.max) || !blank(&one.min))
                     && blank(&one.message)
@@ -656,10 +656,10 @@ fn notes(screen: &Screen) -> Vec<String> {
     ];
     let mut notes: Vec<String> = gaps
         .into_iter()
-        .filter_map(|(what, names)| Some(format!("Chưa biết {what} của: {}. Hãy tìm trong nguồn hoặc hỏi người dùng, rồi sửa các test liên quan.", names?)))
+        .filter_map(|(what, names)| Some(format!("Not known, {what} of: {}. Look for it in the sources or ask the user, then correct the tests concerned.", names?)))
         .collect();
-    notes.push("Yêu cầu có thể nói khác các quy ước sau, hãy đối chiếu: Enter tương đương nút chính, dấu cách ở hai đầu bị bỏ, con trỏ nằm ở ô nhập đầu tiên.".into());
-    notes.push("Đây mới là các test của từng thành phần. Hãy viết tiếp nhóm “# Chức năng” cho luồng nghiệp vụ, quyền và dữ liệu.".into());
+    notes.push("The requirements may differ from these conventions, so compare: Enter works like the main button, spaces at both ends are removed, the cursor is in the first field.".into());
+    notes.push("These are only the tests of single elements. Go on with the group “# Chức năng” for business flows, permissions and data.".into());
     notes
 }
 
@@ -743,8 +743,8 @@ mod tests {
             table.starts_with("| Mã | Tiêu đề | Tiền điều kiện |"),
             "{table}"
         );
-        assert!(notes.contains("giới hạn trên của: Mật khẩu."), "{notes}");
-        assert!(notes.contains("việc xảy ra khi bấm của: Đăng nhập."));
+        assert!(notes.contains("upper limit of: Mật khẩu."), "{notes}");
+        assert!(notes.contains("effect of a click of: Đăng nhập."));
         let lines = from_markdown(&made.table, &files);
         assert!(!lines.iter().any(Line::lacks_something));
     }
@@ -756,8 +756,8 @@ mod tests {
             change(&mut screen);
             tests(&screen, "").unwrap_err()
         };
-        assert!(with(|screen| screen.code = "TC 1".into()).contains("dấu cách"));
-        assert!(with(|screen| screen.controls.clear()).contains("thành phần"));
+        assert!(with(|screen| screen.code = "TC 1".into()).contains("spaces"));
+        assert!(with(|screen| screen.controls.clear()).contains("elements"));
         let problem = with(|screen| screen.controls[0].max = "hai mươi".into());
         assert!(problem.starts_with("Textbox Tên tài khoản: "), "{problem}");
     }

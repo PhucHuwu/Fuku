@@ -1,34 +1,35 @@
 ---
 name: process-description
 title: Mô tả quy trình
-description: Mô tả quy trình nghiệp vụ hiện tại hoặc mong muốn: flowchart, vai trò, từng bước, điểm quyết định, ngoại lệ. Dùng cả khi chỉ cần vẽ flowchart.
+description: Describe a business process as it is or as it should be: flowchart, roles, steps, decision points, exceptions. Also use it when only a flowchart is needed.
+summary: Mô tả quy trình nghiệp vụ hiện tại hoặc mong muốn: flowchart, vai trò, từng bước, điểm quyết định, ngoại lệ. Dùng cả khi chỉ cần vẽ flowchart.
 role: ba
 example: Mô tả quy trình nghiệp vụ 
 output: Quy trình.docx
 ---
 
-# Mô tả quy trình nghiệp vụ
+# Describe a business process
 
-Kết quả: `Quy trình ….docx`.
+Result: `Quy trình ….docx`.
 
-## Cấu trúc
-- Mục đích, phạm vi, điểm bắt đầu và điểm kết thúc.
-- Bảng vai trò và trách nhiệm.
-- Quy trình hiện tại: flowchart (khối `flowchart`) và chú thích, rồi bảng Bước, Người thực hiện, Việc làm, Đầu vào, Đầu ra, Công cụ, Thời hạn.
-- Điểm quyết định: điều kiện và nhánh đi tiếp, ghi rõ tới bước mấy.
-- Ngoại lệ và cách xử lý.
-- Vấn đề đang gặp, mỗi vấn đề kèm bằng chứng từ nguồn.
-- Quy trình đề xuất nếu người dùng yêu cầu: flowchart riêng, bảng các bước và bảng so sánh trước và sau.
+## Structure
+- Purpose, scope, where it starts and where it ends.
+- Table of roles and responsibilities.
+- The present process: flowchart (block `flowchart`) and caption, then the table Bước, Người thực hiện, Việc làm, Đầu vào, Đầu ra, Công cụ, Thời hạn.
+- Decision points: the condition and where each branch goes, with the number of the step.
+- Exceptions and how they are handled.
+- Problems today, each with evidence from a source.
+- The proposed process if the user asks for it: its own flowchart, table of steps, and a table that compares before and after.
 
-## Flowchart và bảng các bước
-- Mã bước B1, B2… giống nhau ở flowchart, bảng và phần chữ. Tài liệu có nhiều quy trình thì mỗi quy trình một nhóm mã: M1, M2… cho mượn sách, T1, T2… cho trả sách.
-- Mỗi làn là một vai trò trong bảng vai trò, cùng tên. Phần mềm tự làm thì có làn riêng, ví dụ "Hệ thống".
-- Trong flowchart chỉ ghi việc chính, ngắn gọn. Chi tiết, công cụ, thời hạn và nguồn nằm ở bảng.
-- Ngoại lệ hiếm gặp để ở mục Ngoại lệ, không đưa hết vào flowchart.
-- Bước nguồn không nói mà quy trình cần có thì thêm chữ "(giả định)" vào bảng, không cần ghi trong flowchart.
-- Quy trình trên 18 bước thì tách thành nhiều flowchart theo giai đoạn.
-- Viết xong thì chạy `check_document` và sửa hết các điểm về sơ đồ.
+## Flowchart and table of steps
+- The IDs B1, B2… are the same in the flowchart, the table and the text. If a document has several processes, each has its own letter: M1, M2… for lending books, T1, T2… for returning them.
+- Each lane is a role from the table of roles, with the same name. What the software does by itself has its own lane, for example "Hệ thống".
+- The flowchart has only the main actions in few words. Details, tools, deadlines and sources are in the table.
+- Rare exceptions go into the section on exceptions, not all into the flowchart.
+- For a step that no source mentions but that the process needs, add "(giả định)" in the table. The flowchart does not need it.
+- Split a process with more than 18 steps into several flowcharts by phase.
+- When done, run `check_document` and fix every remark about diagrams.
 
-Người dùng chỉ cần flowchart thì viết tài liệu ngắn: flowchart, chú thích và bảng các bước.
+If the user needs only a flowchart, write a short document: flowchart, caption and table of steps.
 
-Mọi nhánh phải có điểm kết thúc. Mọi bước phải có đúng một người chịu trách nhiệm. Bước nào nguồn không nói ai làm thì hỏi.
+Every branch has an end. Every step has exactly one person responsible. If no source says who does a step, ask.

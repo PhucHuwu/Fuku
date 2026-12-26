@@ -15,20 +15,20 @@ const DEEPEST: u8 = 3;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Outline {
-    /// Tên file của tài liệu sẽ viết, ví dụ SRS.docx
+    /// Name of the file to write, for example SRS.docx
     pub document: String,
-    /// Mọi mục, đúng thứ tự trong tài liệu
+    /// All sections, in the order of the document
     pub sections: Vec<Section>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Section {
-    /// Tên mục, không kèm số thứ tự
+    /// Name of the section, without its number
     pub title: String,
-    /// 1 là chương, 2 là mục con của chương đứng trên, 3 là mục con của mục cấp 2. Excel: mỗi sheet một mục cấp 1. PowerPoint: mỗi slide một mục cấp 1
+    /// 1 is a chapter, 2 a section of the chapter above it, 3 a section below level 2. Excel: one section of level 1 for each sheet. PowerPoint: one section of level 1 for each slide
     #[serde(default = "chapter")]
     pub level: u8,
-    /// Mục này viết gì, lấy từ đâu, trong một câu ngắn
+    /// What this section says and where it comes from, in one short sentence
     #[serde(default)]
     pub note: String,
 }

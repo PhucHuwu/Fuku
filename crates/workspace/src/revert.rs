@@ -237,7 +237,12 @@ mod tests {
         let left = project.changes_since(&conversation, second);
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].name, "b.docx");
-        assert!(project.documents.describe().contains("đưa về bản 1"));
+        assert!(
+            project
+                .documents
+                .describe()
+                .contains("went back to version 1")
+        );
 
         project.unrevert(&mut conversation).unwrap();
         assert_eq!(conversation, whole);

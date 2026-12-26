@@ -448,11 +448,11 @@ function Starts({ skills, onPick, onCreate, onPrompt, onPrompts }: StartsProps) 
         {[...own, ...skills.filter((skill) => !skill.own)]
           .filter((skill) => skill.role === role)
           .map((skill) => (
-            <button key={skill.id} title={skill.description} onClick={() => onPick(skill)}>
+            <button key={skill.id} title={skill.summary} onClick={() => onPick(skill)}>
               <SkillIcon id={skill.id} title={skill.title} />
               <span>
                 <strong>{skill.title}</strong>
-                <span className="muted">{skill.description}</span>
+                <span className="muted">{skill.summary}</span>
               </span>
             </button>
           ))}

@@ -8,6 +8,11 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 - English user interface. The AI answers in the language of the interface, and documents stay in Vietnamese unless the user asks for another language
 
+### Changed
+
+- Instructions for the AI (skills, tools, MCP) are in English, so that models follow them more exactly. Names and summaries of skills are still shown in the language of the interface
+- Skills that the AI saves have one text for the AI and one for the user
+
 ## [0.1.3] - 2026-12-26
 
 ### Added

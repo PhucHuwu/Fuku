@@ -1,33 +1,34 @@
 ---
 name: slides
 title: Làm slide trình bày
-description: Làm bài trình chiếu PowerPoint từ tài liệu của dự án, như kickoff, trình duyệt SRS, báo cáo tiến độ, kết quả test, demo. Có cách khai báo slide, phải đọc trước khi viết file .pptx.
+description: Make a PowerPoint presentation from the project's documents, such as a kickoff, SRS approval, status report, test results or demo. It has the syntax of slides, so read it before writing a .pptx file.
+summary: Làm bài trình chiếu PowerPoint từ tài liệu của dự án, như kickoff, trình duyệt SRS, báo cáo tiến độ, kết quả test, demo. Có cách khai báo slide, phải đọc trước khi viết file .pptx.
 role: common
 example: Làm slide trình bày cho khách hàng từ 
 output: Slide trình bày.pptx
 ---
 
-# Làm slide trình bày
+# Make slides
 
-Kết quả: một file `.pptx`, ví dụ `Trình duyệt SRS.pptx`. Bạn viết Markdown, Fuku tự dàn trang, chọn cỡ chữ, vẽ hình; chữ và bảng trong file xuất ra vẫn sửa được bằng PowerPoint. Màu và font do người dùng chọn trong Cài đặt, đừng nói tới trong slide.
+Result: one `.pptx` file, for example `Trình duyệt SRS.pptx`. You write Markdown, and Fuku lays out the slides, chooses text sizes and draws pictures. Text and tables can still be edited in PowerPoint. The user chooses colours and font in the settings, so do not mention them on slides.
 
-## Trước khi viết
-1. Đọc tài liệu nguồn. Số liệu, mã, tên gọi trên slide phải khớp với SRS, test report, biên bản… mà slide rút ra từ đó.
-2. Chưa rõ ba điều sau thì hỏi bằng ask_user: trình bày cho ai, sau buổi họp cần họ làm gì (duyệt, chọn phương án, nắm tình hình), có bao nhiêu phút.
-3. Mỗi slide nói khoảng 2 phút. Không biết thời lượng thì làm 8–12 slide.
+## Before writing
+1. Read the source documents. Figures, IDs and names on slides must match the SRS, test report, minutes… that they come from.
+2. If one of these is unclear, ask with ask_user: who is the audience, what should they do after the meeting (approve, choose, be informed), how many minutes are there.
+3. Count about 2 minutes for each slide. If the time is unknown, make 8–12 slides.
 
-## Cách khai báo
-| Viết | Thành |
+## Syntax
+| Write | Becomes |
 |---|---|
-| `# ` đầu tiên | Slide bìa. Bên dưới là một, hai dòng ngắn: cho ai, nhóm nào, tháng mấy |
-| `# ` các lần sau | Slide mở chương, bên dưới nhiều nhất một câu. Dưới 10 slide thì không cần chia chương |
-| `## ` | Một slide, chữ sau dấu là tiêu đề |
-| `### ` | Một thẻ trong slide. Các thẻ tự đứng cạnh nhau, 2 đến 6 thẻ |
-| `### 85%` | Thẻ số: con số dưới 12 chữ được viết rất lớn, dòng dưới nói đó là gì |
-| `> ` | Ghi chú của người nói, không hiện trên slide |
-| `[TOC]` | Danh sách chương hoặc slide, dùng cho slide Nội dung |
+| the first `# ` | Title slide. Below it one or two short lines: for whom, which team, which month |
+| each later `# ` | Slide that opens a section, with at most one sentence below. Under 10 slides, no sections are needed |
+| `## ` | One slide, with the text as its title |
+| `### ` | A card on the slide. Cards stand side by side, 2 to 6 of them |
+| `### 85%` | A figure card: under 12 characters it is written very large, and the line below says what it is |
+| `> ` | Speaker notes, not shown on the slide |
+| `[TOC]` | List of sections or slides, for the agenda slide |
 
-Danh sách, bảng, ảnh và mọi loại sơ đồ viết như trong tài liệu Word. Một sơ đồ đi cùng vài gạch đầu dòng thì Fuku để chữ bên trái, hình bên phải. Không dùng HTML, không tự ghi số slide, không kẻ ---.
+Lists, tables, images and all diagrams are written as in Word documents. If a slide has one diagram and a few bullets, Fuku puts the text on the left and the picture on the right. No HTML, no slide numbers, no ---.
 
 ```
 # Phần mềm mượn sách
@@ -58,24 +59,24 @@ thủ thư làm luân phiên [[Biên bản.docx:15]]
 - Thủ thư chỉ gia hạn thẻ
 ```
 
-## Viết cho dễ theo dõi
-- Mỗi slide một ý. Tiêu đề là kết luận của slide: "Bạn đọc chờ 11 phút vì mọi lượt mượn đều qua quầy", không phải "Hiện trạng". Một câu dưới 14 chữ, không có dấu chấm cuối.
-- Ưu tiên thẻ, thẻ số, bảng và sơ đồ. Không để ba slide liền nhau chỉ có gạch đầu dòng.
-- Tối đa 5 gạch đầu dòng, mỗi ý dưới 15 chữ. Cả slide dưới 80 từ, lời giải thích đưa xuống ghi chú.
-- So sánh, xu hướng, tỷ lệ thì dùng biểu đồ (khối `chart`) thay cho bảng; mốc thời gian dùng `gantt`; rủi ro, stakeholder dùng `grid`. Cách khai báo nằm trong skill `diagrams`.
-- Bảng tối đa 6 dòng và 5 cột. Dài hơn thì chỉ lấy dòng đáng nói, phần còn lại ghi "Chi tiết ở SRS".
-- Sơ đồ trên slide gọn hơn trong tài liệu: flowchart dưới 8 bước, use case diagram dưới 8 use case. Chú thích hình là tùy chọn.
-- Slide nội dung nào cũng có ghi chú: 2–4 câu người trình bày sẽ nói, số liệu lấy từ đâu, câu hỏi dễ gặp.
-- Nguồn [[…]] ghi ngay sau con số như mọi tài liệu. Fuku không in nguồn lên slide, chỉ đưa vào ghi chú khi người dùng xuất kèm nguồn.
+## Easy to follow
+- One idea for each slide. The title is the conclusion of the slide: "Bạn đọc chờ 11 phút vì mọi lượt mượn đều qua quầy", not "Hiện trạng". One sentence under 14 words, without a full stop.
+- Prefer cards, figure cards, tables and diagrams. Never have three slides in a row with only bullets.
+- At most 5 bullets of under 15 words. The whole slide has under 80 words, and explanations go into the notes.
+- For comparisons, trends and shares use a chart (block `chart`) instead of a table; for dates `gantt`; for risks and stakeholders `grid`. The syntax is in the skill `diagrams`.
+- Tables have at most 6 rows and 5 columns. If there is more, take only the rows worth talking about and write "Chi tiết ở SRS" for the rest.
+- Diagrams on slides are smaller than in documents: flowcharts under 8 steps, use case diagrams under 8 use cases. Captions are optional.
+- Every content slide has notes: 2–4 sentences that the presenter will say, where the figures come from, questions to expect.
+- Write sources [[…]] right after the figure as in every document. Fuku does not print them on slides. They go into the notes only if the user exports with sources.
 
-## Dàn ý thường dùng
-- Kickoff: vì sao làm, phạm vi có và không có, stakeholder và vai trò, mốc thời gian, rủi ro, cách phối hợp.
-- Trình duyệt SRS: mục tiêu, actor và việc của họ, quy trình mới, màn hình chính, yêu cầu phi chức năng đáng nói, điểm cần quyết định.
-- Báo cáo tiến độ: kết luận trước (đúng hạn hay trễ), đã xong, đang làm, vướng gì, cần ai giúp.
-- Kết quả test: có nên release không, số liệu pass/fail, lỗi còn mở theo mức độ, vùng rủi ro, đề xuất.
-- Demo, UAT: việc người dùng làm được, từng bước kèm ảnh màn hình, cách góp ý.
+## Usual outlines
+- Kickoff: why, what is in and out of scope, stakeholders and roles, milestones, risks, how we work together.
+- SRS approval: goals, actors and their tasks, the new process, main screens, non-functional requirements worth mentioning, points to decide.
+- Status report: the conclusion first (on time or late), done, in progress, blocked, who has to help.
+- Test results: release or not, pass/fail figures, open bugs by severity, risky areas, recommendation.
+- Demo, UAT: what users can do, step by step with screenshots, how to give feedback.
 
-Slide cuối nói rõ cần người nghe làm gì, trước ngày nào. Không làm slide "Cảm ơn".
+The last slide says what the audience has to do and by when. Do not make a "Thank you" slide.
 
-## Viết xong
-Fuku báo slide nào quá nhiều chữ, chữ trong hình quá nhỏ hay còn trống. Sửa hết bằng edit_document rồi mới báo xong. Trả lời ngắn: bao nhiêu slide, nói khoảng mấy phút, slide nào cần người dùng xem lại.
+## When done
+Fuku tells which slides have too much text, text in pictures that is too small, or nothing on them. Fix all of it with edit_document before you say that it is done. Answer briefly: how many slides, about how many minutes, which slides the user should look at again.

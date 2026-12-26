@@ -1,5 +1,5 @@
 //! What the agent returns. Edits made by the user in the app change this same structure.
-//! Descriptions are part of the prompt, which is in Vietnamese like the documents.
+//! Descriptions are part of the prompt.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,27 +7,27 @@ use serde::{Deserialize, Serialize};
 /// Anything not mentioned stays as it is in every new document.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(
-    description = "Nhãn của file mẫu. Phần nào không nhắc tới thì được giữ nguyên trong mọi tài liệu mới"
+    description = "Labels of the sample. What is not mentioned stays as it is in every new document"
 )]
 pub struct Labels {
-    #[schemars(description = "Danh sách mọi trường")]
+    #[schemars(description = "All fields")]
     pub fields: Vec<FieldLabel>,
     #[serde(default)]
-    #[schemars(description = "Đoạn hoặc ô cần điền")]
+    #[schemars(description = "Paragraphs or cells to fill in")]
     pub blocks: Vec<BlockLabel>,
     #[serde(default)]
     #[schemars(
-        description = "Vùng gồm một hoặc nhiều đoạn liền nhau, tài liệu mới viết dài ngắn tùy ý"
+        description = "Regions of one or more paragraphs in a row, which can be longer or shorter in a new document"
     )]
     pub contents: Vec<ContentLabel>,
     #[serde(default)]
     #[schemars(
-        description = "Phần lặp lại nhiều lần với cùng cấu trúc, ví dụ từng use case hoặc từng dòng của bảng"
+        description = "Parts that repeat with the same structure, for example each use case or each row of a table"
     )]
     pub repeats: Vec<RepeatLabel>,
     #[serde(default)]
     #[schemars(
-        description = "Nội dung chỉ có ở dự án cũ và không cần chỗ điền trong tài liệu mới"
+        description = "Content that only the old project has and that needs no place in a new document"
     )]
     pub remove: Vec<RemoveLabel>,
 }
@@ -36,16 +36,18 @@ pub struct Labels {
 pub struct FieldLabel {
     #[schemars(
         regex(pattern = "^[a-z][a-z0-9_]*$"),
-        description = "Chữ thường không dấu, số và dấu gạch dưới, ví dụ ten_du_an"
+        description = "Lowercase letters without accents, digits and underscores, for example ten_du_an"
     )]
     pub name: String,
-    #[schemars(description = "Tên hiển thị cho người dùng, tiếng Việt có dấu")]
+    #[schemars(description = "The name that the user sees, in Vietnamese with accents")]
     pub label: String,
-    #[schemars(description = "Tài liệu mới cần viết gì vào đây, văn phong và cách đánh mã ra sao")]
+    #[schemars(
+        description = "In Vietnamese: what a new document needs here, in which style and with which IDs"
+    )]
     pub guide: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "Chỉ dùng cho chuỗi riêng của dự án cũ xuất hiện nhiều nơi, ví dụ tên dự án hay mã tài liệu. Mọi chỗ có chuỗi này, kể cả đầu trang và chân trang, đều thành trường"
+        description = "Only for a text of the old project that occurs in many places, for example the name of the project or the ID of the document. Every place with it becomes the field, also in headers and footers"
     )]
     pub everywhere: Option<String>,
 }
@@ -54,7 +56,7 @@ pub struct FieldLabel {
 pub struct BlockLabel {
     pub id: String,
     #[schemars(
-        description = "Nguyên văn nội dung gốc, trong đó phần cần điền được thay bằng {{ten_truong}}"
+        description = "The exact original content, with the part to fill in replaced by {{ten_truong}}"
     )]
     pub text: String,
 }
@@ -70,18 +72,20 @@ pub struct ContentLabel {
 pub struct RepeatLabel {
     #[schemars(
         regex(pattern = "^[a-z][a-z0-9_]*$"),
-        description = "Tên của phần lặp, viết như tên trường. Khi cùng một danh sách xuất hiện ở nhiều nơi với cùng thứ tự, ví dụ bảng tổng hợp và phần chi tiết, hãy khai báo mỗi nơi một phần lặp nhưng dùng chung tên và chung tên trường"
+        description = "Name of the repetition, written like the name of a field. If the same list is in several places in the same order, for example an overview table and the details, declare one repetition for each place with the same name and the same names of fields"
     )]
     pub name: String,
-    #[schemars(description = "Tên hiển thị của một lần lặp, ví dụ Use case")]
+    #[schemars(
+        description = "The name of one repetition that the user sees, for example Use case"
+    )]
     pub label: String,
-    #[schemars(description = "Mã đầu tiên của toàn bộ vùng lặp")]
+    #[schemars(description = "First ID of the whole repeated region")]
     pub region_from: String,
-    #[schemars(description = "Mã cuối cùng của toàn bộ vùng lặp")]
+    #[schemars(description = "Last ID of the whole repeated region")]
     pub region_to: String,
-    #[schemars(description = "Mã đầu của một lần lặp được chọn làm mẫu")]
+    #[schemars(description = "First ID of the repetition that is the pattern")]
     pub example_from: String,
-    #[schemars(description = "Mã cuối của lần lặp đó")]
+    #[schemars(description = "Last ID of that repetition")]
     pub example_to: String,
 }
 
@@ -89,7 +93,7 @@ pub struct RepeatLabel {
 pub struct RemoveLabel {
     pub from: String,
     pub to: String,
-    #[schemars(description = "Lý do bỏ")]
+    #[schemars(description = "Why it is removed")]
     pub why: String,
 }
 

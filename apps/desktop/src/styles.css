@@ -794,6 +794,9 @@ progress::-webkit-progress-value { background: var(--blue); }
 .question li { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .question li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .question li .muted { flex: none; }
+.question .rich ul { display: block; }
+.question .rich li { display: list-item; }
+.question .rich li strong { overflow: visible; white-space: normal; }
 
 .chat > .notice.back { background: var(--fill); }
 .summary { border-block: 1px solid var(--line); padding: 8px 2px; color: var(--soft); font-size: 13.5px; }

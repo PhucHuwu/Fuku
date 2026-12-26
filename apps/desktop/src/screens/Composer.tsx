@@ -97,7 +97,7 @@ export function Composer(props: ComposerProps) {
               key: skill.id,
               icon: <SkillIcon id={skill.id} title={skill.title} />,
               title: skill.title,
-              note: skill.description,
+              note: skill.summary,
               act: () => pick(skill),
             })),
           ...readyPrompts().flatMap(offer),

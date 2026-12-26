@@ -1,18 +1,18 @@
-# Ghi chú phát hành
+# Release notes
 
-Kết quả: `Ghi chú phát hành <phiên bản>.docx`.
+Result: `Ghi chú phát hành <version>.docx`.
 
-## Cách làm
-1. Tìm nguồn: danh sách lỗi và việc đã xong, CHANGELOG, test report, tài liệu yêu cầu. Hỏi số phiên bản và ngày nếu không có.
-2. Mỗi thay đổi viết từ phía người dùng: họ làm được gì, hoặc điều gì không còn hỏng. "Đơn nghỉ phép không còn bị gửi hai lần khi bấm nhanh", không viết "fix race condition ở submit handler".
-3. Bỏ việc nội bộ mà người dùng không thấy, trừ khi thuộc phần cho đội vận hành.
-4. Chỉ ghi điều có trong nguồn. Lỗi chưa sửa thì ghi ở "Vấn đề đã biết", đừng giấu.
+## Steps
+1. Find the sources: list of fixed bugs and finished tasks, CHANGELOG, test report, requirements. Ask for the version number and the date if they are not there.
+2. Write each change from the side of the users: what they can do now, or what no longer fails. "Đơn nghỉ phép không còn bị gửi hai lần khi bấm nhanh", not "fix race condition ở submit handler".
+3. Leave out internal work that users do not notice, unless it belongs into the part for operations.
+4. Only write what a source says. Bugs that are not fixed go into "Vấn đề đã biết". Do not hide them.
 
-## Cấu trúc
-1. **Tóm tắt**: phiên bản, ngày, 2–3 điểm đáng chú ý nhất.
-2. **Cần làm gì khi cập nhật**: để ngay đầu nếu có. Không có thì bỏ mục này.
+## Structure
+1. **Tóm tắt**: version, date, the 2–3 most notable points.
+2. **Cần làm gì khi cập nhật**: right at the start if there is something, otherwise leave it out.
 3. **Tính năng mới**.
 4. **Cải tiến**.
-5. **Lỗi đã sửa**: bảng Mã, Trước đây, Bây giờ.
-6. **Vấn đề đã biết**: cách tránh trong lúc chờ sửa.
-7. **Cho đội vận hành**: các bước triển khai, thay đổi cấu hình và dữ liệu, cách quay lui, cách kiểm tra sau khi lên.
+5. **Lỗi đã sửa**: table Mã, Trước đây, Bây giờ.
+6. **Vấn đề đã biết**: how to avoid them until they are fixed.
+7. **Cho đội vận hành**: steps of the deployment, changes of configuration and data, how to roll back, what to check afterwards.

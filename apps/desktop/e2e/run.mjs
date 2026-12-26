@@ -273,7 +273,7 @@ try {
   await page.clickOn(send);
   await page.see("Đã viết Quy trình.pdf.");
   const talk = JSON.stringify(model.requests.at(-1));
-  assert(talk.includes("chế độ chuyên nghiệp") && talk.includes("Dòng 5: Dấu { ở dòng này"), "the agent is told how to write LaTeX and what is wrong");
+  assert(talk.includes("professional mode") && talk.includes("Dòng 5: Dấu { ở dòng này"), "the agent is told how to write LaTeX and what is wrong");
   const words = (text) => `//aside//*[@class="textLayer"]//*[contains(., "${text}")]`;
   await page.find(words("Quy trình đặt lịch khám"));
   await picture("pdf-cover");
@@ -329,7 +329,7 @@ try {
   await page.clickOn(send);
   await page.see("Đã lưu skill.");
   const again = JSON.stringify(model.requests.at(-1));
-  assert(again.includes("Cuộc trò chuyện từ trước tới giờ") && again.includes("Viết test case cho SRS.docx"), "a new agent knows what was said before");
+  assert(again.includes("The conversation until now") && again.includes("Viết test case cho SRS.docx"), "a new agent knows what was said before");
   await picture("stopped");
 
   step("take back an old message");
@@ -390,7 +390,7 @@ try {
   await page.see("Đã xem vùng bạn khoanh.");
   await page.find(send);
   const drawn = JSON.stringify(model.requests.at(-1));
-  assert(drawn.includes("Xem nó bằng read_file trước") && drawn.includes("Hướng dẫn đặt lịch"), "the agent knows what the region is and which text is in it");
+  assert(drawn.includes("Look at it with read_file first") && drawn.includes("Hướng dẫn đặt lịch"), "the agent knows what the region is and which text is in it");
   const attached = join(project, ".fuku", "attached");
   const region = readdirSync(attached).find((name) => name.startsWith("Vùng khoanh"));
   const colours = await page.script(`

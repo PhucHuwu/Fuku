@@ -193,15 +193,15 @@ struct Code {
 /// Makes sure that the account works and that the model can use tools. Costs one very small request.
 pub async fn check_connection(options: Options) -> Result<()> {
     let code = rand::rng().random_range(1000..10_000).to_string();
-    let request = format!("Hãy gọi công cụ check với code là \"{code}\", rồi trả lời: Xong.");
+    let request = format!("Call the tool check with the code \"{code}\", then answer: OK.");
     let received = Arc::new(AtomicBool::new(false));
     let seen = Arc::clone(&received);
-    let check = Tool::new("check", "Kiểm tra kết nối", move |input: Code| {
+    let check = Tool::new("check", "Check the connection", move |input: Code| {
         if input.code.trim() != code {
-            return Err("Mã chưa đúng.".into());
+            return Err("This is not the code.".into());
         }
         seen.store(true, Ordering::Relaxed);
-        Ok("Mã đúng.".into())
+        Ok("This is the code.".into())
     });
     let mut session = Session::open(options, vec![check]).await?;
     session.ask(&request).await?;

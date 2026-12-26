@@ -15,17 +15,17 @@ const LONGEST_MEANING: usize = 400;
 /// Bytes that every conversation gets. The agent reads the others in the file of terms with a tool.
 const LONGEST_TOLD: usize = 6000;
 
-/// Một thuật ngữ của dự án.
+/// A term of the project.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Term {
-    /// Từ phải dùng, ví dụ `Lịch hẹn`.
+    /// The word to use, for example `Lịch hẹn`.
     pub name: String,
-    /// Nghĩa trong dự án này, một câu ngắn.
+    /// Its meaning in this project, one short sentence in the language of the documents.
     #[serde(default)]
     pub meaning: String,
-    /// Các từ khác cùng nghĩa mà tài liệu không được dùng, ví dụ `cuộc hẹn`, `booking`. Fuku thay chúng bằng từ phải
-    /// dùng ở mọi chỗ, nên chỉ ghi từ trọn nghĩa mà thay vào chỗ nào câu cũng đúng. Không ghi cụm dở dang như `cuộc hẹn
-    /// của`, cũng không ghi từ còn có nghĩa khác.
+    /// Other words for the same that documents must not use, for example `cuộc hẹn`, `booking`. Fuku replaces them with
+    /// the right word everywhere, so give only complete words that can be replaced in any sentence. No fragments such as
+    /// `cuộc hẹn của`, and no words that also mean something else.
     #[serde(default)]
     pub avoid: Vec<String>,
 }

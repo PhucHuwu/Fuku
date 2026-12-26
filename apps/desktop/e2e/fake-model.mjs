@@ -552,7 +552,15 @@ const SCRIPTS = [
   ["Việc kế tiếp", "Đã làm việc kế tiếp."],
   [
     "Lưu mẫu",
-    ["save_skill", { title: "SRS mẫu An Tâm", description: "Viết SRS theo mẫu của An Tâm", instructions: "# SRS mẫu An Tâm\n\n1. Đọc biên bản." }],
+    [
+      "save_skill",
+      {
+        title: "SRS mẫu An Tâm",
+        description: "Write an SRS like the sample of An Tâm.",
+        summary: "Viết SRS theo mẫu của An Tâm",
+        instructions: "# SRS of An Tâm\n\n1. Read the minutes.",
+      },
+    ],
     "Đã lưu skill.",
   ],
 ];
@@ -573,11 +581,11 @@ function next(messages) {
   const last = messages.findLastIndex((message, index) => message.role === "user" && messages[index - 1]?.role !== "tool");
   const request = text(messages[last].content);
   const done = messages.slice(last).filter((message) => message.role === "tool").length;
-  const code = /check với code là "(\d+)"/.exec(request);
+  const code = /check with the code "(\d+)"/.exec(request);
   if (code) return done ? "Xong." : ["check", { code: code[1] }];
   // The first message also holds the instructions.
-  const said = request.split("Tin nhắn của người dùng:").at(-1);
-  if (said.includes("Hãy tóm tắt cuộc trò chuyện")) return "- **Đã chốt**: ca khám dài 20 phút";
+  const said = request.split("Message of the user:").at(-1);
+  if (said.includes("Summarise the conversation")) return "- **Đã chốt**: ca khám dài 20 phút";
   if (said.includes("Kể chuyện dài")) return "Ngày xưa có một dự án phần mềm. ".repeat(400);
   const script = SCRIPTS.find(([name]) => said.includes(name));
   if (!script) throw new Error(`unexpected request: ${said.slice(-300)}`);

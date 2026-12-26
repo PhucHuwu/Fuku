@@ -134,7 +134,7 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
                   className="quiet"
                   role="radio"
                   aria-checked={one === skill}
-                  title={one.description}
+                  title={one.summary}
                   onClick={() => {
                     setId(one.id);
                     setStem(null);
@@ -153,7 +153,7 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
           </button>
         </div>
         <div className="choosing">
-          <p className="muted">{skill.description}</p>
+          <p className="muted">{skill.summary}</p>
           <label className="field">
             <span>{t("Viết về phần nào")}</span>
             <input value={about} placeholder={t("Cả dự án")} onChange={(event) => setAbout(event.target.value)} />

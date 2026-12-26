@@ -74,14 +74,14 @@ pub struct Tracing {
     pub tests: usize,
 }
 
-/// Một chỗ đã xem lại và vẫn đúng với yêu cầu như bây giờ.
+/// A place that was looked at again and agrees with the requirement as it is now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Confirmed {
-    /// Tài liệu có chỗ đó, ví dụ `Test case.xlsx`.
+    /// The document with that place, for example `Test case.xlsx`.
     pub document: String,
-    /// Mã của chỗ đó, ví dụ `TC_01`.
+    /// ID of that place, for example `TC_01`.
     pub id: String,
-    /// Mã của yêu cầu mà nó nhắc tới, ví dụ `UC01`.
+    /// ID of the requirement that it mentions, for example `UC01`.
     pub requirement: String,
 }
 
