@@ -35,6 +35,7 @@ const PLAIN: Record<string, string> = {
   ChatGPT: openai,
   OpenAI: openai,
   "OpenCode miễn phí": opencode,
+  "OpenCode free": opencode,
   Groq: groq,
   xAI: xai,
   Ollama: ollama,

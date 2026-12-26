@@ -1,4 +1,5 @@
 // Takes over what somebody has noted in a file that was made from a document, and what they have changed or filled in.
+import { t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState, type ReactNode } from "react";
 import { api, type Comment, type Filled, type Reply, type Returned as Found } from "../api";
@@ -9,7 +10,7 @@ import { answerers, answers, giveAnswer, placeOf } from "../unfinished";
 
 const ENDS = ["docx", "xlsx", "pdf"];
 /** Stands for a person that the file does not name. */
-const SOMEBODY = "người góp ý";
+const SOMEBODY = t("người góp ý");
 const named = (by: string | null | undefined) => (by === SOMEBODY ? null : by);
 /** A row without its empty cells. */
 const brief = (row: string) =>
@@ -57,7 +58,7 @@ export function Returned({ folder, name, onTaken, onClose }: Props) {
   };
   const hovering = useDropped(([file]) => file && void read(file));
   const choose = async () => {
-    const file = await open({ title: "Chọn file đã được góp ý", filters: [{ name: "Word, Excel, PDF", extensions: ENDS }] });
+    const file = await open({ title: t("Chọn file đã được góp ý"), filters: [{ name: "Word, Excel, PDF", extensions: ENDS }] });
     if (file) await read(file);
   };
   const turn = (keys: string[], on: boolean) => setLeft((left) => new Set(on ? [...left].filter((key) => !keys.includes(key)) : [...left, ...keys]));
@@ -75,7 +76,7 @@ export function Returned({ folder, name, onTaken, onClose }: Props) {
       const place = placeOf(folder, name);
       const [before, who] = [answers.of(place) ?? null, answerers.of(place) ?? null];
       for (const { question, answer, by } of taken.replies) giveAnswer(place, question, answer, by);
-      onTaken(`Đã nhận ${count} góp ý cho ${name}`, async () => {
+      onTaken(t("Đã nhận {0} góp ý cho {1}", count, name), async () => {
         answers.keep(place, before);
         answerers.keep(place, who);
         await back();
@@ -87,32 +88,32 @@ export function Returned({ folder, name, onTaken, onClose }: Props) {
   };
 
   return (
-    <Dialog title={`Góp ý cho ${name}`} onClose={onClose}>
+    <Dialog title={t("Góp ý cho {0}", name)} onClose={onClose}>
       {problem && <Problem>{problem}</Problem>}
       {!file ? (
         <>
-          <p>Chọn file mà người khác đã góp ý. Fuku đọc nhận xét, track changes, và so với bản bạn đã gửi để thấy cả những chỗ họ sửa thẳng vào chữ.</p>
+          <p>{t("Chọn file mà người khác đã góp ý. Fuku đọc nhận xét, track changes, và so với bản bạn đã gửi để thấy cả những chỗ họ sửa thẳng vào chữ.")}</p>
           <div className={hovering ? "bring-file hovering" : "bring-file"}>
             <button className="primary" autoFocus onClick={() => void choose()}>
-              <Icon name="open" /> Chọn file
+              <Icon name="open" /> {t("Chọn file")}
             </button>
-            <span className="muted">hoặc kéo file Word, Excel, PDF vào đây</span>
+            <span className="muted">{t("hoặc kéo file Word, Excel, PDF vào đây")}</span>
           </div>
         </>
       ) : !found ? (
         <p className="loading">
-          <Spinner /> Đang so {fileName(file)} với các bản của {name}…
+          <Spinner /> {t("Đang so {0} với các bản của {1}…", fileName(file), name)}
         </p>
       ) : (
         <>
           <p className="muted">
             {fileName(file)}
-            {version !== null && `, so với bản ${version}`}
-            {from && `. Người góp ý: ${from}`}
+            {version !== null && t(", so với bản {0}", version)}
+            {from && t(". Người góp ý: {0}", from)}
           </p>
-          {comments.length + replies.length + filled.length === 0 && <p>File này không có nhận xét nào, và nội dung không khác bản đã gửi.</p>}
+          {comments.length + replies.length + filled.length === 0 && <p>{t("File này không có nhận xét nào, và nội dung không khác bản đã gửi.")}</p>}
           <div className="returned">
-            <Part part="comment" title="Nhận xét và chỗ sửa" all={comments} left={left} onTurn={turn}>
+            <Part part="comment" title={t("Nhận xét và chỗ sửa")} all={comments} left={left} onTurn={turn}>
               {({ quote, text, by }: Comment) => (
                 <>
                   {quote && <q>{quote}</q>}
@@ -122,7 +123,7 @@ export function Returned({ folder, name, onTaken, onClose }: Props) {
                 </>
               )}
             </Part>
-            <Part part="reply" title="Trả lời điểm cần xác nhận" all={replies} left={left} onTurn={turn}>
+            <Part part="reply" title={t("Trả lời điểm cần xác nhận")} all={replies} left={left} onTurn={turn}>
               {({ question, answer, by }: Reply) => (
                 <>
                   <span className="soft">{question}</span>
@@ -132,7 +133,7 @@ export function Returned({ folder, name, onTaken, onClose }: Props) {
                 </>
               )}
             </Part>
-            <Part part="filled" title="Ô trống đã được điền" all={filled} left={left} onTurn={turn}>
+            <Part part="filled" title={t("Ô trống đã được điền")} all={filled} left={left} onTurn={turn}>
               {({ row, column, text }: Filled) => (
                 <>
                   <span className="soft one-line">{brief(row)}</span>
@@ -146,17 +147,19 @@ export function Returned({ folder, name, onTaken, onClose }: Props) {
           <div className="actions">
             {count > 0 && (
               <button className="primary" disabled={taking} onClick={() => void take()}>
-                Nhận {count} góp ý
+                {t("Nhận {0} góp ý", count)}
               </button>
             )}
-            <button onClick={() => void choose()}>Chọn file khác</button>
+            <button onClick={() => void choose()}>{t("Chọn file khác")}</button>
             <button className="quiet end" onClick={onClose}>
-              {count > 0 ? "Hủy" : "Đóng"}
+              {count > 0 ? t("Hủy") : t("Đóng")}
             </button>
           </div>
           {taken.comments.length > 0 && (
             <p className="muted">
-              Nhận xét được đặt cạnh tài liệu để bạn xem lại{taken.filled.length > 0 && ", ô đã điền được ghi thành bản mới"}. Chưa có gì được gửi cho AI.
+              {t("Nhận xét được đặt cạnh tài liệu để bạn xem lại")}
+              {taken.filled.length > 0 && t(", ô đã điền được ghi thành bản mới")}
+              {t(". Chưa có gì được gửi cho AI.")}
             </p>
           )}
         </>

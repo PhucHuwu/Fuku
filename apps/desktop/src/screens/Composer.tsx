@@ -1,3 +1,4 @@
+import { LOCALE, t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, sourceFiles, type Memory, type Part, type Skill, type Spent, type Usage } from "../api";
@@ -66,14 +67,14 @@ export function Composer(props: ComposerProps) {
   const engines = async (): Promise<Item[]> => [
     ...(await modelItems(connection, onConnection)),
     ...connections.slice(1).map((one) => ({
-      group: "Đổi sang AI khác",
+      group: t("Đổi sang AI khác"),
       text: accountName(one, services),
       note: modelName(one) ?? "",
       icon: <Brand name={accountName(one, services)} />,
       act: () => onConnection(one),
     })),
-    { group: "Đổi sang AI khác", text: "Kết nối AI khác", icon: "connect" as const, act: onEngine },
-    { group: "Đổi sang AI khác", text: "Bật, tắt model trong danh sách", icon: "model" as const, act: onModels },
+    { group: t("Đổi sang AI khác"), text: t("Kết nối AI khác"), icon: "connect" as const, act: onEngine },
+    { group: t("Đổi sang AI khác"), text: t("Bật, tắt model trong danh sách"), icon: "model" as const, act: onModels },
   ];
   const [marked, setMarked] = useState(0);
   const skill = skills.find((skill) => skill.id === draft.skill);
@@ -103,7 +104,7 @@ export function Composer(props: ComposerProps) {
         ]
       : named
         ? [
-            ...documents.map((name) => ({ key: `d ${name}`, icon: <FileIcon path={name} />, title: name, note: "Tài liệu trong Fuku", act: () => put(`"${name}" `) })),
+            ...documents.map((name) => ({ key: `d ${name}`, icon: <FileIcon path={name} />, title: name, note: t("Tài liệu trong Fuku"), act: () => put(`"${name}" `) })),
             ...(files ?? []).map((path) => ({ key: path, icon: <FileIcon path={path} />, title: fileName(path), note: path, act: () => put("", path) })),
           ]
             .filter((one) => fold(one.note + one.title).includes(fold(named.words)))
@@ -142,7 +143,7 @@ export function Composer(props: ComposerProps) {
   };
   const paste = async (pictures: File[]) => {
     const now = Date.now() / 1000;
-    const name = `Ảnh ${day(now).replaceAll("/", "-")} ${clock(now).replace(":", ".")}`;
+    const name = t("Ảnh {0} {1}", day(now).replaceAll("/", "-"), clock(now).replace(":", "."));
     for (const picture of pictures) {
       try {
         add(await api.pastePicture(folder, name, await inBase64(picture)));
@@ -169,7 +170,7 @@ export function Composer(props: ComposerProps) {
   };
   const hovering = useDropped((paths) => void attach(paths));
   const choose = async () => {
-    const files = await open({ multiple: true, title: "Đính kèm tài liệu" });
+    const files = await open({ multiple: true, title: t("Đính kèm tài liệu") });
     if (files) await attach(files);
   };
   const pick = (skill: Skill) => onDraft((draft) => withSkill(draft, skill, skills));
@@ -193,9 +194,9 @@ export function Composer(props: ComposerProps) {
   const abilities = (): Item[] => {
     const prompts = (group: string, all: Prompt[]) => all.map((prompt) => ({ group, text: prompt.title, icon: "remember" as const, act: () => onPrompt(prompt) }));
     return [
-      ...skills.map((skill) => ({ group: "Skill", text: skill.title, icon: <SkillIcon id={skill.id} title={skill.title} />, act: () => pick(skill) })),
-      ...prompts("Prompt của bạn", loadPrompts()),
-      ...prompts("Prompt có sẵn", readyPrompts()),
+      ...skills.map((skill) => ({ group: t("Skill"), text: skill.title, icon: <SkillIcon id={skill.id} title={skill.title} />, act: () => pick(skill) })),
+      ...prompts(t("Prompt của bạn"), loadPrompts()),
+      ...prompts(t("Prompt có sẵn"), readyPrompts()),
     ];
   };
   /** Puts text in the place of what was typed after the @, or attaches a file. */
@@ -209,9 +210,9 @@ export function Composer(props: ComposerProps) {
 
   return (
     <div className={hovering ? "composer hovering" : "composer"}>
-      {hovering && <div className="drop">Thả file để đính kèm</div>}
+      {hovering && <div className="drop">{t("Thả file để đính kèm")}</div>}
       {offered.length > 0 && (
-        <ul className="offer" role="listbox" aria-label={named ? "File và tài liệu" : "Skill và prompt"}>
+        <ul className="offer" role="listbox" aria-label={named ? t("File và tài liệu") : t("Skill và prompt")}>
           {offered.map((offer, index) => (
             <li
               key={offer.key}
@@ -235,7 +236,7 @@ export function Composer(props: ComposerProps) {
       {(skill || draft.quote || draft.files.length > 0) && (
         <div className="attached">
           {skill && <Chip text={`Skill: ${skill.title}`} onRemove={() => change({ skill: null })} />}
-          {draft.quote && <Chip text={`Đoạn đã chọn: “${draft.quote}”`} onRemove={() => change({ quote: null })} />}
+          {draft.quote && <Chip text={t("Đoạn đã chọn: “{0}”", draft.quote)} onRemove={() => change({ quote: null })} />}
           {draft.files.map((file) => (
             <Chip key={file} text={fileName(file)} onRemove={() => change({ files: draft.files.filter((other) => other !== file) })} />
           ))}
@@ -243,9 +244,9 @@ export function Composer(props: ComposerProps) {
       )}
       {pasted && draft.files.includes(pasted.path) && (
         <p className="pasted" role="status">
-          Đoạn dán dài {pasted.text.length.toLocaleString("vi")} ký tự nên đã thành file.
+          {t("Đoạn dán dài {0} ký tự nên đã thành file.", pasted.text.length.toLocaleString(LOCALE))}
           <button className="quiet" onClick={putPasted}>
-            Dán vào tin nhắn
+            {t("Dán vào tin nhắn")}
           </button>
         </p>
       )}
@@ -253,15 +254,15 @@ export function Composer(props: ComposerProps) {
         ref={input}
         rows={2}
         spellCheck={loadSettings().spelling}
-        aria-label="Tin nhắn"
+        aria-label={t("Tin nhắn")}
         placeholder={
           draft.quote
-            ? "Bạn muốn sửa đoạn này thế nào?"
+            ? t("Bạn muốn sửa đoạn này thế nào?")
             : running
               ? interrupt
-                ? "Nhắn để AI dừng và làm theo ý mới"
-                : "Nhắn thêm, AI làm khi xong việc này"
-              : "Bạn muốn viết hoặc sửa tài liệu gì?"
+                ? t("Nhắn để AI dừng và làm theo ý mới")
+                : t("Nhắn thêm, AI làm khi xong việc này")
+              : t("Bạn muốn viết hoặc sửa tài liệu gì?")
         }
         value={draft.text}
         onChange={(event) => {
@@ -307,10 +308,10 @@ export function Composer(props: ComposerProps) {
         }}
       />
       <div className="tray">
-        <button className="icon" aria-label="Đính kèm tài liệu" title="Đính kèm tài liệu" onClick={() => void choose()}>
+        <button className="icon" aria-label={t("Đính kèm tài liệu")} title={t("Đính kèm tài liệu")} onClick={() => void choose()}>
           <Icon name="attach" />
         </button>
-        <Menu label="Chọn skill hoặc prompt" className="quiet" items={abilities}>
+        <Menu label={t("Chọn skill hoặc prompt")} className="quiet" items={abilities}>
           <Icon name="skill" /> <span>Skill</span>
         </Menu>
         <button
@@ -318,12 +319,12 @@ export function Composer(props: ComposerProps) {
           aria-pressed={professional}
           title={
             professional
-              ? "Đang bật: tài liệu mới viết bằng LaTeX và xuất ra PDF. Bấm để quay lại Word."
-              : "Viết tài liệu bằng LaTeX, xuất ra PDF trình bày như sách: bìa, mục lục, công thức, hình vẽ"
+              ? t("Đang bật: tài liệu mới viết bằng LaTeX và xuất ra PDF. Bấm để quay lại Word.")
+              : t("Viết tài liệu bằng LaTeX, xuất ra PDF trình bày như sách: bìa, mục lục, công thức, hình vẽ")
           }
           onClick={() => onProfessional(!professional)}
         >
-          <Icon name="professional" /> <span>Chuyên nghiệp</span>
+          <Icon name="professional" /> <span>{t("Chuyên nghiệp")}</span>
         </button>
         <span className="gap" />
         {context && <InMind context={context} limits={limits} spent={spent} busy={running} onCompact={onCompact} onUsage={onUsage} />}
@@ -332,27 +333,27 @@ export function Composer(props: ComposerProps) {
             label="Effort"
             className="quiet effort"
             items={[
-              { text: "Tự động", note: "Theo mặc định của model", chosen: thinking === null, act: () => onEffort(null) },
+              { text: t("Tự động"), note: t("Theo mặc định của model"), chosen: thinking === null, act: () => onEffort(null) },
               ...efforts.map((one) => ({ text: EFFORT_NAMES[one][0], note: EFFORT_NAMES[one][1], chosen: one === thinking, act: () => onEffort(one) })),
             ]}
           >
-            <Icon name="effort" /> <span>{thinking ? EFFORT_NAMES[thinking][0] : "Tự động"}</span>
+            <Icon name="effort" /> <span>{thinking ? EFFORT_NAMES[thinking][0] : t("Tự động")}</span>
           </Menu>
         )}
-        <Menu label="Đổi AI" title={`Đang dùng ${engine}. Bấm để đổi`} className="quiet engine" items={engines}>
+        <Menu label={t("Đổi AI")} title={t("Đang dùng {0}. Bấm để đổi", engine)} className="quiet engine" items={engines}>
           <Brand name={accountName(connection, services)} />
           <span>{engine}</span> <Icon name="down" />
         </Menu>
         {running && (
-          <button className="round" aria-label="Dừng" title="Dừng" onClick={() => void api.cancel()}>
+          <button className="round" aria-label={t("Dừng")} title={t("Dừng")} onClick={() => void api.cancel()}>
             <Icon name="stop" />
           </button>
         )}
         {(!running || draft.text.trim()) && (
           <button
             className="round"
-            aria-label={running ? (interrupt ? "Dừng và gửi" : "Xếp hàng") : "Gửi"}
-            title={running ? (interrupt ? "Dừng việc đang làm và gửi ngay" : "Gửi khi AI làm xong việc đang làm") : "Gửi"}
+            aria-label={running ? (interrupt ? t("Dừng và gửi") : t("Xếp hàng")) : t("Gửi")}
+            title={running ? (interrupt ? t("Dừng việc đang làm và gửi ngay") : t("Gửi khi AI làm xong việc đang làm")) : t("Gửi")}
             disabled={!draft.text.trim() || sending}
             onClick={onSend}
           >
@@ -369,7 +370,7 @@ function inBase64(file: File): Promise<string> {
     const reader = new FileReader();
     // What comes before the comma says what it is.
     reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(new Error("Không đọc được ảnh vừa dán."));
+    reader.onerror = () => reject(new Error(t("Không đọc được ảnh vừa dán.")));
     reader.readAsDataURL(file);
   });
 }
@@ -378,7 +379,7 @@ function Chip({ text, onRemove }: { text: string; onRemove: () => void }) {
   return (
     <span className="chip" title={text}>
       <span>{text}</span>
-      <button className="icon" aria-label={`Bỏ ${text}`} onClick={onRemove}>
+      <button className="icon" aria-label={t("Bỏ {0}", text)} onClick={onRemove}>
         <Icon name="close" />
       </button>
     </span>
@@ -415,21 +416,21 @@ function InMind({ context, limits, spent, busy, onCompact, onUsage }: MemoryProp
   };
   return (
     <Panel
-      label={`Context đã dùng ${percent ?? `${tokens(context.used)} token`}`}
+      label={t("Context đã dùng {0}", percent ?? `${tokens(context.used)} token`)}
       className={share !== null && share >= NEARLY_FULL ? "quiet memory full" : "quiet memory"}
       face={face}
     >
       {(close) => (
         <>
-          <h2>Context AI đang nhớ</h2>
+          <h2>{t("Context AI đang nhớ")}</h2>
           <p>
             <strong>{tokens(context.used)}</strong>{" "}
-            {context.size ? `trên ${tokens(context.size)} token, còn trống ${tokens(room)}` : "token. Provider không cho biết context của model lớn bao nhiêu"}
+            {context.size ? t("trên {0} token, còn trống {1}", tokens(context.size), tokens(room)) : t("token. Provider không cho biết context của model lớn bao nhiêu")}
           </p>
-          {share !== null && <progress value={share} aria-label="Context đã dùng" />}
+          {share !== null && <progress value={share} aria-label={t("Context đã dùng")} />}
           {parts.length > 0 && (
             <>
-              <h2>Gồm những gì (ước tính)</h2>
+              <h2>{t("Gồm những gì (ước tính)")}</h2>
               <div className="mix" aria-hidden>
                 {parts.map((one) => (
                   <i key={one.part} data-part={one.part} style={{ flexGrow: one.tokens }} title={`${PARTS[one.part]}: ${tokens(one.tokens)}`} />
@@ -450,7 +451,7 @@ function InMind({ context, limits, spent, busy, onCompact, onUsage }: MemoryProp
                             <b>{tokens(count)}</b>
                           </li>
                         ))}
-                        {one.names.length > MOST_NAMED && <li>và {one.names.length - MOST_NAMED} mục khác</li>}
+                        {one.names.length > MOST_NAMED && <li>{t("và {0} mục khác", one.names.length - MOST_NAMED)}</li>}
                       </ul>
                     )}
                   </li>
@@ -465,22 +466,22 @@ function InMind({ context, limits, spent, busy, onCompact, onUsage }: MemoryProp
               onCompact();
             }}
           >
-            <Icon name="shrink" /> Thu gọn hội thoại
+            <Icon name="shrink" /> {t("Thu gọn hội thoại")}
           </button>
           {spent.input > 0 && (
             <>
-              <h2>Cả cuộc trò chuyện đã tốn</h2>
+              <h2>{t("Cả cuộc trò chuyện đã tốn")}</h2>
               <p>
                 <strong>{tokens(spent.input + spent.output)}</strong> token: input {tokens(spent.input)}
-                {spent.cached > 0 && ` (${tokens(spent.cached)} từ cache, rẻ hơn)`}, output {tokens(spent.output)}.
+                {spent.cached > 0 && t(" ({0} từ cache, rẻ hơn)", tokens(spent.cached))}, output {tokens(spent.output)}.
               </p>
-              <p className="muted">Lớn hơn context vì mỗi lần dùng tool, AI đọc lại toàn bộ phần đang nhớ.</p>
+              <p className="muted">{t("Lớn hơn context vì mỗi lần dùng tool, AI đọc lại toàn bộ phần đang nhớ.")}</p>
             </>
           )}
-          {limits.length > 0 && <h2>Hạn mức của gói</h2>}
+          {limits.length > 0 && <h2>{t("Hạn mức của gói")}</h2>}
           {limits.map(({ period, used, resets: until }) => (
             <p key={period} className="muted">
-              Đã dùng {Math.round(used * 100)}% {LIMITS[period]}, đặt lại {resets(until)}.
+              {t("Đã dùng {0}% {1}, đặt lại {2}.", Math.round(used * 100), LIMITS[period], resets(until))}
             </p>
           ))}
           <button
@@ -489,7 +490,7 @@ function InMind({ context, limits, spent, busy, onCompact, onUsage }: MemoryProp
               onUsage();
             }}
           >
-            <Icon name="usage" /> Xem mức sử dụng
+            <Icon name="usage" /> {t("Xem mức sử dụng")}
           </button>
         </>
       )}

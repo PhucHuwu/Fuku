@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Drawing } from "./api";
@@ -29,10 +30,10 @@ export const DIAGRAMS: Record<string, string> = {
   screens: "Screen flow",
   deployment: "Deployment diagram",
   wireframe: "Wireframe",
-  chart: "Biểu đồ",
+  chart: t("Biểu đồ"),
   gantt: "Gantt chart",
   mindmap: "Mind map",
-  grid: "Ma trận",
+  grid: t("Ma trận"),
 };
 
 /** Drawings by their text, so that a document can be drawn again without a flicker. */
@@ -69,7 +70,7 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
   const saveIt = async () => {
     setFailed("");
     try {
-      const file = await askWhere(`${DIAGRAMS[kind]}.png`, "Ảnh PNG");
+      const file = await askWhere(`${DIAGRAMS[kind]}.png`, t("Ảnh PNG"));
       if (file) await api.saveDiagram(kind, text, file);
     } catch (error) {
       setFailed(String(error));
@@ -89,22 +90,22 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
   const picture = <img src={`data:image/svg+xml,${encodeURIComponent(drawing.svg)}`} alt={drawing.description} />;
   return (
     <div className="diagram" data-lines={lines} ref={box}>
-      <button className="picture" title="Phóng to" onClick={() => setLarge(true)}>
+      <button className="picture" title={t("Phóng to")} onClick={() => setLarge(true)}>
         {picture}
       </button>
       <div className="over">
         {onChart && kind === "chart" && lines && (
-          <button title="Đổi kiểu, đơn vị, làm nổi một dòng" onClick={() => onChart(linesOf(box.current!))}>
-            <Icon name="adjust" /> <span>Chỉnh</span>
+          <button title={t("Đổi kiểu, đơn vị, làm nổi một dòng")} onClick={() => onChart(linesOf(box.current!))}>
+            <Icon name="adjust" /> <span>{t("Chỉnh")}</span>
           </button>
         )}
         {ask && (
-          <button title="Yêu cầu sửa sơ đồ này" onClick={() => ask(text)}>
-            <Icon name="skill" /> <span>Yêu cầu sửa</span>
+          <button title={t("Yêu cầu sửa sơ đồ này")} onClick={() => ask(text)}>
+            <Icon name="skill" /> <span>{t("Yêu cầu sửa")}</span>
           </button>
         )}
-        <button title="Lưu thành ảnh" onClick={() => void saveIt()}>
-          <Icon name="picture" /> <span>Lưu ảnh</span>
+        <button title={t("Lưu thành ảnh")} onClick={() => void saveIt()}>
+          <Icon name="picture" /> <span>{t("Lưu ảnh")}</span>
         </button>
       </div>
       {failed && <Problem onClose={() => setFailed("")}>{failed}</Problem>}
@@ -128,9 +129,9 @@ function Large({ title, children, onClose, onSave }: { title: string; children: 
       <header>
         <strong>{title}</strong>
         <button onClick={onSave}>
-          <Icon name="picture" /> Lưu ảnh
+          <Icon name="picture" /> {t("Lưu ảnh")}
         </button>
-        <button className="icon" aria-label="Đóng" onClick={onClose}>
+        <button className="icon" aria-label={t("Đóng")} onClick={onClose}>
           <Icon name="close" />
         </button>
       </header>

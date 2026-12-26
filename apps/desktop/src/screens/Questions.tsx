@@ -1,4 +1,5 @@
 // What is open in all documents. The user answers it, or sends it to the customer as an Excel file and brings back the answers.
+import { t } from "../i18n";
 import { open as pick } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, type Answered, type Asked, type Questions as Found, type Reply } from "../api";
@@ -28,9 +29,9 @@ type Props = {
 const ROW = { width: 5000, height: 96, dense: 132 };
 
 const EMPTY: Record<Part, string> = {
-  listed: "Không còn câu nào chờ trả lời.",
-  assumed: "Không có chỗ nào AI tự giả định.",
-  answered: "Chưa có câu nào được trả lời. Khi bạn gửi AI cập nhật, câu trả lời được ghi lại ở đây.",
+  listed: t("Không còn câu nào chờ trả lời."),
+  assumed: t("Không có chỗ nào AI tự giả định."),
+  answered: t("Chưa có câu nào được trả lời. Khi bạn gửi AI cập nhật, câu trả lời được ghi lại ở đây."),
 };
 
 export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Props) {
@@ -72,7 +73,7 @@ export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Pro
       setWords("");
       setDocument("");
       const from = people(given.map(({ by }) => by));
-      onUndo(`Đã điền ${given.length} câu trả lời${from && ` của ${from}`}`, giveAll(folder, given));
+      onUndo(t("Đã điền {0} câu trả lời{1}", given.length, from && t(" của {0}", from)), giveAll(folder, given));
     });
   const hovering = useDropped(([file]) => file && void bring(file));
   if (!found) return <div className="page fit">{problem && <Problem>{problem}</Problem>}</div>;
@@ -112,7 +113,7 @@ export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Pro
     });
   const choose = () =>
     attempt(async () => {
-      const file = await pick({ title: "Chọn file khách đã trả lời", filters: [{ name: "Excel, Word", extensions: ["xlsx", "docx"] }] });
+      const file = await pick({ title: t("Chọn file khách đã trả lời"), filters: [{ name: "Excel, Word", extensions: ["xlsx", "docx"] }] });
       if (file) await bring(file);
     });
   const forget = (one: Answered) =>
@@ -120,23 +121,23 @@ export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Pro
       const again = () => setAgain((count) => count + 1);
       await api.forgetAnswer(folder, one);
       again();
-      onUndo("Đã xóa một câu trả lời", () => api.keepAnswers(folder, [one]).then(again));
+      onUndo(t("Đã xóa một câu trả lời"), () => api.keepAnswers(folder, [one]).then(again));
     });
   const item = (when: unknown, item: Item): Item[] => (when ? [item] : []);
   const files: Item[] = [
-    ...item(listed.length > 0, { text: "Điểm cần xác nhận", note: `${listed.length} câu`, icon: "question", act: () => void save(listed) }),
+    ...item(listed.length > 0, { text: t("Điểm cần xác nhận"), note: t("{0} câu", listed.length), icon: "question", act: () => void save(listed) }),
     ...item(assumed.length > 0, {
-      text: listed.length > 0 ? "Cả chỗ AI tự giả định" : "Chỗ AI tự giả định",
-      note: `${listed.length + assumed.length} câu`,
+      text: listed.length > 0 ? t("Cả chỗ AI tự giả định") : t("Chỗ AI tự giả định"),
+      note: t("{0} câu", listed.length + assumed.length),
       icon: "inspect",
       act: () => void save([...listed, ...assumed]),
     }),
-    ...item(past.length > 0, { text: "Chỉ câu đã trả lời", note: `${past.length} câu`, icon: "history", act: () => void save([]) }),
+    ...item(past.length > 0, { text: t("Chỉ câu đã trả lời"), note: t("{0} câu", past.length), icon: "history", act: () => void save([]) }),
   ];
   const more: Item[] = [
     ...item(proposed.length > 0, {
-      text: "Theo mọi đề xuất",
-      note: `${proposed.length} câu chưa trả lời`,
+      text: t("Theo mọi đề xuất"),
+      note: t("{0} câu chưa trả lời", proposed.length),
       icon: "check",
       act: () =>
         void giveAll(
@@ -145,8 +146,8 @@ export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Pro
         ),
     }),
     ...item(guessed.length > 0, {
-      text: "Đồng ý mọi chỗ AI giả định",
-      note: `${guessed.length} chỗ chưa xem`,
+      text: t("Đồng ý mọi chỗ AI giả định"),
+      note: t("{0} chỗ chưa xem", guessed.length),
       icon: "check",
       act: () =>
         void giveAll(
@@ -155,11 +156,11 @@ export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Pro
         ),
     }),
     ...item(decided.length > 0, {
-      text: "Xóa câu trả lời chưa gửi",
+      text: t("Xóa câu trả lời chưa gửi"),
       icon: "close",
       act: () =>
         onUndo(
-          `Đã xóa ${decided.length} câu trả lời chưa gửi`,
+          t("Đã xóa {0} câu trả lời chưa gửi", decided.length),
           giveAll(
             folder,
             decided.map(({ point }) => ({ asked: point as Asked, answer: "" })),
@@ -171,30 +172,30 @@ export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Pro
 
   return (
     <div className="page fit">
-      {hovering && <div className="drop">Thả file khách đã trả lời</div>}
+      {hovering && <div className="drop">{t("Thả file khách đã trả lời")}</div>}
       <header className="top">
         <div>
           <h1>Q&A</h1>
-          <p className="muted">Điều AI chưa chắc trong mọi tài liệu. Trả lời ngay ở đây, hoặc xuất ra Excel cho khách điền rồi nhập lại.</p>
+          <p className="muted">{t("Điều AI chưa chắc trong mọi tài liệu. Trả lời ngay ở đây, hoặc xuất ra Excel cho khách điền rồi nhập lại.")}</p>
         </div>
         <div className="actions">
           {files.length > 0 && (
-            <Menu label="Xuất cho khách" title="File Excel có ô để khách điền" className="" items={files}>
-              <Icon name="export" /> Xuất cho khách
+            <Menu label={t("Xuất cho khách")} title={t("File Excel có ô để khách điền")} className="" items={files}>
+              <Icon name="export" /> {t("Xuất cho khách")}
             </Menu>
           )}
           {names.length > 0 && (
-            <button title="Kéo file vào trang này cũng được" onClick={() => void choose()}>
-              <Icon name="open" /> Nhập trả lời
+            <button title={t("Kéo file vào trang này cũng được")} onClick={() => void choose()}>
+              <Icon name="open" /> {t("Nhập trả lời")}
             </button>
           )}
           {decided.length > 0 && (
             <button className="primary" disabled={sending} onClick={() => void send()}>
-              <Icon name="skill" /> Gửi AI cập nhật ({decided.length})
+              <Icon name="skill" /> {t("Gửi AI cập nhật ({0})", decided.length)}
             </button>
           )}
           {more.length > 0 && (
-            <Menu label="Trả lời nhanh" items={more}>
+            <Menu label={t("Trả lời nhanh")} items={more}>
               <Icon name="more" />
             </Menu>
           )}
@@ -203,33 +204,39 @@ export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Pro
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {exported && (
         <div className="notice good">
-          <div>Đã lưu {fileName(exported)}.</div>
-          <button onClick={() => void attempt(() => api.openFile(exported))}>Mở file</button>
-          <button onClick={() => void attempt(() => api.showFile(exported))}>Mở thư mục</button>
-          <button className="icon" aria-label="Đóng thông báo" onClick={() => setExported("")}>
+          <div>{t("Đã lưu {0}.", fileName(exported))}</div>
+          <button onClick={() => void attempt(() => api.openFile(exported))}>{t("Mở file")}</button>
+          <button onClick={() => void attempt(() => api.showFile(exported))}>{t("Mở thư mục")}</button>
+          <button className="icon" aria-label={t("Đóng thông báo")} onClick={() => setExported("")}>
             <Icon name="close" />
           </button>
         </div>
       )}
       {names.length === 0 ? (
-        <Nothing text="Chưa có câu hỏi nào. Khi viết tài liệu, AI ghi điều chưa chắc vào mục Điểm cần xác nhận, và Fuku gom lại ở đây." />
+        <Nothing text={t("Chưa có câu hỏi nào. Khi viết tài liệu, AI ghi điều chưa chắc vào mục Điểm cần xác nhận, và Fuku gom lại ở đây.")} />
       ) : (
         <>
           <div className="filters">
             <Tabs
-              label="Phần cần xem"
+              label={t("Phần cần xem")}
               chosen={part}
               onChoose={setPart}
               tabs={[
-                { id: "listed", name: "Cần xác nhận", count: listed.length },
-                { id: "assumed", name: "AI tự giả định", count: assumed.length },
-                { id: "answered", name: "Đã trả lời", count: past.length },
+                { id: "listed", name: t("Cần xác nhận"), count: listed.length },
+                { id: "assumed", name: t("AI tự giả định"), count: assumed.length },
+                { id: "answered", name: t("Đã trả lời"), count: past.length },
               ]}
             />
-            <input type="search" aria-label="Tìm câu hỏi" placeholder="Tìm trong câu hỏi và trả lời" value={words} onChange={(event) => setWords(event.target.value)} />
+            <input
+              type="search"
+              aria-label={t("Tìm câu hỏi")}
+              placeholder={t("Tìm trong câu hỏi và trả lời")}
+              value={words}
+              onChange={(event) => setWords(event.target.value)}
+            />
             {(names.length > 1 || document) && (
-              <select aria-label="Tài liệu" value={document} onChange={(event) => setDocument(event.target.value)}>
-                <option value="">Mọi tài liệu</option>
+              <select aria-label={t("Tài liệu")} value={document} onChange={(event) => setDocument(event.target.value)}>
+                <option value="">{t("Mọi tài liệu")}</option>
                 {names.map((name) => (
                   <option key={name}>{name}</option>
                 ))}
@@ -237,13 +244,13 @@ export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Pro
             )}
           </div>
           {(part === "answered" ? told : shown).length === 0 ? (
-            <Nothing text={words || document ? "Không có câu nào như vậy." : EMPTY[part]} />
+            <Nothing text={words || document ? t("Không có câu nào như vậy.") : EMPTY[part]} />
           ) : part === "answered" ? (
-            <Shelf key={current} label="Câu đã trả lời" items={told} keyOf={(one) => `${one.question}\n${one.answer}`} {...ROW}>
+            <Shelf key={current} label={t("Câu đã trả lời")} items={told} keyOf={(one) => `${one.question}\n${one.answer}`} {...ROW}>
               {(one) => <PastRow one={one} onForget={() => void forget(one)} />}
             </Shelf>
           ) : (
-            <Shelf key={current} label="Câu hỏi" items={shown} keyOf={(one) => `${one.documents[0]}\n${one.text}`} {...ROW}>
+            <Shelf key={current} label={t("Câu hỏi")} items={shown} keyOf={(one) => `${one.documents[0]}\n${one.text}`} {...ROW}>
               {(one) => <OpenRow asked={one} given={givenTo(folder, one)} onAnswer={(answer) => give(folder, one, answer)} onShow={() => onShow(one)} />}
             </Shelf>
           )}
@@ -282,7 +289,7 @@ function Nothing({ text }: { text: string }) {
 
 /** Where a question stands. */
 const placed = (documents: string[], place: string) =>
-  [documents[0], place, documents.length > 1 && `và ${documents.length - 1} tài liệu khác`].filter(Boolean).join(" · ");
+  [documents[0], place, documents.length > 1 && t("và {0} tài liệu khác", documents.length - 1)].filter(Boolean).join(" · ");
 
 type OpenRowProps = { asked: Asked; given: { answer: string; by: string | null }; onAnswer: (answer: string) => void; onShow: () => void };
 
@@ -293,7 +300,7 @@ function OpenRow({ asked, given: { answer, by }, onAnswer, onShow }: OpenRowProp
     <div className={answer.trim() ? "row posed done" : "row posed"}>
       <div className="ask-for">
         <p title={text}>{text}</p>
-        <button className="quiet" title={`Xem trong tài liệu\n${documents.join("\n")}`} onClick={onShow}>
+        <button className="quiet" title={t("Xem trong tài liệu\n{0}", documents.join("\n"))} onClick={onShow}>
           <span>{placed(documents, place)}</span>
           <Icon name="forward" />
         </button>
@@ -301,18 +308,18 @@ function OpenRow({ asked, given: { answer, by }, onAnswer, onShow }: OpenRowProp
       <div className="reply">
         <div>
           <textarea
-            aria-label={`Trả lời: ${text}`}
-            placeholder={proposal ? `Đề xuất: ${proposal}` : "Câu trả lời"}
+            aria-label={t("Trả lời: {0}", text)}
+            placeholder={proposal ? t("Đề xuất: {0}", proposal) : t("Câu trả lời")}
             value={answer}
             onChange={(event) => onAnswer(event.target.value)}
           />
           {choices.length > 0 && (
             <Menu
-              label={`Câu trả lời có sẵn: ${text}`}
-              title="Chọn câu trả lời có sẵn"
+              label={t("Câu trả lời có sẵn: {0}", text)}
+              title={t("Chọn câu trả lời có sẵn")}
               items={choices.map((choice) => ({
                 text: choice,
-                note: choice === proposed ? "AI đề xuất" : undefined,
+                note: choice === proposed ? t("AI đề xuất") : undefined,
                 chosen: choice === answer,
                 act: () => onAnswer(choice === answer ? "" : choice),
               }))}
@@ -322,13 +329,14 @@ function OpenRow({ asked, given: { answer, by }, onAnswer, onShow }: OpenRowProp
           )}
         </div>
         {by ? (
-          <span className="muted">{by} trả lời</span>
+          <span className="muted">{t("{0} trả lời", by)}</span>
         ) : (
           before &&
           !answer.trim() && (
-            <button className="quiet" title={`Dùng lại: ${before.answer}`} onClick={() => onAnswer(before.answer)}>
+            <button className="quiet" title={t("Dùng lại: {0}", before.answer)} onClick={() => onAnswer(before.answer)}>
               <span>
-                Lần trước{before.by && ` (${before.by})`}: {before.answer}
+                {t("Lần trước")}
+                {before.by && ` (${before.by})`}: {before.answer}
               </span>
             </button>
           )
@@ -353,11 +361,11 @@ function PastRow({ one, onForget }: { one: Answered; onForget: () => void }) {
         <span className="muted">{[by, when(time)].filter(Boolean).join(" · ")}</span>
       </div>
       <Menu
-        label={`Tùy chọn cho câu trả lời: ${question}`}
-        title="Tùy chọn"
+        label={t("Tùy chọn cho câu trả lời: {0}", question)}
+        title={t("Tùy chọn")}
         items={[
-          { text: "Sao chép", icon: "copy", act: () => void copy(`${question}\n→ ${answer}`) },
-          { text: "Xóa khỏi danh sách", icon: "trash", act: onForget },
+          { text: t("Sao chép"), icon: "copy", act: () => void copy(`${question}\n→ ${answer}`) },
+          { text: t("Xóa khỏi danh sách"), icon: "trash", act: onForget },
         ]}
       >
         <Icon name="more" />
@@ -369,8 +377,8 @@ function PastRow({ one, onForget }: { one: Answered; onForget: () => void }) {
 /** Answers in a file to something that no document asks. They may still matter. */
 function Unasked({ replies, onAsk, onClose }: { replies: Reply[]; onAsk: () => void; onClose: () => void }) {
   return (
-    <Dialog title={`${replies.length} câu không khớp câu nào đang mở`} onClose={onClose}>
-      <p className="muted">Khách có thể trả lời thêm, hoặc tài liệu đã đổi từ khi bạn xuất file.</p>
+    <Dialog title={t("{0} câu không khớp câu nào đang mở", replies.length)} onClose={onClose}>
+      <p className="muted">{t("Khách có thể trả lời thêm, hoặc tài liệu đã đổi từ khi bạn xuất file.")}</p>
       <ul className="unasked">
         {replies.map(({ question, answer, by }, index) => (
           <li key={index}>
@@ -383,10 +391,10 @@ function Unasked({ replies, onAsk, onClose }: { replies: Reply[]; onAsk: () => v
       </ul>
       <div className="actions">
         <button className="primary" onClick={onAsk}>
-          <Icon name="skill" /> Nhờ AI xử lý
+          <Icon name="skill" /> {t("Nhờ AI xử lý")}
         </button>
         <button className="quiet" onClick={onClose}>
-          Bỏ qua
+          {t("Bỏ qua")}
         </button>
       </div>
     </Dialog>

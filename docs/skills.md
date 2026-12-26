@@ -35,6 +35,8 @@ output: Biên bản họp.docx
 
 Skills that come with Fuku are written in Vietnamese, because their readers and their documents are Vietnamese. Terms that professionals use in English stay in English: *acceptance criteria*, *boundary value*, *stakeholder*. Skills of your own can be in any language.
 
+The interface is also in English. For a skill that comes with Fuku, add its `title`, `description` and `example` to `apps/desktop/src/core.en.ts`. A test finds the ones that are missing.
+
 ## What makes a good skill
 
 1. **Say what comes out.** Name the file and its sections or columns.

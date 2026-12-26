@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Fragment, useEffect, useState } from "react";
 import { api, sourceFiles, type Message, type Role, type Skill } from "../api";
@@ -71,14 +72,14 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
 
   if (!skill) {
     return (
-      <Dialog title="Tạo tài liệu" onClose={onClose}>
-        <p>Dự án này chưa bật skill nào viết tài liệu.</p>
+      <Dialog title={t("Tạo tài liệu")} onClose={onClose}>
+        <p>{t("Dự án này chưa bật skill nào viết tài liệu.")}</p>
         <div className="actions">
           <button className="primary" onClick={onMarket}>
-            Mở Marketplace
+            {t("Mở Marketplace")}
           </button>
           <button className="quiet" onClick={onClose}>
-            Hủy
+            {t("Hủy")}
           </button>
         </div>
       </Dialog>
@@ -93,7 +94,7 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
   const name = typed + suffix;
   const exists = documents.some((one) => one.toLowerCase() === name.toLowerCase());
   const chosen = written.length + files.length;
-  const group = ({ own, role }: Skill) => (own ? "Của bạn" : ROLES.find((one) => one.role === role)!.name);
+  const group = ({ own, role }: Skill) => (own ? t("Của bạn") : ROLES.find((one) => one.role === role)!.name);
   const order: (Role | "own")[] = ["own", ...ROLES.map(({ role }) => role)];
   const place = ({ own, role }: Skill) => order.indexOf(own ? "own" : role);
   const listed = kinds
@@ -115,11 +116,17 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
     });
 
   return (
-    <Dialog title="Tạo tài liệu" onClose={onClose}>
+    <Dialog title={t("Tạo tài liệu")} onClose={onClose}>
       <div className="ordering">
         <div className="makers">
-          <input type="search" aria-label="Tìm loại tài liệu" placeholder="Tìm loại tài liệu" value={words} onChange={(event) => setWords(event.target.value)} />
-          <div className="groups" role="radiogroup" aria-label="Loại tài liệu">
+          <input
+            type="search"
+            aria-label={t("Tìm loại tài liệu")}
+            placeholder={t("Tìm loại tài liệu")}
+            value={words}
+            onChange={(event) => setWords(event.target.value)}
+          />
+          <div className="groups" role="radiogroup" aria-label={t("Loại tài liệu")}>
             {listed.map((one, index) => (
               <Fragment key={one.id}>
                 {(index === 0 || group(one) !== group(listed[index - 1]!)) && <h3>{group(one)}</h3>}
@@ -139,24 +146,24 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
                 </button>
               </Fragment>
             ))}
-            {listed.length === 0 && <p className="muted">Chưa có loại này.</p>}
+            {listed.length === 0 && <p className="muted">{t("Chưa có loại này.")}</p>}
           </div>
           <button className="quiet" onClick={onMarket}>
-            <Icon name="market" /> Thêm từ Marketplace
+            <Icon name="market" /> {t("Thêm từ Marketplace")}
           </button>
         </div>
         <div className="choosing">
           <p className="muted">{skill.description}</p>
           <label className="field">
-            <span>Viết về phần nào</span>
-            <input value={about} placeholder="Cả dự án" onChange={(event) => setAbout(event.target.value)} />
+            <span>{t("Viết về phần nào")}</span>
+            <input value={about} placeholder={t("Cả dự án")} onChange={(event) => setAbout(event.target.value)} />
           </label>
           <div className="field">
-            <span>Tên tài liệu</span>
+            <span>{t("Tên tài liệu")}</span>
             <div className="called">
-              <input aria-label="Tên tài liệu" value={stem ?? free} spellCheck={false} onChange={(event) => setStem(clean(event.target.value))} />
+              <input aria-label={t("Tên tài liệu")} value={stem ?? free} spellCheck={false} onChange={(event) => setStem(clean(event.target.value))} />
               {names.length > 1 ? (
-                <select aria-label="Loại file" value={suffix} onChange={(event) => setEnd(event.target.value)}>
+                <select aria-label={t("Loại file")} value={suffix} onChange={(event) => setEnd(event.target.value)}>
                   {names.map((name) => (
                     <option key={name} value={splitName(name)[1]}>
                       {FORMATS[splitName(name)[1]]}
@@ -167,10 +174,10 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
                 <span className="muted">{FORMATS[suffix]}</span>
               )}
             </div>
-            {exists && <p className="muted">Đã có tài liệu này. AI sẽ viết thành bản mới, bản cũ vẫn xem lại được.</p>}
+            {exists && <p className="muted">{t("Đã có tài liệu này. AI sẽ viết thành bản mới, bản cũ vẫn xem lại được.")}</p>}
           </div>
           <div className="field">
-            <span id="detail">Độ chi tiết</span>
+            <span id="detail">{t("Độ chi tiết")}</span>
             <div className="roles" role="radiogroup" aria-labelledby="detail">
               {(Object.keys(DETAILS) as Detail[]).map((one) => (
                 <button key={one} role="radio" aria-checked={one === detail} onClick={() => setDetail(one)}>
@@ -181,37 +188,37 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
             <p className="muted">{DETAILS[detail][1]}.</p>
           </div>
           <label className="field">
-            <span>Yêu cầu thêm</span>
+            <span>{t("Yêu cầu thêm")}</span>
             <textarea
               rows={2}
               value={wishes}
-              placeholder="Ví dụ: có bảng phân quyền, viết cho người đọc không rành kỹ thuật"
+              placeholder={t("Ví dụ: có bảng phân quyền, viết cho người đọc không rành kỹ thuật")}
               onChange={(event) => setWishes(event.target.value)}
             />
           </label>
           <label className="option">
             <input type="checkbox" checked={outline} onChange={(event) => setOutline(event.target.checked)} />
             <span>
-              Cho tôi duyệt dàn ý trước khi viết
-              <small className="muted">AI đưa danh sách mục, bạn sửa và xếp lại rồi AI mới viết.</small>
+              {t("Cho tôi duyệt dàn ý trước khi viết")}
+              <small className="muted">{t("AI đưa danh sách mục, bạn sửa và xếp lại rồi AI mới viết.")}</small>
             </span>
           </label>
         </div>
-        <section className={dropping ? "basis dropping" : "basis"} aria-label="Dựa trên">
+        <section className={dropping ? "basis dropping" : "basis"} aria-label={t("Dựa trên")}>
           <header>
-            <h3>Dựa trên</h3>
-            <span className="muted">{chosen > 0 ? `${chosen} file` : "AI tự tìm trong dự án"}</span>
+            <h3>{t("Dựa trên")}</h3>
+            <span className="muted">{chosen > 0 ? t("{0} file", chosen) : t("AI tự tìm trong dự án")}</span>
             <button
               className="quiet"
-              title="Chép file từ máy vào dự án"
-              onClick={() => void attempt(async () => bring((await open({ multiple: true, title: "Thêm file vào dự án" })) ?? []))}
+              title={t("Chép file từ máy vào dự án")}
+              onClick={() => void attempt(async () => bring((await open({ multiple: true, title: t("Thêm file vào dự án") })) ?? []))}
             >
-              <Icon name="attach" /> Thêm file
+              <Icon name="attach" /> {t("Thêm file")}
             </button>
           </header>
           {!found ? (
             <p className="loading">
-              <Spinner /> Đang xem dự án…
+              <Spinner /> {t("Đang xem dự án…")}
             </p>
           ) : (
             <Sources
@@ -226,7 +233,7 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
           {chosen > 0 && (
             <label className="option">
               <input type="checkbox" checked={only} onChange={(event) => setOnly(event.target.checked)} />
-              <span>Không dùng file nào khác</span>
+              <span>{t("Không dùng file nào khác")}</span>
             </label>
           )}
         </section>
@@ -234,12 +241,12 @@ export function NewDocument({ folder, skills, documents, professional, basis, on
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       <div className="actions">
         <button className="primary" disabled={starting || !typed} onClick={() => void start()}>
-          Bắt đầu
+          {t("Bắt đầu")}
         </button>
         <button className="quiet" onClick={onClose}>
-          Hủy
+          {t("Hủy")}
         </button>
-        <span className="muted end">AI làm việc này trong một cuộc trò chuyện mới.</span>
+        <span className="muted end">{t("AI làm việc này trong một cuộc trò chuyện mới.")}</span>
       </div>
     </Dialog>
   );
@@ -258,7 +265,7 @@ type SourcesProps = {
 function Sources({ documents, files, written, chosen, onWritten, onFile }: SourcesProps) {
   const [words, setWords] = useState("");
   const all = [
-    ...documents.map((name) => ({ key: `d ${name}`, name, note: "Viết trong Fuku", on: written.includes(name), turn: (on: boolean) => onWritten(name, on) })),
+    ...documents.map((name) => ({ key: `d ${name}`, name, note: t("Viết trong Fuku"), on: written.includes(name), turn: (on: boolean) => onWritten(name, on) })),
     ...files.map((path) => ({
       key: path,
       name: fileName(path),
@@ -269,11 +276,11 @@ function Sources({ documents, files, written, chosen, onWritten, onFile }: Sourc
   ];
   const wanted = fold(words).split(/\s+/).filter(Boolean);
   const fitting = all.filter(({ name, note }) => wanted.every((word) => fold(`${note}/${name}`).includes(word)));
-  if (all.length === 0) return <p className="muted">Dự án chưa có file nào. Thêm biên bản họp, yêu cầu của khách hàng hoặc mã nguồn để AI có cái dựa vào.</p>;
+  if (all.length === 0) return <p className="muted">{t("Dự án chưa có file nào. Thêm biên bản họp, yêu cầu của khách hàng hoặc mã nguồn để AI có cái dựa vào.")}</p>;
   return (
     <>
       {all.length > FEW && (
-        <input type="search" aria-label="Tìm file để dựa trên" placeholder="Tìm theo tên" value={words} onChange={(event) => setWords(event.target.value)} />
+        <input type="search" aria-label={t("Tìm file để dựa trên")} placeholder={t("Tìm theo tên")} value={words} onChange={(event) => setWords(event.target.value)} />
       )}
       <ul>
         {fitting.slice(0, MOST).map(({ key, name, note, on, turn }) => (
@@ -288,8 +295,8 @@ function Sources({ documents, files, written, chosen, onWritten, onFile }: Sourc
             </label>
           </li>
         ))}
-        {fitting.length === 0 && <li className="muted">Không có file nào như vậy.</li>}
-        {fitting.length > MOST && <li className="muted">Còn {amount(fitting.length - MOST)} file nữa. Gõ tên để tìm.</li>}
+        {fitting.length === 0 && <li className="muted">{t("Không có file nào như vậy.")}</li>}
+        {fitting.length > MOST && <li className="muted">{t("Còn {0} file nữa. Gõ tên để tìm.", amount(fitting.length - MOST))}</li>}
       </ul>
     </>
   );

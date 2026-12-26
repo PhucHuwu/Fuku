@@ -66,6 +66,10 @@ Users can also add a server by its address, or ask the AI to suggest one. Then t
 
 List the members with their kind: `"members": ["skill/brd", "service/atlassian"]`.
 
+## English names
+
+Add the title, description, example and category to `apps/desktop/src/core.en.ts`, unless they are English already. A test finds the ones that are missing.
+
 ## Check
 
 The first command checks that the catalogue is complete, the second one that the addresses answer:

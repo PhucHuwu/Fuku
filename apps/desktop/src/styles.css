@@ -217,6 +217,7 @@ details.sketch .number { padding-top: 1px; }
 .stage .page { max-width: none; padding-inline: max(32px, calc((100% - 760px) / 2)); }
 .stage .page.narrow { padding-inline: max(32px, calc((100% - 580px) / 2)); }
 .lead { margin-top: 8px; color: var(--soft); }
+.speech { float: right; }
 .actions { scroll-margin: 24px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .card, .list, .choices { background: var(--raised); border: 1px solid var(--line); border-radius: calc(11px * var(--round)); }
 .form { display: grid; gap: 16px; padding: 20px; }

@@ -1,4 +1,5 @@
 // What is still open in a document. The user answers as much as they know, and the agent changes the document.
+import { t } from "../i18n";
 import { useState } from "react";
 import type { Point } from "../api";
 import { keepDecided } from "../asked";
@@ -24,13 +25,13 @@ export function OpenPoints({ place, points, onOpen, onClose }: NoticeProps) {
       <Icon name="question" />
       <div>
         {given > 0
-          ? `Đã trả lời ${given}/${points.length} điểm, chưa gửi AI`
+          ? t("Đã trả lời {0}/{1} điểm, chưa gửi AI", given, points.length)
           : listed.length > 0
-            ? `${listed.length} điểm cần bạn xác nhận`
-            : `${remarks.length} chỗ AI tự giả định, cần bạn xem lại`}
+            ? t("{0} điểm cần bạn xác nhận", listed.length)
+            : t("{0} chỗ AI tự giả định, cần bạn xem lại", remarks.length)}
       </div>
-      <button onClick={onOpen}>{given > 0 ? "Trả lời tiếp" : listed.length > 0 ? "Trả lời" : "Xem"}</button>
-      <button className="icon" aria-label="Để sau" title="Để sau" onClick={onClose}>
+      <button onClick={onOpen}>{given > 0 ? t("Trả lời tiếp") : listed.length > 0 ? t("Trả lời") : t("Xem")}</button>
+      <button className="icon" aria-label={t("Để sau")} title={t("Để sau")} onClick={onClose}>
         <Icon name="close" />
       </button>
     </div>
@@ -86,22 +87,20 @@ export function Points({ folder, name, points, onFind, onSend, onClose }: Props)
   return (
     <>
       <div className="band">
-        <span role="status">
-          Đã trả lời {decided.length}/{points.length}
-        </span>
+        <span role="status">{t("Đã trả lời {0}/{1}", decided.length, points.length)}</span>
         <button className="primary" disabled={sending || decided.length === 0} onClick={() => void send()}>
-          <Icon name="skill" /> Gửi AI cập nhật
+          <Icon name="skill" /> {t("Gửi AI cập nhật")}
         </button>
-        <button onClick={onClose}>Xong</button>
+        <button onClick={onClose}>{t("Xong")}</button>
       </div>
       <div className="body points">
-        {points.length === 0 && <p className="muted">Không còn điểm nào cần bạn xác nhận.</p>}
+        {points.length === 0 && <p className="muted">{t("Không còn điểm nào cần bạn xác nhận.")}</p>}
         {listed.length > 0 && (
           <section>
             <header>
-              <h2>{listed.length} điểm cần bạn xác nhận</h2>
-              {proposed.length > 1 && <button onClick={() => fill(proposed, (point) => choicesOf(point).proposed!)}>Theo mọi đề xuất</button>}
-              <p className="muted">Biết câu nào trả lời câu đó, câu để trống vẫn còn trong danh sách.</p>
+              <h2>{t("{0} điểm cần bạn xác nhận", listed.length)}</h2>
+              {proposed.length > 1 && <button onClick={() => fill(proposed, (point) => choicesOf(point).proposed!)}>{t("Theo mọi đề xuất")}</button>}
+              <p className="muted">{t("Biết câu nào trả lời câu đó, câu để trống vẫn còn trong danh sách.")}</p>
             </header>
             {list(listed)}
           </section>
@@ -109,12 +108,12 @@ export function Points({ folder, name, points, onFind, onSend, onClose }: Props)
         {remarks.length > 0 && (
           <details open={listed.length === 0}>
             <summary>
-              {remarks.length} chỗ AI tự giả định
+              {t("{0} chỗ AI tự giả định", remarks.length)}
               <Icon name="forward" />
             </summary>
             <header>
-              <p className="muted">Các chỗ này chưa có nguồn nên AI ghi “(Giả định, cần xác nhận)”.</p>
-              {remarks.length > 1 && <button onClick={() => fill(remarks, () => AGREED)}>Đồng ý hết</button>}
+              <p className="muted">{t("Các chỗ này chưa có nguồn nên AI ghi “(Giả định, cần xác nhận)”.")}</p>
+              {remarks.length > 1 && <button onClick={() => fill(remarks, () => AGREED)}>{t("Đồng ý hết")}</button>}
             </header>
             {list(remarks)}
           </details>
@@ -133,26 +132,26 @@ function Field({ point, answer, by, onAnswer, onFind }: FieldProps) {
     <li>
       <fieldset>
         <legend>{text}</legend>
-        <button className="quiet" title="Xem trong tài liệu" onClick={() => onFind(point)}>
-          {place || "Xem trong tài liệu"} <Icon name="forward" />
+        <button className="quiet" title={t("Xem trong tài liệu")} onClick={() => onFind(point)}>
+          {place || t("Xem trong tài liệu")} <Icon name="forward" />
         </button>
-        {options.length > 0 && proposal && !/^[A-H]\W*$/.test(proposal) && <p className="muted">Đề xuất: {proposal}</p>}
+        {options.length > 0 && proposal && !/^[A-H]\W*$/.test(proposal) && <p className="muted">{t("Đề xuất: {0}", proposal)}</p>}
         <div className="answers" role="radiogroup" aria-label={text}>
           {choices.map((choice) => (
             <button key={choice} role="radio" aria-checked={answer === choice} onClick={() => onAnswer(answer === choice ? "" : choice)}>
               {choice}
-              {choice === proposed && <small>đề xuất</small>}
+              {choice === proposed && <small>{t("đề xuất")}</small>}
             </button>
           ))}
         </div>
         <textarea
           rows={1}
-          aria-label={`Trả lời: ${text}`}
-          placeholder={choices.length > 0 ? "Câu trả lời khác" : "Câu trả lời của bạn"}
+          aria-label={t("Trả lời: {0}", text)}
+          placeholder={choices.length > 0 ? t("Câu trả lời khác") : t("Câu trả lời của bạn")}
           value={choices.includes(answer) ? "" : answer}
           onChange={(event) => onAnswer(event.target.value)}
         />
-        {by && <p className="muted">{by} trả lời</p>}
+        {by && <p className="muted">{t("{0} trả lời", by)}</p>}
       </fieldset>
     </li>
   );

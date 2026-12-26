@@ -21,6 +21,8 @@ const LONGEST_HEADER: usize = 120;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
+    /// Of the interface. The agent talks to the user in it.
+    pub language: Language,
     /// Nothing leaves the choice to the engine.
     pub effort: Option<Effort>,
     pub about: About,
@@ -40,6 +42,14 @@ pub struct Preferences {
     pub private: Vec<String>,
     /// How exported Word files look.
     pub word: Look,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    Vi,
+    En,
 }
 
 /// How much the agent says in the chat.
@@ -65,6 +75,7 @@ pub enum Doubt {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            language: Language::default(),
             effort: None,
             about: About::default(),
             compact: true,
@@ -147,7 +158,13 @@ impl Preferences {
         } else {
             ""
         };
-        let rules = [length, doubt, outline, check].into_iter();
+        let language = match self.language {
+            Language::Vi => "",
+            Language::En => {
+                "- Người dùng dùng giao diện tiếng Anh. Mọi thứ nói với họ viết bằng tiếng Anh: câu trả lời trong khung chat, câu hỏi và phương án của ask_user, các bước của kế hoạch, nhận xét. Nội dung và tên tài liệu, cả dàn ý, vẫn viết bằng tiếng Việt, trừ khi họ yêu cầu ngôn ngữ khác."
+            }
+        };
+        let rules = [language, length, doubt, outline, check].into_iter();
         let rules: Vec<&str> = rules.filter(|rule| !rule.is_empty()).collect();
         User {
             about: self.about.text(),
@@ -261,6 +278,9 @@ mod tests {
         let rules = preferences.user().rules;
         assert_eq!(rules.lines().count(), 4);
         assert!(rules.contains("Không dừng lại để hỏi"));
+        preferences.language = Language::En;
+        let rules = preferences.user().rules;
+        assert!(rules.starts_with("- Người dùng dùng giao diện tiếng Anh."));
         let context = |used, size| Context { used, size };
         assert!(preferences.is_nearly_full(context(80, Some(100))));
         assert!(!preferences.is_nearly_full(context(79, Some(100))));

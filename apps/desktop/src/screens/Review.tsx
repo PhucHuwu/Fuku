@@ -1,4 +1,5 @@
 // What the user does with a document by themselves: change, compare and check it.
+import { t } from "../i18n";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type Document } from "../api";
 import { compare, type Change, type Piece } from "../changes";
@@ -8,10 +9,10 @@ import { edits } from "../unfinished";
 
 /** What the user has to know about the text of a document. */
 const HINTS: Record<string, string> = {
-  ".xlsx": "Mỗi dòng | ô | ô | là một dòng của bảng, dòng # là tên sheet.",
-  ".docx": "# là tiêu đề, **chữ** là in đậm, | ô | ô | là dòng của bảng.",
-  ".pptx": "Mỗi dòng ## là một slide, ### là một thẻ, - là gạch đầu dòng, > là ghi chú của người nói.",
-  ".pdf": "Đây là mã LaTeX của tài liệu. Lưu xong, Fuku dựng lại PDF.",
+  ".xlsx": t("Mỗi dòng | ô | ô | là một dòng của bảng, dòng # là tên sheet."),
+  ".docx": t("# là tiêu đề, **chữ** là in đậm, | ô | ô | là dòng của bảng."),
+  ".pptx": t("Mỗi dòng ## là một slide, ### là một thẻ, - là gạch đầu dòng, > là ghi chú của người nói."),
+  ".pdf": t("Đây là mã LaTeX của tài liệu. Lưu xong, Fuku dựng lại PDF."),
 };
 
 type EditorProps = {
@@ -53,15 +54,15 @@ export function Editor({ place, start, onSave, onCancel }: EditorProps) {
       <div className="band">
         <span>{HINTS[splitName(place)[1]]}</span>
         <button className={asked ? "danger" : undefined} onBlur={() => setAsked(false)} onClick={() => (asked || text === before ? onCancel() : setAsked(true))}>
-          {asked ? "Bỏ hẳn?" : "Bỏ thay đổi"}
+          {asked ? t("Bỏ hẳn?") : t("Bỏ thay đổi")}
         </button>
-        <button className="primary" title="Lưu bản mới (Ctrl + S)" disabled={!changed} onClick={() => onSave(text, version)}>
-          Lưu bản mới
+        <button className="primary" title={t("Lưu bản mới (Ctrl + S)")} disabled={!changed} onClick={() => onSave(text, version)}>
+          {t("Lưu bản mới")}
         </button>
       </div>
       <textarea
         ref={field}
-        aria-label="Nội dung tài liệu"
+        aria-label={t("Nội dung tài liệu")}
         autoFocus
         spellCheck={false}
         value={text}
@@ -76,7 +77,7 @@ export function Editor({ place, start, onSave, onCancel }: EditorProps) {
 }
 
 function Close({ onClose }: { onClose: () => void }) {
-  return <button onClick={onClose}>Xong</button>;
+  return <button onClick={onClose}>{t("Xong")}</button>;
 }
 
 type CompareProps = {
@@ -133,7 +134,7 @@ export function Compare({ folder, document, since, onSave, onClose }: ComparePro
     <select aria-label={label} value={value} onChange={(event) => change(Number(event.target.value))}>
       {Array.from({ length: latest }, (_, index) => (
         <option key={index} value={index + 1}>
-          Bản {index + 1}
+          {t("Bản {0}", index + 1)}
         </option>
       ))}
     </select>
@@ -142,18 +143,16 @@ export function Compare({ folder, document, since, onSave, onClose }: ComparePro
     <>
       <div className="band">
         <span className="pair">
-          {versions("Bản trước khi sửa", from, setFrom)} <Icon name="forward" /> {versions("Bản sau khi sửa", to, setTo)}
+          {versions(t("Bản trước khi sửa"), from, setFrom)} <Icon name="forward" /> {versions(t("Bản sau khi sửa"), to, setTo)}
         </span>
         <Close onClose={onClose} />
       </div>
       {open && comparison && dropped.size > 0 && (
         <div className="band">
-          <span>
-            Đang bỏ {dropped.size}/{comparison.units} chỗ
-          </span>
-          <button onClick={() => setDropped(new Set())}>Giữ lại hết</button>
+          <span>{t("Đang bỏ {0}/{1} chỗ", dropped.size, comparison.units)}</span>
+          <button onClick={() => setDropped(new Set())}>{t("Giữ lại hết")}</button>
           <button className="primary" onClick={() => onSave(comparison.without(dropped), latest)}>
-            Lưu bản mới
+            {t("Lưu bản mới")}
           </button>
         </div>
       )}
@@ -162,8 +161,8 @@ export function Compare({ folder, document, since, onSave, onClose }: ComparePro
         {comparison && (
           <small className="muted">
             {comparison.units === 0
-              ? "Hai bản giống nhau."
-              : `${comparison.units} chỗ khác nhau.${open ? " Không ưng chỗ nào thì bấm Bỏ, chỗ đó về như bản trước." : ""}`}
+              ? t("Hai bản giống nhau.")
+              : t("{0} chỗ khác nhau.{1}", comparison.units, open ? t(" Không ưng chỗ nào thì bấm Bỏ, chỗ đó về như bản trước.") : "")}
           </small>
         )}
         {changes.map(({ mark, parts, unit }, index) => {
@@ -172,8 +171,8 @@ export function Compare({ folder, document, since, onSave, onClose }: ComparePro
           return (
             <p key={index} className={mark ? (off ? `${mark} dropped` : mark) : undefined}>
               {open && unit !== null && firsts.get(unit) === index && (
-                <button aria-label={`${off ? "Giữ lại" : "Bỏ"} chỗ sửa ${unit + 1}`} onClick={() => turn(unit)}>
-                  {off ? "Giữ lại" : "Bỏ"}
+                <button aria-label={t("{0} chỗ sửa {1}", off ? t("Giữ lại") : t("Bỏ"), unit + 1)} onClick={() => turn(unit)}>
+                  {off ? t("Giữ lại") : t("Bỏ")}
                 </button>
               )}
               <Parts parts={parts} />
@@ -192,7 +191,7 @@ export function Check({ folder, name, documents, change, onAsk, onClose }: Check
   const others = documents.filter((other) => other !== name);
   const tests = name.endsWith(".xlsx");
   const [against, setAgainst] = useState(
-    (tests && (others.find((other) => /srs|yêu cầu/i.test(other.normalize())) ?? others.find((other) => !other.endsWith(".xlsx")))) || "",
+    (tests && (others.find((other) => /srs|yêu cầu|requirement/i.test(other.normalize())) ?? others.find((other) => !other.endsWith(".xlsx")))) || "",
   );
   const [report, setReport] = useState<string | null>(null);
   const [coverage, setCoverage] = useState<string | null>(null);
@@ -225,22 +224,24 @@ export function Check({ folder, name, documents, change, onAsk, onClose }: Check
         <button
           className="primary"
           disabled={report === null}
-          onClick={() => onAsk(`Kiểm tra lại ${name}${against ? `, đối chiếu với ${against}` : ""}, rồi sửa các lỗi tìm thấy. Điểm nào cần tôi quyết định thì hỏi.`)}
+          onClick={() =>
+            onAsk(t("Kiểm tra lại {0}{1}, rồi sửa các lỗi tìm thấy. Điểm nào cần tôi quyết định thì hỏi.", name, against ? t(", đối chiếu với {0}", against) : ""))
+          }
         >
-          <Icon name="skill" /> Nhờ AI sửa
+          <Icon name="skill" /> {t("Nhờ AI sửa")}
         </button>
         <span />
         <Close onClose={onClose} />
       </div>
       {problem && <Problem>{problem}</Problem>}
       <div className="body report rich">
-        <h2>Kiểm tra tài liệu</h2>
+        <h2>{t("Kiểm tra tài liệu")}</h2>
         {report !== null && <Rich text={spaced(report)} onCite={() => undefined} />}
         {others.length > 0 && (
           <>
-            <h2>Đối chiếu yêu cầu với test case</h2>
-            <select aria-label={tests ? "Tài liệu yêu cầu" : "Tài liệu test case"} value={against} onChange={(event) => setAgainst(event.target.value)}>
-              <option value="">{tests ? "Chọn tài liệu yêu cầu" : "Chọn tài liệu test case"}</option>
+            <h2>{t("Đối chiếu yêu cầu với test case")}</h2>
+            <select aria-label={tests ? t("Tài liệu yêu cầu") : t("Tài liệu test case")} value={against} onChange={(event) => setAgainst(event.target.value)}>
+              <option value="">{tests ? t("Chọn tài liệu yêu cầu") : t("Chọn tài liệu test case")}</option>
               {others.map((other) => (
                 <option key={other}>{other}</option>
               ))}

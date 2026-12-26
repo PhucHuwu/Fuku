@@ -181,9 +181,9 @@ impl SignIn {
                 .handle_callback_url(&format!("http://127.0.0.1{path}"))
                 .await;
             let text = if result.is_ok() {
-                "Đã kết nối. Bạn có thể đóng trang này và quay lại Fuku."
+                "Đã kết nối. Bạn có thể đóng trang này và quay lại Fuku.<br>Connected. You can close this page and go back to Fuku."
             } else {
-                "Chưa kết nối được. Hãy quay lại Fuku và thử lại."
+                "Chưa kết nối được. Hãy quay lại Fuku và thử lại.<br>Not connected. Go back to Fuku and try again."
             };
             answer(&mut stream, "200 OK", text).await;
             return match result {

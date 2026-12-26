@@ -1,5 +1,6 @@
 // What is different between two versions of a document, and what it says when some of that is taken back.
 import { diffArrays } from "diff";
+import { t } from "./i18n";
 
 export type Piece = { text: string; mark: "added" | "removed" | null };
 
@@ -43,7 +44,7 @@ export function readable(line: string, latex: boolean): string {
     .replace(/<br\s*\/?>/gi, " / ")
     .replace(/\*\*/g, "")
     .replace(/\[\[([^\]]+)\]\]/g, "($1)")
-    .replace(/^\[TOC\]$/i, "(Mục lục)")
+    .replace(/^\[TOC\]$/i, `(${t("Mục lục")})`)
     .trim();
 }
 

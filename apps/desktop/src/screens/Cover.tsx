@@ -1,5 +1,6 @@
 // The cover of a Word file, or the Word or Excel file of a company that the document is written into, and what stands
 // there.
+import { t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, type Behind, type ChangeLine, type FactRole, type Front, type NewFront, type ShownFront, type WordChoice, type WordChoices, type WordSpot } from "../api";
@@ -19,31 +20,31 @@ type Props = {
 };
 
 const FACTS: Record<FactRole, string> = {
-  title: "Tên tài liệu",
-  code: "Mã tài liệu",
-  version: "Phiên bản",
-  date: "Ngày",
-  status: "Trạng thái",
-  author: "Người viết",
-  reviewer: "Người review",
-  approver: "Người duyệt",
-  project: "Tên dự án",
-  projectCode: "Mã dự án",
-  customer: "Khách hàng",
-  company: "Công ty",
+  title: t("Tên tài liệu"),
+  code: t("Mã tài liệu"),
+  version: t("Phiên bản"),
+  date: t("Ngày"),
+  status: t("Trạng thái"),
+  author: t("Người viết"),
+  reviewer: t("Người review"),
+  approver: t("Người duyệt"),
+  project: t("Tên dự án"),
+  projectCode: t("Mã dự án"),
+  customer: t("Khách hàng"),
+  company: t("Công ty"),
 };
 const ALL = Object.keys(FACTS) as FactRole[];
 /** A project has these only once. */
 const SHARED: FactRole[] = ["project", "projectCode", "customer", "company"];
 
 const DESIGNS = [
-  { id: "", name: "Không có bìa", about: "Tài liệu bắt đầu ngay bằng tên và nội dung." },
-  { id: "plain", name: "Cơ bản", about: "Logo, tên và thông tin ở giữa trang." },
-  { id: "modern", name: "Hiện đại", about: "Mảng màu lớn chạy hết chiều ngang trang." },
-  { id: "official", name: "Hành chính", about: "Khung viền, quốc hiệu và tiêu ngữ." },
+  { id: "", name: t("Không có bìa"), about: t("Tài liệu bắt đầu ngay bằng tên và nội dung.") },
+  { id: "plain", name: t("Cơ bản"), about: t("Logo, tên và thông tin ở giữa trang.") },
+  { id: "modern", name: t("Hiện đại"), about: t("Mảng màu lớn chạy hết chiều ngang trang.") },
+  { id: "official", name: t("Hành chính"), about: t("Khung viền, quốc hiệu và tiêu ngữ.") },
 ];
 /** Workbooks have no cover of their own. */
-const PLAIN = [{ id: "", name: "Kiểu của Fuku", about: "Mỗi mục là một sheet, có bộ lọc và nhóm dòng." }];
+const PLAIN = [{ id: "", name: t("Kiểu của Fuku"), about: t("Mỗi mục là một sheet, có bộ lọc và nhóm dòng.") }];
 const isOwn = (design: string) => DESIGNS.some(({ id }) => id === design);
 
 type Tab = "facts" | "changes" | "look";
@@ -89,7 +90,7 @@ function Mini({ design, color }: { design: string; color: string }) {
 
 export function Cover({ folder, name, onSaved, onClose }: Props) {
   const excel = name.endsWith(".xlsx");
-  const [kind, ends, title] = excel ? (["Excel", EXCEL, "Mẫu Excel của công ty"] as const) : (["Word", WORD, "Bìa và mẫu Word"] as const);
+  const [kind, ends, title] = excel ? (["Excel", EXCEL, t("Mẫu Excel của công ty")] as const) : (["Word", WORD, t("Bìa và mẫu Word")] as const);
   const [front, setFront] = useState<Front | null>(null);
   const [own, setOwn] = useState<NewFront | null>(null);
   const [shown, setShown] = useState<ShownFront | null>(null);
@@ -154,7 +155,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
     const [template, picture] = [ends, excel ? [] : DRAWN].map((ends) => files.find((file) => ends.includes(ending(file))));
     if (template) void add(template);
     else if (picture) void draw(picture);
-    else setProblem(excel ? "Chỉ thả được file Excel (.xlsx, .xltx) làm mẫu." : "Chỉ thả được file Word (.docx, .dotx) làm mẫu hoặc ảnh (.png, .jpg) làm logo.");
+    else setProblem(excel ? t("Chỉ thả được file Excel (.xlsx, .xltx) làm mẫu.") : t("Chỉ thả được file Word (.docx, .dotx) làm mẫu hoặc ảnh (.png, .jpg) làm logo."));
   });
 
   if (!front || !own) {
@@ -164,7 +165,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
           <Problem>{problem}</Problem>
         ) : (
           <p className="loading">
-            <Spinner /> Đang mở…
+            <Spinner /> {t("Đang mở…")}
           </p>
         )}
       </Dialog>
@@ -195,8 +196,8 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
       const template = role === "template";
       const file = await open(
         template
-          ? { title: `Chọn file ${kind} của công ty`, filters: [{ name: kind, extensions: [...ends] }] }
-          : { title: "Chọn logo", filters: [{ name: "Ảnh", extensions: DRAWN }] },
+          ? { title: t("Chọn file {0} của công ty", kind), filters: [{ name: kind, extensions: [...ends] }] }
+          : { title: t("Chọn logo"), filters: [{ name: t("Ảnh"), extensions: DRAWN }] },
       );
       if (file) await (template ? add(file) : draw(file));
     });
@@ -218,11 +219,11 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
         setSaving(false);
       }
     });
-  const label = (spot: WordSpot) => (spot.role ? FACTS[spot.role] : "Chữ của file mẫu");
+  const label = (spot: WordSpot) => (spot.role ? FACTS[spot.role] : t("Chữ của file mẫu"));
   const fact = (role: FactRole) => (
     <label key={role}>
       <span>{FACTS[role]}</span>
-      <input value={values[role] ?? ""} placeholder={role === "status" ? "Bản nháp" : ""} spellCheck={false} onChange={(event) => say(role, event.target.value)} />
+      <input value={values[role] ?? ""} placeholder={role === "status" ? t("Bản nháp") : ""} spellCheck={false} onChange={(event) => say(role, event.target.value)} />
     </label>
   );
   const alone = roles.filter((role) => !SHARED.includes(role));
@@ -232,43 +233,43 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
     <Dialog title={title} steady={changed} onClose={onClose}>
       <div className={dropping ? "dressing dropping" : "dressing"}>
         <div className="covers">
-          <div className="groups" role="radiogroup" aria-label="Bìa">
+          <div className="groups" role="radiogroup" aria-label={t("Bìa")}>
             {(excel ? PLAIN : DESIGNS).map(({ id, name, about }) => (
               <button key={id} className="quiet" role="radio" aria-checked={id === chosen.design} title={about} onClick={() => pick(id)}>
                 {excel ? <FileIcon path={name} /> : <Mini design={id} color={chosen.color || front.color} />}
                 <span>{name}</span>
               </button>
             ))}
-            <h3>File của công ty</h3>
+            <h3>{t("File của công ty")}</h3>
             {front.templates.map(({ name }) => (
               <div key={name}>
                 <button className="quiet" role="radio" aria-checked={name === chosen.design} title={name} onClick={() => pick(name)}>
                   <FileIcon path={name} />
                   <span>{name}</span>
                 </button>
-                <Delete label={`Bỏ file mẫu ${name}`} sure="Bỏ mẫu?" onDelete={() => void forget(name)} />
+                <Delete label={t("Bỏ file mẫu {0}", name)} sure={t("Bỏ mẫu?")} onDelete={() => void forget(name)} />
               </div>
             ))}
             {front.templates.length === 0 && (
               <p className="muted">
                 {excel
-                  ? "Thêm một bộ kịch bản kiểm thử cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, sheet tổng hợp, công thức và màu, bỏ test cũ rồi điền test case vào."
-                  : "Thêm một tài liệu cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, header, kiểu chữ và kiểu bảng rồi điền tài liệu vào."}
+                  ? t("Thêm một bộ kịch bản kiểm thử cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, sheet tổng hợp, công thức và màu, bỏ test cũ rồi điền test case vào.")
+                  : t("Thêm một tài liệu cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, header, kiểu chữ và kiểu bảng rồi điền tài liệu vào.")}
               </p>
             )}
           </div>
           <button className="quiet" onClick={() => void choose("template")}>
-            <Icon name="attach" /> Thêm file mẫu
+            <Icon name="attach" /> {t("Thêm file mẫu")}
           </button>
         </div>
         <div className="told">
           {chosen.design !== "" && (
             <Tabs<Tab>
-              label="Phần cần sửa"
+              label={t("Phần cần sửa")}
               tabs={[
-                { id: "facts", name: "Thông tin" },
-                { id: "changes", name: "Lịch sử", count: lines.length },
-                ...(excel ? [] : [{ id: "look" as const, name: "Trình bày" }]),
+                { id: "facts", name: t("Thông tin") },
+                { id: "changes", name: t("Lịch sử"), count: lines.length },
+                ...(excel ? [] : [{ id: "look" as const, name: t("Trình bày") }]),
               ]}
               chosen={tab}
               onChoose={setTab}
@@ -277,10 +278,12 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
           {chosen.design !== "" && tab === "facts" && (
             <div className="filled">
               {alone.map(fact)}
-              {shared.length > 0 && <h3>Dùng chung cho cả dự án</h3>}
+              {shared.length > 0 && <h3>{t("Dùng chung cho cả dự án")}</h3>}
               {shared.map(fact)}
               {roles.length === 0 && shown && (
-                <p className="muted">File này không có chỗ nào ghi thông tin tài liệu. {!excel && "Bấm vào chữ trên trang để cho Fuku biết đó là gì."}</p>
+                <p className="muted">
+                  {t("File này không có chỗ nào ghi thông tin tài liệu.")} {!excel && t("Bấm vào chữ trên trang để cho Fuku biết đó là gì.")}
+                </p>
               )}
             </div>
           )}
@@ -297,10 +300,12 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
           {(chosen.design === "" || tab === "look") && (
             <div className="looks">
               {excel && (
-                <p className="muted">Mỗi mục của tài liệu là một sheet. Chọn file của công ty ở bên trái để có bìa, sheet tổng hợp và cách trình bày của công ty.</p>
+                <p className="muted">
+                  {t("Mỗi mục của tài liệu là một sheet. Chọn file của công ty ở bên trái để có bìa, sheet tổng hợp và cách trình bày của công ty.")}
+                </p>
               )}
               {chosen.design === "" && !excel && (
-                <p className="muted">Tài liệu bắt đầu ngay bằng tên và nội dung. Chọn một bìa ở bên trái để có trang bìa, bảng lịch sử thay đổi và logo.</p>
+                <p className="muted">{t("Tài liệu bắt đầu ngay bằng tên và nội dung. Chọn một bìa ở bên trái để có trang bìa, bảng lịch sử thay đổi và logo.")}</p>
               )}
               {chosen.design !== "" && !company && (
                 <div className="field">
@@ -308,11 +313,11 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
                   <div className="emblem">
                     {chosen.logo && <Picture path={chosen.logo} text="Logo" />}
                     <button className="quiet" onClick={() => void choose("logo")}>
-                      {chosen.logo ? "Đổi ảnh" : "Chọn ảnh"}
+                      {chosen.logo ? t("Đổi ảnh") : t("Chọn ảnh")}
                     </button>
                     {chosen.logo && (
                       <button className="quiet" onClick={() => dress({ logo: "" })}>
-                        Bỏ
+                        {t("Bỏ")}
                       </button>
                     )}
                   </div>
@@ -320,35 +325,35 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
               )}
               {(chosen.design === "plain" || chosen.design === "modern") && (
                 <div className="field">
-                  <span>Màu</span>
-                  <Colours label="Màu của bìa" all={SLIDE_COLOURS} value={chosen.color || front.color} free="#7c5cff" onPick={(color) => dress({ color })} />
+                  <span>{t("Màu")}</span>
+                  <Colours label={t("Màu của bìa")} all={SLIDE_COLOURS} value={chosen.color || front.color} free="#7c5cff" onPick={(color) => dress({ color })} />
                 </div>
               )}
               {company && shown && (
                 <>
                   <label className="field">
-                    <span>Nội dung bắt đầu từ</span>
+                    <span>{t("Nội dung bắt đầu từ")}</span>
                     <select value={shown.start} onChange={(event) => change({ choices: { ...choices, start: event.target.value } })}>
                       {shown.starts.map(({ id, text }) => (
                         <option key={id} value={id}>
-                          {text || "Cuối file"}
+                          {text || t("Cuối file")}
                         </option>
                       ))}
                     </select>
-                    <p className="muted">Trước dòng này là bìa và các trang đầu. Từ dòng này trở đi được thay bằng tài liệu của bạn.</p>
+                    <p className="muted">{t("Trước dòng này là bìa và các trang đầu. Từ dòng này trở đi được thay bằng tài liệu của bạn.")}</p>
                   </label>
                   <label className="option">
                     <input type="checkbox" checked={shown.contents} onChange={(event) => change({ choices: { ...choices, contents: event.target.checked } })} />
-                    <span>Có mục lục</span>
+                    <span>{t("Có mục lục")}</span>
                   </label>
                 </>
               )}
               {!excel && <Watermark behind={chosen.behind} onChange={(behind) => dress({ behind })} />}
             </div>
           )}
-          {rewrites && <p className="muted">Thông tin này cũng ghi trong tài liệu. Khi lưu, Fuku sửa cả chỗ đó và tạo phiên bản mới.</p>}
+          {rewrites && <p className="muted">{t("Thông tin này cũng ghi trong tài liệu. Khi lưu, Fuku sửa cả chỗ đó và tạo phiên bản mới.")}</p>}
         </div>
-        <section className="sight" aria-label="Xem trước">
+        <section className="sight" aria-label={t("Xem trước")}>
           {shown && excel ? (
             <Cells sheets={shown.sheets} />
           ) : shown ? (
@@ -363,7 +368,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
           ) : (
             !problem && (
               <p className="loading">
-                <Spinner /> Đang dựng trang…
+                <Spinner /> {t("Đang dựng trang…")}
               </p>
             )
           )}
@@ -392,20 +397,20 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
       ))}
       <div className="actions">
         <button className="primary" disabled={saving || !changed} onClick={() => void save(false)}>
-          Lưu
+          {t("Lưu")}
         </button>
         <button disabled={saving} onClick={() => void save(true)}>
-          {changed ? `Lưu và xuất ${kind}` : `Xuất ${kind}`}
+          {changed ? t("Lưu và xuất {0}", kind) : t("Xuất {0}", kind)}
         </button>
         <button className="quiet" onClick={onClose}>
-          {changed ? "Hủy" : "Đóng"}
+          {changed ? t("Hủy") : t("Đóng")}
         </button>
         {front.paper ? (
-          <span className="muted end">Văn bản này có quốc hiệu riêng nên không theo bìa chung của dự án.</span>
+          <span className="muted end">{t("Văn bản này có quốc hiệu riêng nên không theo bìa chung của dự án.")}</span>
         ) : (
           <label className="option end">
             <input type="checkbox" checked={own.everywhere} onChange={(event) => change({ everywhere: event.target.checked })} />
-            <span>{excel ? "Dùng cho mọi file test case của dự án" : "Dùng cho mọi tài liệu Word của dự án"}</span>
+            <span>{excel ? t("Dùng cho mọi file test case của dự án") : t("Dùng cho mọi tài liệu Word của dự án")}</span>
           </label>
         )}
       </div>
@@ -417,7 +422,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
 function Watermark({ behind, onChange }: { behind: Behind; onChange: (behind: Behind) => void }) {
   const free = typeof behind === "object";
   const kinds: [Behind, string][] = [
-    ["none", "Không"],
+    ["none", t("Không§none")],
     ["draft", "BẢN NHÁP"],
   ];
   return (
@@ -430,28 +435,28 @@ function Watermark({ behind, onChange }: { behind: Behind; onChange: (behind: Be
           </button>
         ))}
         <button role="radio" aria-checked={free} onClick={() => !free && onChange({ text: "" })}>
-          Chữ khác
+          {t("Chữ khác")}
         </button>
       </div>
       {free && (
         <input
-          aria-label="Chữ watermark"
+          aria-label={t("Chữ watermark")}
           autoFocus
           maxLength={40}
           value={behind.text}
-          placeholder="Ví dụ: MẬT, LƯU HÀNH NỘI BỘ"
+          placeholder={t("Ví dụ: MẬT, LƯU HÀNH NỘI BỘ")}
           onChange={(event) => onChange({ text: event.target.value })}
         />
       )}
-      {behind === "draft" && <p className="muted">Tự mất khi bạn đánh dấu tài liệu là đã duyệt.</p>}
+      {behind === "draft" && <p className="muted">{t("Tự mất khi bạn đánh dấu tài liệu là đã duyệt.")}</p>}
     </div>
   );
 }
 
 const KINDS: [NonNullable<ChangeLine["kind"]>, string][] = [
-  ["added", "Thêm mới"],
-  ["modified", "Sửa đổi"],
-  ["deleted", "Xóa bỏ"],
+  ["added", t("Thêm mới")],
+  ["modified", t("Sửa đổi")],
+  ["deleted", t("Xóa bỏ")],
 ];
 
 type ChangesProps = {
@@ -479,7 +484,7 @@ function Changes({ lines, fields, without, author, front, onChange }: ChangesPro
     const more = lines.length === 0 ? [first] : fields.includes("kind") && next.lines.length > 0 ? next.lines : [next.line];
     onChange([...lines, ...more], more.at(-1));
   };
-  if (without) return <p className="muted">File mẫu này không có bảng lịch sử thay đổi.</p>;
+  if (without) return <p className="muted">{t("File mẫu này không có bảng lịch sử thay đổi.")}</p>;
   const text = (at: number, field: "version" | "date" | "author" | "part" | "source", name: string, usual = "") => (
     <input
       aria-label={name}
@@ -492,21 +497,21 @@ function Changes({ lines, fields, without, author, front, onChange }: ChangesPro
   );
   return (
     <div className="logbook">
-      {lines.length === 0 && <p className="muted">Chưa có dòng nào. Bảng này chỉ hiện trong file khi có ít nhất một dòng.</p>}
+      {lines.length === 0 && <p className="muted">{t("Chưa có dòng nào. Bảng này chỉ hiện trong file khi có ít nhất một dòng.")}</p>}
       <ul ref={list}>
         {lines.map((line, at) => (
           <li key={at}>
-            {text(at, "version", "Phiên bản")}
-            {text(at, "date", "Ngày")}
-            {text(at, "author", "Người sửa", author)}
-            <button className="icon" aria-label={`Bỏ dòng ${at + 1}`} title="Bỏ dòng này" onClick={() => onChange(lines.filter((_, index) => index !== at))}>
+            {text(at, "version", t("Phiên bản"))}
+            {text(at, "date", t("Ngày"))}
+            {text(at, "author", t("Người sửa"), author)}
+            <button className="icon" aria-label={t("Bỏ dòng {0}", at + 1)} title={t("Bỏ dòng này")} onClick={() => onChange(lines.filter((_, index) => index !== at))}>
               <Icon name="close" />
             </button>
             <Growing
               className=""
-              label="Nội dung thay đổi"
+              label={t("Nội dung thay đổi")}
               value={line.content}
-              placeholder="Nội dung thay đổi"
+              placeholder={t("Nội dung thay đổi")}
               disabled={false}
               onText={(content) => change(at, { content })}
             />
@@ -514,7 +519,7 @@ function Changes({ lines, fields, without, author, front, onChange }: ChangesPro
               <div>
                 {fields.includes("kind") && (
                   <select
-                    aria-label="Loại thay đổi"
+                    aria-label={t("Loại thay đổi")}
                     value={line.kind ?? (line.version === lines[0]!.version ? "added" : "modified")}
                     onChange={(event) => change(at, { kind: event.target.value as ChangeLine["kind"] })}
                   >
@@ -525,15 +530,15 @@ function Changes({ lines, fields, without, author, front, onChange }: ChangesPro
                     ))}
                   </select>
                 )}
-                {fields.includes("part") && text(at, "part", "Vị trí thay đổi")}
-                {fields.includes("source") && text(at, "source", "Nguồn gốc, ví dụ mã yêu cầu")}
+                {fields.includes("part") && text(at, "part", t("Vị trí thay đổi"))}
+                {fields.includes("source") && text(at, "source", t("Nguồn gốc, ví dụ mã yêu cầu"))}
               </div>
             )}
           </li>
         ))}
       </ul>
       <button className="quiet" onClick={add}>
-        <Icon name="attach" /> {lines.length === 0 ? "Thêm dòng đầu tiên" : "Thêm dòng cho phiên bản này"}
+        <Icon name="attach" /> {lines.length === 0 ? t("Thêm dòng đầu tiên") : t("Thêm dòng cho phiên bản này")}
       </button>
     </div>
   );
@@ -557,16 +562,16 @@ function Spot({ pointed: { spot, text, at }, choice, values, begins, onSay, onCh
   const free = choice && typeof choice === "object" && "text" in choice ? choice : null;
   const role = choice === "keep" || free ? null : choice && "role" in choice ? choice.role : spot.role;
   return (
-    <Bubble label="Chữ này là gì" at={at} onClose={onClose}>
+    <Bubble label={t("Chữ này là gì")} at={at} onClose={onClose}>
       {choice !== undefined && (
         <label className="field">
-          <span>Chỗ này là</span>
+          <span>{t("Chỗ này là")}</span>
           <select
             value={role ?? (free ? "text" : "keep")}
             onChange={({ target: { value } }) => onChoose(value === "keep" ? "keep" : value === "text" ? { text } : { role: value as FactRole })}
           >
-            <option value="keep">Chữ của file mẫu, giữ nguyên</option>
-            <option value="text">Chữ khác do bạn nhập</option>
+            <option value="keep">{t("Chữ của file mẫu, giữ nguyên")}</option>
+            <option value="text">{t("Chữ khác do bạn nhập")}</option>
             {ALL.map((role) => (
               <option key={role} value={role}>
                 {FACTS[role]}
@@ -589,13 +594,13 @@ function Spot({ pointed: { spot, text, at }, choice, values, begins, onSay, onCh
       )}
       {free && (
         <label className="field">
-          <span>Chữ hiện ở đây</span>
+          <span>{t("Chữ hiện ở đây")}</span>
           <input autoFocus value={free.text} onChange={(event) => onChoose({ text: event.target.value })} onKeyDown={(event) => event.key === "Enter" && onClose()} />
         </label>
       )}
       {begins && (
         <button className="quiet" onClick={onBegin}>
-          <Icon name="down" /> Nội dung tài liệu bắt đầu từ dòng này
+          <Icon name="down" /> {t("Nội dung tài liệu bắt đầu từ dòng này")}
         </button>
       )}
     </Bubble>

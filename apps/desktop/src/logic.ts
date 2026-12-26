@@ -1,3 +1,5 @@
+import { EN } from "./en";
+import { LOCALE, t } from "./i18n";
 import type {
   AboutApp,
   Comment,
@@ -53,7 +55,7 @@ export function follow(view: ConversationView, progress: Progress): Conversation
 
 /** A number of tokens in a few letters. */
 export function tokens(count: number): string {
-  const short = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: value < 10 ? 1 : 0 });
+  const short = (value: number) => value.toLocaleString(LOCALE, { maximumFractionDigits: value < 10 ? 1 : 0 });
   if (count >= 999_500_000) return `${short(count / 1e9)}B`;
   if (count >= 999_500) return `${short(count / 1e6)}M`;
   return count >= 1000 ? `${short(count / 1000)}K` : String(Math.round(count));
@@ -90,7 +92,7 @@ const LOCAL: Record<string, string> = { "11434": "Ollama", "1234": "LM Studio" }
 function knownName(connection: Connection, services: Service[]): string | undefined {
   if (connection.kind === "claude") return "Claude";
   if (connection.kind === "chatgpt") return "ChatGPT";
-  if (connection.kind === "free") return "OpenCode miễn phí";
+  if (connection.kind === "free") return t("OpenCode miễn phí");
   const url = URL.parse(connection.url);
   const own = url && ["localhost", "127.0.0.1"].includes(url.hostname) ? LOCAL[url.port] : undefined;
   return services.find((service) => service.url === connection.url)?.name ?? own;
@@ -153,11 +155,11 @@ export function blocks(entries: Entry[]): Block[] {
 export function answerText(questions: Question[], answers: string[][]): string {
   const said = answers.map((answer) => answer.map((one) => one.trim()).filter(Boolean));
   if (questions.length === 1) return said[0]!.join(", ");
-  return questions.map(({ question }, index) => `${question}\n→ ${said[index]!.join(", ") || "Bạn tự chọn"}`).join("\n");
+  return questions.map(({ question }, index) => `${question}\n→ ${said[index]!.join(", ") || t("Bạn tự chọn")}`).join("\n");
 }
 
 /** A number as people write it. */
-export const amount = (number: number) => number.toLocaleString("vi-VN");
+export const amount = (number: number) => number.toLocaleString(LOCALE);
 
 export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -167,28 +169,29 @@ const AI = "AI";
 /** Asks the agent to work through the comments on a document. */
 export function commentsText(name: string, comments: Comment[]): string {
   const one = ({ quote, text, by }: Comment, index: number) => {
-    const from = by && by !== AI ? ` (${by} nhận xét)` : "";
-    return `${index + 1}. ${quote ? `Đoạn “${oneLine(quote)}”` : "Cả tài liệu"}${from}: ${text.trim()}`;
+    const from = by && by !== AI ? t(" ({0} nhận xét)", by) : "";
+    return `${index + 1}. ${quote ? t("Đoạn “{0}”", oneLine(quote)) : t("Cả tài liệu")}${from}: ${text.trim()}`;
   };
-  return `Sửa ${name} theo các nhận xét sau:\n${comments.map(one).join("\n")}`;
+  return t("Sửa {0} theo các nhận xét sau:\n{1}", name, comments.map(one).join("\n"));
 }
 
 /** How many comments wait beside a document, and whose they are. */
 export function commentCount(comments: Comment[]): string {
   const own = comments.filter(({ by }) => !by).length;
-  if (own === comments.length) return `${own} nhận xét chưa gửi`;
+  if (own === comments.length) return t("{0} nhận xét chưa gửi", own);
   const others = [...new Set(comments.flatMap(({ by }) => by ?? []))];
-  const from = others.length > 2 ? "người khác" : others.join(" và ");
-  return `${comments.length - own} nhận xét của ${from}${own > 0 ? `, ${own} của bạn` : ""}`;
+  const from = others.length > 2 ? t("người khác") : others.join(t(" và "));
+  return t("{0} nhận xét của {1}{2}", comments.length - own, from, own > 0 ? t(", {0} của bạn", own) : "");
 }
 
 /** Asks the agent for comments, seen with the eyes of those who will read the document. */
 export function reviewText(name: string, readers: string[], more: string): string {
-  const eyes = readers.length > 0 ? ` theo góc nhìn: ${readers.join(", ")}` : "";
+  const eyes = readers.length > 0 ? t(" theo góc nhìn: {0}", readers.join(", ")) : "";
   return [`Review ${name}${eyes}.`, more.trim()].filter(Boolean).join("\n");
 }
 
-export const AGREED = "Đồng ý";
+const ENGLISH = /^(is|are|does|do|did|can|could|should|must|will|would|may|has|have)\b[^?]*\?$/i;
+export const AGREED = t("Đồng ý");
 
 /** What the user can answer with a click, and which of it the agent proposes. */
 export function choicesOf({ text, options, proposal }: Point): { choices: string[]; proposed: string | null } {
@@ -198,20 +201,22 @@ export function choicesOf({ text, options, proposal }: Point): { choices: string
   }
   const questions = text.match(/[^.?!]*\?/g) ?? [];
   // One answer cannot be for two questions.
-  const closed = questions.length === 1 ? /\s(đúng |phải )?không\?$/.exec(questions[0]!.normalize()) : null;
-  const [yes, no] = closed?.[1] ? ["Đúng", "Không đúng"] : ["Có", "Không"];
+  const [asked = "", ...others] = questions.map((one) => one.normalize().trim());
+  const closed = others.length > 0 ? null : (/\s(đúng |phải )?không\?$/.exec(asked) ?? ENGLISH.exec(asked));
+  // The answer is in the language of the question, as it goes into the document.
+  const [yes, no] = !closed ? [] : ENGLISH.test(asked) ? ["Yes", "No"] : closed[1] ? ["Đúng", "Không đúng"] : ["Có", "Không"];
   if (proposal) {
-    const other = /^(không|chưa)(?!\p{L})/iu.test(proposal.normalize()) ? yes : no;
-    return { choices: closed ? [proposal, other] : [proposal], proposed: proposal };
+    const other = /^(không|chưa|no|not)(?!\p{L})/iu.test(proposal.normalize()) ? yes : no;
+    return { choices: other ? [proposal, other] : [proposal], proposed: proposal };
   }
   if (questions.length === 0) return { choices: [AGREED], proposed: null };
-  return { choices: closed ? [yes, no] : [], proposed: null };
+  return { choices: yes && no ? [yes, no] : [], proposed: null };
 }
 
-const STAGES: Record<Stage, string> = { review: "Chờ duyệt", approved: "Đã duyệt" };
+const STAGES: Record<Stage, string> = { review: t("Chờ duyệt"), approved: t("Đã duyệt") };
 
 /** What the standing of a document means for its newest version. */
-export const stageName = ({ stage, version }: Standing, latest: number) => (stage === "approved" && version !== latest ? "Đã sửa sau khi duyệt" : STAGES[stage]);
+export const stageName = ({ stage, version }: Standing, latest: number) => (stage === "approved" && version !== latest ? t("Đã sửa sau khi duyệt") : STAGES[stage]);
 
 /** Tells which answers about a project still count. They can come in another order than they were asked for, or when
  * the user has gone to another project. */
@@ -239,12 +244,17 @@ export function decidedText(decided: Decided[]): string {
   // The chapter of open points is known, but not where the others stand.
   const where = ({ place, remark }: Point) => (remark || place.includes(" · ") ? `${place}: ` : "");
   let count = 0;
-  const line = ({ point, answer, by }: Decided) => `${++count}. ${where(point)}“${oneLine(point.text)}” → ${oneLine(answer)}${by ? ` (${by} trả lời)` : ""}`;
+  const line = ({ point, answer, by }: Decided) => `${++count}. ${where(point)}“${oneLine(point.text)}” → ${oneLine(answer)}${by ? t(" ({0} trả lời)", by) : ""}`;
   const groups = Map.groupBy(decided, ({ documents }) => documents.join(", "));
   const lists = [...groups].map(([names, group]) => [...(groups.size > 1 ? [`${names}:`] : []), ...group.map(line)].join("\n"));
   const names = [...new Set(decided.flatMap(({ documents }) => documents))];
-  const [all, them] = names.length > 1 ? [`${names.length} tài liệu`, "các tài liệu"] : [names[0], "tài liệu"];
-  return `Tôi trả lời các điểm cần xác nhận trong ${all}:\n${lists.join("\n")}\nHãy cập nhật ${them} theo các câu trả lời này. Chỗ đã chốt thì bỏ ghi chú “(Giả định, cần xác nhận)” và bỏ khỏi danh sách điểm cần xác nhận. Bảng có cột Trả lời thì điền vào đó.`;
+  const [all, them] = names.length > 1 ? [t("{0} tài liệu", names.length), t("các tài liệu")] : [names[0] ?? "", t("tài liệu")];
+  return t(
+    "Tôi trả lời các điểm cần xác nhận trong {0}:\n{1}\nHãy cập nhật {2} theo các câu trả lời này. Chỗ đã chốt thì bỏ ghi chú “(Giả định, cần xác nhận)” và bỏ khỏi danh sách điểm cần xác nhận. Bảng có cột Trả lời thì điền vào đó.",
+    all,
+    lists.join("\n"),
+    them,
+  );
 }
 
 /** The places of all letters and digits. */
@@ -270,34 +280,38 @@ export function placeIn(source: string, words: string, share: number): number | 
 /** Asks the agent to look at the sources of a document again. */
 export function outdatedText(name: string, outdated: Outdated[]): string {
   const files = [...new Set(outdated.map((one) => fileName(one.path)))];
-  return `Nguồn của ${name} đã đổi từ khi viết: ${files.join(", ")}. Hãy đọc lại các nguồn đó và cập nhật những chỗ không còn đúng trong tài liệu, rồi cho tôi biết đã đổi gì.`;
+  return t(
+    "Nguồn của {0} đã đổi từ khi viết: {1}. Hãy đọc lại các nguồn đó và cập nhật những chỗ không còn đúng trong tài liệu, rồi cho tôi biết đã đổi gì.",
+    name,
+    files.join(", "),
+  );
 }
 
 /** Says in one line what the agent did, such as "Đọc 3 file, viết SRS.docx". */
 export function summary(tools: ToolEntry[]): string {
   const done = tools.filter((tool) => tool.ok);
-  if (done.length === 0) return "Có việc chưa làm được";
+  if (done.length === 0) return t("Có việc chưa làm được");
   const named = (...actions: string[]) => [...new Set(done.filter((tool) => actions.includes(tool.action)).map((tool) => fileName(tool.target)))];
-  const some = (verb: string, names: string[]) => names.length > 0 && `${verb} ${names.length > 1 ? `${names.length} file` : names[0]}`;
+  const some = (verb: string, names: string[]) => names.length > 0 && `${verb} ${names.length > 1 ? t("{0} file", names.length) : names[0]}`;
   const has = (...actions: string[]) => done.some((tool) => actions.includes(tool.action));
   const parts = [
-    has("skill") && `dùng skill ${named("skill").join(", ")}`,
-    some("đọc", named("read", "reread")),
-    !has("read", "reread") && has("search", "list") && "xem qua dự án",
-    some("viết", named("write")),
-    some("sửa", named("edit")),
-    some("ghi nhận xét vào", named("comment")),
-    has("service") && `tra cứu ${[...new Set(done.filter((tool) => tool.action === "service").map((tool) => tool.target.split(": ")[0]))].join(", ")}`,
-    has("boundary", "combine") && "tính dữ liệu test",
-    has("screen") && "lập test cho màn hình",
-    some("đọc góp ý trong", named("feedback")),
-    has("questions") && "xem các câu hỏi của dự án",
-    has("check", "trace", "confirm", "fits") && "kiểm tra lại",
-    has("terms") && "lưu thuật ngữ",
-    has("changes") && "xem thay đổi từ baseline",
-    has("learn") && `lưu skill ${named("learn").join(", ")}`,
+    has("skill") && t("dùng skill {0}", named("skill").join(", ")),
+    some(t("đọc"), named("read", "reread")),
+    !has("read", "reread") && has("search", "list") && t("xem qua dự án"),
+    some(t("viết"), named("write")),
+    some(t("sửa"), named("edit")),
+    some(t("ghi nhận xét vào"), named("comment")),
+    has("service") && t("tra cứu {0}", [...new Set(done.filter((tool) => tool.action === "service").map((tool) => tool.target.split(": ")[0]))].join(", ")),
+    has("boundary", "combine") && t("tính dữ liệu test"),
+    has("screen") && t("lập test cho màn hình"),
+    some(t("đọc góp ý trong"), named("feedback")),
+    has("questions") && t("xem các câu hỏi của dự án"),
+    has("check", "trace", "confirm", "fits") && t("kiểm tra lại"),
+    has("terms") && t("lưu thuật ngữ"),
+    has("changes") && t("xem thay đổi từ baseline"),
+    has("learn") && t("lưu skill {0}", named("learn").join(", ")),
   ].filter((part) => part !== false);
-  const text = parts.join(", ") || "làm xong";
+  const text = parts.join(", ") || t("làm xong");
   return text[0]!.toUpperCase() + text.slice(1);
 }
 
@@ -393,9 +407,9 @@ export function citedPlace(target: unknown, sources: string[]): Citation | null 
 
 export function ago(seconds: number, now = Date.now()): string {
   const days = Math.floor((new Date(now).setHours(0, 0, 0, 0) - new Date(seconds * 1000).setHours(0, 0, 0, 0)) / 86_400_000 + 0.5);
-  if (days <= 0) return "Hôm nay";
-  if (days === 1) return "Hôm qua";
-  return days < 7 ? "7 ngày qua" : "Trước đó";
+  if (days <= 0) return t("Hôm nay");
+  if (days === 1) return t("Hôm qua");
+  return days < 7 ? t("7 ngày qua") : t("Trước đó");
 }
 
 const pad = (number: number) => String(number).padStart(2, "0");
@@ -410,12 +424,12 @@ export const day = (seconds: number) => {
   return `${pad(time.getDate())}/${pad(time.getMonth() + 1)}/${time.getFullYear()}`;
 };
 
-export const LIMITS = { session: "hạn mức 5 giờ", week: "hạn mức tuần" };
+export const LIMITS = { session: t("hạn mức 5 giờ"), week: t("hạn mức tuần") };
 
 /** When a limit of the plan is over, such as "lúc 20:30" or "lúc 08:00 ngày 26/12/2026". */
 export function resets(seconds: number, now = Date.now()): string {
   const today = day(now / 1000) === day(seconds);
-  return `lúc ${clock(seconds)}${today ? "" : ` ngày ${day(seconds)}`}`;
+  return t("lúc {0}{1}", clock(seconds), today ? "" : t(" ngày {0}", day(seconds)));
 }
 
 const NEARLY = 0.8;
@@ -423,7 +437,7 @@ const NEARLY = 0.8;
 /** Tells in time that the plan is nearly used up. */
 export function warning(limits: Usage["limits"], now = Date.now()): string | null {
   const near = limits.filter((limit) => limit.used >= NEARLY && limit.resets * 1000 > now).sort((a, b) => b.used - a.used)[0];
-  return near ? `Đã dùng ${Math.round(near.used * 100)}% ${LIMITS[near.period]}, đặt lại ${resets(near.resets, now)}.` : null;
+  return near ? t("Đã dùng {0}% {1}, đặt lại {2}.", Math.round(near.used * 100), LIMITS[near.period], resets(near.resets, now)) : null;
 }
 
 /** The answers of the last days. Today is one day. */
@@ -453,8 +467,13 @@ export function spans(answers: Taken[], days: number, now = Date.now()): Span[] 
   for (const date = start(from.getTime()); date.getTime() <= now; ) {
     const [short, seconds] = [`${date.getDate()}/${date.getMonth() + 1}`, date.getTime() / 1000];
     const month = `${date.getMonth() + 1}/${date.getFullYear()}`;
-    const full = step === "month" ? `Tháng ${month}` : step === "week" ? `Tuần từ ${day(seconds)}` : day(seconds);
-    found.set(String(date.getTime()), { name: step === "month" ? `T${date.getMonth() + 1}` : short, full, spent: NONE, answers: 0 });
+    const full = step === "month" ? t("Tháng {0}", month) : step === "week" ? t("Tuần từ {0}", day(seconds)) : day(seconds);
+    found.set(String(date.getTime()), {
+      name: step === "month" ? date.toLocaleDateString(LOCALE, { month: "short" }).replace(/^thg /, "T") : short,
+      full,
+      spent: NONE,
+      answers: 0,
+    });
     if (step === "month") date.setMonth(date.getMonth() + 1);
     else date.setDate(date.getDate() + (step === "week" ? 7 : 1));
   }
@@ -495,27 +514,27 @@ export function costs(answers: Taken[], prices: Record<string, Price>) {
 export function usageTable(answers: Taken[]): string {
   const cell = (value: string | number) => (typeof value === "number" ? String(value) : `"${value.replaceAll('"', '""').replace(/^[=+@-]/, "'$&")}"`);
   const rows = answers.map((one) => [`${day(one.time)} ${clock(one.time)}`, one.project, one.model, one.input, one.cached, one.output, one.calls, one.seconds]);
-  const head = ["Thời điểm", "Dự án", "Model", "Token input", "Trong đó cache", "Token output", "Lượt gọi model", "Giây"];
+  const head = [t("Thời điểm"), t("Dự án"), "Model", "Token input", t("Trong đó cache"), "Token output", t("Lượt gọi model"), t("Giây")];
   return [head, ...rows].map((row) => row.map(cell).join(";")).join("\r\n");
 }
 
 /** How long something took, such as "1 phút 5 giây". */
 export function lasted(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
-  return [minutes && `${minutes} phút`, (seconds % 60 || !minutes) && `${Math.round(seconds % 60)} giây`].filter(Boolean).join(" ");
+  return [minutes && t("{0} phút", minutes), (seconds % 60 || !minutes) && t("{0} giây", Math.round(seconds % 60))].filter(Boolean).join(" ");
 }
 
 export const PARTS: Record<Part, string> = {
-  guide: "System prompt của Fuku",
-  tools: "Mô tả tool",
-  skills: "Skill",
-  rules: "Quy ước và cài đặt của bạn",
-  project: "Danh sách file, tài liệu",
-  files: "File đã đọc",
-  documents: "Tài liệu viết và đọc lại",
-  messages: "Tin nhắn của bạn",
-  answers: "Câu trả lời của AI",
-  other: "Thinking và phần riêng của engine",
+  guide: t("System prompt của Fuku"),
+  tools: t("Mô tả tool"),
+  skills: t("Skill"),
+  rules: t("Quy ước và cài đặt của bạn"),
+  project: t("Danh sách file, tài liệu"),
+  files: t("File đã đọc"),
+  documents: t("Tài liệu viết và đọc lại"),
+  messages: t("Tin nhắn của bạn"),
+  answers: t("Câu trả lời của AI"),
+  other: t("Thinking và phần riêng của engine"),
 };
 
 const INVALID = '\\/:*?"<>|';
@@ -589,12 +608,12 @@ export const isNewer = (one: string, other: string) => one.localeCompare(other, 
  * Nothing when the user has stopped it. */
 export function lastWords(entries: Entry[]): string {
   const last = entries.findLast(({ kind }) => !["tool", "plan", "summary", "usage"].includes(kind));
-  if (last?.kind === "question") return `AI hỏi: ${last.questions[0]?.question ?? ""}`;
-  if (last?.kind === "outline") return `AI đưa dàn ý của ${last.document} để bạn duyệt.`;
-  if (last?.kind === "offer") return `AI đề xuất kết nối ${last.title}.`;
+  if (last?.kind === "question") return t("AI hỏi: {0}", last.questions[0]?.question ?? "");
+  if (last?.kind === "outline") return t("AI đưa dàn ý của {0} để bạn duyệt.", last.document);
+  if (last?.kind === "offer") return t("AI đề xuất kết nối {0}.", last.title);
   if (last?.kind === "error") return last.text;
   if (last?.kind === "stopped") return "";
-  if (last?.kind !== "agent") return "AI đã làm xong.";
+  if (last?.kind !== "agent") return t("AI đã làm xong.");
   const lines = last.text.replace(/\s*\[\[[^\]]+\]\]/g, "").split("\n");
   return lines
     .map((line) => readable(line, false))
@@ -607,8 +626,8 @@ type Look = { width: number; height: number; zoom: number };
 /** What helps to find a mistake in Fuku. It tells nothing about the user, their projects or their own servers. */
 export function supportText({ version, system, web_view }: AboutApp, connection: Connection | undefined, services: Service[], { width, height, zoom }: Look): string {
   const name = connection && knownName(connection, services);
-  const account = name ? [name, connection?.model].filter(Boolean).join(", ") : connection ? "custom provider" : "chưa kết nối";
-  return [`Fuku ${version}`, `${system}, web view ${web_view}`, `Cửa sổ ${width} × ${height}, cỡ chữ ${Math.round(zoom * 100)}%`, `AI: ${account}`].join("\n");
+  const account = name ? [name, connection?.model].filter(Boolean).join(", ") : connection ? "custom provider" : t("chưa kết nối");
+  return [`Fuku ${version}`, `${system}, web view ${web_view}`, t("Cửa sổ {0} × {1}, cỡ chữ {2}%", width, height, Math.round(zoom * 100)), `AI: ${account}`].join("\n");
 }
 
 /** What a plugin consists of. */
@@ -626,7 +645,7 @@ export function findExtensions(all: Extension[], { mine, kind, wanted }: { mine:
 }
 
 /** The kinds of files people tell apart. */
-export const FILE_KINDS = { word: "Word", sheet: "Excel", slides: "PowerPoint", pdf: "PDF", picture: "Ảnh", code: "Mã nguồn", other: "Loại khác" };
+export const FILE_KINDS = { word: "Word", sheet: "Excel", slides: "PowerPoint", pdf: "PDF", picture: t("Ảnh"), code: t("Mã nguồn"), other: t("Loại khác") };
 export type FileKind = keyof typeof FILE_KINDS;
 
 const CODE = /\.(c|cpp|cs|css|go|html?|java|jsx?|json|kt|php|py|rb|rs|scss|sh|sql|swift|tsx?|vue|xml|ya?ml)$/i;
@@ -643,14 +662,14 @@ export function kindOf(path: string): FileKind {
 /** The size of a file, such as "12 KB". */
 export function weight(bytes: number): string {
   const [size, unit] = bytes < 1e3 ? [bytes, "B"] : bytes < 1e6 ? [bytes / 1e3, "KB"] : [bytes / 1e6, "MB"];
-  return `${size.toLocaleString("vi-VN", { maximumFractionDigits: unit === "MB" ? 1 : 0 })} ${unit}`;
+  return `${size.toLocaleString(LOCALE, { maximumFractionDigits: unit === "MB" ? 1 : 0 })} ${unit}`;
 }
 
 /** "hôm nay", "hôm qua" or the day. */
 export function when(seconds: number, now = Date.now()): string {
   const of = (time: number) => day(time / 1000);
   const that = day(seconds);
-  return that === of(now) ? "hôm nay" : that === of(now - 86_400_000) ? "hôm qua" : that;
+  return that === of(now) ? t("hôm nay") : that === of(now - 86_400_000) ? t("hôm qua") : that;
 }
 
 /** The numbers to choose a page from, the first being 0. Nothing stands for those left out. */
@@ -666,13 +685,20 @@ export function pageNumbers(page: number, count: number): (number | null)[] {
 export type Rule = { group: string; text: string };
 
 /** The rules are kept as Markdown, which the agent reads as it is: a heading for each group, a line for each rule. */
+const HEADINGS = ["Cách gọi tên", "Đánh mã", "Văn phong", "Bắt buộc có", "Không được làm"] as const;
+/** The headings that Fuku knows may have been written in the other language. */
+function headingOf(text: string): string {
+  const known = HEADINGS.find((one) => [one, EN[one]].includes(text));
+  return known ? t(known) : text;
+}
+
 export function rulesIn(text: string): Rule[] {
   const rules: Rule[] = [];
   let group = "";
   for (const line of text.split(/\r?\n/)) {
     const heading = /^#+\s+(.+)$/.exec(line);
     const last = rules.at(-1);
-    if (heading) group = heading[1]!.trim();
+    if (heading) group = headingOf(heading[1]!.trim());
     // What is indented belongs to the rule above.
     else if (/^\s+\S/.test(line) && last?.group === group) last.text += `\n${line.trimEnd()}`;
     else if (line.trim()) rules.push({ group, text: line.trim().replace(/^[-*]\s+/, "") });

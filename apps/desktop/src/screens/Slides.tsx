@@ -1,4 +1,5 @@
 // The slides of a document as they stand in the PowerPoint file: below each other, or one on the whole screen.
+import { t } from "../i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -95,9 +96,9 @@ export function Slides({ deck, paper, onCite }: Props) {
         </section>
       ))}
       <div className="pager">
-        <span>{slides.length} slide</span>
-        <button className="quiet" title="Trình chiếu từ slide đang xem" onClick={() => setFirst(inSight())}>
-          <Icon name="present" /> Trình chiếu
+        <span>{t("{0} slide", slides.length)}</span>
+        <button className="quiet" title={t("Trình chiếu từ slide đang xem")} onClick={() => setFirst(inSight())}>
+          <Icon name="present" /> {t("Trình chiếu")}
         </button>
       </div>
       {first !== null && (
@@ -170,26 +171,26 @@ function Show({ deck, first, onClose }: { deck: Deck; first: number; onClose: (l
     return () => window.removeEventListener("keydown", press);
   }, [last]);
   return createPortal(
-    <dialog className="showing" aria-label="Trình chiếu" ref={dialog} tabIndex={-1} onClose={() => onClose(number)}>
+    <dialog className="showing" aria-label={t("Trình chiếu")} ref={dialog} tabIndex={-1} onClose={() => onClose(number)}>
       <div className="wall" onClick={() => step(1)} onContextMenu={(event) => event.preventDefault()}>
         <Face deck={deck} slide={slide} number={number + 1} onCite={() => undefined} />
       </div>
-      {notes && <div className="speaker">{slide.notes.length > 0 ? <Spoken slide={slide} onCite={() => undefined} /> : "Slide này không có ghi chú."}</div>}
+      {notes && <div className="speaker">{slide.notes.length > 0 ? <Spoken slide={slide} onCite={() => undefined} /> : t("Slide này không có ghi chú.")}</div>}
       <div className="controls" onMouseDown={(event) => event.preventDefault()}>
-        <button className="icon" aria-label="Slide trước" disabled={number === 0} onClick={() => step(-1)}>
+        <button className="icon" aria-label={t("Slide trước")} disabled={number === 0} onClick={() => step(-1)}>
           <Icon name="back" />
         </button>
         <span>
           {number + 1}/{slides.length}
         </span>
-        <button className="icon" aria-label="Slide sau" disabled={number === last} onClick={() => step(1)}>
+        <button className="icon" aria-label={t("Slide sau")} disabled={number === last} onClick={() => step(1)}>
           <Icon name="forward" />
         </button>
-        <button className="quiet" aria-pressed={notes} title="Phím N" onClick={() => setNotes(!notes)}>
-          Ghi chú
+        <button className="quiet" aria-pressed={notes} title={t("Phím N")} onClick={() => setNotes(!notes)}>
+          {t("Ghi chú")}
         </button>
-        <button className="quiet" title="Phím Esc" onClick={() => dialog.current!.close()}>
-          Kết thúc
+        <button className="quiet" title={t("Phím Esc")} onClick={() => dialog.current!.close()}>
+          {t("Kết thúc")}
         </button>
       </div>
     </dialog>,

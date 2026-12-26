@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { askWhere, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -76,7 +77,7 @@ export function Preview(props: Props) {
   // Some views have nothing to draw on.
   const onRegion = () => setDrawing((drawing) => !drawing && Boolean(view.current?.querySelector(".body")));
   return (
-    <aside className="preview" aria-label="Xem trước" ref={view}>
+    <aside className="preview" aria-label={t("Xem trước")} ref={view}>
       {shown.kind === "document" ? (
         <DocumentView key={shown.name} {...props} shown={shown} onRegion={onRegion} />
       ) : (
@@ -88,13 +89,13 @@ export function Preview(props: Props) {
 }
 
 function Corner({ expanded, onExpand, onShow }: Pick<Props, "expanded" | "onExpand" | "onShow">) {
-  const text = expanded ? "Thu khung xem lại" : "Mở rộng khung xem";
+  const text = expanded ? t("Thu khung xem lại") : t("Mở rộng khung xem");
   return (
     <span className="corner">
       <button className="icon" aria-label={text} title={text} onClick={() => onExpand(!expanded)}>
         <Icon name={expanded ? "reduce" : "expand"} />
       </button>
-      <button className="icon" aria-label="Đóng xem trước" title="Đóng" onClick={() => onShow(null)}>
+      <button className="icon" aria-label={t("Đóng xem trước")} title={t("Đóng")} onClick={() => onShow(null)}>
         <Icon name="close" />
       </button>
     </span>
@@ -103,7 +104,7 @@ function Corner({ expanded, onExpand, onShow }: Pick<Props, "expanded" | "onExpa
 
 function DrawRegion({ onRegion }: { onRegion: () => void }) {
   return (
-    <button className="icon" aria-label="Khoanh vùng" title="Khoanh vùng để hỏi AI" onClick={onRegion}>
+    <button className="icon" aria-label={t("Khoanh vùng")} title={t("Khoanh vùng để hỏi AI")} onClick={onRegion}>
       <Icon name="region" />
     </button>
   );
@@ -297,7 +298,7 @@ function DocumentView({
     });
   const exportCode = () =>
     attempt(async () => {
-      const file = await askWhere(`${stem} (LaTeX).zip`, "Mã LaTeX");
+      const file = await askWhere(`${stem} (LaTeX).zip`, t("Mã LaTeX"));
       if (!file) return;
       await api.exportLatex(folder, name, version, file);
       setExported(file);
@@ -375,8 +376,8 @@ function DocumentView({
     attempt(async () => {
       const back = await wayBack(folder, name);
       const count = await api.takeCorrections(folder, name, chosen);
-      if (count > 0) await took(`Đã sửa ${count} chỗ trong ${name}`, back);
-      if (count < chosen.length) throw `${chosen.length - count} chỗ đã khác trong tài liệu nên chưa ghi được. Hãy gửi AI sửa các chỗ đó.`;
+      if (count > 0) await took(t("Đã sửa {0} chỗ trong {1}", count, name), back);
+      if (count < chosen.length) throw t("{0} chỗ đã khác trong tài liệu nên chưa ghi được. Hãy gửi AI sửa các chỗ đó.", chosen.length - count);
     });
   const setStage = (stage: Stage | null) =>
     void attempt(async () => {
@@ -388,14 +389,14 @@ function DocumentView({
     const { versions } = await api.facts(folder, name);
     const { standing } = document!;
     const all = versions.toReversed().map(({ version, changed }) => ({
-      text: `Bản ${version}`,
-      note: [changed > 0 && `${clock(changed)} ${when(changed)}`, standing?.stage === "approved" && standing.version === version && "đã duyệt"]
+      text: t("Bản {0}", version),
+      note: [changed > 0 && `${clock(changed)} ${when(changed)}`, standing?.stage === "approved" && standing.version === version && t("đã duyệt")]
         .filter(Boolean)
         .join(" · "),
       chosen: version === document!.version,
       act: () => show(version),
     }));
-    return [...all, { group: "Xem lại", text: "Lịch sử phiên bản", icon: "history", act: () => setPast(true) }];
+    return [...all, { group: t("Xem lại"), text: t("Lịch sử phiên bản"), icon: "history", act: () => setPast(true) }];
   };
   const restore = (version: number) =>
     attempt(async () => {
@@ -420,24 +421,24 @@ function DocumentView({
   const listed = points.filter((point) => !point.remark).length;
   const item = (when: unknown, item: Item): Item[] => (when ? [item] : []);
   const items: Item[] = [
-    ...item(document && !old, { text: "Tự sửa", icon: "write", act: edit }),
-    ...item(mode === "read", { text: "Tìm trong tài liệu", icon: "search", act: onFind }),
+    ...item(document && !old, { text: t("Tự sửa"), icon: "write", act: edit }),
+    ...item(mode === "read", { text: t("Tìm trong tài liệu"), icon: "search", act: onFind }),
     ...item(mode === "read" && !pdf && !slides, {
-      text: excel ? "Chép cả sheet" : "Chép cả tài liệu",
+      text: excel ? t("Chép cả sheet") : t("Chép cả tài liệu"),
       icon: "copy",
       act: () => void copyRich(body.current!.querySelector(".rich:not([hidden])")!),
     }),
-    ...item(document && !old, { group: "Xem lại", text: "Nhờ AI review", icon: "review", act: () => setReviewing(true) }),
-    ...item(document && !old, { group: "Xem lại", text: "Nhập góp ý từ file", icon: "receive", act: () => setBringing(true) }),
-    ...item(points.length > 0, { group: "Xem lại", text: `Điểm cần xác nhận (${points.length})`, icon: "question", act: () => turn("points") }),
-    { group: "Xem lại", text: "Kiểm tra tài liệu", icon: "inspect", act: () => turn("check") },
-    ...item(document, { group: "Xem lại", text: "Lịch sử phiên bản", icon: "history", act: () => setPast(true) }),
-    ...item(document && document.latest > 1, { group: "Xem lại", text: "So sánh các bản", icon: "compare", act: () => compare(null) }),
+    ...item(document && !old, { group: t("Xem lại"), text: t("Nhờ AI review"), icon: "review", act: () => setReviewing(true) }),
+    ...item(document && !old, { group: t("Xem lại"), text: t("Nhập góp ý từ file"), icon: "receive", act: () => setBringing(true) }),
+    ...item(points.length > 0, { group: t("Xem lại"), text: t("Điểm cần xác nhận ({0})", points.length), icon: "question", act: () => turn("points") }),
+    { group: t("Xem lại"), text: t("Kiểm tra tài liệu"), icon: "inspect", act: () => turn("check") },
+    ...item(document, { group: t("Xem lại"), text: t("Lịch sử phiên bản"), icon: "history", act: () => setPast(true) }),
+    ...item(document && document.latest > 1, { group: t("Xem lại"), text: t("So sánh các bản"), icon: "compare", act: () => compare(null) }),
     ...(document ? stages(document, listed, setStage) : []),
-    { group: "File", text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
+    { group: "File", text: t("Đổi tên"), icon: "edit", act: () => setNaming(true) },
     {
       group: "File",
-      text: "Nhân bản",
+      text: t("Nhân bản"),
       icon: "duplicate",
       act: () =>
         void attempt(async () => {
@@ -445,41 +446,41 @@ function DocumentView({
           await onChange();
         }),
     },
-    ...item(document, { group: "File", text: "Thông tin", icon: "info", act: () => setAsked(true) }),
+    ...item(document, { group: "File", text: t("Thông tin"), icon: "info", act: () => setAsked(true) }),
   ];
   const exports: Item[] = [
     // Customers do not have the files of the project.
-    { text: withSources ? "Xuất không kèm nguồn" : "Xuất kèm nguồn", icon: "export", act: () => void exportIt(!withSources) },
-    ...item(pdf, { text: "Xuất mã LaTeX", icon: "code", act: () => void exportCode() }),
+    { text: withSources ? t("Xuất không kèm nguồn") : t("Xuất kèm nguồn"), icon: "export", act: () => void exportIt(!withSources) },
+    ...item(pdf, { text: t("Xuất mã LaTeX"), icon: "code", act: () => void exportCode() }),
     ...item((end === ".docx" || end === ".xlsx") && document && !old, {
-      text: end === ".docx" ? "Bìa và mẫu Word" : "Mẫu Excel của công ty",
-      note: end === ".docx" ? "Bìa, file mẫu của công ty, lịch sử thay đổi, watermark" : "Điền test case vào file kịch bản kiểm thử của công ty",
+      text: end === ".docx" ? t("Bìa và mẫu Word") : t("Mẫu Excel của công ty"),
+      note: end === ".docx" ? t("Bìa, file mẫu của công ty, lịch sử thay đổi, watermark") : t("Điền test case vào file kịch bản kiểm thử của công ty"),
       icon: "cover",
       act: () => setCovering(true),
     }),
     ...item(!pdf && !slides, {
-      text: "Đưa sang công cụ khác",
+      text: t("Đưa sang công cụ khác"),
       note: end === ".xlsx" ? "Azure DevOps, TestRail, Xray, Jira, Gherkin, HTML" : "Jira, Azure Boards, Gherkin, HTML, Markdown",
       icon: "share",
       act: () => setHanding(true),
     }),
     ...item(!slides, {
-      group: "Viết lại thành",
-      text: "Slide PowerPoint",
+      group: t("Viết lại thành"),
+      text: t("Slide PowerPoint"),
       icon: "present",
-      act: () => onAsk(`Làm slide trình bày ${stem}.pptx từ ${name}.`),
+      act: () => onAsk(t("Làm slide trình bày {0}.pptx từ {1}.", stem, name)),
     }),
     ...item(pdf || slides, {
-      group: "Viết lại thành",
-      text: "Tài liệu Word",
+      group: t("Viết lại thành"),
+      text: t("Tài liệu Word"),
       icon: "word",
-      act: () => onAsk(`Viết lại ${name} thành ${stem}.docx, giữ nguyên nội dung và nguồn.`, false),
+      act: () => onAsk(t("Viết lại {0} thành {1}.docx, giữ nguyên nội dung và nguồn.", name, stem), false),
     }),
     ...item(end === ".docx", {
-      group: "Viết lại thành",
-      text: "Bản chuyên nghiệp (LaTeX)",
+      group: t("Viết lại thành"),
+      text: t("Bản chuyên nghiệp (LaTeX)"),
       icon: "professional",
-      act: () => onAsk(`Viết lại ${name} thành bản chuyên nghiệp ${stem}.pdf, giữ nguyên nội dung và nguồn.`, true),
+      act: () => onAsk(t("Viết lại {0} thành bản chuyên nghiệp {1}.pdf, giữ nguyên nội dung và nguồn.", name, stem), true),
     }),
   ];
   const headings = (): Item[] =>
@@ -496,11 +497,11 @@ function DocumentView({
         {naming ? <NameInput value={stem} onDone={rename} /> : <strong title={name}>{name}</strong>}
         {document?.standing && (
           <Menu
-            label="Trạng thái"
+            label={t("Trạng thái")}
             className={`tag ${document.standing.stage === "approved" ? (document.standing.version === document.latest ? "approved" : "late") : "warn"}`}
             items={[
               ...item(document.standing.stage === "approved" && document.standing.version !== document.latest, {
-                text: "Xem phần đã sửa từ khi duyệt",
+                text: t("Xem phần đã sửa từ khi duyệt"),
                 icon: "compare",
                 act: () => compare(document.standing!.version),
               }),
@@ -512,31 +513,31 @@ function DocumentView({
         )}
         {document && document.latest > 1 && mode === "read" && (
           <span className="versions">
-            <button className="icon" aria-label="Bản trước" disabled={document.version === 1} onClick={() => show(document.version - 1)}>
+            <button className="icon" aria-label={t("Bản trước")} disabled={document.version === 1} onClick={() => show(document.version - 1)}>
               <Icon name="back" />
             </button>
-            <Menu label="Chọn bản" className="quiet" items={versions}>
-              Bản {document.version}/{document.latest}
+            <Menu label={t("Chọn bản")} className="quiet" items={versions}>
+              {t("Bản {0}/{1}", document.version, document.latest)}
             </Menu>
-            <button className="icon" aria-label="Bản sau" disabled={!old} onClick={() => show(document.version + 1)}>
+            <button className="icon" aria-label={t("Bản sau")} disabled={!old} onClick={() => show(document.version + 1)}>
               <Icon name="forward" />
             </button>
           </span>
         )}
         {!excel && mode === "read" && document && (!pdf || outline.length > 0) && (
-          <Menu label="Mục lục" className="icon contents" items={pdf ? outline : headings}>
+          <Menu label={t("Mục lục")} className="icon contents" items={pdf ? outline : headings}>
             <Icon name="contents" />
           </Menu>
         )}
         {document && mode === "read" && <DrawRegion onRegion={onRegion} />}
-        <Menu label="Thêm việc với tài liệu" items={items}>
+        <Menu label={t("Thêm việc với tài liệu")} items={items}>
           <Icon name="more" />
         </Menu>
         <span className="split">
           <button className="primary" disabled={!document} onClick={() => void exportIt(withSources)}>
-            Xuất {KINDS[end]}
+            {t("Xuất")} {KINDS[end]}
           </button>
-          <Menu label="Cách xuất khác" className="primary" items={exports}>
+          <Menu label={t("Cách xuất khác")} className="primary" items={exports}>
             <Icon name="down" />
           </Menu>
         </span>
@@ -559,7 +560,7 @@ function DocumentView({
           name={name}
           onSaved={(back, exporting) => {
             setCovering(false);
-            if (back) void took(`Đã ghi thông tin mới vào ${name}`, back);
+            if (back) void took(t("Đã ghi thông tin mới vào {0}", name), back);
             if (exporting) void exportIt(withSources, document!.latest + (back ? 1 : 0));
           }}
           onClose={() => setCovering(false)}
@@ -615,20 +616,20 @@ function DocumentView({
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {exported && (
         <div className="notice good">
-          <div>Đã lưu {fileName(exported)}.</div>
-          {OPENS.test(exported) && <button onClick={() => void attempt(() => api.openFile(exported))}>Mở file</button>}
-          <button onClick={() => void attempt(() => api.showFile(exported))}>Mở thư mục</button>
-          <button className="icon" aria-label="Đóng thông báo" onClick={() => setExported("")}>
+          <div>{t("Đã lưu {0}.", fileName(exported))}</div>
+          {OPENS.test(exported) && <button onClick={() => void attempt(() => api.openFile(exported))}>{t("Mở file")}</button>}
+          <button onClick={() => void attempt(() => api.showFile(exported))}>{t("Mở thư mục")}</button>
+          <button className="icon" aria-label={t("Đóng thông báo")} onClick={() => setExported("")}>
             <Icon name="close" />
           </button>
         </div>
       )}
       {old && mode === "read" && (
         <div className="notice">
-          <div>Đây là bản cũ. AI luôn sửa trên bản mới nhất.</div>
-          <button onClick={() => void restore(document.version)}>Dùng lại bản này</button>
+          <div>{t("Đây là bản cũ. AI luôn sửa trên bản mới nhất.")}</div>
+          <button onClick={() => void restore(document.version)}>{t("Dùng lại bản này")}</button>
           <button className="quiet" onClick={() => setPast(true)}>
-            Lịch sử
+            {t("Lịch sử")}
           </button>
         </div>
       )}
@@ -722,7 +723,7 @@ function DocumentView({
                   onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
                   onHeadings={setOutline}
                   onRepair={
-                    old ? undefined : (problems) => onAsk(`Sửa các lỗi khiến ${name} chưa dựng được PDF:\n${problems.map((problem) => `- ${problem}`).join("\n")}`)
+                    old ? undefined : (problems) => onAsk(t("Sửa các lỗi khiến {0} chưa dựng được PDF:\n{1}", name, problems.map((problem) => `- ${problem}`).join("\n")))
                   }
                 />
               ) : slides ? (
@@ -730,7 +731,7 @@ function DocumentView({
               ) : (
                 <div className="paper rich" ref={paper}>
                   <Rich
-                    text={document.text.replace(/^\[TOC\]$/gim, "*(Mục lục được tạo khi xuất Word)*")}
+                    text={document.text.replace(/^\[TOC\]$/gim, t("*(Mục lục được tạo khi xuất Word)*"))}
                     onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
                   />
                 </div>
@@ -774,7 +775,7 @@ function Workbook({ text, edits, onCite }: { text: string; edits: Edits | undefi
             const end = all[index + 1]?.start ?? Infinity;
             const changed = edits?.places.some(({ line }) => line > start && line < end);
             return (
-              <button key={index} role="tab" title={changed ? "AI vừa sửa ở đây" : undefined} aria-selected={all[index] === sheet} onClick={() => setChosen(index)}>
+              <button key={index} role="tab" title={changed ? t("AI vừa sửa ở đây") : undefined} aria-selected={all[index] === sheet} onClick={() => setChosen(index)}>
                 {name}
                 {changed && <i className="fresh-dot" />}
               </button>
@@ -847,13 +848,13 @@ function Quotable({ body: box, children, onQuote, onQuick, onNote, onRegion, onS
     onQuote(text);
     done();
   };
-  const [showMenu, menu] = useContextMenu("Việc với đoạn đã chọn", () => {
+  const [showMenu, menu] = useContextMenu(t("Việc với đoạn đã chọn"), () => {
     const { text } = picked!;
     return [
-      { text: "Sao chép", icon: "copy", act: () => void copy(text) },
-      { text: "Tìm trong cả dự án", icon: "search", act: () => onSearch(text.replace(/\s+/g, " ")) },
-      { text: "Yêu cầu sửa", icon: "skill", act: () => quote(text) },
-      { text: "Nhận xét", icon: "comment", act: () => setNote("") },
+      { text: t("Sao chép"), icon: "copy", act: () => void copy(text) },
+      { text: t("Tìm trong cả dự án"), icon: "search", act: () => onSearch(text.replace(/\s+/g, " ")) },
+      { text: t("Yêu cầu sửa"), icon: "skill", act: () => quote(text) },
+      { text: t("Nhận xét"), icon: "comment", act: () => setNote("") },
       ...quick(text),
     ];
   });
@@ -864,16 +865,16 @@ function Quotable({ body: box, children, onQuote, onQuick, onNote, onRegion, onS
       {picked && note === null && (
         <div className="ask" style={{ top: picked.top, left: picked.left }} onMouseDown={(event) => event.preventDefault()}>
           <button className="primary" onClick={() => quote(picked.text)}>
-            Yêu cầu sửa
+            {t("Yêu cầu sửa")}
           </button>
-          <Menu label="Sửa nhanh" title="AI sửa ngay, bạn không phải gõ" className="" items={() => quick(picked.text)}>
-            Sửa nhanh
+          <Menu label={t("Sửa nhanh")} title={t("AI sửa ngay, bạn không phải gõ")} className="" items={() => quick(picked.text)}>
+            {t("Sửa nhanh")}
           </Menu>
-          <button onClick={() => setNote("")}>Nhận xét</button>
+          <button onClick={() => setNote("")}>{t("Nhận xét")}</button>
           <button
             className="icon"
-            aria-label="Khoanh vùng"
-            title="Khoanh vùng để hỏi AI"
+            aria-label={t("Khoanh vùng")}
+            title={t("Khoanh vùng để hỏi AI")}
             onClick={() => {
               done();
               onRegion();
@@ -886,10 +887,10 @@ function Quotable({ body: box, children, onQuote, onQuick, onNote, onRegion, onS
       {picked && note !== null && (
         <div className="ask noting" style={{ top: picked.top, left: picked.left }}>
           <textarea
-            aria-label="Nhận xét"
+            aria-label={t("Nhận xét")}
             autoFocus
             rows={2}
-            placeholder="Cần sửa gì ở đoạn này?"
+            placeholder={t("Cần sửa gì ở đoạn này?")}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             onKeyDown={(event) => {
@@ -902,9 +903,9 @@ function Quotable({ body: box, children, onQuote, onQuick, onNote, onRegion, onS
           />
           <div className="actions">
             <button className="primary" disabled={!note.trim()} onClick={keep}>
-              Lưu nhận xét
+              {t("Lưu nhận xét")}
             </button>
-            <button onClick={done}>Hủy</button>
+            <button onClick={done}>{t("Hủy")}</button>
           </div>
         </div>
       )}
@@ -938,13 +939,13 @@ function FileView({ folder, shown, onShow, onFind, onRegion, expanded, onExpand 
       <header>
         {from && (
           <button className="quiet" onClick={() => onShow(from)}>
-            <Icon name="back" /> Tài liệu
+            <Icon name="back" /> {t("Tài liệu")}
           </button>
         )}
         <FileIcon path={path} />
         <strong title={path}>{fileName(path)}</strong>
         {!picture && (
-          <button className="icon" aria-label="Tìm trong file" title="Tìm trong file (Ctrl + F)" onClick={onFind}>
+          <button className="icon" aria-label={t("Tìm trong file")} title={t("Tìm trong file (Ctrl + F)")} onClick={onFind}>
             <Icon name="search" />
           </button>
         )}

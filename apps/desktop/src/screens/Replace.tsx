@@ -1,4 +1,5 @@
 // Puts other words in the place of some, in all documents at once. Nothing changes before the user has seen every place.
+import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import { api, type Places, type Wanted } from "../api";
 import { Dialog, FileIcon, Problem } from "../ui";
@@ -77,7 +78,7 @@ export function Replace({ folder, text = "", next = "", onDone, onClose }: Props
     }
   };
   return (
-    <Dialog title="Thay chữ trong mọi tài liệu" onClose={onClose}>
+    <Dialog title={t("Thay chữ trong mọi tài liệu")} onClose={onClose}>
       <form
         className="replacing"
         onSubmit={(event) => {
@@ -87,28 +88,29 @@ export function Replace({ folder, text = "", next = "", onDone, onClose }: Props
       >
         <div className="exchange">
           <label>
-            Tìm
+            {t("Tìm")}
             <input value={wanted.text} maxLength={200} onChange={(event) => setWanted({ ...wanted, text: event.target.value })} />
           </label>
           <label>
-            Thay bằng
+            {t("Thay bằng")}
             <input value={word} maxLength={200} onChange={(event) => setWord(event.target.value)} />
           </label>
         </div>
         <div className="wishes">
-          <label title="Tắt thì Fuku tự viết hoa theo từ cũ">
-            <input type="checkbox" checked={wanted.exact} onChange={(event) => setWanted({ ...wanted, exact: event.target.checked })} /> Phân biệt chữ hoa, chữ thường
+          <label title={t("Tắt thì Fuku tự viết hoa theo từ cũ")}>
+            <input type="checkbox" checked={wanted.exact} onChange={(event) => setWanted({ ...wanted, exact: event.target.checked })} />{" "}
+            {t("Phân biệt chữ hoa, chữ thường")}
           </label>
           <label>
-            <input type="checkbox" checked={wanted.within} onChange={(event) => setWanted({ ...wanted, within: event.target.checked })} /> Cả khi nằm trong từ khác
+            <input type="checkbox" checked={wanted.within} onChange={(event) => setWanted({ ...wanted, within: event.target.checked })} /> {t("Cả khi nằm trong từ khác")}
           </label>
         </div>
         {problem && <Problem>{problem}</Problem>}
-        <div className="places" aria-label="Các chỗ tìm thấy">
+        <div className="places" aria-label={t("Các chỗ tìm thấy")}>
           {!found ? (
-            <p className="muted">Nhập từ cần tìm để xem các chỗ có từ đó. Nguồn trích dẫn và đường dẫn được giữ nguyên.</p>
+            <p className="muted">{t("Nhập từ cần tìm để xem các chỗ có từ đó. Nguồn trích dẫn và đường dẫn được giữ nguyên.")}</p>
           ) : found.length === 0 ? (
-            <p className="muted">Không tài liệu nào có từ này.</p>
+            <p className="muted">{t("Không tài liệu nào có từ này.")}</p>
           ) : (
             found.map(({ document, places }) => {
               const keys = places.map((_, at) => keyOf(document, at));
@@ -126,9 +128,7 @@ export function Replace({ folder, text = "", next = "", onDone, onClose }: Props
                     />
                     <FileIcon path={document} />
                     <strong>{document}</strong>
-                    <span className="muted">
-                      {on}/{keys.length} chỗ
-                    </span>
+                    <span className="muted">{t("{0}/{1} chỗ", on, keys.length)}</span>
                   </label>
                   <ul>
                     {places.map(({ before, words, after }, at) => (
@@ -151,12 +151,12 @@ export function Replace({ folder, text = "", next = "", onDone, onClose }: Props
         </div>
         <div className="actions">
           <button className="primary" disabled={busy || count === 0 || !word.trim()}>
-            {count > 0 ? `Thay ${count} chỗ` : "Thay"}
+            {count > 0 ? t("Thay {0} chỗ", count) : t("Thay")}
           </button>
           <button type="button" onClick={onClose}>
-            Hủy
+            {t("Hủy")}
           </button>
-          <span className="muted">Mỗi tài liệu được sửa có thêm một bản mới, bản cũ vẫn còn.</span>
+          <span className="muted">{t("Mỗi tài liệu được sửa có thêm một bản mới, bản cũ vẫn còn.")}</span>
         </div>
       </form>
     </Dialog>

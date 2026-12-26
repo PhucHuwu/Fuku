@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Section } from "../api";
 import {
@@ -36,7 +37,7 @@ export function PastOutline({ document, sections }: Pick<Props, "document" | "se
   return (
     <details className="card sketch">
       <summary>
-        <Icon name="contents" /> Dàn ý của {document}
+        <Icon name="contents" /> {t("Dàn ý của {0}", document)}
         <span className="muted">
           {sections.length} {partName(document)}
         </span>
@@ -131,29 +132,29 @@ export function OutlineCard({ document, sections, place, onAnswer }: Props) {
   const lifted = (index: number) => drag !== null && index >= drag.from && index < endOf(rows, drag.from);
 
   const itemsFor = (at: number): Item[] => [
-    { text: `Thêm ${part} bên dưới`, icon: "attach", act: () => add(at) },
-    ...(part === "mục" && canHold(rows[at]!) ? [{ text: "Thêm mục con", icon: "longer" as const, act: () => add(at, true) }] : []),
-    ...(part === "mục" && canShift(rows, at, 1) ? [{ text: "Đưa vào mục đứng trên", icon: "inward" as const, act: () => change(shifted(rows, at, 1)) }] : []),
-    ...(canShift(rows, at, -1) ? [{ text: "Đưa ra một cấp", icon: "outward" as const, act: () => change(shifted(rows, at, -1)) }] : []),
+    { text: t("Thêm {0} bên dưới", part), icon: "attach", act: () => add(at) },
+    ...(part === t("mục") && canHold(rows[at]!) ? [{ text: t("Thêm mục con"), icon: "longer" as const, act: () => add(at, true) }] : []),
+    ...(part === t("mục") && canShift(rows, at, 1) ? [{ text: t("Đưa vào mục đứng trên"), icon: "inward" as const, act: () => change(shifted(rows, at, 1)) }] : []),
+    ...(canShift(rows, at, -1) ? [{ text: t("Đưa ra một cấp"), icon: "outward" as const, act: () => change(shifted(rows, at, -1)) }] : []),
     // What the agent wants to write can be left out instead.
-    ...(rows[at]!.id >= sections.length ? [{ text: "Xóa", icon: "trash" as const, act: () => change(dropped(rows, at)) }] : []),
+    ...(rows[at]!.id >= sections.length ? [{ text: t("Xóa"), icon: "trash" as const, act: () => change(dropped(rows, at)) }] : []),
   ];
 
   return (
-    <section className="card sketch" aria-label={`Dàn ý của ${document}`}>
+    <section className="card sketch" aria-label={t("Dàn ý của {0}", document)}>
       <header>
         <h2>
-          <FileIcon path={document} /> Dàn ý của {document}
+          <FileIcon path={document} /> {t("Dàn ý của {0}", document)}
           <span className="muted">
             {kept} {part}
           </span>
         </h2>
-        <p className="muted">Sửa chữ, kéo để xếp lại, bỏ chọn {part} không cần. Muốn đổi nhiều thì nhắn cho AI.</p>
+        <p className="muted">{t("Sửa chữ, kéo để xếp lại, bỏ chọn {0} không cần. Muốn đổi nhiều thì nhắn cho AI.", part)}</p>
       </header>
       <ol ref={list} className={drag ? "dragging" : undefined}>
         {rows.map((row, at) => {
-          const name = row.title.trim() || `${part} mới`;
-          const called = numbers[at] ? `${part} ${numbers[at]}` : `${part} đã bỏ`;
+          const name = row.title.trim() || t("{0} mới", part);
+          const called = numbers[at] ? `${part} ${numbers[at]}` : t("{0} đã bỏ", part);
           return (
             <li
               key={row.id}
@@ -167,8 +168,8 @@ export function OutlineCard({ document, sections, place, onAnswer }: Props) {
             >
               <button
                 className="grip"
-                aria-label={`Chuyển chỗ ${name}`}
-                title="Kéo để chuyển chỗ, hoặc bấm phím ↑ ↓"
+                aria-label={t("Chuyển chỗ {0}", name)}
+                title={t("Kéo để chuyển chỗ, hoặc bấm phím ↑ ↓")}
                 onKeyDown={(event) => {
                   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
                   event.preventDefault();
@@ -192,12 +193,12 @@ export function OutlineCard({ document, sections, place, onAnswer }: Props) {
               >
                 <Icon name="grip" />
               </button>
-              <input type="checkbox" checked={!row.out} aria-label={`Viết ${name}`} onChange={() => change(toggled(rows, at))} />
+              <input type="checkbox" checked={!row.out} aria-label={t("Viết {0}", name)} onChange={() => change(toggled(rows, at))} />
               <span className="number">{numbers[at]}</span>
               <Growing
                 className="name"
-                label={`Tên ${called}`}
-                placeholder={`Tên ${part}`}
+                label={t("Tên {0}", called)}
+                placeholder={t("Tên {0}", part)}
                 value={row.title}
                 disabled={row.out}
                 onText={(title) => write(at, { title })}
@@ -206,13 +207,13 @@ export function OutlineCard({ document, sections, place, onAnswer }: Props) {
               />
               <Growing
                 className="about"
-                label={`Nội dung ${called}`}
-                placeholder="Viết gì ở đây"
+                label={t("Nội dung {0}", called)}
+                placeholder={t("Viết gì ở đây")}
                 value={row.note}
                 disabled={row.out}
                 onText={(note) => write(at, { note })}
               />
-              <Menu label={`Tùy chọn cho ${name}`} items={() => itemsFor(at)}>
+              <Menu label={t("Tùy chọn cho {0}", name)} items={() => itemsFor(at)}>
                 <Icon name="more" />
               </Menu>
             </li>
@@ -221,12 +222,12 @@ export function OutlineCard({ document, sections, place, onAnswer }: Props) {
       </ol>
       <div className="actions">
         <button className="primary" disabled={kept === 0} onClick={send}>
-          Viết theo dàn ý này
+          {t("Viết theo dàn ý này")}
         </button>
-        <button onClick={() => add(-1)}>Thêm {part}</button>
+        <button onClick={() => add(-1)}>{t("Thêm {0}", part)}</button>
         {/* It is always there: a row of buttons that grows would push the sections away from the pointer. */}
         <button className="quiet" disabled={rows.length === sections.length && !isChanged(sections, rows)} onClick={() => change(rowsOf(sections))}>
-          Đặt lại
+          {t("Đặt lại")}
         </button>
       </div>
     </section>

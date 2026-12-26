@@ -1,4 +1,5 @@
 // Which requirements have tests, and what was written before a requirement was changed. Fuku compares the ids without the AI.
+import { t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Link, type Loose, type Quality, type Subject, type Traced, type Tracing } from "../api";
 import { compare } from "../changes";
@@ -28,11 +29,11 @@ const ROW = { width: 5000, height: 62 };
 const SHOWN = 3;
 
 const EMPTY: Record<TracePart, string> = {
-  all: "Không có mã nào như vậy.",
-  untested: "Yêu cầu nào cũng đã có test.",
-  stale: "Không có chỗ nào viết theo yêu cầu cũ.",
-  weak: "Yêu cầu nào cũng viết rõ.",
-  loose: "Test nào cũng gắn với một yêu cầu, và mã nào được nhắc tới cũng có.",
+  all: t("Không có mã nào như vậy."),
+  untested: t("Yêu cầu nào cũng đã có test."),
+  stale: t("Không có chỗ nào viết theo yêu cầu cũ."),
+  weak: t("Yêu cầu nào cũng viết rõ."),
+  loose: t("Test nào cũng gắn với một yêu cầu, và mã nào được nhắc tới cũng có."),
 };
 
 export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
@@ -109,32 +110,32 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
       <header className="top">
         <div>
           <h1>Traceability</h1>
-          <p className="muted">Yêu cầu nào đã có test, chỗ nào viết theo yêu cầu cũ. Fuku tự đối chiếu theo mã, không tốn token.</p>
+          <p className="muted">{t("Yêu cầu nào đã có test, chỗ nào viết theo yêu cầu cũ. Fuku tự đối chiếu theo mã, không tốn token.")}</p>
         </div>
         <div className="actions">
           {part === "untested" && untested.length > 0 && (
             <button className="primary" onClick={() => onAsk(testsText(untested, items), "test-cases")}>
-              <Icon name="skill" /> Nhờ AI viết test
+              <Icon name="skill" /> {t("Nhờ AI viết test")}
             </button>
           )}
           {part === "stale" && stale.length > 0 && (
             <button className="primary" onClick={() => onAsk(updateText(stale))}>
-              <Icon name="skill" /> Nhờ AI cập nhật
+              <Icon name="skill" /> {t("Nhờ AI cập nhật")}
             </button>
           )}
           {part === "loose" && loose.length > 0 && (
             <button className="primary" onClick={() => onAsk(tieText(loose))}>
-              <Icon name="skill" /> Nhờ AI gắn lại
+              <Icon name="skill" /> {t("Nhờ AI gắn lại")}
             </button>
           )}
           {part === "weak" && weak.length > 0 && (
             <button className="primary" onClick={() => onAsk(clearText(unclear.length > 0 ? unclear : weak))}>
-              <Icon name="skill" /> Nhờ AI viết lại
+              <Icon name="skill" /> {t("Nhờ AI viết lại")}
             </button>
           )}
           {items.length > 0 && (
             <button onClick={() => void save()}>
-              <Icon name="export" /> Xuất Excel
+              <Icon name="export" /> {t("Xuất Excel")}
             </button>
           )}
         </div>
@@ -142,53 +143,53 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {exported && (
         <div className="notice good">
-          <div>Đã lưu {fileName(exported)}.</div>
-          <button onClick={() => void attempt(() => api.openFile(exported))}>Mở file</button>
-          <button onClick={() => void attempt(() => api.showFile(exported))}>Mở thư mục</button>
-          <button className="icon" aria-label="Đóng thông báo" onClick={() => setExported("")}>
+          <div>{t("Đã lưu {0}.", fileName(exported))}</div>
+          <button onClick={() => void attempt(() => api.openFile(exported))}>{t("Mở file")}</button>
+          <button onClick={() => void attempt(() => api.showFile(exported))}>{t("Mở thư mục")}</button>
+          <button className="icon" aria-label={t("Đóng thông báo")} onClick={() => setExported("")}>
             <Icon name="close" />
           </button>
         </div>
       )}
       {items.length === 0 ? (
-        <Nothing text="Chưa có mã nào để đối chiếu. Fuku đọc các mã như UC01, BR02, TC_001 ở đầu mục hoặc đầu dòng bảng trong tài liệu." />
+        <Nothing text={t("Chưa có mã nào để đối chiếu. Fuku đọc các mã như UC01, BR02, TC_001 ở đầu mục hoặc đầu dòng bảng trong tài liệu.")} />
       ) : (
         <>
           <div className="coverage">
-            <progress aria-label="Yêu cầu đã có test" max={testable.length} value={done} />
+            <progress aria-label={t("Yêu cầu đã có test")} max={testable.length} value={done} />
             <span>
               <strong>
                 {done}/{testable.length}
               </strong>{" "}
-              yêu cầu đã có test
+              {t("yêu cầu đã có test")}
             </span>
-            <span className="muted">{tests} test</span>
+            <span className="muted">{t("{0} test", tests)}</span>
             {qualities.length > 0 && (
-              <span className="muted" title="Theo các quy tắc viết yêu cầu của INCOSE và EARS">
-                {qualities.length - weak.length}/{qualities.length} yêu cầu viết rõ
+              <span className="muted" title={t("Theo các quy tắc viết yêu cầu của INCOSE và EARS")}>
+                {t("{0}/{1} yêu cầu viết rõ", qualities.length - weak.length, qualities.length)}
               </span>
             )}
           </div>
           <div className="filters">
             <Tabs
-              label="Phần cần xem"
+              label={t("Phần cần xem")}
               chosen={part}
               onChoose={(part) => {
                 onPart(part);
                 setKind("");
               }}
               tabs={[
-                { id: "all", name: "Tất cả", count: items.length },
-                { id: "untested", name: "Chưa có test", count: untested.length },
-                { id: "stale", name: "Cần xem lại", count: stale.length },
-                { id: "loose", name: "Chưa gắn đúng", count: loose.length },
-                { id: "weak", name: "Chưa rõ", count: weak.length },
+                { id: "all", name: t("Tất cả"), count: items.length },
+                { id: "untested", name: t("Chưa có test"), count: untested.length },
+                { id: "stale", name: t("Cần xem lại"), count: stale.length },
+                { id: "loose", name: t("Chưa gắn đúng"), count: loose.length },
+                { id: "weak", name: t("Chưa rõ"), count: weak.length },
               ]}
             />
-            <input type="search" aria-label="Tìm mã" placeholder="Tìm theo mã hoặc tên" value={words} onChange={(event) => setWords(event.target.value)} />
+            <input type="search" aria-label={t("Tìm mã")} placeholder={t("Tìm theo mã hoặc tên")} value={words} onChange={(event) => setWords(event.target.value)} />
             {(kinds.length > 1 || kind) && (
-              <select aria-label="Loại mã" value={kind} onChange={(event) => setKind(event.target.value)}>
-                <option value="">Mọi loại mã</option>
+              <select aria-label={t("Loại mã")} value={kind} onChange={(event) => setKind(event.target.value)}>
+                <option value="">{t("Mọi loại mã")}</option>
                 {kinds.map((kind) => (
                   <option key={kind}>{kind}</option>
                 ))}
@@ -199,7 +200,7 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
             lost.length === 0 ? (
               <Nothing text={loose.length > 0 ? EMPTY.all : EMPTY.loose} />
             ) : (
-              <Shelf key={current} label="Chỗ chưa gắn đúng yêu cầu" items={lost} keyOf={(one) => `${one.document}\n${one.id}\n${one.name}`} {...ROW}>
+              <Shelf key={current} label={t("Chỗ chưa gắn đúng yêu cầu")} items={lost} keyOf={(one) => `${one.document}\n${one.id}\n${one.name}`} {...ROW}>
                 {(one) => <LooseRow one={one} onShow={onShow} />}
               </Shelf>
             )
@@ -207,7 +208,7 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
             unclear.length === 0 ? (
               <Nothing text={weak.length > 0 ? EMPTY.all : EMPTY.weak} />
             ) : (
-              <Shelf key={current} label="Yêu cầu nên viết lại" items={unclear} keyOf={(one) => `${one.document}\n${one.id}`} {...ROW} height={80}>
+              <Shelf key={current} label={t("Yêu cầu nên viết lại")} items={unclear} keyOf={(one) => `${one.document}\n${one.id}`} {...ROW} height={80}>
                 {(one) => (
                   <div className="row wrap" title={remarksText(one)}>
                     <Lead subject={one} note={`${remarksText(one)} · ${one.document}`} onShow={onShow} />
@@ -218,7 +219,7 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
           ) : found.length === 0 ? (
             <Nothing text={words || kind ? EMPTY.all : EMPTY[part]} />
           ) : (
-            <Shelf key={current} label="Yêu cầu" items={found} keyOf={({ id }) => id} {...ROW}>
+            <Shelf key={current} label={t("Yêu cầu")} items={found} keyOf={({ id }) => id} {...ROW}>
               {(item) => <ItemRow item={item} onShow={onShow} onOpen={() => setOpened(item.id)} />}
             </Shelf>
           )}
@@ -257,7 +258,7 @@ function Nothing({ text }: { text: string }) {
 function Lead({ subject, note, onShow }: { subject: Subject; note: string; onShow: (subject: Subject) => void }) {
   const { id, name, document } = subject;
   return (
-    <button className="open" title={`Mở ${document}`} onClick={() => onShow(subject)}>
+    <button className="open" title={t("Mở {0}", document)} onClick={() => onShow(subject)}>
       {id ? <span className="tag code">{id}</span> : <FileIcon path={document} />}
       <span>
         <strong>{name || id}</strong>
@@ -281,31 +282,31 @@ function ItemRow({ item, onShow, onOpen }: { item: Traced; onShow: (subject: Sub
             </button>
           ))}
           <Menu
-            label={`Nơi nhắc tới ${id}`}
+            label={t("Nơi nhắc tới {0}", id)}
             className="more"
             items={links.map((link) => ({
               text: [link.id, link.name].filter(Boolean).join(" "),
-              note: link.since === null ? undefined : "Viết theo yêu cầu cũ",
+              note: link.since === null ? undefined : t("Viết theo yêu cầu cũ"),
               group: link.document,
               act: () => onShow(link),
             }))}
           >
             <span className="rest">+{links.length - SHOWN}</span>
-            <span className="whole">{links.length} chỗ</span>
+            <span className="whole">{t("{0} chỗ", links.length)}</span>
           </Menu>
         </span>
       )}
       {stale > 0 ? (
-        <button className="late" title="Xem yêu cầu đã đổi thế nào" onClick={onOpen}>
-          Cần xem lại {stale} chỗ
+        <button className="late" title={t("Xem yêu cầu đã đổi thế nào")} onClick={onOpen}>
+          {t("Cần xem lại {0} chỗ", stale)}
         </button>
       ) : count > 0 ? (
-        <span className="tag approved">{count} test</span>
+        <span className="tag approved">{t("{0} test", count)}</span>
       ) : testable ? (
-        <span className="tag warn">Chưa có test</span>
+        <span className="tag warn">{t("Chưa có test")}</span>
       ) : (
-        <span className="muted" title="Chưa test nào nhắc tới loại mã này">
-          Không test riêng
+        <span className="muted" title={t("Chưa test nào nhắc tới loại mã này")}>
+          {t("Không test riêng")}
         </span>
       )}
     </div>
@@ -348,19 +349,17 @@ function Changed({ folder, item, onShow, onConfirm, onAsk, onClose }: ChangedPro
   const comparison = useMemo(() => texts && compare(...texts, false), [texts]);
   return (
     <Dialog title={`${id} ${name}`} onClose={onClose}>
-      <p className="muted">
-        Đã đổi trong {document} so với bản {since}:
-      </p>
+      <p className="muted">{t("Đã đổi trong {0} so với bản {1}:", document, since)}</p>
       {problem && <Problem>{problem}</Problem>}
       <div className="body changes">{comparison && <Changes changes={comparison.changes} />}</div>
-      <p className="muted">{stale.length} chỗ viết theo yêu cầu cũ:</p>
+      <p className="muted">{t("{0} chỗ viết theo yêu cầu cũ:", stale.length)}</p>
       <ul className="stale">
         {stale.map((link, index) => (
           <li key={index} className="row">
             <Lead subject={link} note={link.document} onShow={onShow} />
             {stale.length > 1 && (
-              <button aria-label={`${subjectName(link)} vẫn đúng`} onClick={() => onConfirm([link])}>
-                Vẫn đúng
+              <button aria-label={t("{0} vẫn đúng", subjectName(link))} onClick={() => onConfirm([link])}>
+                {t("Vẫn đúng")}
               </button>
             )}
           </li>
@@ -368,10 +367,10 @@ function Changed({ folder, item, onShow, onConfirm, onAsk, onClose }: ChangedPro
       </ul>
       <div className="actions">
         <button className="primary" onClick={onAsk}>
-          <Icon name="skill" /> Nhờ AI cập nhật
+          <Icon name="skill" /> {t("Nhờ AI cập nhật")}
         </button>
-        <button title="Không cần sửa gì. Fuku thôi nhắc cho tới khi yêu cầu lại đổi." onClick={() => onConfirm(stale)}>
-          {stale.length > 1 ? "Tất cả vẫn đúng" : "Vẫn đúng"}
+        <button title={t("Không cần sửa gì. Fuku thôi nhắc cho tới khi yêu cầu lại đổi.")} onClick={() => onConfirm(stale)}>
+          {stale.length > 1 ? t("Tất cả vẫn đúng") : t("Vẫn đúng")}
         </button>
       </div>
     </Dialog>

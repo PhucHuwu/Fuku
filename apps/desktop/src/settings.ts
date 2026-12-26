@@ -1,4 +1,5 @@
 // How the app looks and behaves on this computer.
+import { t } from "./i18n";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { save as askFile } from "@tauri-apps/plugin-dialog";
@@ -11,7 +12,7 @@ import { readLook, stylesOf, USUAL_LOOK, within, type Look } from "./look";
 export type Act = "search" | "find" | "new" | "create" | "sidebar" | "settings" | "preview" | "expand";
 
 /** What is played when the agent is done. */
-export const TUNES = { notes: "Hai nốt", bell: "Chuông", steps: "Ba nốt", knock: "Gõ nhẹ" };
+export const TUNES = { notes: t("Hai nốt"), bell: t("Chuông"), steps: t("Ba nốt"), knock: t("Gõ nhẹ") };
 export type Tune = keyof typeof TUNES;
 export const VOLUME: [number, number, number] = [10, 100, 10];
 

@@ -1,9 +1,10 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, type Api, type Connection, type Detected, type Service } from "../api";
 import { accountName, isSameAccount, modelName, serviceOf, UNKNOWN, withModel } from "../logic";
 import { forgetModels, modelItems } from "../models";
 import { Brand } from "../brands";
-import { Delete, Icon, Menu, Problem, Spinner } from "../ui";
+import { Delete, Icon, Menu, Problem, Speech, Spinner } from "../ui";
 
 const OTHER = "Custom provider";
 const CLAUDE: Connection = { kind: "claude", model: null };
@@ -46,7 +47,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
     }
   };
   const connect = async (connection: Connection, key: string | null = null) => {
-    setWork("Đang hỏi thử AI một câu ngắn…");
+    setWork(t("Đang hỏi thử AI một câu ngắn…"));
     if (!(await api.connect(connection, key))) return false;
     forgetModels(connection);
     setGood(connection);
@@ -66,7 +67,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
     setSigning(true);
   };
   const install = () =>
-    attempt("Đang tải và cài Claude Code, thường mất vài phút…", async () => {
+    attempt(t("Đang tải và cài Claude Code, thường mất vài phút…"), async () => {
       if (!(await api.installClaude())) return;
       if ((await look()) === "ready") await connectClaude();
       else await signInToClaude();
@@ -89,10 +90,10 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
   }, [signing]);
 
   const signInToChatGpt = () =>
-    attempt("Hãy đăng nhập trên trang vừa mở trong trình duyệt…", async () => {
+    attempt(t("Hãy đăng nhập trên trang vừa mở trong trình duyệt…"), async () => {
       if (await api.signIn()) await connect(known(CHATGPT) ?? CHATGPT);
     });
-  const change = (act: () => Promise<unknown>) => attempt("Đang lưu…", () => act().then(onChange));
+  const change = (act: () => Promise<unknown>) => attempt(t("Đang lưu…"), () => act().then(onChange));
 
   const way = (brand: string, title: string, text: string, button: React.ReactNode) => (
     <li key={title}>
@@ -109,8 +110,9 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
   return (
     <div className="page narrow">
       <header>
-        <h1>Kết nối AI</h1>
-        <p className="lead">Fuku dùng tài khoản AI của chính bạn. Tài liệu bạn đưa vào chỉ được gửi tới provider bạn chọn ở đây.</p>
+        <Speech />
+        <h1>{t("Kết nối AI")}</h1>
+        <p className="lead">{t("Fuku dùng tài khoản AI của chính bạn. Tài liệu bạn đưa vào chỉ được gửi tới provider bạn chọn ở đây.")}</p>
       </header>
 
       <div ref={top} className="state">
@@ -118,17 +120,17 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
           <div className="notice busy" role="status">
             <Spinner />
             <div>{work}</div>
-            <button onClick={() => void api.cancel()}>Hủy</button>
+            <button onClick={() => void api.cancel()}>{t("Hủy")}</button>
           </div>
         )}
         {signing && (
           <div className="notice busy" role="status">
             <Spinner />
             <div>
-              <strong>Đăng nhập trong cửa sổ Claude Code vừa mở.</strong> Bấm Enter ở từng bước, chọn tài khoản Claude, rồi đồng ý trên trang web hiện ra. Fuku tự biết
-              khi bạn làm xong.
+              <strong>{t("Đăng nhập trong cửa sổ Claude Code vừa mở.")}</strong>{" "}
+              {t("Bấm Enter ở từng bước, chọn tài khoản Claude, rồi đồng ý trên trang web hiện ra. Fuku tự biết khi bạn làm xong.")}
             </div>
-            <button onClick={() => setSigning(false)}>Hủy</button>
+            <button onClick={() => setSigning(false)}>{t("Hủy")}</button>
           </div>
         )}
         {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
@@ -136,12 +138,12 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
           <div className="notice good" role="status">
             <Icon name="check" />
             <div>
-              Kết nối tốt với {accountName(good, services)}
+              {t("Kết nối tốt với {0}", accountName(good, services))}
               {modelName(good) && `, model ${modelName(good)}`}.
             </div>
             {onDone && (
               <button className="primary" onClick={onDone}>
-                Bắt đầu
+                {t("Bắt đầu")}
               </button>
             )}
           </div>
@@ -149,8 +151,8 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
       </div>
 
       {connections.length > 0 && (
-        <section className="group" aria-label="Đã kết nối">
-          <h2>Đã kết nối</h2>
+        <section className="group" aria-label={t("Đã kết nối")}>
+          <h2>{t("Đã kết nối")}</h2>
           <ul className="list ways">
             {connections.map((one, index) => {
               const name = accountName(one, services);
@@ -160,21 +162,21 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
                   <span>
                     <strong>{name}</strong>
                     <Menu
-                      label={`Đổi model của ${name}`}
+                      label={t("Đổi model của {0}", name)}
                       className="quiet model"
                       items={() => modelItems(one, (next) => void change(() => (index === 0 ? api.switchConnection(next) : connect(next))))}
                     >
-                      {modelName(one) ?? "Model tự chọn"} <Icon name="down" />
+                      {modelName(one) ?? t("Model tự chọn")} <Icon name="down" />
                     </Menu>
                   </span>
                   {index === 0 ? (
-                    <span className="muted">Đang dùng</span>
+                    <span className="muted">{t("Đang dùng")}</span>
                   ) : (
                     <button disabled={Boolean(work)} onClick={() => void change(() => api.switchConnection(one))}>
-                      Dùng
+                      {t("Dùng")}
                     </button>
                   )}
-                  <Delete label={`Bỏ ${name}`} onDelete={() => void change(() => api.deleteConnection(one))} />
+                  <Delete label={t("Bỏ {0}", name)} onDelete={() => void change(() => api.deleteConnection(one))} />
                 </li>
               );
             })}
@@ -183,41 +185,43 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
       )}
 
       <fieldset className="group" disabled={Boolean(work) || signing}>
-        <h2>{connections.length > 0 ? "Thêm AI khác" : "Bạn đang có gì?"}</h2>
+        <h2>{connections.length > 0 ? t("Thêm AI khác") : t("Bạn đang có gì?")}</h2>
         <ul className="list ways">
           {/* Someone who has signed out since then needs the button again. */}
           {(!known(CLAUDE) || (claude && claude !== "ready")) &&
             way(
               "Claude",
-              "Gói Claude",
+              t("Gói Claude"),
               claude === "missing"
-                ? "Cần Claude Code của Anthropic. Fuku cài giúp, không cần quyền quản trị."
-                : "Pro, Max, Team hoặc Enterprise, đăng nhập trong Claude Code.",
+                ? t("Cần Claude Code của Anthropic. Fuku cài giúp, không cần quyền quản trị.")
+                : t("Pro, Max, Team hoặc Enterprise, đăng nhập trong Claude Code."),
               !claude ? (
                 <Spinner />
               ) : claude === "missing" ? (
-                <button onClick={() => void install()}>Cài Claude Code</button>
+                <button onClick={() => void install()}>{t("Cài Claude Code")}</button>
               ) : claude === "signed-out" ? (
-                <button onClick={() => void attempt("", signInToClaude)}>Đăng nhập</button>
+                <button onClick={() => void attempt("", signInToClaude)}>{t("Đăng nhập")}</button>
               ) : (
                 <button className="primary" onClick={() => void attempt("", connectClaude)}>
-                  Dùng Claude
+                  {t("Dùng Claude")}
                 </button>
               ),
             )}
           {!known(CHATGPT) &&
             way(
               "ChatGPT",
-              "Gói ChatGPT",
-              "Cần gói Plus hoặc Pro, tài khoản miễn phí không dùng được. Đăng nhập trên trang của OpenAI, Fuku không thấy mật khẩu.",
-              <button onClick={() => void signInToChatGpt()}>Đăng nhập</button>,
+              t("Gói ChatGPT"),
+              t("Cần gói Plus hoặc Pro, tài khoản miễn phí không dùng được. Đăng nhập trên trang của OpenAI, Fuku không thấy mật khẩu."),
+              <button onClick={() => void signInToChatGpt()}>{t("Đăng nhập")}</button>,
             )}
           {!known(FREE) &&
             way(
-              "OpenCode miễn phí",
-              "Model miễn phí của OpenCode",
-              "Không cần tài khoản hay API key. Mỗi ngày có giới hạn lượt dùng. Provider có thể lưu nội dung bạn gửi để cải thiện model, nên đừng dùng cho tài liệu mật.",
-              <button onClick={() => void attempt("", () => connect(FREE))}>Dùng thử</button>,
+              t("OpenCode miễn phí"),
+              t("Model miễn phí của OpenCode"),
+              t(
+                "Không cần tài khoản hay API key. Mỗi ngày có giới hạn lượt dùng. Provider có thể lưu nội dung bạn gửi để cải thiện model, nên đừng dùng cho tài liệu mật.",
+              ),
+              <button onClick={() => void attempt("", () => connect(FREE))}>{t("Dùng thử")}</button>,
             )}
           {found?.servers.map((server) => {
             const local: Connection = { kind: "server", api: "openai-chat", url: server.url, model: "", limits: UNKNOWN };
@@ -225,9 +229,9 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
             if (known(local)) return null;
             return way(
               server.name,
-              `${server.name} trên máy này`,
-              `Có ${server.models.length} model. Tài liệu không ra khỏi máy, nhưng model nhỏ viết kém hơn.`,
-              <button onClick={() => void attempt("", () => connect(withModel(local, model)))}>Dùng</button>,
+              t("{0} trên máy này", server.name),
+              t("Có {0} model. Tài liệu không ra khỏi máy, nhưng model nhỏ viết kém hơn.", server.models.length),
+              <button onClick={() => void attempt("", () => connect(withModel(local, model)))}>{t("Dùng")}</button>,
             );
           })}
         </ul>
@@ -235,7 +239,7 @@ export function ConnectionScreen({ connections, services, onChange, onDone }: Pr
       </fieldset>
       {onDone && !good && (
         <div className="actions">
-          <button onClick={onDone}>Quay lại</button>
+          <button onClick={onDone}>{t("Quay lại")}</button>
         </div>
       )}
     </div>
@@ -264,7 +268,7 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
   const other = name === OTHER;
 
   const connect = () =>
-    onAttempt("Đang tải danh sách model…", async () => {
+    onAttempt(t("Đang tải danh sách model…"), async () => {
       const { api: kind, url } = service ?? server;
       const base: Connection = { kind: "server", api: kind, url: url.trim(), model: "", limits: UNKNOWN };
       const typed = model.trim();
@@ -276,9 +280,9 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
       const found = models.find((one) => (typed ? one.id === typed : one.suggested)) ?? (typed ? { ...UNKNOWN, id: typed, name: typed, suggested: false } : null);
       if (!found) {
         setNaming(true);
-        throw "Provider này không cho biết có model nào. Hãy nhập tên model ở dưới rồi thử lại.";
+        throw t("Provider này không cho biết có model nào. Hãy nhập tên model ở dưới rồi thử lại.");
       }
-      onWork("Đang hỏi thử AI một câu ngắn…");
+      onWork(t("Đang hỏi thử AI một câu ngắn…"));
       const size = Number(context.replace(/\D/g, "")) || null;
       if (await onConnect(withModel(base, { ...found, context: found.context ?? size }), given)) {
         setKey("");
@@ -296,11 +300,13 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
     >
       <label>
         API key
-        <input type="password" autoComplete="off" value={key} placeholder="Dán API key vào đây" onChange={(event) => setKey(event.target.value)} />
-        <span className="muted">API key được cất trong kho khóa của hệ điều hành, không nằm trong file nào.</span>
+        <input type="password" autoComplete="off" value={key} placeholder={t("Dán API key vào đây")} onChange={(event) => setKey(event.target.value)} />
+        <span className="muted">{t("API key được cất trong kho khóa của hệ điều hành, không nằm trong file nào.")}</span>
       </label>
       <div className="field">
-        <span id="service">Provider {!name && <span className="muted">{key ? "Không nhận ra API key này, hãy chọn" : "Fuku tự nhận ra khi bạn dán API key"}</span>}</span>
+        <span id="service">
+          Provider {!name && <span className="muted">{key ? t("Không nhận ra API key này, hãy chọn") : t("Fuku tự nhận ra khi bạn dán API key")}</span>}
+        </span>
         <div className="brands" role="radiogroup" aria-labelledby="service">
           {[...services.map((one) => one.name), OTHER].map((one) => (
             <button key={one} type="button" role="radio" aria-checked={one === name} onClick={() => setChosen(one)}>
@@ -316,9 +322,9 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
             <input value={server.url} placeholder="https://ai.congty.vn/v1" onChange={(event) => setServer({ ...server, url: event.target.value })} />
           </label>
           <label>
-            Chuẩn API
+            {t("Chuẩn API")}
             <select value={server.api} onChange={(event) => setServer({ ...server, api: event.target.value as Api })}>
-              <option value="openai-chat">OpenAI Chat Completions (phổ biến nhất)</option>
+              <option value="openai-chat">{t("OpenAI Chat Completions (phổ biến nhất)")}</option>
               <option value="openai-responses">OpenAI Responses</option>
               <option value="anthropic">Anthropic Messages</option>
             </select>
@@ -329,21 +335,21 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
         <div className="columns">
           <label>
             Model
-            <input value={model} placeholder={naming ? "Chép đúng tên từ provider" : "Để trống, Fuku tự chọn"} onChange={(event) => setModel(event.target.value)} />
+            <input value={model} placeholder={naming ? t("Chép đúng tên từ provider") : t("Để trống, Fuku tự chọn")} onChange={(event) => setModel(event.target.value)} />
           </label>
           <label>
-            Nhớ được bao nhiêu token
-            <input inputMode="numeric" value={context} placeholder="Để trống nếu không rõ" onChange={(event) => setContext(event.target.value)} />
+            {t("Nhớ được bao nhiêu token")}
+            <input inputMode="numeric" value={context} placeholder={t("Để trống nếu không rõ")} onChange={(event) => setContext(event.target.value)} />
           </label>
         </div>
       )}
       <div className="actions">
         <button className="primary" disabled={!name || (other ? !server.url : !key.trim())}>
-          Kết nối
+          {t("Kết nối")}
         </button>
         {service && (
           <button type="button" className="quiet" onClick={() => void onAttempt("", () => api.openPage(service.name))}>
-            <Brand name={service.name} /> Lấy API key {service.name}
+            <Brand name={service.name} /> {t("Lấy API key {0}", service.name)}
           </button>
         )}
       </div>

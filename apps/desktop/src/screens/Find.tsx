@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MOST, nearest, rangesOf, read, reveal } from "../find";
@@ -13,7 +14,7 @@ export const Finding = createContext(false);
 /** Where the bar is, and what is searched. */
 const PANES: Record<Where, string> = { document: ".preview", chat: ".stage > main" };
 const TEXTS: Record<Where, string> = { document: ".body", chat: ".messages" };
-const NAMES: Record<Where, string> = { document: "Tài liệu", chat: "Trò chuyện" };
+const NAMES: Record<Where, string> = { document: t("Tài liệu"), chat: t("Trò chuyện") };
 const PLACES = "find";
 const CURRENT = "found";
 
@@ -155,20 +156,20 @@ function Bar({ wanted, places, where, text, onText, onWhere, onClose }: BarProps
     >
       <input
         ref={input}
-        aria-label="Tìm trong phần đang xem"
-        placeholder={where === "document" ? "Tìm trong tài liệu" : "Tìm trong cuộc trò chuyện"}
+        aria-label={t("Tìm trong phần đang xem")}
+        placeholder={where === "document" ? t("Tìm trong tài liệu") : t("Tìm trong cuộc trò chuyện")}
         value={text}
         onChange={(event) => onText(event.target.value)}
       />
-      <small role="status">{ranges.length > 0 ? `${at + 1}/${ranges.length}${ranges.length === MOST ? "+" : ""}` : text.trim() ? "Không thấy" : ""}</small>
-      <button type="button" className="icon" aria-label="Chỗ trước" title="Chỗ trước (Shift + Enter)" disabled={ranges.length === 0} onClick={() => step(-1)}>
+      <small role="status">{ranges.length > 0 ? `${at + 1}/${ranges.length}${ranges.length === MOST ? "+" : ""}` : text.trim() ? t("Không thấy") : ""}</small>
+      <button type="button" className="icon" aria-label={t("Chỗ trước")} title={t("Chỗ trước (Shift + Enter)")} disabled={ranges.length === 0} onClick={() => step(-1)}>
         <Icon name="up" />
       </button>
-      <button type="button" className="icon" aria-label="Chỗ sau" title="Chỗ sau (Enter)" disabled={ranges.length === 0} onClick={() => step(1)}>
+      <button type="button" className="icon" aria-label={t("Chỗ sau")} title={t("Chỗ sau (Enter)")} disabled={ranges.length === 0} onClick={() => step(1)}>
         <Icon name="down" />
       </button>
       {places.length > 1 && (
-        <div className="roles" role="radiogroup" aria-label="Tìm ở đâu">
+        <div className="roles" role="radiogroup" aria-label={t("Tìm ở đâu")}>
           {places.map((one) => (
             <button key={one} type="button" role="radio" aria-checked={one === where} onClick={() => onWhere(one)}>
               {NAMES[one]}
@@ -176,7 +177,7 @@ function Bar({ wanted, places, where, text, onText, onWhere, onClose }: BarProps
           ))}
         </div>
       )}
-      <button type="button" className="icon" aria-label="Đóng phần tìm" title="Đóng (Esc)" onClick={onClose}>
+      <button type="button" className="icon" aria-label={t("Đóng phần tìm")} title={t("Đóng (Esc)")} onClick={onClose}>
         <Icon name="close" />
       </button>
     </form>,

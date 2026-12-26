@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { api } from "../api";
 import { clock, day, spanned, type Box } from "../logic";
@@ -99,7 +100,7 @@ export function Region({ folder, view, onPicture, onClose }: Props) {
       data-phase={phase}
       style={place}
       role="group"
-      aria-label="Khoanh vùng"
+      aria-label={t("Khoanh vùng")}
       onWheel={(event) => phase === "draw" && !from.current && body().scrollBy(event.deltaX, event.deltaY)}
       onPointerDown={(event) => {
         if (phase !== "draw" || event.button !== 0) return;
@@ -124,7 +125,7 @@ export function Region({ folder, view, onPicture, onClose }: Props) {
       }}
     >
       {box && <div className="marked" style={box} />}
-      {!box && <p className="hint">Kéo chuột để khoanh chỗ cần hỏi hoặc sửa. Esc để thôi.</p>}
+      {!box && <p className="hint">{t("Kéo chuột để khoanh chỗ cần hỏi hoặc sửa. Esc để thôi.")}</p>}
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
       {phase === "ask" && box && room && (
         <form
@@ -139,10 +140,10 @@ export function Region({ folder, view, onPicture, onClose }: Props) {
           }}
         >
           <textarea
-            aria-label="Yêu cầu cho vùng này"
+            aria-label={t("Yêu cầu cho vùng này")}
             autoFocus
             rows={2}
-            placeholder="Cần hỏi hoặc sửa gì ở vùng này?"
+            placeholder={t("Cần hỏi hoặc sửa gì ở vùng này?")}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
@@ -153,10 +154,10 @@ export function Region({ folder, view, onPicture, onClose }: Props) {
           />
           <div className="actions">
             <button className="primary" disabled={!text.trim() || busy}>
-              Gửi cho AI
+              {t("Gửi cho AI")}
             </button>
-            <button type="button" disabled={busy} title="Để viết thêm hoặc đính kèm thêm trước khi gửi" onClick={() => void give("")}>
-              Đưa vào tin nhắn
+            <button type="button" disabled={busy} title={t("Để viết thêm hoặc đính kèm thêm trước khi gửi")} onClick={() => void give("")}>
+              {t("Đưa vào tin nhắn")}
             </button>
           </div>
         </form>

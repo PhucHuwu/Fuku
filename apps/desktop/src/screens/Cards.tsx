@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "react";
 import type { Entry, Question, Step } from "../api";
 import { answerText } from "../logic";
@@ -37,7 +38,7 @@ export function Questions({ questions, onAnswer }: { questions: Question[]; onAn
       {questions.map(({ question, options, multiple }, index) => (
         <fieldset key={index}>
           <legend>{question}</legend>
-          {multiple && <small className="muted">Chọn được nhiều ý</small>}
+          {multiple && <small className="muted">{t("Chọn được nhiều ý")}</small>}
           <div className="answers" role={multiple ? "group" : "radiogroup"} aria-label={question}>
             {options.map((option) => (
               <button
@@ -52,8 +53,8 @@ export function Questions({ questions, onAnswer }: { questions: Question[]; onAn
             ))}
           </div>
           <input
-            aria-label={`Ý khác cho: ${question}`}
-            placeholder={options.length > 0 ? "Ý khác" : "Câu trả lời của bạn"}
+            aria-label={t("Ý khác cho: {0}", question)}
+            placeholder={options.length > 0 ? t("Ý khác") : t("Câu trả lời của bạn")}
             value={other[index]}
             onChange={(event) => {
               setOther(other.with(index, event.target.value));
@@ -64,9 +65,9 @@ export function Questions({ questions, onAnswer }: { questions: Question[]; onAn
       ))}
       <div className="actions">
         <button className="primary" disabled={!ready}>
-          Trả lời
+          {t("Trả lời")}
         </button>
-        {questions.length > 1 && <span className="muted">Câu nào để trống thì AI tự chọn.</span>}
+        {questions.length > 1 && <span className="muted">{t("Câu nào để trống thì AI tự chọn.")}</span>}
       </div>
     </form>
   );
@@ -77,7 +78,7 @@ type OfferProps = { offer: Extract<Entry, { kind: "offer" }>; onConnect: () => v
 /** A service that the agent thinks would help. Nothing happens unless the user wants it. */
 export function Offer({ offer: { title, address, reason }, onConnect }: OfferProps) {
   return (
-    <section className="card invite" aria-label={`Kết nối ${title}`}>
+    <section className="card invite" aria-label={t("Kết nối {0}", title)}>
       <Icon name="connect" />
       <div>
         <strong>{title}</strong>
@@ -85,21 +86,21 @@ export function Offer({ offer: { title, address, reason }, onConnect }: OfferPro
         <span className="muted">{address}</span>
       </div>
       <button className="primary" onClick={onConnect}>
-        Kết nối
+        {t("Kết nối")}
       </button>
     </section>
   );
 }
 
-const STATES = { todo: "chưa làm", doing: "đang làm", done: "đã xong" };
+const STATES = { todo: t("chưa làm"), doing: t("đang làm"), done: t("đã xong") };
 
 /** What the agent is going to do, and how far it is. */
 export function Plan({ steps, busy }: { steps: Step[]; busy: boolean }) {
   const done = steps.filter((step) => step.state === "done").length;
   return (
-    <section className="card plan" aria-label="Các bước">
+    <section className="card plan" aria-label={t("Các bước")}>
       <h2>
-        Các bước <span className="muted">{`${done}/${steps.length}`}</span>
+        {t("Các bước")} <span className="muted">{`${done}/${steps.length}`}</span>
       </h2>
       <ol>
         {steps.map(({ text, state }, index) => (

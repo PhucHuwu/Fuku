@@ -1,4 +1,5 @@
 // Baselines: all documents of a project as they were on one day, and what has changed since. Fuku finds the changes without the AI.
+import { LOCALE, t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Baseline, type Shift } from "../api";
 import { compare } from "../changes";
@@ -17,7 +18,7 @@ type FormProps = {
 };
 
 export function BaselineForm({ folder, baseline, documents, onDone, onClose }: FormProps) {
-  const [name, setName] = useState(baseline?.name ?? `Chốt ${new Date().toLocaleDateString("vi-VN")}`);
+  const [name, setName] = useState(baseline?.name ?? t("Chốt {0}", new Date().toLocaleDateString(LOCALE)));
   const [note, setNote] = useState(baseline?.note ?? "");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,8 +33,10 @@ export function BaselineForm({ folder, baseline, documents, onDone, onClose }: F
     }
   };
   return (
-    <Dialog title={baseline ? "Sửa baseline" : "Chốt baseline"} onClose={onClose}>
-      {!baseline && <p className="muted">Fuku giữ lại {documents} tài liệu đúng như lúc này, kèm bìa và lịch sử của chúng. Bạn vẫn sửa tài liệu bình thường.</p>}
+    <Dialog title={baseline ? t("Sửa baseline") : t("Chốt baseline")} onClose={onClose}>
+      {!baseline && (
+        <p className="muted">{t("Fuku giữ lại {0} tài liệu đúng như lúc này, kèm bìa và lịch sử của chúng. Bạn vẫn sửa tài liệu bình thường.", documents)}</p>
+      )}
       {problem && <Problem>{problem}</Problem>}
       <form
         className="fields"
@@ -43,25 +46,25 @@ export function BaselineForm({ folder, baseline, documents, onDone, onClose }: F
         }}
       >
         <label>
-          Tên
+          {t("Tên")}
           <input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
         </label>
         <label>
-          Ghi chú
+          {t("Ghi chú")}
           <textarea
             rows={3}
             maxLength={1000}
-            placeholder="Ví dụ: khách hàng xác nhận trong buổi họp ngày…"
+            placeholder={t("Ví dụ: khách hàng xác nhận trong buổi họp ngày…")}
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
         </label>
         <div className="actions">
           <button className="primary" disabled={busy || !name.trim()}>
-            {baseline ? "Lưu" : "Chốt"}
+            {baseline ? t("Lưu") : t("Chốt")}
           </button>
           <button type="button" onClick={onClose}>
-            Hủy
+            {t("Hủy")}
           </button>
         </div>
       </form>
@@ -81,7 +84,7 @@ type ViewProps = {
   onClose: () => void;
 };
 
-const FATES = { same: "Không đổi", changed: "Đã đổi", new: "Mới", gone: "Không còn" };
+const FATES = { same: t("Không đổi"), changed: t("Đã đổi"), new: t("Mới"), gone: t("Không còn") };
 
 export function BaselineView({ folder, id, baselines, onOpen, onAsk, onSaved, onClose }: ViewProps) {
   const baseline = baselines.find((one) => one.id === id)!;
@@ -113,21 +116,21 @@ export function BaselineView({ folder, id, baselines, onOpen, onAsk, onSaved, on
     }
   };
   const saveChanges = () =>
-    save(`Thay đổi từ ${plain(baseline.name)}.xlsx`, "Excel", async (file) => {
+    save(t("Thay đổi từ {0}.xlsx", plain(baseline.name)), "Excel", async (file) => {
       await api.exportChanges(folder, id, to, file);
       return [];
     });
-  const saveAll = () => save(`${plain(baseline.name)}.zip`, "File nén", (file) => api.exportBaseline(folder, id, loadSettings().withSources, file));
+  const saveAll = () => save(`${plain(baseline.name)}.zip`, t("File nén"), (file) => api.exportBaseline(folder, id, loadSettings().withSources, file));
 
   return (
     <Dialog title={baseline.name} onClose={onClose}>
       <div className="baseline">
         <header>
-          <p className="muted">{[`Chốt ${when(baseline.made)}`, baseline.note].filter(Boolean).join(" · ")}</p>
+          <p className="muted">{[t("Chốt {0}", when(baseline.made)), baseline.note].filter(Boolean).join(" · ")}</p>
           <label>
-            So với
+            {t("So với")}
             <select value={to ?? ""} onChange={(event) => setTo(event.target.value || null)}>
-              <option value="">Hiện tại</option>
+              <option value="">{t("Hiện tại")}</option>
               {others.map((one) => (
                 <option key={one.id} value={one.id}>
                   {one.name}
@@ -138,7 +141,7 @@ export function BaselineView({ folder, id, baselines, onOpen, onAsk, onSaved, on
         </header>
         {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
         <div className="shifts">
-          <ul aria-label="Tài liệu">
+          <ul aria-label={t("Tài liệu")}>
             {sorted.map((shift) => (
               <li key={shift.name}>
                 <button aria-pressed={shift === shown} title={shift.name} onClick={() => setChosen(shift.name)}>
@@ -147,7 +150,7 @@ export function BaselineView({ folder, id, baselines, onOpen, onAsk, onSaved, on
                     <strong>{shift.name}</strong>
                     <span className="muted">
                       {FATES[shift.fate]}
-                      {shift.altered.length > 0 && ` · ${shift.altered.length} chỗ`}
+                      {shift.altered.length > 0 && t(" · {0} chỗ", shift.altered.length)}
                     </span>
                   </span>
                 </button>
@@ -159,19 +162,22 @@ export function BaselineView({ folder, id, baselines, onOpen, onAsk, onSaved, on
       </div>
       <div className="actions">
         <button className="primary" disabled={changed === 0} onClick={() => void saveChanges()}>
-          <Icon name="export" /> Xuất bảng thay đổi
+          <Icon name="export" /> {t("Xuất bảng thay đổi")}
         </button>
-        <button onClick={() => void saveAll()}>Xuất bộ tài liệu đã chốt</button>
+        <button onClick={() => void saveAll()}>{t("Xuất bộ tài liệu đã chốt")}</button>
         {to === null && (
           <button
             disabled={changed === 0}
             onClick={() =>
               onAsk(
-                `Xem mọi thay đổi của tài liệu từ baseline "${baseline.name}" tới nay, rồi viết "Tóm tắt thay đổi.docx" để gửi khách hàng: đổi gì, ảnh hưởng tới phần nào. Lý do thì chỉ ghi khi dự án có nói.`,
+                t(
+                  'Xem mọi thay đổi của tài liệu từ baseline "{0}" tới nay, rồi viết "Tóm tắt thay đổi.docx" để gửi khách hàng: đổi gì, ảnh hưởng tới phần nào. Lý do thì chỉ ghi khi dự án có nói.',
+                  baseline.name,
+                ),
               )
             }
           >
-            <Icon name="skill" /> Nhờ AI viết tóm tắt
+            <Icon name="skill" /> {t("Nhờ AI viết tóm tắt")}
           </button>
         )}
       </div>
@@ -185,40 +191,42 @@ const plain = (name: string) => name.replace(/[\\/:*?"<>|]/g, "-");
 function Parts({ shift, onOpen }: { shift: Shift; onOpen: ((name: string, version: number) => void) | null }) {
   const { name, was, fate, before, now, altered } = shift;
   return (
-    <section aria-label={`Thay đổi của ${name}`}>
+    <section aria-label={t("Thay đổi của {0}", name)}>
       <header>
         <p>
           <strong>{FATES[fate]}</strong>
-          {was && <span className="muted"> · trước tên là {was}</span>}
+          {was && <span className="muted"> {t("· trước tên là {0}", was)}</span>}
           {fate === "changed" && (
             <span className="muted">
               {" "}
-              · bản {before} → {now}
+              {t("· bản")} {before} → {now}
             </span>
           )}
         </p>
         {onOpen && fate === "changed" && (
           <button className="quiet" onClick={() => onOpen(name, before!)}>
-            Xem bản đã chốt
+            {t("Xem bản đã chốt")}
           </button>
         )}
       </header>
       {altered.length === 0 && (
         <p className="muted">
           {fate === "same"
-            ? "Tài liệu vẫn đúng như lúc chốt."
+            ? t("Tài liệu vẫn đúng như lúc chốt.")
             : fate === "new"
-              ? "Tài liệu này được viết sau khi chốt."
+              ? t("Tài liệu này được viết sau khi chốt.")
               : fate === "gone"
-                ? "Tài liệu này đã bị xóa. Bản đã chốt vẫn có trong file nén khi bạn xuất bộ tài liệu."
-                : "Chỉ khác ở cách trình bày hoặc phần đầu tài liệu."}
+                ? t("Tài liệu này đã bị xóa. Bản đã chốt vẫn có trong file nén khi bạn xuất bộ tài liệu.")
+                : t("Chỉ khác ở cách trình bày hoặc phần đầu tài liệu.")}
         </p>
       )}
       {altered.map(({ id, name, before, now }, index) => (
         <article key={index}>
           <h3>
-            <span className={`tag ${before === null ? "added" : now === null ? "removed" : ""}`}>{before === null ? "Thêm" : now === null ? "Bỏ" : "Sửa"}</span> {id}{" "}
-            {name}
+            <span className={`tag ${before === null ? "added" : now === null ? "removed" : ""}`}>
+              {before === null ? t("Thêm§done") : now === null ? t("Bỏ§done") : t("Sửa§done")}
+            </span>{" "}
+            {id} {name}
           </h3>
           <Difference before={before ?? ""} now={now ?? ""} />
         </article>

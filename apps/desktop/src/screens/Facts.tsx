@@ -1,4 +1,5 @@
 // What a document consists of, and how far it has come.
+import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import { api, type Document, type Facts as Known, type Stage, type Standing } from "../api";
 import { amount, clock, day, splitName } from "../logic";
@@ -8,7 +9,7 @@ import { Dialog, FileIcon, Problem, type Item } from "../ui";
 export function stages({ standing, latest }: Document, open: number, change: (stage: Stage | null) => void): Item[] {
   const now = standing?.stage === "approved" && standing.version !== latest ? undefined : (standing?.stage ?? null);
   const one = (stage: Stage | null, text: string, icon: Item["icon"], note?: string): Item => ({
-    group: "Trạng thái",
+    group: t("Trạng thái"),
     text,
     icon,
     note,
@@ -16,9 +17,9 @@ export function stages({ standing, latest }: Document, open: number, change: (st
     act: () => change(stage),
   });
   return [
-    one(null, "Bản nháp", "draft"),
-    one("review", "Chờ duyệt", "wait"),
-    one("approved", "Đã duyệt", "approved", now !== "approved" && open > 0 ? `Còn ${open} điểm cần xác nhận` : undefined),
+    one(null, t("Bản nháp"), "draft"),
+    one("review", t("Chờ duyệt"), "wait"),
+    one("approved", t("Đã duyệt"), "approved", now !== "approved" && open > 0 ? t("Còn {0} điểm cần xác nhận", open) : undefined),
   ];
 }
 
@@ -33,9 +34,9 @@ export function Facts({ folder, document: { name, standing, latest }, onShow, on
   useEffect(() => {
     api.facts(folder, name).then(setFacts, (error) => setProblem(String(error)));
   }, [folder, name]);
-  const time = (seconds: number) => `${clock(seconds)} ngày ${day(seconds)}`;
+  const time = (seconds: number) => t("{0} ngày {1}", clock(seconds), day(seconds));
   const stage = ({ stage, version, since }: Standing) =>
-    stage === "review" ? `Chờ duyệt từ ${time(since)}` : `Đã duyệt bản ${version} lúc ${time(since)}${version === latest ? "" : ", sau đó có sửa"}`;
+    stage === "review" ? t("Chờ duyệt từ {0}", time(since)) : t("Đã duyệt bản {0} lúc {1}{2}", version, time(since), version === latest ? "" : t(", sau đó có sửa"));
   const count = (number: number, what: string) => number > 0 && `${amount(number)} ${what}`;
   const [first, last] = [facts?.versions[0], facts?.versions.at(-1)];
   return (
@@ -43,33 +44,33 @@ export function Facts({ folder, document: { name, standing, latest }, onShow, on
       {problem && <Problem>{problem}</Problem>}
       {facts && (
         <dl className="facts">
-          <dt>Nội dung</dt>
+          <dt>{t("Nội dung")}</dt>
           <dd>
             {[
-              `${amount(facts.words)} từ`,
-              count(facts.chapters, PARTS[splitName(name)[1]] ?? "mục"),
-              facts.tables > 0 && `${amount(facts.tables)} bảng (${amount(facts.rows)} dòng)`,
-              count(facts.diagrams, "sơ đồ"),
+              t("{0} từ", amount(facts.words)),
+              count(facts.chapters, PARTS[splitName(name)[1]] ?? t("mục")),
+              facts.tables > 0 && t("{0} bảng ({1} dòng)", amount(facts.tables), amount(facts.rows)),
+              count(facts.diagrams, t("sơ đồ")),
             ]
               .filter(Boolean)
               .join(" · ")}
           </dd>
-          <dt>Trạng thái</dt>
-          <dd>{standing ? stage(standing) : "Bản nháp"}</dd>
-          <dt>Các bản</dt>
+          <dt>{t("Trạng thái")}</dt>
+          <dd>{standing ? stage(standing) : t("Bản nháp")}</dd>
+          <dt>{t("Các bản")}</dt>
           <dd>
-            {facts.versions.length} bản
-            {first && first.changed > 0 && ` · viết lúc ${time(first.changed)}`}
-            {last && last !== first && last.changed > 0 && ` · sửa lúc ${time(last.changed)}`}
+            {t("{0} bản", facts.versions.length)}
+            {first && first.changed > 0 && t(" · viết lúc {0}", time(first.changed))}
+            {last && last !== first && last.changed > 0 && t(" · sửa lúc {0}", time(last.changed))}
           </dd>
-          <dt>Nguồn</dt>
+          <dt>{t("Nguồn")}</dt>
           <dd>
-            {facts.sources.length === 0 && "Chưa dẫn nguồn nào"}
+            {facts.sources.length === 0 && t("Chưa dẫn nguồn nào")}
             <ul>
               {facts.sources.map(([path, times]) => (
                 <li key={path}>
-                  <button className="quiet" title="Xem file này" onClick={() => onShow(path)}>
-                    <FileIcon path={path} /> <span>{path}</span> <small>{times} chỗ</small>
+                  <button className="quiet" title={t("Xem file này")} onClick={() => onShow(path)}>
+                    <FileIcon path={path} /> <span>{path}</span> <small>{t("{0} chỗ", times)}</small>
                   </button>
                 </li>
               ))}
@@ -79,7 +80,7 @@ export function Facts({ folder, document: { name, standing, latest }, onShow, on
       )}
       <div className="actions">
         <button className="primary" onClick={onClose}>
-          Đóng
+          {t("Đóng")}
         </button>
       </div>
     </Dialog>

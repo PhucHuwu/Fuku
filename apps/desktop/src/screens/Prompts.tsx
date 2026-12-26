@@ -1,6 +1,7 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { sourceFiles } from "../api";
-import { blanksOf, DOCUMENT, filled, outlined, type Blank, type Prompt } from "../prompts";
+import { blanksOf, DOCUMENT, filled, isDocument, outlined, type Blank, type Prompt } from "../prompts";
 import { Delete, Dialog } from "../ui";
 
 const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
@@ -17,7 +18,7 @@ type FillInProps = {
 /** Asks for what belongs into the blanks of a prompt. */
 export function FillIn({ prompt, folder, documents, onDone, onClose }: FillInProps) {
   const blanks = blanksOf(prompt.text);
-  const usual = ({ name, choices }: Blank) => choices[0] ?? (name === DOCUMENT ? documents[0] : undefined) ?? "";
+  const usual = ({ name, choices }: Blank) => choices[0] ?? (isDocument(name) ? documents[0] : undefined) ?? "";
   const [given, setGiven] = useState<Record<string, string>>(() => Object.fromEntries(blanks.map((blank) => [blank.name, usual(blank)])));
   const complete = blanks.every(({ name }) => given[name]!.trim());
   const form = useRef<HTMLFormElement>(null);
@@ -51,10 +52,10 @@ export function FillIn({ prompt, folder, documents, onDone, onClose }: FillInPro
         ))}
         <div className="actions">
           <button className="primary" disabled={!complete}>
-            Đưa vào khung chat
+            {t("Đưa vào khung chat")}
           </button>
           <button type="button" className="quiet" onClick={onClose}>
-            Hủy
+            {t("Hủy")}
           </button>
         </div>
       </form>
@@ -95,7 +96,7 @@ function Field({ blank: { name, choices }, folder, documents, value, onChange }:
       </label>
     );
   }
-  if (name === DOCUMENT) return <DocumentField label={label} folder={folder} documents={documents} value={value} onChange={onChange} />;
+  if (isDocument(name)) return <DocumentField label={label} folder={folder} documents={documents} value={value} onChange={onChange} />;
   return (
     <label className="field">
       <span>{label}</span>
@@ -151,9 +152,9 @@ function DocumentField({ label, folder, documents, value, onChange }: DocumentFi
           onChange(next === OTHER ? "" : next);
         }}
       >
-        {group("Đã viết", documents)}
-        {group("File của dự án", files ?? [])}
-        <option value={OTHER}>Khác…</option>
+        {group(t("Đã viết"), documents)}
+        {group(t("File của dự án"), files ?? [])}
+        <option value={OTHER}>{t("Khác…")}</option>
       </select>
     </label>
   );
@@ -161,9 +162,9 @@ function DocumentField({ label, folder, documents, value, onChange }: DocumentFi
 
 /** What can be put into a prompt, and the part of it that the user will want to change. */
 const BLANKS: [name: string, title: string, text: string, part: string][] = [
-  ["Ô để điền", "Một chỗ để gõ mỗi lần dùng", "{{tên ô}}", "tên ô"],
-  ["Ô để chọn", "Một chỗ để chọn từ vài phương án", "{{tên ô: phương án 1|phương án 2}}", "tên ô: phương án 1|phương án 2"],
-  ["Tài liệu", "Chọn một tài liệu của dự án mỗi lần dùng", `{{${DOCUMENT}}}`, ""],
+  [t("Ô để điền"), t("Một chỗ để gõ mỗi lần dùng"), t("{{tên ô}}"), t("tên ô")],
+  [t("Ô để chọn"), t("Một chỗ để chọn từ vài phương án"), t("{{tên ô: phương án 1|phương án 2}}"), t("tên ô: phương án 1|phương án 2")],
+  [t("Tài liệu"), t("Chọn một tài liệu của dự án mỗi lần dùng"), `{{${DOCUMENT}}}`, ""],
 ];
 
 type PromptFormProps = {
@@ -199,30 +200,30 @@ export function PromptForm({ prompt, title: heading, onSave, onDelete, onClose }
         }}
       >
         <label className="field">
-          <span>Tên</span>
-          <input value={title} placeholder="Để trống thì lấy câu đầu của nội dung" onChange={(event) => setTitle(event.target.value)} />
+          <span>{t("Tên")}</span>
+          <input value={title} placeholder={t("Để trống thì lấy câu đầu của nội dung")} onChange={(event) => setTitle(event.target.value)} />
         </label>
         <label className="field">
-          <span>Nội dung</span>
-          <textarea ref={field} rows={7} value={text} placeholder="Ví dụ: Tóm tắt {{tài liệu}} cho khách hàng" onChange={(event) => setText(event.target.value)} />
+          <span>{t("Nội dung")}</span>
+          <textarea ref={field} rows={7} value={text} placeholder={t("Ví dụ: Tóm tắt {{tài liệu}} cho khách hàng")} onChange={(event) => setText(event.target.value)} />
         </label>
         <div className="blanks">
-          <span className="muted">Thêm chỗ đổi mỗi lần dùng:</span>
+          <span className="muted">{t("Thêm chỗ đổi mỗi lần dùng:")}</span>
           {BLANKS.map(([name, title, words, part]) => (
             <button key={name} type="button" title={title} onClick={() => put(words, part)}>
               {name}
             </button>
           ))}
         </div>
-        {names.length > 0 && <p className="muted">Mỗi lần dùng, Fuku hỏi: {names.join(", ")}.</p>}
+        {names.length > 0 && <p className="muted">{t("Mỗi lần dùng, Fuku hỏi: {0}.", names.join(", "))}</p>}
         <div className="actions">
           <button className="primary" disabled={!text.trim()}>
-            Lưu
+            {t("Lưu")}
           </button>
           <button type="button" className="quiet" onClick={onClose}>
-            Hủy
+            {t("Hủy")}
           </button>
-          {onDelete && <Delete label={`Xóa prompt ${prompt!.title}`} text="Xóa" onDelete={onDelete} />}
+          {onDelete && <Delete label={t("Xóa prompt {0}", prompt!.title)} text={t("Xóa")} onDelete={onDelete} />}
         </div>
       </form>
     </Dialog>

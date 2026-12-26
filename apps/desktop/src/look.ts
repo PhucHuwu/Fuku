@@ -1,4 +1,5 @@
 // How the app looks: the colours, letters and sizes the user can choose from, and the style variables they become.
+import { t } from "./i18n";
 
 /** The colours of a window that is light, or of one that is dark. */
 export type Scheme = { name: string; frame: string; paper: string; raised: string; fill: string; line: string; ink: string; soft: string };
@@ -15,34 +16,34 @@ const scheme = (name: string, frame: string, paper: string, raised: string, fill
 });
 
 export const LIGHTS: Record<string, Scheme> = {
-  usual: scheme("Mặc định", "#f7f7f7", "#ffffff", "#ffffff", "#f2f2f2", "#e6e6e6", "#171717", "#666666"),
-  sand: scheme("Giấy ấm", "#f1ebdf", "#fbf7ee", "#fffdf7", "#efe7d8", "#e0d6c3", "#2d261c", "#6a5f4e"),
-  mist: scheme("Xanh sương", "#e9eff6", "#f8fafd", "#ffffff", "#e8eef5", "#d5dfea", "#17222e", "#53616f"),
-  mint: scheme("Bạc hà", "#e6f0ea", "#f7fbf8", "#ffffff", "#e5efe9", "#d0dfd6", "#17251d", "#50625a"),
-  rose: scheme("Hồng phấn", "#f7ebee", "#fef9fa", "#ffffff", "#f7e9ed", "#eed8de", "#2c1b20", "#735860"),
-  stone: scheme("Xám đá", "#e2e4e7", "#f3f4f6", "#fcfcfd", "#e4e6ea", "#d0d4da", "#1c1f24", "#565c66"),
+  usual: scheme(t("Mặc định"), "#f7f7f7", "#ffffff", "#ffffff", "#f2f2f2", "#e6e6e6", "#171717", "#666666"),
+  sand: scheme(t("Giấy ấm"), "#f1ebdf", "#fbf7ee", "#fffdf7", "#efe7d8", "#e0d6c3", "#2d261c", "#6a5f4e"),
+  mist: scheme(t("Xanh sương"), "#e9eff6", "#f8fafd", "#ffffff", "#e8eef5", "#d5dfea", "#17222e", "#53616f"),
+  mint: scheme(t("Bạc hà"), "#e6f0ea", "#f7fbf8", "#ffffff", "#e5efe9", "#d0dfd6", "#17251d", "#50625a"),
+  rose: scheme(t("Hồng phấn"), "#f7ebee", "#fef9fa", "#ffffff", "#f7e9ed", "#eed8de", "#2c1b20", "#735860"),
+  stone: scheme(t("Xám đá"), "#e2e4e7", "#f3f4f6", "#fcfcfd", "#e4e6ea", "#d0d4da", "#1c1f24", "#565c66"),
 };
 
 export const DARKS: Record<string, Scheme> = {
-  usual: scheme("Mặc định", "#111111", "#171717", "#1e1e1e", "#2a2a2a", "#2e2e2e", "#ededed", "#a0a0a0"),
-  black: scheme("Đen tuyền", "#000000", "#000000", "#0f0f0f", "#1c1c1c", "#2a2a2a", "#ededed", "#9d9d9d"),
-  night: scheme("Xanh đêm", "#0b111c", "#111a2a", "#182336", "#212e45", "#283750", "#e4ebf5", "#9aaac2"),
-  forest: scheme("Rừng thông", "#0d1512", "#131e19", "#1a2822", "#23342c", "#2b3f35", "#e2ede7", "#9bb0a5"),
-  coffee: scheme("Cà phê", "#17120f", "#1f1915", "#28201b", "#342a24", "#3e332b", "#f0e8e0", "#b6a698"),
-  slate: scheme("Xám chì", "#22252a", "#2a2d33", "#32363d", "#3b4048", "#444a53", "#eceef1", "#b0b6bf"),
+  usual: scheme(t("Mặc định"), "#111111", "#171717", "#1e1e1e", "#2a2a2a", "#2e2e2e", "#ededed", "#a0a0a0"),
+  black: scheme(t("Đen tuyền"), "#000000", "#000000", "#0f0f0f", "#1c1c1c", "#2a2a2a", "#ededed", "#9d9d9d"),
+  night: scheme(t("Xanh đêm"), "#0b111c", "#111a2a", "#182336", "#212e45", "#283750", "#e4ebf5", "#9aaac2"),
+  forest: scheme(t("Rừng thông"), "#0d1512", "#131e19", "#1a2822", "#23342c", "#2b3f35", "#e2ede7", "#9bb0a5"),
+  coffee: scheme(t("Cà phê"), "#17120f", "#1f1915", "#28201b", "#342a24", "#3e332b", "#f0e8e0", "#b6a698"),
+  slate: scheme(t("Xám chì"), "#22252a", "#2a2d33", "#32363d", "#3b4048", "#444a53", "#eceef1", "#b0b6bf"),
 };
 
 /** The colour of links and of what is on, for a light and for a dark window. */
 export const ACCENTS: Record<string, [name: string, light: string, dark: string]> = {
-  blue: ["Xanh dương", "#1d55d6", "#86adff"],
-  teal: ["Xanh ngọc", "#0b7285", "#5fd0de"],
-  green: ["Xanh lá", "#1a7443", "#72cf98"],
-  amber: ["Vàng", "#8a5a00", "#f0c04c"],
-  orange: ["Cam", "#b04a08", "#ffb07a"],
-  red: ["Đỏ", "#b8282c", "#ff9c98"],
-  pink: ["Hồng", "#b52a72", "#ff9ecb"],
-  violet: ["Tím", "#6b3fd4", "#b9a2ff"],
-  gray: ["Xám", "#52565e", "#b9bec7"],
+  blue: [t("Xanh dương"), "#1d55d6", "#86adff"],
+  teal: [t("Xanh ngọc"), "#0b7285", "#5fd0de"],
+  green: [t("Xanh lá"), "#1a7443", "#72cf98"],
+  amber: [t("Vàng"), "#8a5a00", "#f0c04c"],
+  orange: [t("Cam"), "#b04a08", "#ffb07a"],
+  red: [t("Đỏ"), "#b8282c", "#ff9c98"],
+  pink: [t("Hồng"), "#b52a72", "#ff9ecb"],
+  violet: [t("Tím"), "#6b3fd4", "#b9a2ff"],
+  gray: [t("Xám"), "#52565e", "#b9bec7"],
 };
 export const isColour = (text: string) => /^#[0-9a-f]{6}$/i.test(text);
 
@@ -52,7 +53,7 @@ export const FONTS: Record<string, [name: string, families: string]> = {
   vietnam: ["Be Vietnam Pro", '"Be Vietnam Pro"'],
   nunito: ["Nunito", '"Nunito Variable"'],
   lexend: ["Lexend", '"Lexend Variable"'],
-  system: ["Theo hệ điều hành", '"Segoe UI Variable Text", "Segoe UI", system-ui'],
+  system: [t("Theo hệ điều hành"), '"Segoe UI Variable Text", "Segoe UI", system-ui'],
   arial: ["Arial", 'Arial, "Liberation Sans"'],
   source: ["Source Serif 4", '"Source Serif 4 Variable", serif'],
   times: ["Times New Roman", '"Times New Roman", "Liberation Serif", serif'],
@@ -61,23 +62,23 @@ const familiesOf = (font: string) => `${(FONTS[font] ?? FONTS.inter!)[1]}, "Sego
 
 /** What can be chosen by name, the usual one among them. */
 export const CHOICES = {
-  leading: { tight: "Sát", usual: "Vừa", loose: "Thoáng" },
-  room: { narrow: "Hẹp", usual: "Vừa", broad: "Rộng", full: "Hết khung" },
-  bubble: { usual: "Bong bóng", tinted: "Theo màu nhấn", flat: "Khung viền" },
-  density: { tight: "Gọn", usual: "Vừa", loose: "Thoáng" },
-  corners: { sharp: "Vuông", usual: "Vừa", round: "Tròn" },
-  side: { left: "Trái", right: "Phải" },
-  sidebar: { narrow: "Hẹp", usual: "Vừa", broad: "Rộng" },
+  leading: { tight: t("Sát"), usual: t("Vừa"), loose: t("Thoáng") },
+  room: { narrow: t("Hẹp"), usual: t("Vừa"), broad: t("Rộng"), full: t("Hết khung") },
+  bubble: { usual: t("Bong bóng"), tinted: t("Theo màu nhấn"), flat: t("Khung viền") },
+  density: { tight: t("Gọn"), usual: t("Vừa"), loose: t("Thoáng") },
+  corners: { sharp: t("Vuông"), usual: t("Vừa"), round: t("Tròn§corner") },
+  side: { left: t("Trái"), right: t("Phải") },
+  sidebar: { narrow: t("Hẹp"), usual: t("Vừa"), broad: t("Rộng") },
 } as const;
 type Choices = { [Name in keyof typeof CHOICES]: keyof (typeof CHOICES)[Name] };
 
 /** Pages that can be moved from the sidebar into its menu. */
 export const PAGES = {
-  library: "Tài liệu",
+  library: t("Tài liệu"),
   questions: "Q&A",
   trace: "Traceability",
-  instructions: "Quy ước dự án",
-  skills: "Skill",
+  instructions: t("Quy ước dự án"),
+  skills: t("Skill"),
   market: "Marketplace",
 };
 export type MovablePage = keyof typeof PAGES;

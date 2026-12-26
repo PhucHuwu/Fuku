@@ -1,4 +1,5 @@
 // What the agent has changed in its last answer, until the user has seen it.
+import { t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Document } from "../api";
 import { compare, type Comparison } from "../changes";
@@ -61,19 +62,19 @@ export function EditedNotice({ units, onGo, onOpen, onClose }: Props) {
   return (
     <div className="notice asks edits" role="status">
       <Icon name="edit" />
-      <div>{at === null ? `AI vừa sửa ${units} chỗ` : `Chỗ sửa ${at + 1}/${units}`}</div>
+      <div>{at === null ? t("AI vừa sửa {0} chỗ", units) : t("Chỗ sửa {0}/{1}", at + 1, units)}</div>
       <span className="arrows">
-        <button className="icon" aria-label="Chỗ sửa trước" title="Chỗ sửa trước" onClick={() => go(-1)}>
+        <button className="icon" aria-label={t("Chỗ sửa trước")} title={t("Chỗ sửa trước")} onClick={() => go(-1)}>
           <Icon name="up" />
         </button>
-        <button className="icon" aria-label="Chỗ sửa sau" title="Chỗ sửa sau" onClick={() => go(1)}>
+        <button className="icon" aria-label={t("Chỗ sửa sau")} title={t("Chỗ sửa sau")} onClick={() => go(1)}>
           <Icon name="down" />
         </button>
       </span>
-      <button title="Xem trước và sau khi sửa, bỏ chỗ không ưng" onClick={onOpen}>
-        So sánh
+      <button title={t("Xem trước và sau khi sửa, bỏ chỗ không ưng")} onClick={onOpen}>
+        {t("So sánh")}
       </button>
-      <button className="icon" aria-label="Đã xem các chỗ sửa" title="Đã xem" onClick={onClose}>
+      <button className="icon" aria-label={t("Đã xem các chỗ sửa")} title={t("Đã xem")} onClick={onClose}>
         <Icon name="close" />
       </button>
     </div>

@@ -1,3 +1,4 @@
+import { LOCALE, t } from "../i18n";
 import { useEffect, useState } from "react";
 import { api, type Taken, type Usage } from "../api";
 import { costs, fileName, lasted, LIMITS, recent, resets, sharedBy, spans, tokens, total, usageTable, type Price, type Span } from "../logic";
@@ -5,23 +6,23 @@ import { askWhere, type Settings } from "../settings";
 import { Delete, Icon } from "../ui";
 
 const PERIODS: [number, string][] = [
-  [1, "Hôm nay"],
-  [7, "7 ngày"],
-  [30, "30 ngày"],
-  [90, "90 ngày"],
-  [365, "1 năm"],
+  [1, t("Hôm nay")],
+  [7, t("7 ngày")],
+  [30, t("30 ngày")],
+  [90, t("90 ngày")],
+  [365, t("1 năm")],
 ];
 const SERIES = [
-  ["fresh", "Input mới"],
-  ["cached", "Cache (rẻ hơn)"],
+  ["fresh", t("Input mới")],
+  ["cached", t("Cache (rẻ hơn)")],
   ["output", "Output"],
 ] as const;
 const BUDGETS: [number, string][] = [
-  [0, "Không cảnh báo"],
-  ...[200_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000].map((one): [number, string] => [one, `${tokens(one)} token mỗi ngày`]),
+  [0, t("Không cảnh báo")],
+  ...[200_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000].map((one): [number, string] => [one, t("{0} token mỗi ngày", tokens(one))]),
 ];
-const UNNAMED = "Không rõ";
-const money = (sum: number) => `$${sum.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: sum < 1 ? 3 : 2 })}`;
+const UNNAMED = t("Không rõ");
+const money = (sum: number) => `$${sum.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: sum < 1 ? 3 : 2 })}`;
 
 type Props = {
   settings: Settings;
@@ -53,24 +54,24 @@ export function UsagePage({ settings, onChange, onProblem, onDone }: Props) {
   return (
     <>
       {used.limits.length > 0 && (
-        <section className="group" aria-label="Hạn mức của gói">
-          <h2>Hạn mức của gói Claude</h2>
+        <section className="group" aria-label={t("Hạn mức của gói")}>
+          <h2>{t("Hạn mức của gói Claude")}</h2>
           <div className="card limits">
             {used.limits.map(({ period, used, resets: until }) => (
               <div key={period}>
                 <span>
-                  Đã dùng <strong>{Math.round(used * 100)}%</strong> {LIMITS[period]}
+                  {t("Đã dùng")} <strong>{Math.round(used * 100)}%</strong> {LIMITS[period]}
                 </span>
                 <progress value={used} aria-label={LIMITS[period]} />
-                <span className="muted">Đặt lại {resets(until)}</span>
+                <span className="muted">{t("Đặt lại {0}", resets(until))}</span>
               </div>
             ))}
           </div>
         </section>
       )}
-      <section className="group" aria-label="Mức sử dụng AI">
+      <section className="group" aria-label={t("Mức sử dụng AI")}>
         <div className="title">
-          <div className="roles" role="radiogroup" aria-label="Khoảng thời gian">
+          <div className="roles" role="radiogroup" aria-label={t("Khoảng thời gian")}>
             {PERIODS.map(([one, name]) => (
               <button key={one} role="radio" aria-checked={one === days} onClick={() => setDays(one)}>
                 {name}
@@ -82,37 +83,45 @@ export function UsagePage({ settings, onChange, onProblem, onDone }: Props) {
             disabled={answers.length === 0}
             onClick={() =>
               void attempt(async () => {
-                const file = await askWhere("Mức sử dụng AI.csv", "Bảng tính CSV");
+                const file = await askWhere(t("Mức sử dụng AI.csv"), t("Bảng tính CSV"));
                 if (!file) return;
                 await api.saveTable(file, usageTable(answers));
-                onDone(`Đã lưu ${fileName(file)}.`);
+                onDone(t("Đã lưu {0}.", fileName(file)));
               })
             }
           >
-            <Icon name="export" /> Xuất CSV
+            <Icon name="export" /> {t("Xuất CSV")}
           </button>
         </div>
         {answers.length === 0 ? (
-          <p className="muted">Chưa có câu trả lời nào trong thời gian này.</p>
+          <p className="muted">{t("Chưa có câu trả lời nào trong thời gian này.")}</p>
         ) : (
           <>
             <div className="card tiles">
-              {tile("Tổng token", tokens(all.input + all.output), `${answers.length} câu trả lời`)}
-              {tile("Input", tokens(all.input), all.cached > 0 ? `${Math.round((all.cached / all.input) * 100)}% từ cache, rẻ hơn` : "gồm hội thoại, file, hướng dẫn")}
-              {tile("Output", tokens(all.output), "gồm cả thinking")}
+              {tile(t("Tổng token"), tokens(all.input + all.output), t("{0} câu trả lời", answers.length))}
               {tile(
-                "Chi phí ước tính",
+                "Input",
+                tokens(all.input),
+                all.cached > 0 ? t("{0}% từ cache, rẻ hơn", Math.round((all.cached / all.input) * 100)) : t("gồm hội thoại, file, hướng dẫn"),
+              )}
+              {tile("Output", tokens(all.output), t("gồm cả thinking"))}
+              {tile(
+                t("Chi phí ước tính"),
                 missing.length === models.length ? "–" : money(sum),
-                missing.length > 0 ? (missing.length === models.length ? "nhập giá model ở dưới" : `chưa gồm ${missing.length} model chưa có giá`) : "theo giá bạn nhập",
+                missing.length > 0
+                  ? missing.length === models.length
+                    ? t("nhập giá model ở dưới")
+                    : t("chưa gồm {0} model chưa có giá", missing.length)
+                  : t("theo giá bạn nhập"),
               )}
             </div>
             <Chart
               key={days}
               spans={days === 1 ? spans(used.answers, 7) : spans(used.answers, days)}
-              title={days === 1 ? "Token 7 ngày gần đây" : "Token theo thời gian"}
+              title={days === 1 ? t("Token 7 ngày gần đây") : t("Token theo thời gian")}
             />
-            <Shares title="Theo model" rows={models} all={all.input + all.output} />
-            <Shares title="Theo dự án" rows={sharedBy(answers, (one) => one.project || UNNAMED)} all={all.input + all.output} />
+            <Shares title={t("Theo model")} rows={models} all={all.input + all.output} />
+            <Shares title={t("Theo dự án")} rows={sharedBy(answers, (one) => one.project || UNNAMED)} all={all.input + all.output} />
             <Costly answers={answers} />
           </>
         )}
@@ -121,14 +130,14 @@ export function UsagePage({ settings, onChange, onProblem, onDone }: Props) {
       <Prices names={sharedBy(used.answers, (one) => one.model).map((one) => one.name)} prices={settings.prices} onChange={(prices) => onChange({ prices })} />
 
       <section className="group">
-        <h2>Theo dõi</h2>
+        <h2>{t("Theo dõi")}</h2>
         <ul className="list options">
           <li>
             <span className="said">
-              <strong>Cảnh báo khi dùng nhiều</strong>
-              <span className="muted">Báo dưới ô nhập khi tổng token trong ngày vượt mức này. Fuku không tự dừng AI.</span>
+              <strong>{t("Cảnh báo khi dùng nhiều")}</strong>
+              <span className="muted">{t("Báo dưới ô nhập khi tổng token trong ngày vượt mức này. Fuku không tự dừng AI.")}</span>
             </span>
-            <select aria-label="Cảnh báo khi dùng nhiều" value={settings.budget} onChange={(event) => onChange({ budget: Number(event.target.value) })}>
+            <select aria-label={t("Cảnh báo khi dùng nhiều")} value={settings.budget} onChange={(event) => onChange({ budget: Number(event.target.value) })}>
               {BUDGETS.map(([value, name]) => (
                 <option key={value} value={value}>
                   {name}
@@ -138,17 +147,17 @@ export function UsagePage({ settings, onChange, onProblem, onDone }: Props) {
           </li>
           <li>
             <span className="said">
-              <strong>Lịch sử mức sử dụng</strong>
-              <span className="muted">Lưu trên máy này trong một năm.</span>
+              <strong>{t("Lịch sử mức sử dụng")}</strong>
+              <span className="muted">{t("Lưu trên máy này trong một năm.")}</span>
             </span>
             <Delete
-              text="Xóa"
-              label="Xóa lịch sử mức sử dụng"
+              text={t("Xóa")}
+              label={t("Xóa lịch sử mức sử dụng")}
               onDelete={() =>
                 void attempt(async () => {
                   await api.forgetUsage();
                   load();
-                  onDone("Đã xóa lịch sử mức sử dụng.");
+                  onDone(t("Đã xóa lịch sử mức sử dụng."));
                 })
               }
             />
@@ -156,8 +165,9 @@ export function UsagePage({ settings, onChange, onProblem, onDone }: Props) {
         </ul>
       </section>
       <p className="muted">
-        Token là đơn vị tính chữ của AI, một chữ tiếng Việt thường tốn 1 đến 3 token. Số liệu do AI báo về. Câu trả lời bị dừng giữa chừng chỉ được tính với gói Claude,
-        vì các AI khác chỉ báo khi làm xong. Phần thu gọn hội thoại cũng được tính.
+        {t(
+          "Token là đơn vị tính chữ của AI, một chữ tiếng Việt thường tốn 1 đến 3 token. Số liệu do AI báo về. Câu trả lời bị dừng giữa chừng chỉ được tính với gói Claude, vì các AI khác chỉ báo khi làm xong. Phần thu gọn hội thoại cũng được tính.",
+        )}
       </p>
     </>
   );
@@ -227,7 +237,7 @@ function Chart({ spans, title }: { spans: Span[]; title: string }) {
                 <i data-series={key} /> {name} <b>{tokens(parts(marked)[key])}</b>
               </span>
             ))}
-            <span className="muted">{marked.answers} câu trả lời</span>
+            <span className="muted">{t("{0} câu trả lời", marked.answers)}</span>
           </div>
         )}
       </div>
@@ -237,15 +247,15 @@ function Chart({ spans, title }: { spans: Span[]; title: string }) {
         ))}
       </div>
       <details>
-        <summary>Xem bảng số</summary>
+        <summary>{t("Xem bảng số")}</summary>
         <table className="figures">
           <thead>
             <tr>
-              <th>Thời gian</th>
-              <th>Input mới</th>
+              <th>{t("Thời gian")}</th>
+              <th>{t("Input mới")}</th>
               <th>Cache</th>
               <th>Output</th>
-              <th>Câu trả lời</th>
+              <th>{t("Câu trả lời§many")}</th>
             </tr>
           </thead>
           <tbody>
@@ -276,10 +286,10 @@ function Shares({ title, rows, all }: { title: string; rows: ReturnType<typeof s
         <thead>
           <tr>
             <th>{title}</th>
-            <th>Câu trả lời</th>
+            <th>{t("Câu trả lời§many")}</th>
             <th>Input</th>
             <th>Output</th>
-            <th>Tỷ lệ</th>
+            <th>{t("Tỷ lệ")}</th>
           </tr>
         </thead>
         <tbody>
@@ -306,18 +316,18 @@ function Costly({ answers }: { answers: Taken[] }) {
       <table className="figures">
         <thead>
           <tr>
-            <th>Câu trả lời tốn nhất</th>
+            <th>{t("Câu trả lời tốn nhất")}</th>
             <th>Input</th>
             <th>Output</th>
-            <th>Lượt gọi</th>
-            <th>Thời gian</th>
+            <th>{t("Lượt gọi")}</th>
+            <th>{t("Thời gian")}</th>
           </tr>
         </thead>
         <tbody>
           {most.map((one, index) => (
             <tr key={index}>
               <th>
-                {new Date(one.time * 1000).toLocaleString("vi-VN", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
+                {new Date(one.time * 1000).toLocaleString(LOCALE, { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
                 <span className="muted"> {[one.project, one.model].filter(Boolean).join(", ")}</span>
               </th>
               <td>{tokens(one.input)}</td>
@@ -344,11 +354,12 @@ function Prices({ names, prices, onChange }: { names: string[]; prices: Record<s
     onChange(next.input || next.cached || next.output ? { ...prices, [name]: next } : rest);
   };
   return (
-    <section className="group" aria-label="Giá model">
-      <h2>Giá model</h2>
+    <section className="group" aria-label={t("Giá model")}>
+      <h2>{t("Giá model")}</h2>
       <p className="muted">
-        Đô la cho 1M token, xem ở trang giá của provider bạn dùng. Gói trả theo tháng như Claude Pro không tính theo token nên có thể để trống. Ô Cache để trống thì tính
-        bằng giá Input.
+        {t(
+          "Đô la cho 1M token, xem ở trang giá của provider bạn dùng. Gói trả theo tháng như Claude Pro không tính theo token nên có thể để trống. Ô Cache để trống thì tính bằng giá Input.",
+        )}
       </p>
       <div className="card wide">
         <table className="figures prices">

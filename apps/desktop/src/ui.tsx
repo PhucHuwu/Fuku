@@ -1,3 +1,4 @@
+import { language, LANGUAGES, speak, t } from "./i18n";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Component, createContext, isValidElement, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -193,7 +194,7 @@ export function Problem({ children, onClose }: { children: ReactNode; onClose?: 
       <div>{children}</div>
       {onClose && (
         <button className="quiet" onClick={onClose}>
-          Đóng
+          {t("Đóng")}
         </button>
       )}
     </div>
@@ -210,10 +211,10 @@ export class Safe extends Component<{ children: ReactNode }, { error: unknown }>
     if (this.state.error === null) return this.props.children;
     return (
       <main className="page narrow">
-        <Problem>Fuku gặp lỗi khi hiện trang này. Tài liệu và cuộc trò chuyện của bạn vẫn còn. {String(this.state.error)}</Problem>
+        <Problem>{t("Fuku gặp lỗi khi hiện trang này. Tài liệu và cuộc trò chuyện của bạn vẫn còn. {0}", String(this.state.error))}</Problem>
         <div className="actions">
           <button className="primary" onClick={() => location.reload()}>
-            Mở lại
+            {t("Mở lại")}
           </button>
         </div>
       </main>
@@ -260,7 +261,7 @@ export function Growing({ label, value, className, onText, onEnter, onEmpty, ...
 }
 
 /** Asks once more before something is deleted for good. */
-export function Delete({ label, text, sure = "Xóa hẳn?", onDelete }: { label: string; text?: string; sure?: string; onDelete: () => void }) {
+export function Delete({ label, text, sure = t("Xóa hẳn?"), onDelete }: { label: string; text?: string; sure?: string; onDelete: () => void }) {
   const [asked, setAsked] = useState(false);
   if (asked) {
     return (
@@ -510,7 +511,7 @@ export function Picture({ path, text }: { path: string; text: string }) {
     );
     return () => void (current = false);
   }, [folder, path]);
-  if (address === null) return <span className="muted">[Thiếu ảnh {path}]</span>;
+  if (address === null) return <span className="muted">{t("[Thiếu ảnh {0}]", path)}</span>;
   return address ? <img src={address} alt={text} /> : <Spinner />;
 }
 
@@ -557,7 +558,7 @@ function Table({ first, last, kind, grouped, children }: TableProps) {
     </div>
   );
   if (!able && !grouped) return rows;
-  const all = folded.size > 0 ? "Mở các nhóm" : "Thu gọn các nhóm";
+  const all = folded.size > 0 ? t("Mở các nhóm") : t("Thu gọn các nhóm");
   return (
     <div className="tabled" ref={box}>
       <div className="over">
@@ -567,8 +568,8 @@ function Table({ first, last, kind, grouped, children }: TableProps) {
           </button>
         )}
         {able && (
-          <button title="Vẽ biểu đồ từ bảng này, không cần AI" onClick={() => onTable!(linesAt(box.current!, first, last))}>
-            <Icon name="chart" /> <span>Vẽ biểu đồ</span>
+          <button title={t("Vẽ biểu đồ từ bảng này, không cần AI")} onClick={() => onTable!(linesAt(box.current!, first, last))}>
+            <Icon name="chart" /> <span>{t("Vẽ biểu đồ")}</span>
           </button>
         )}
       </div>
@@ -598,7 +599,7 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
         if (!citation) return <span title={href}>{children}</span>;
         const range = citation.last > citation.first ? `${citation.first}–${citation.last}` : citation.first;
         return (
-          <button className="cite" title={`Xem nguồn: ${citation.path}`} onClick={() => onCite(citation)}>
+          <button className="cite" title={t("Xem nguồn: {0}", citation.path)} onClick={() => onCite(citation)}>
             {fileName(citation.path)} · {range}
           </button>
         );
@@ -619,7 +620,7 @@ const Text = memo(function Text({ text, onCite }: { text: string; onCite: Cite }
       },
       // Text has none of its own. This one stands before the name of a group of rows.
       button: () => (
-        <button className="fold" aria-label="Thu gọn hoặc mở nhóm này">
+        <button className="fold" aria-label={t("Thu gọn hoặc mở nhóm này")}>
           <Icon name="down" />
         </button>
       ),
@@ -753,7 +754,7 @@ function List({ items, onClose }: { items: Item[] | null; onClose: () => void })
   if (!items) {
     return (
       <p className="loading" role="status">
-        <Spinner /> Đang tải…
+        <Spinner /> {t("Đang tải…")}
       </p>
     );
   }
@@ -773,8 +774,8 @@ function List({ items, onClose }: { items: Item[] | null; onClose: () => void })
         <input
           ref={field}
           type="search"
-          aria-label="Lọc danh sách"
-          placeholder="Gõ để lọc"
+          aria-label={t("Lọc danh sách")}
+          placeholder={t("Gõ để lọc")}
           value={words}
           onChange={(event) => setWords(event.target.value)}
           onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && found[0] && choose(found[0])}
@@ -996,7 +997,7 @@ export function NameInput({ value, onDone }: { value: string; onDone: (name: str
   return (
     <input
       className="name"
-      aria-label="Tên mới"
+      aria-label={t("Tên mới")}
       autoFocus
       value={text}
       onFocus={(event) => event.target.select()}
@@ -1008,5 +1009,15 @@ export function NameInput({ value, onDone }: { value: string; onDone: (name: str
         if (event.key === "Escape") finish(null);
       }}
     />
+  );
+}
+
+/** Changes the language where the user sees Fuku for the first time. It is called by its own name. */
+export function Speech() {
+  const [next, name] = LANGUAGES.find(([one]) => one !== language)!;
+  return (
+    <button className="quiet speech" lang={next} onClick={() => speak(next)}>
+      {name}
+    </button>
   );
 }
