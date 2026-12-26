@@ -34,6 +34,9 @@ pub struct Correction {
     pub after: String,
 }
 
+/// A comment and what takes its place. New ones take nobody's, and nothing takes that of a deleted one.
+pub type NewComment = (Option<Comment>, Option<Comment>);
+
 /// How the agent signs its comments.
 pub(crate) const AGENT: &str = "AI";
 
@@ -43,8 +46,7 @@ impl Project {
         let document = self.documents.load(name, None)?;
         let text = seen(&document);
         let reader = Reader::new(&text, document.latex());
-        let mut all = self.documents.comments(name);
-        let mut missing = Vec::new();
+        let (mut found, mut missing) = (Vec::new(), Vec::new());
         for comment in comments {
             let whole = comment.quote.is_empty();
             let quote = whole.then(String::new);
@@ -57,12 +59,33 @@ impl Project {
                 text: comment.text.trim().to_string(),
                 ..comment
             };
-            if !comment.text.is_empty() && !all.contains(&comment) {
-                all.push(comment);
+            if !comment.text.is_empty() {
+                found.push(comment);
             }
         }
-        self.documents.save_comments(name, &all)?;
+        self.documents.note(name, |all| {
+            for comment in found {
+                if !all.contains(&comment) {
+                    all.push(comment);
+                }
+            }
+        })?;
         Ok(missing)
+    }
+
+    /// Changes single comments and leaves the others, which may be newer than what the user sees. Returns all of them.
+    pub fn change_comments(&self, name: &str, changes: Vec<NewComment>) -> Result<Vec<Comment>> {
+        self.documents.note(name, |all| {
+            for (old, new) in changes {
+                let place = old.and_then(|old| all.iter().position(|one| *one == old));
+                match (place, new) {
+                    (Some(place), Some(new)) => all[place] = new,
+                    (Some(place), None) => drop(all.remove(place)),
+                    (None, new) => all.extend(new),
+                }
+            }
+            all.clone()
+        })
     }
 
     /// Writes the corrections in some comments into the document, as a version of the user. Those that it does not take
@@ -82,9 +105,8 @@ impl Project {
         }
         if !done.is_empty() {
             self.documents.rewrite(name, version, &text, &self.files)?;
-            let mut all = self.documents.comments(name);
-            all.retain(|comment| !done.contains(&comment));
-            self.documents.save_comments(name, &all)?;
+            self.documents
+                .note(name, |all| all.retain(|comment| !done.contains(&comment)))?;
         }
         Ok(done.len())
     }
@@ -368,6 +390,37 @@ mod tests {
             .unwrap();
         assert_eq!(project.documents.comments("a.docx"), found);
         assert!(project.comment("b.docx", vec![]).is_err());
+    }
+
+    #[test]
+    fn single_comments_change_without_the_others() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        let (documents, files) = (&project.documents, &project.files);
+        documents.save("a.docx", "# SRS\n\nMột\n", files).unwrap();
+        let change = |changes: Vec<NewComment>| project.change_comments("a.docx", changes).unwrap();
+        let [one, two, three] = ["1", "2", "3"].map(|text| note("Một", text));
+        change(vec![(None, Some(one.clone()))]);
+        // The agent notes something that the user has not seen yet.
+        project.comment("a.docx", vec![two.clone()]).unwrap();
+        let all = change(vec![(None, Some(three.clone()))]);
+        assert_eq!(all, [one.clone(), two.clone(), three.clone()]);
+
+        let other = note("Một", "khác");
+        let all = change(vec![
+            (Some(two), Some(other.clone())),
+            (Some(one.clone()), None),
+        ]);
+        assert_eq!(all, [other.clone(), three.clone()]);
+        // Nothing takes the place of one that is gone already, but the words of the user stay.
+        let words = note("Một", "viết lại");
+        let all = change(vec![
+            (Some(one.clone()), None),
+            (Some(one), Some(words.clone())),
+        ]);
+        assert_eq!(all, [other, three, words]);
+        assert_eq!(documents.comments("a.docx"), all);
+        assert!(project.change_comments("b.docx", vec![]).is_err());
     }
 
     #[test]

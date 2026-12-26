@@ -386,6 +386,8 @@ export type Drawing = { svg: string; description: string; remarks: string[] };
 /** Something noted about a part of a document. `by` is missing for what the user has noted. No quote when it is about
  * the whole document. The `correction` is what somebody wrote instead of some words. */
 export type Comment = { quote: string; text: string; by?: string; correction?: { before: string; after: string } };
+/** A comment and what takes its place. New ones take nobody's, and nothing takes that of a deleted one. */
+export type NewComment = [Comment | null, Comment | null];
 
 /** An answer to something that is open in a document. */
 export type Reply = { question: string; answer: string; by: string | null };
@@ -633,6 +635,8 @@ export const api = {
   exportTracing: (folder: string, file: string) => invoke<void>("export_tracing", { folder, file }),
   comments: (folder: string, name: string) => invoke<Comment[]>("comments", { folder, name }),
   saveComments: (folder: string, name: string, comments: Comment[]) => invoke<void>("save_comments", { folder, name, comments }),
+  /** Changes single comments. Returns all that the document has then. */
+  changeComments: (folder: string, name: string, changes: NewComment[]) => invoke<Comment[]>("change_comments", { folder, name, changes }),
   /** Writes the corrections in these comments into the document. Returns how many could be written. */
   takeCorrections: (folder: string, name: string, comments: Comment[]) => invoke<number>("take_corrections", { folder, name, comments }),
   /** What somebody has noted and changed in a file that was made from a document. */

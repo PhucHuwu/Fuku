@@ -159,6 +159,7 @@ fn main() {
             commands::paste_text,
             commands::comments,
             commands::save_comments,
+            commands::change_comments,
             commands::take_corrections,
             commands::returned,
             commands::take_returned,

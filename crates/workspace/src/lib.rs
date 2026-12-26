@@ -51,7 +51,7 @@ use std::{io, path::Path, sync::Arc};
 
 pub use agent::{Chat, Message, Services, User};
 pub use baseline::{Baseline, Fate, Kept, Shift};
-pub use comments::{Comment, Correction};
+pub use comments::{Comment, Correction, NewComment};
 pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
     Step, Undone,

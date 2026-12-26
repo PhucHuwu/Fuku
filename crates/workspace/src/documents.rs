@@ -31,6 +31,8 @@ pub struct Documents {
     turn: Mutex<Turn>,
     printer: Printer,
     look: Mutex<Look>,
+    /// Held while comments change, as the user and the agent may both write some.
+    noting: Mutex<()>,
 }
 
 /// Everything since the user's last message.
@@ -269,6 +271,7 @@ impl Documents {
             printer,
             turn: Mutex::default(),
             look: Mutex::default(),
+            noting: Mutex::default(),
         }
     }
 
@@ -669,10 +672,23 @@ impl Documents {
 
     /// Replaces all comments on a document.
     pub fn save_comments(&self, name: &str, comments: &[Comment]) -> Result<()> {
+        self.note(name, |all| *all = comments.to_vec())
+    }
+
+    /// Changes the comments on a document, starting from what others have just written.
+    pub(crate) fn note<T>(
+        &self,
+        name: &str,
+        change: impl FnOnce(&mut Vec<Comment>) -> T,
+    ) -> Result<T> {
         self.load(name, None)?;
-        let data = serde_json::to_vec(comments).map_err(|error| error.to_string())?;
+        let _turn = self.noting.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut comments = self.comments(name);
+        let result = change(&mut comments);
+        let data = serde_json::to_vec(&comments).map_err(|error| error.to_string())?;
         fs::write(self.folder.join(name).join(COMMENTS), data)
-            .map_err(|error| format!("Không lưu được nhận xét: {error}"))
+            .map_err(|error| format!("Không lưu được nhận xét: {error}"))?;
+        Ok(result)
     }
 
     /// Makes a document from something that was said. Returns its name.

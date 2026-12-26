@@ -13,6 +13,7 @@ import {
   effortsOf,
   effortWithin,
   findExtensions,
+  inOrder,
   kindOf,
   pageNumbers,
   rulesIn,
@@ -486,4 +487,21 @@ test("what helps to find a mistake tells nothing about the user", () => {
   const own = text(server("https://ai.cong-ty.vn/v1", "mo-hinh-cua-lan"));
   expect(own.split("\n").at(-1)).toBe("AI: custom provider");
   expect(own).not.toContain("Lan");
+});
+
+test("answers that come too late are left out", async () => {
+  const shown: string[] = [];
+  const follow = inOrder<string>((answer) => shown.push(answer));
+  const answers = Array.from({ length: 4 }, () => Promise.withResolvers<string>());
+  const done = answers.map(({ promise }) => follow(promise));
+  answers[1]!.resolve("second");
+  await done[1];
+  answers[0]!.resolve("first");
+  await done[0];
+  // A question without an answer does not hide those before it.
+  answers[3]!.reject(new Error("fourth"));
+  await expect(done[3]).rejects.toThrow("fourth");
+  answers[2]!.resolve("third");
+  await done[2];
+  expect(shown).toEqual(["second", "third"]);
 });

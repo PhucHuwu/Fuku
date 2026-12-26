@@ -17,9 +17,9 @@ use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
     Answered, Baseline, Change, Comment, Confirmed, Conversation, Deck, Deleted, Diagram, Document,
     Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message,
-    Misused, NewFront, Outdated, Picked, Places, Point, Posed, Program, Quality, Questions,
-    Reading, Replies, Returned, Shift, Shown, Skill, Stage, Template, Term, Tracing, Wanted,
-    Wishes, whole, write_sample,
+    Misused, NewComment, NewFront, Outdated, Picked, Places, Point, Posed, Program, Quality,
+    Questions, Reading, Replies, Returned, Shift, Shown, Skill, Stage, Template, Term, Tracing,
+    Wanted, Wishes, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -656,6 +656,17 @@ pub fn save_comments(
     desk.project(folder)?
         .documents
         .save_comments(&name, &comments)
+}
+
+/// Changes single comments. Returns all that the document has then.
+#[tauri::command]
+pub fn change_comments(
+    desk: OnDesk,
+    folder: PathBuf,
+    name: String,
+    changes: Vec<NewComment>,
+) -> Answer<Vec<Comment>> {
+    desk.project(folder)?.change_comments(&name, changes)
 }
 
 /// Writes the corrections in these comments into the document. Returns how many could be written.

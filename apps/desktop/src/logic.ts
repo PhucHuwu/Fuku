@@ -731,3 +731,16 @@ export const spanned = (a: { x: number; y: number }, b: { x: number; y: number }
   width: Math.abs(a.x - b.x),
   height: Math.abs(a.y - b.y),
 });
+
+/** Shows the answers to questions that overlap. One that comes after the answer to a later question says nothing new. */
+export function inOrder<T>(show: (answer: T) => void): (answer: Promise<T>) => Promise<void> {
+  let asked = 0;
+  let shown = 0;
+  return async (answer) => {
+    const turn = ++asked;
+    const value = await answer;
+    if (turn < shown) return;
+    shown = turn;
+    show(value);
+  };
+}
