@@ -1,0 +1,46 @@
+# Roadmap
+
+Fuku is in early development, and there are no dates. This page says where it is going. Whether something fits is best discussed in an [issue](https://github.com/PhucHuwu/Fuku/issues) before the work begins.
+
+## Goal
+
+A business analyst or tester who has never used an AI tool installs Fuku without help, opens a project, and gets a document that their team accepts.
+
+## Works today
+
+- Conversations about a project folder, with Claude, ChatGPT plans, API keys, custom providers and local models
+- Documents in Word, Excel, PowerPoint and PDF, with 16 kinds of diagrams
+- Skills for BAs and testers, and a marketplace with more skills, MCP services and plugins
+- Checked citations, versions, review comments, traceability, baselines, terms, and questions to customers
+- Export into the Word and Excel files of a company, and for import into test and issue trackers
+
+## Next
+
+- **Trials with real users and real Office programs.** Most checks so far were automatic, with LibreOffice and invented projects
+- Signed releases and updates from within the app
+- PowerPoint slides in the template of a company
+- Word files with real comments and tracked changes
+- Quality checks for each skill, repeated for every new model
+
+## Later
+
+- macOS
+- Codex as an engine in the app
+- Skills for project managers and product owners
+- A user interface in English
+
+## Not planned
+
+- A terminal, or any other way for the AI to run commands
+- A server of Fuku's own, accounts or telemetry
+- MCP servers that run as programs on the computer of the user
+
+## Where help is welcome
+
+| You are | You could |
+|---|---|
+| A business analyst or tester | Write or improve a [skill](skills.md), or tell us where a document fell short of what your team needs |
+| Working with Jira, TestRail, Xray, Zephyr or Azure DevOps | Import an exported file and report what went wrong |
+| At home in Microsoft Office | Open exported files in Word, Excel and PowerPoint, and report what looks off |
+| A Mac user | Try to build Fuku on macOS |
+| A programmer | Pick an issue with the label [good first issue](https://github.com/PhucHuwu/Fuku/labels/good%20first%20issue) or [help wanted](https://github.com/PhucHuwu/Fuku/labels/help%20wanted) |

@@ -1,16 +1,16 @@
 # Fuku
 
-Desktop app in which BAs and testers chat with an AI about a project folder to produce documents (SRS, test cases and more). Its value lies in the skills (`skills/`) and tools (`crates/workspace`) made for these documents. See `docs/plan.md`.
+Desktop app in which BAs and testers chat with an AI about a project folder to produce documents (SRS, test cases and more). Its value lies in the skills (`skills/`) and tools (`crates/workspace`) made for these documents. Start with `docs/architecture.md`; the rules for contributions are in `CONTRIBUTING.md`.
 
 ## Language
 
-- **English** for everything developers see: commit messages, branch names, workflows, file names, identifiers, comments, test names, script output.
-- **Vietnamese** only for text shown to people using the app (UI, error messages, prompts, skills, template tags), for Vietnamese test data, and for the planning documents in `docs/`.
+- **English** for everything developers see: commit messages, branch names, workflows, file names, identifiers, comments, test names, script output, documentation in `docs/`.
+- **Vietnamese** only for text shown to people using the app (UI, error messages, prompts, skills, template tags) and for Vietnamese test data.
 - Terms of art stay in English inside Vietnamese text: skill, MCP, plugin, marketplace, model, provider, prompt, context, effort, token, API key, base URL, client ID. The same goes for the terms of BAs and testers: actor, acceptance criteria, boundary value, wireframe, sequence diagram, ERD, test plan, stakeholder. Never force a Vietnamese translation; use Vietnamese where people really say it (yêu cầu, quy trình, tài liệu).
 
 ## Commits
 
-The owner is the author of every commit, so that GitHub counts it for them. Agents only stand in `Co-Authored-By`. Before the first commit in a fresh clone:
+For agents that work for the owner: the owner is the author of every commit, so that GitHub counts it for them. Agents only stand in `Co-Authored-By`. Before the first commit in a fresh clone:
 
 ```bash
 git config user.name "PhucHuwu"

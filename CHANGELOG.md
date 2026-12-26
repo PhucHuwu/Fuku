@@ -1,0 +1,54 @@
+# Changelog
+
+What changed for users in each version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+### Added
+
+- Create a document in a few clicks, and approve its outline before the AI writes
+- Word export into a template of the company, or with one of three covers, a table of changes and a watermark
+- Test cases in the Excel workbook of the company
+- PowerPoint slides, with preview, presentation and speaker notes
+- Charts, Gantt charts, mind maps and matrices
+- Test cases for every field and button of a screen
+- Skills for solution designs and for answering feedback
+- Traceability of the whole project: requirements without tests, places written before a requirement changed, and unclear requirements
+- Q&A: all open questions and assumptions in one place, with an Excel file for customers to answer
+- Read comments and changes from Word, Excel and PDF files that come back from others
+- Export for Azure DevOps, TestRail, Xray, Zephyr and Jira, and as Gherkin, HTML and Markdown
+- Baselines of all documents, with a list of what has changed since
+- Terms of the project, and replacing words in all documents
+- Quick edits of selected text, review by the AI as comments, and accepting or refusing single changes
+- Single files for reference, not only folders, also by drag and drop
+- History of versions, and going back with only messages, only documents, or both
+- Themes, accent colours, fonts, and more ways to arrange the window
+- Volume and four sounds for the end of an answer
+
+### Changed
+
+- Exported files leave out citations unless they are wanted
+- Word and Excel files are read more precisely: empty and merged cells, automatic numbers, hidden sheets
+
+## [0.1.2] - 2026-12-25
+
+### Added
+
+- Unsent messages and unsaved changes survive a restart
+- Search in the conversation and the document with Ctrl+F, and in the whole project with Ctrl+K
+- A list of points to confirm, with suggestions to choose from
+- State of a document: draft, waiting for review, approved
+- Prompt library with fields to fill in
+- Ask about a region of the screen
+- Reference folders outside of the project
+- Google Docs and Google Drive in the marketplace
+- Windows notifications
+- Sample project
+
+## [0.1.0] - 2026-12-24
+
+First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
+
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...main
+[0.1.2]: https://github.com/PhucHuwu/Fuku/compare/v0.1.0...v0.1.2
+[0.1.0]: https://github.com/PhucHuwu/Fuku/releases/tag/v0.1.0

@@ -1,0 +1,50 @@
+# Releasing
+
+For maintainers.
+
+## Publish a version
+
+1. Write what is new for users into `apps/desktop/src-tauri/news.md`, in Vietnamese. Keep its first line and add no other headings. The app shows this text, and the release begins with it.
+2. Add the same to [CHANGELOG.md](../CHANGELOG.md), in English, under the new version.
+3. Set the version, commit and push:
+
+   ```bash
+   npm --prefix apps/desktop version 0.2.0 --no-git-tag-version
+   ```
+
+4. Wait until CI is green.
+5. On GitHub, open **Actions**, choose **Release** and press **Run workflow**. It builds the installer without any cache, installs it on a fresh Windows, writes documents with it, and leaves a draft. This takes about 25 minutes.
+6. Read the draft under **Releases** and press **Publish release**. Nobody can see it before that.
+
+Within a day, the app tells users about the new version. It ignores drafts and pre-releases.
+
+Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version can change how things work, but projects written by older versions must always open.
+
+## Code signing
+
+Without a signature, Windows warns people who install Fuku. The workflow is ready for the free programme of the [SignPath Foundation](https://signpath.org), but **has never been run with a real account**. The [code signing policy](../CODE_SIGNING.md) explains who approves what.
+
+A signature does not remove the warning at once: SmartScreen also looks at how often a file has been downloaded ([Microsoft](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)). Only apps from the Microsoft Store never show it.
+
+After the project has been accepted:
+
+1. At SignPath, create a project with the slug `fuku`, connect it to this repository and to GitHub Actions, and use this configuration for artifacts:
+
+   ```xml
+   <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+     <zip-file>
+       <pe-file-set>
+         <include path="*.exe" product-name="Fuku" />
+         <for-each>
+           <authenticode-sign />
+         </for-each>
+       </pe-file-set>
+     </zip-file>
+   </artifact-configuration>
+   ```
+
+2. At GitHub, under **Settings → Secrets and variables → Actions**, add the secret `SIGNPATH_API_TOKEN` and the variable `SIGNPATH_ORGANIZATION_ID`. If the slugs differ, also set `SIGNPATH_PROJECT` and `SIGNPATH_POLICY`.
+3. Run **Release** as usual. It sends `Fuku.exe` and then the installer to SignPath, and waits until somebody approves each of them there. If a signature is not valid, no draft is made.
+4. Change the status in `CODE_SIGNING.md`.
+
+The uninstaller is not signed separately.

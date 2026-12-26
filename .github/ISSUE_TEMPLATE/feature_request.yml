@@ -1,0 +1,31 @@
+name: Feature request / Đề xuất chức năng
+description: Something that would make your work easier. English or Vietnamese.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / Bạn đang muốn làm việc gì?
+      description: Tell us about the work, not only about the button. / Kể về công việc của bạn, không chỉ về nút bấm bạn cần.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should Fuku do? / Bạn muốn Fuku làm gì?
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today? / Hiện nay bạn làm thế nào?
+  - type: dropdown
+    id: role
+    attributes:
+      label: Your role / Vai trò của bạn
+      options:
+        - BA
+        - Tester
+        - PM / Product owner
+        - Developer
+        - Other / Khác
