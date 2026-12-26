@@ -1,6 +1,8 @@
 // The commands of the Rust side, see src-tauri/src/commands.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as call } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { Language } from "./i18n";
+import { core, named, noted, titled } from "./core";
 
 export type Api = "openai-chat" | "openai-responses" | "anthropic";
 
@@ -486,6 +488,8 @@ export type Look = {
 };
 
 export type Preferences = {
+  /** Of the interface. The AI answers in it. */
+  language: Language;
   effort: Effort | null;
   about: About;
   compact: boolean;
@@ -513,6 +517,21 @@ export type Usage = {
   limits: { period: "session" | "week"; used: number; resets: number }[];
 };
 
+/** What goes wrong is told in the language of the user. */
+const invoke = <T>(name: string, given?: Record<string, unknown>): Promise<T> =>
+  call<T>(name, given).catch((error: unknown) => {
+    throw typeof error === "string" ? core(error) : error;
+  });
+
+const said = (entry: Entry): Entry => {
+  if (entry.kind === "error") return { ...entry, text: core(entry.text) };
+  if (entry.kind === "tool") return { ...entry, target: named(entry.target) };
+  if (entry.kind === "user") return { ...entry, skill: entry.skill && named(entry.skill) };
+  return entry;
+};
+const added = (one: Added): Added => ({ ...one, titles: one.titles.map(named), left_out: one.left_out.map(core) });
+const headed = <T extends { title: string }>(one: T): T => ({ ...one, title: titled(one.title) });
+
 export const api = {
   /** The first one is in use. */
   connections: () => invoke<Connection[]>("connections"),
@@ -535,8 +554,12 @@ export const api = {
   recentProjects: () => invoke<string[]>("recent_projects"),
   openProject: (folder: string) => invoke<void>("open_project", { folder }),
   forgetProject: (folder: string) => invoke<void>("forget_project", { folder }),
-  overview: (folder: string) => invoke<Overview>("overview", { folder }),
-  conversation: (folder: string, id: string) => invoke<ConversationView>("conversation", { folder, id }),
+  overview: (folder: string) => invoke<Overview>("overview", { folder }).then((found) => ({ ...found, conversations: found.conversations.map(headed) })),
+  conversation: (folder: string, id: string) =>
+    invoke<ConversationView>("conversation", { folder, id }).then((view) => ({
+      ...view,
+      conversation: { ...headed(view.conversation), entries: view.conversation.entries.map(said) },
+    })),
   deleteConversation: (folder: string, id: string) => invoke<string>("delete_conversation", { folder, id }),
   /** Returns the id of a new conversation that goes on after the entry at `index`. */
   forkConversation: (folder: string, id: string, index: number) => invoke<string>("fork_conversation", { folder, id, index }),
@@ -550,7 +573,7 @@ export const api = {
   renameConversation: (folder: string, id: string, name: string) => invoke<void>("rename_conversation", { folder, id, name }),
   pinConversation: (folder: string, id: string, pinned: boolean) => invoke<void>("pin_conversation", { folder, id, pinned }),
   archiveConversation: (folder: string, id: string, archived: boolean) => invoke<void>("archive_conversation", { folder, id, archived }),
-  searchConversations: (folder: string, text: string) => invoke<Hit[]>("search_conversations", { folder, text }),
+  searchConversations: (folder: string, text: string) => invoke<Hit[]>("search_conversations", { folder, text }).then((hits) => hits.map(headed)),
   searchDocuments: (folder: string, text: string) => invoke<Mention[]>("search_documents", { folder, text }),
   searchFiles: (folder: string, text: string) => invoke<Mention[]>("search_files", { folder, text }),
   instructions: (folder: string) => invoke<string>("instructions", { folder }),
@@ -568,15 +591,20 @@ export const api = {
   pastePicture: (folder: string, name: string, data: string) => invoke<string>("paste_picture", { folder, name, data }),
   pasteText: (folder: string, text: string) => invoke<string>("paste_text", { folder, text }),
   document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
-  slides: (folder: string, name: string, version: number | null) => invoke<Deck>("slides", { folder, name, version }),
-  previewDocument: (folder: string, name: string, version: number | null) => invoke<Preview>("preview_document", { folder, name, version }),
+  slides: (folder: string, name: string, version: number | null) =>
+    invoke<Deck>("slides", { folder, name, version }).then((deck) => ({
+      ...deck,
+      slides: deck.slides.map((slide) => ({ ...slide, remarks: slide.remarks.map(core) })),
+    })),
+  previewDocument: (folder: string, name: string, version: number | null) =>
+    invoke<Preview>("preview_document", { folder, name, version }).then((found) => ({ ...found, problems: found.problems.map(core) })),
   restoreDocument: (folder: string, name: string, version: number) => invoke<void>("restore_document", { folder, name, version }),
   deleteDocument: (folder: string, name: string) => invoke<string>("delete_document", { folder, name }),
   saveDocument: (folder: string, name: string, version: number, text: string) => invoke<void>("save_document", { folder, name, version, text }),
   renameDocument: (folder: string, name: string, next: string) => invoke<void>("rename_document", { folder, name, new: next }),
   duplicateDocument: (folder: string, name: string) => invoke<string>("duplicate_document", { folder, name }),
-  checkDocument: (folder: string, name: string) => invoke<string>("check_document", { folder, name }),
-  traceCoverage: (folder: string, requirements: string, tests: string) => invoke<string>("trace_coverage", { folder, requirements, tests }),
+  checkDocument: (folder: string, name: string) => invoke<string>("check_document", { folder, name }).then(core),
+  traceCoverage: (folder: string, requirements: string, tests: string) => invoke<string>("trace_coverage", { folder, requirements, tests }).then(core),
   /** Which documents of the whole project name which requirements. */
   baselines: (folder: string) => invoke<Baseline[]>("baselines", { folder }),
   makeBaseline: (folder: string, name: string, note: string) => invoke<Baseline>("make_baseline", { folder, name, note }),
@@ -586,7 +614,8 @@ export const api = {
   compareBaseline: (folder: string, id: string, to: string | null) => invoke<Shift[]>("compare_baseline", { folder, id, to }),
   exportChanges: (folder: string, id: string, to: string | null, file: string) => invoke<void>("export_changes", { folder, id, to, file }),
   /** Returns what is wrong with those that are left out. */
-  exportBaseline: (folder: string, id: string, sources: boolean, file: string) => invoke<string[]>("export_baseline", { folder, id, sources, file }),
+  exportBaseline: (folder: string, id: string, sources: boolean, file: string) =>
+    invoke<string[]>("export_baseline", { folder, id, sources, file }).then((problems) => problems.map(core)),
   terms: (folder: string) => invoke<Term[]>("terms", { folder }),
   saveTerms: (folder: string, terms: Term[]) => invoke<void>("save_terms", { folder, terms }),
   misusedWords: (folder: string) => invoke<Misused[]>("misused_words", { folder }),
@@ -606,7 +635,11 @@ export const api = {
   /** Writes the corrections in these comments into the document. Returns how many could be written. */
   takeCorrections: (folder: string, name: string, comments: Comment[]) => invoke<number>("take_corrections", { folder, name, comments }),
   /** What somebody has noted and changed in a file that was made from a document. */
-  returned: (folder: string, name: string, file: string) => invoke<Returned>("returned", { folder, name, file }),
+  returned: (folder: string, name: string, file: string) =>
+    invoke<Returned>("returned", { folder, name, file }).then((found) => ({
+      ...found,
+      comments: found.comments.map((one) => ({ ...one, text: noted(one.text), by: one.by && named(one.by) })),
+    })),
   takeReturned: (folder: string, name: string, comments: Comment[], filled: Filled[]) => invoke<void>("take_returned", { folder, name, comments, filled }),
   /** What is open in all documents, and what has been answered. */
   questions: (folder: string) => invoke<Questions>("questions", { folder }),
@@ -624,19 +657,21 @@ export const api = {
   outdatedSources: (folder: string, name: string) => invoke<Outdated[]>("outdated_sources", { folder, name }),
   confirmSources: (folder: string, name: string) => invoke<void>("confirm_sources", { folder, name }),
   followSources: (folder: string, name: string) => invoke<number>("follow_sources", { folder, name }),
-  trash: (folder: string) => invoke<Deleted[]>("trash", { folder }),
+  trash: (folder: string) =>
+    invoke<Deleted[]>("trash", { folder }).then((all) => all.map((one) => (one.kind === "conversation" ? { ...one, name: titled(one.name) } : one))),
   /** Returns the name of the document or the id of the conversation. */
   bringBack: (folder: string, id: string) => invoke<[Deleted["kind"], string]>("bring_back", { folder, id }),
   deleteForGood: (folder: string, id: string) => invoke<void>("delete_for_good", { folder, id }),
   emptyTrash: (folder: string) => invoke<void>("empty_trash", { folder }),
   /** Returns what is wrong with the documents that are left out. */
-  exportAll: (folder: string, sources: boolean, file: string) => invoke<string[]>("export_all", { folder, sources, file }),
-  drawDiagram: (kind: string, text: string) => invoke<Drawing>("draw_diagram", { kind, text }),
+  exportAll: (folder: string, sources: boolean, file: string) => invoke<string[]>("export_all", { folder, sources, file }).then((problems) => problems.map(core)),
+  drawDiagram: (kind: string, text: string) => invoke<Drawing>("draw_diagram", { kind, text }).then((drawing) => ({ ...drawing, remarks: drawing.remarks.map(core) })),
   saveDiagram: (kind: string, text: string, file: string) => invoke<void>("save_diagram", { kind, text, file }),
   exportDocument: (folder: string, name: string, version: number | null, sources: boolean, file: string) =>
     invoke<void>("export_document", { folder, name, version, sources, file }),
   front: (folder: string, name: string) => invoke<Front>("front", { folder, name }),
-  showFront: (folder: string, name: string, front: NewFront) => invoke<ShownFront>("show_front", { folder, name, front }),
+  showFront: (folder: string, name: string, front: NewFront) =>
+    invoke<ShownFront>("show_front", { folder, name, front }).then((shown) => ({ ...shown, warnings: shown.warnings.map(core) })),
   /** Returns whether this made a new version of the document. */
   saveFront: (folder: string, name: string, front: NewFront) => invoke<boolean>("save_front", { folder, name, front }),
   addTemplate: (folder: string, file: string) => invoke<WordTemplate>("add_template", { folder, file }),
@@ -644,24 +679,40 @@ export const api = {
   holds: (folder: string, name: string, version: number | null) => invoke<Holds>("holds", { folder, name, version }),
   /** Writes a document for another program. Without a file, this only shows what would be in it. */
   handOver: (folder: string, name: string, version: number | null, program: Program, wishes: Wishes, file: string | null = null) =>
-    invoke<Handed>("hand_over", { folder, name, version, program, wishes, file }),
+    invoke<Handed>("hand_over", { folder, name, version, program, wishes, file }).then((handed) => ({
+      ...handed,
+      counts: core(handed.counts),
+      remarks: handed.remarks.map(core),
+    })),
   exportLatex: (folder: string, name: string, version: number | null, file: string) => invoke<void>("export_latex", { folder, name, version, file }),
   /** The skills that a project uses. */
-  skills: (folder: string | null) => invoke<Skill[]>("skills", { folder }),
+  skills: (folder: string | null) =>
+    invoke<Skill[]>("skills", { folder }).then((skills) =>
+      skills.map((one) => ({ ...one, title: named(one.title), description: named(one.description), example: named(one.example) })),
+    ),
   deleteSkill: (id: string) => invoke<void>("delete_skill", { id }),
   exportSkill: (id: string, file: string) => invoke<void>("export_skill", { id, file }),
   /** What is installed and what can be, as it is for a project. */
-  extensions: (folder: string | null) => invoke<Extension[]>("extensions", { folder }),
+  extensions: (folder: string | null) =>
+    invoke<Extension[]>("extensions", { folder }).then((all) =>
+      all.map((one) => ({
+        ...one,
+        title: named(one.title),
+        description: named(one.description),
+        category: named(one.category),
+        author: named(one.author),
+      })),
+    ),
   /** These are for one project, or for all of them without a folder. */
   addExtension: (key: string, folder: string | null) => invoke<void>("add_extension", { key, folder }),
-  addFiles: (from: string, folder: string | null) => invoke<Added>("add_files", { from, folder }),
-  addFromGithub: (address: string, folder: string | null) => invoke<Added>("add_from_github", { address, folder }),
+  addFiles: (from: string, folder: string | null) => invoke<Added>("add_files", { from, folder }).then(added),
+  addFromGithub: (address: string, folder: string | null) => invoke<Added>("add_from_github", { address, folder }).then(added),
   /** Both return the key of what is new. */
   addService: (title: string, url: string, folder: string | null) => invoke<string>("add_service", { title, url, folder }),
   /** Folders outside of the project that the AI may read. */
   references: (folder: string) => invoke<Reference[]>("references", { folder }),
   /** Lets the AI read files and folders outside of the project. Returns what went wrong with single ones. */
-  refer: (folder: string, from: string[]) => invoke<string[]>("refer", { folder, from }),
+  refer: (folder: string, from: string[]) => invoke<string[]>("refer", { folder, from }).then((problems) => problems.map(core)),
   deleteReferences: (folder: string, name: string | null) => invoke<void>("delete_references", { folder, name }),
   dropReference: (key: string, folder: string) => invoke<void>("drop_reference", { key, folder }),
   addLibrary: (from: string, folder: string | null) => invoke<string>("add_library", { from, folder }),
@@ -696,7 +747,10 @@ export const api = {
   openFile: (file: string) => invoke<void>("open_file", { file }),
   /** Shows a file in the file manager. */
   showFile: (file: string) => invoke<void>("show_file", { file }),
-  onProgress: (handle: (progress: Progress) => void) => listen<Progress>("chat", ({ payload }) => handle(payload)),
+  onProgress: (handle: (progress: Progress) => void) =>
+    listen<Progress>("chat", ({ payload }) =>
+      handle(payload.event?.kind === "entry" ? { ...payload, event: { ...payload.event, entry: said(payload.event.entry) } } : payload),
+    ),
 };
 
 /** The files of a project and those in its folders for reference. */

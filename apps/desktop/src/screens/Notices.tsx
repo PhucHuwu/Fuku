@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import { api, type Comment, type Outdated } from "../api";
 import { commentCount, commentsText, fileName, outdatedText } from "../logic";
@@ -46,10 +47,10 @@ export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange
   const moved = outdated.filter((one) => one.now.kind === "moved").length;
   const changed = outdated.length - moved;
   return (
-    <details className="notice note-list" aria-label="Nguồn đã đổi">
+    <details className="notice note-list" aria-label={t("Nguồn đã đổi")}>
       <summary>
         <Icon name="warning" />
-        <span>{changed > 0 ? `${changed} nguồn đã đổi từ khi viết tài liệu này` : `${moved} nguồn đã chuyển sang chỗ khác trong file`}</span>
+        <span>{changed > 0 ? t("{0} nguồn đã đổi từ khi viết tài liệu này", changed) : t("{0} nguồn đã chuyển sang chỗ khác trong file", moved)}</span>
         <Icon name="forward" />
       </summary>
       <ul>
@@ -66,12 +67,12 @@ export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange
                 {fileName(path)} · {place(first, last)}
               </button>{" "}
               {now.kind === "missing" ? (
-                "không còn đọc được file này"
+                t("không còn đọc được file này")
               ) : now.kind === "moved" ? (
-                `đã chuyển sang ${place(now.first, now.last)}`
+                t("đã chuyển sang {0}", place(now.first, now.last))
               ) : (
                 <>
-                  <del>{text}</del> <ins>{now.text || "(trống)"}</ins>
+                  <del>{text}</del> <ins>{now.text || t("(trống)")}</ins>
                 </>
               )}
             </li>
@@ -91,13 +92,13 @@ export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange
               )
             }
           >
-            Nhờ AI cập nhật
+            {t("Nhờ AI cập nhật")}
           </button>
         )}
-        {moved > 0 && <button onClick={() => void attempt(() => api.followSources(folder, name).then(onChange))}>Cập nhật vị trí</button>}
+        {moved > 0 && <button onClick={() => void attempt(() => api.followSources(folder, name).then(onChange))}>{t("Cập nhật vị trí")}</button>}
         {changed > 0 && (
           <button
-            title="Tài liệu không cần sửa. Fuku ghi nhớ nội dung mới của các nguồn."
+            title={t("Tài liệu không cần sửa. Fuku ghi nhớ nội dung mới của các nguồn.")}
             onClick={() =>
               void attempt(() =>
                 api.confirmSources(folder, name).then(() => {
@@ -107,7 +108,7 @@ export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange
               )
             }
           >
-            Vẫn đúng
+            {t("Vẫn đúng")}
           </button>
         )}
       </div>
@@ -140,7 +141,7 @@ export function Stale({ folder, name, change, onOpen }: StaleProps) {
     <div className="notice" role="status">
       <Icon name="trace" />
       <div>{text}</div>
-      <button onClick={onOpen}>Xem lại</button>
+      <button onClick={onOpen}>{t("Xem lại")}</button>
     </div>
   );
 }
@@ -187,7 +188,7 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
     if (text.trim() && text !== comment.text) await onChange(comments.map((one) => (one === comment ? { quote: one.quote, text: text.trim() } : one)));
   };
   return (
-    <details className="notice note-list" aria-label="Nhận xét" open>
+    <details className="notice note-list" aria-label={t("Nhận xét")} open>
       <summary>
         <Icon name="comment" />
         <span>{commentCount(comments)}</span>
@@ -201,7 +202,7 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
             return (
               <li key={key} className="comment writing">
                 <textarea
-                  aria-label={`Sửa nhận xét ${index + 1}`}
+                  aria-label={t("Sửa nhận xét {0}", index + 1)}
                   autoFocus
                   rows={3}
                   value={writing.text}
@@ -216,9 +217,9 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
                 />
                 <div className="actions">
                   <button className="primary" disabled={!writing.text.trim()} onClick={() => void change(comment, writing.text)}>
-                    Lưu
+                    {t("Lưu")}
                   </button>
-                  <button onClick={() => setWriting(null)}>Hủy</button>
+                  <button onClick={() => setWriting(null)}>{t("Hủy")}</button>
                 </div>
               </li>
             );
@@ -228,14 +229,14 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
               {comments.length > 1 && (
                 <input
                   type="checkbox"
-                  aria-label={`Gửi nhận xét ${index + 1}`}
-                  title="Gửi AI"
+                  aria-label={t("Gửi nhận xét {0}", index + 1)}
+                  title={t("Gửi AI")}
                   checked={!left.has(key)}
                   onChange={(event) => choose(key, event.target.checked)}
                 />
               )}
-              <button className="quiet" title={quote && "Tới chỗ này"} disabled={!quote} onClick={() => onFind(quote)}>
-                {quote ? <q>{quote}</q> : <em>Cả tài liệu</em>}
+              <button className="quiet" title={quote && t("Tới chỗ này")} disabled={!quote} onClick={() => onFind(quote)}>
+                {quote ? <q>{quote}</q> : <em>{t("Cả tài liệu")}</em>}
                 <span>
                   {by && mixed && <b className="tag">{by}</b>} {text}
                 </span>
@@ -243,18 +244,23 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
               {onTake && comment.correction && (
                 <button
                   className="icon"
-                  aria-label={`Nhận chỗ sửa ${index + 1}`}
-                  title="Nhận: ghi thẳng vào tài liệu, không cần AI"
+                  aria-label={t("Nhận chỗ sửa {0}", index + 1)}
+                  title={t("Nhận: ghi thẳng vào tài liệu, không cần AI")}
                   disabled={sending}
                   onClick={() => void take([comment])}
                 >
                   <Icon name="check" />
                 </button>
               )}
-              <button className="icon" aria-label={`Viết lại nhận xét ${index + 1}`} title="Viết lại" onClick={() => setWriting({ key, text })}>
+              <button className="icon" aria-label={t("Viết lại nhận xét {0}", index + 1)} title={t("Viết lại")} onClick={() => setWriting({ key, text })}>
                 <Icon name="edit" />
               </button>
-              <button className="icon" aria-label={`Bỏ nhận xét ${index + 1}`} title="Bỏ" onClick={() => void onChange(comments.filter((one) => one !== comment))}>
+              <button
+                className="icon"
+                aria-label={t("Bỏ nhận xét {0}", index + 1)}
+                title={t("Bỏ")}
+                onClick={() => void onChange(comments.filter((one) => one !== comment))}
+              >
                 <Icon name="close" />
               </button>
             </li>
@@ -263,14 +269,15 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
       </ul>
       <div className="actions">
         <button className="primary" disabled={sending || chosen.length === 0} onClick={() => void send()}>
-          Gửi AI sửa{chosen.length < comments.length && ` ${chosen.length} nhận xét`}
+          {t("Gửi AI sửa")}
+          {chosen.length < comments.length && t(" {0} nhận xét", chosen.length)}
         </button>
         {corrected.length > 1 && (
-          <button title="Ghi thẳng những chỗ họ đã sửa chữ vào tài liệu, không cần AI" disabled={sending} onClick={() => void take(corrected)}>
-            Nhận {corrected.length} chỗ sửa
+          <button title={t("Ghi thẳng những chỗ họ đã sửa chữ vào tài liệu, không cần AI")} disabled={sending} onClick={() => void take(corrected)}>
+            {t("Nhận {0} chỗ sửa", corrected.length)}
           </button>
         )}
-        {comments.length > 1 && <Delete label="Bỏ hết nhận xét" text="Bỏ hết" sure="Bỏ hết?" onDelete={() => void onChange([])} />}
+        {comments.length > 1 && <Delete label={t("Bỏ hết nhận xét")} text={t("Bỏ hết")} sure={t("Bỏ hết?")} onDelete={() => void onChange([])} />}
       </div>
     </details>
   );

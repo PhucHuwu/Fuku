@@ -23,7 +23,7 @@ Fuku is a desktop app for business analysts and testers. They open the folder of
 The AI is the one they already have. Fuku drives command line programs such as Claude Code and OpenCode, and works with ChatGPT and Claude plans, API keys, custom providers and local models. No terminal, no programming.
 
 > [!NOTE]
-> Fuku is in early development. Its user interface is in Vietnamese, and releases are for Windows.
+> Fuku is in early development. Its user interface is in Vietnamese and English, it writes documents in Vietnamese unless you ask for another language, and releases are for Windows.
 
 ## Why not just a chatbot?
 

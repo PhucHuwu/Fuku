@@ -4,7 +4,7 @@ For maintainers.
 
 ## Publish a version
 
-1. Write what is new for users into `apps/desktop/src-tauri/news.md`, in Vietnamese. Keep its first line and add no other headings. The app shows this text, and the release begins with it.
+1. Write what is new for users into `apps/desktop/src-tauri/news.md`, in Vietnamese and below that in English. Keep its two headings and add no others, and tell the same in both parts. The app shows this text, and the release begins with it.
 2. Add the same to [CHANGELOG.md](../CHANGELOG.md), in English, under the new version.
 3. Set the version, commit and push:
 

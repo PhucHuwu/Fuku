@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import type { Connection, Model, Service } from "../api";
 import { accountName, fold } from "../logic";
@@ -26,8 +27,8 @@ export function ModelsPage({ connections, services, hidden, onHide, onConnect }:
 
   return (
     <>
-      <p className="muted">Model đang bật hiện trong danh sách Đổi AI ở ô nhập tin nhắn. Model đang dùng luôn hiện.</p>
-      <input type="search" aria-label="Tìm model" placeholder="Tìm model" value={wanted} onChange={(event) => setWanted(event.target.value)} />
+      <p className="muted">{t("Model đang bật hiện trong danh sách Đổi AI ở ô nhập tin nhắn. Model đang dùng luôn hiện.")}</p>
+      <input type="search" aria-label={t("Tìm model")} placeholder={t("Tìm model")} value={wanted} onChange={(event) => setWanted(event.target.value)} />
       {connections.map((connection) => {
         const at = place(connection);
         const all = found[at];
@@ -45,26 +46,27 @@ export function ModelsPage({ connections, services, hidden, onHide, onConnect }:
               </h2>
               {all && all.length > 0 && (
                 <span className="muted">
-                  {on}/{all.length} đang bật
+                  {on}
+                  {t("/{0} đang bật", all.length)}
                 </span>
               )}
               {shown && shown.length > 1 && (
                 <div className="actions">
                   <button className="quiet" onClick={() => change(off.filter((id) => !shown.some((model) => model.id === id)))}>
-                    Bật hết
+                    {t("Bật hết")}
                   </button>
                   <button className="quiet" onClick={() => change([...new Set([...off, ...shown.map((model) => model.id)])].filter((id) => id !== connection.model))}>
-                    Tắt hết
+                    {t("Tắt hết")}
                   </button>
                 </div>
               )}
             </div>
             {!shown ? (
               <p className="loading" role="status">
-                <Spinner /> Đang tải danh sách model…
+                <Spinner /> {t("Đang tải danh sách model…")}
               </p>
             ) : shown.length === 0 ? (
-              <p className="muted">Chưa lấy được danh sách model. Hãy kiểm tra mạng, hoặc provider này không cho biết có model nào.</p>
+              <p className="muted">{t("Chưa lấy được danh sách model. Hãy kiểm tra mạng, hoặc provider này không cho biết có model nào.")}</p>
             ) : (
               <ul className="list options models">
                 {shown.map((model) => {
@@ -74,7 +76,7 @@ export function ModelsPage({ connections, services, hidden, onHide, onConnect }:
                       <label className="switch">
                         <span className="said">
                           <strong>{model.name}</strong>
-                          <span className="muted">{[noteOf(connection, model), used && "đang dùng"].filter(Boolean).join(", ")}</span>
+                          <span className="muted">{[noteOf(connection, model), used && t("đang dùng")].filter(Boolean).join(", ")}</span>
                         </span>
                         <input
                           type="checkbox"
@@ -94,7 +96,7 @@ export function ModelsPage({ connections, services, hidden, onHide, onConnect }:
       })}
       <div className="actions">
         <button onClick={onConnect}>
-          <Icon name="attach" /> Thêm AI khác
+          <Icon name="attach" /> {t("Thêm AI khác")}
         </button>
       </div>
     </>

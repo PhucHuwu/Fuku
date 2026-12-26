@@ -1,4 +1,5 @@
 // The outline of a document that is not written yet, as the user changes it before the AI writes.
+import { t } from "./i18n";
 import type { Section } from "./api";
 import { oneLine } from "./logic";
 
@@ -100,12 +101,12 @@ export const isChanged = (sections: Section[], rows: Row[]) => JSON.stringify(ke
 
 /** What the user sends back. An outline that has not changed is not repeated. */
 export function approval(document: string, sections: Section[], rows: Row[]): string {
-  if (!isChanged(sections, rows)) return `Viết ${document} theo dàn ý này.`;
+  if (!isChanged(sections, rows)) return t("Viết {0} theo dàn ý này.", document);
   const kept = keptOf(rows);
   const numbers = numbersOf(kept.map(({ level }) => ({ level, out: false })));
   const lines = kept.map(({ title, note, level }, at) => `${"  ".repeat(level - 1)}${numbers[at]}${level === 1 ? "." : ""} ${title}${note ? `: ${note}` : ""}`);
-  return `Viết ${document} theo dàn ý tôi đã sửa:\n${lines.join("\n")}`;
+  return t("Viết {0} theo dàn ý tôi đã sửa:\n{1}", document, lines.join("\n"));
 }
 
 /** What the parts of a document are called. */
-export const partName = (document: string) => (/\.xlsx$/i.test(document) ? "sheet" : /\.pptx$/i.test(document) ? "slide" : "mục");
+export const partName = (document: string) => (/\.xlsx$/i.test(document) ? "sheet" : /\.pptx$/i.test(document) ? "slide" : t("mục"));

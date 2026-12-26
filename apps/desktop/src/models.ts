@@ -1,4 +1,5 @@
 // The models of a connection, asked for once and remembered until Fuku closes.
+import { t } from "./i18n";
 import { api, type Connection, type Effort, type Model } from "./api";
 import { modelName, tokens, withModel } from "./logic";
 import { loadSettings } from "./settings";
@@ -24,25 +25,25 @@ export function loadModels(connection: Connection): Promise<Model[]> {
 export const forgetModels = (connection: Connection) => known.delete(place(connection));
 
 const NOTES: Record<string, string> = {
-  fable: "Mạnh nhất và tốn nhất, tùy gói",
-  opus: "Kỹ, cho tài liệu khó",
-  sonnet: "Cân bằng",
-  haiku: "Nhanh nhất, cho việc nhỏ",
+  fable: t("Mạnh nhất và tốn nhất, tùy gói"),
+  opus: t("Kỹ, cho tài liệu khó"),
+  sonnet: t("Cân bằng"),
+  haiku: t("Nhanh nhất, cho việc nhỏ"),
 };
 
 export const EFFORT_NAMES: Record<Effort, [string, string]> = {
-  low: ["Nhanh", "Việc đơn giản, ít tốn"],
-  medium: ["Vừa", "Việc thường ngày"],
-  high: ["Kỹ", "Việc khó, lâu và tốn hơn"],
-  xhigh: ["Rất kỹ", "Tài liệu dài, nhiều nguồn"],
-  max: ["Tối đa", "Lâu nhất và tốn nhất"],
+  low: [t("Nhanh"), t("Việc đơn giản, ít tốn")],
+  medium: [t("Vừa"), t("Việc thường ngày")],
+  high: [t("Kỹ"), t("Việc khó, lâu và tốn hơn")],
+  xhigh: [t("Rất kỹ"), t("Tài liệu dài, nhiều nguồn")],
+  max: [t("Tối đa"), t("Lâu nhất và tốn nhất")],
 };
 
 /** What tells a model from others. */
 export const noteOf = (connection: Connection, model: Model) =>
   connection.kind === "claude"
     ? NOTES[model.id]
-    : [model.name === model.id ? "" : model.id, model.context && `nhớ ${tokens(model.context)} token`].filter(Boolean).join(", ");
+    : [model.name === model.id ? "" : model.id, model.context && t("nhớ {0} token", tokens(model.context))].filter(Boolean).join(", ");
 
 /** What the user can choose from for a connection. */
 export async function modelItems(connection: Connection, onPick: (connection: Connection) => void): Promise<Item[]> {
@@ -61,8 +62,8 @@ export async function modelItems(connection: Connection, onPick: (connection: Co
   if (connection.kind !== "server") {
     items.unshift({
       group: "Model",
-      text: "Tự chọn",
-      note: connection.kind === "free" ? "OpenCode chọn model hợp nhất đang miễn phí" : "Theo gói của bạn",
+      text: t("Tự chọn"),
+      note: connection.kind === "free" ? t("OpenCode chọn model hợp nhất đang miễn phí") : t("Theo gói của bạn"),
       chosen: connection.model === null,
       act: () => onPick(withModel(connection, null)),
     });

@@ -1,3 +1,4 @@
+import { language, t } from "./i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -208,7 +209,14 @@ export function App() {
 
   useEffect(() => {
     applySettings(loadSettings());
-    api.preferences().then(setPreferences, () => undefined);
+    api.preferences().then(
+      (preferences) => {
+        setPreferences({ ...preferences, language });
+        // The AI answers in the language that was chosen here.
+        if (preferences.language !== language) api.savePreferences({ ...preferences, language }).catch(console.warn);
+      },
+      () => undefined,
+    );
     // Go on where the user was.
     void attempt(async () => {
       setServices(await api.services());
@@ -231,7 +239,7 @@ export function App() {
       timer = setTimeout(look, LATER, own);
     };
     const greet = (app: AboutApp) => {
-      if (wasUpdated(app.version)) setUndo({ text: `Fuku đã lên bản ${app.version}`, label: "Có gì mới", act: async () => setReading(app) });
+      if (wasUpdated(app.version)) setUndo({ text: t("Fuku đã lên bản {0}", app.version), label: t("Có gì mới"), act: async () => setReading(app) });
       return look(app.version);
     };
     const begin = (app: AboutApp) => {
@@ -319,7 +327,7 @@ export function App() {
       event.preventDefault();
       if (act) return acts.current[act]?.();
       changeSettings({ zoom: size! });
-      setBrief(`Cỡ chữ ${Math.round(size! * 100)}%`);
+      setBrief(t("Cỡ chữ {0}%", Math.round(size! * 100)));
     };
     addEventListener("keydown", press);
     return () => removeEventListener("keydown", press);
@@ -331,11 +339,11 @@ export function App() {
   useEffect(() => {
     const stop = getCurrentWindow().onCloseRequested(async (event) => {
       if (!answering.current) return;
-      const sure = await ask("AI đang làm dở. Đóng Fuku thì phần đang viết sẽ dừng lại, phần đã lưu vẫn còn.", {
-        title: "Đóng Fuku?",
+      const sure = await ask(t("AI đang làm dở. Đóng Fuku thì phần đang viết sẽ dừng lại, phần đã lưu vẫn còn."), {
+        title: t("Đóng Fuku?"),
         kind: "warning",
-        okLabel: "Đóng",
-        cancelLabel: "Để AI làm tiếp",
+        okLabel: t("Đóng"),
+        cancelLabel: t("Để AI làm tiếp"),
       });
       if (!sure) event.preventDefault();
     });
@@ -354,13 +362,13 @@ export function App() {
     return () => clearTimeout(wait);
   }, [brief]);
 
-  const [openMenu, menu] = useContextMenu("Việc với phần đã chọn", () => {
+  const [openMenu, menu] = useContextMenu(t("Việc với phần đã chọn"), () => {
     const text = getSelection()!.toString();
     const words = text.trim();
     const some = folder && !words.includes("\n") && words.length <= LONGEST_SEARCH;
     return [
-      { text: "Sao chép", icon: "copy", act: () => void copy(text) },
-      ...(some ? [{ text: "Tìm trong cả dự án", icon: "search" as const, act: () => setSearching(words) }] : []),
+      { text: t("Sao chép"), icon: "copy", act: () => void copy(text) },
+      ...(some ? [{ text: t("Tìm trong cả dự án"), icon: "search" as const, act: () => setSearching(words) }] : []),
     ];
   });
 
@@ -371,7 +379,7 @@ export function App() {
 
   const choose = () =>
     attempt(async () => {
-      const next = await open({ directory: true, title: "Chọn thư mục dự án" });
+      const next = await open({ directory: true, title: t("Chọn thư mục dự án") });
       if (next) await enter(next);
     });
   const changeProfessional = (on: boolean) => {
@@ -452,7 +460,7 @@ export function App() {
   };
   /** Offers to take back something that was done with documents. */
   const replaced = (count: number, changed: [string, number][]) => {
-    offerUndo(`Đã thay ${count} chỗ trong ${changed.length} tài liệu`, async () => {
+    offerUndo(t("Đã thay {0} chỗ trong {1} tài liệu", count, changed.length), async () => {
       for (const [name, version] of changed) await api.restoreDocument(folder!, name, version);
     });
     void reload();
@@ -467,10 +475,10 @@ export function App() {
     setTab(tab);
     setPage("settings");
   };
-  const named = (ids: string[]) => (ids.length > 1 ? `${ids.length} cuộc trò chuyện` : `“${overview.conversations.find((one) => one.id === ids[0])?.title ?? ""}”`);
+  const named = (ids: string[]) => (ids.length > 1 ? t("{0} cuộc trò chuyện", ids.length) : `“${overview.conversations.find((one) => one.id === ids[0])?.title ?? ""}”`);
   const archive = (ids: string[], archived: boolean) =>
     attempt(async () => {
-      const text = `${archived ? "Đã lưu trữ" : "Đã đưa trở lại"} ${named(ids)}`;
+      const text = `${archived ? t("Đã lưu trữ") : t("Đã đưa trở lại")} ${named(ids)}`;
       const change = async (archived: boolean) => {
         for (const id of ids) await api.archiveConversation(folder!, id, archived);
         await refresh();
@@ -481,7 +489,7 @@ export function App() {
     });
   const remove = (ids: string[]) =>
     attempt(async () => {
-      const text = `Đã xóa ${named(ids)}`;
+      const text = t("Đã xóa {0}", named(ids));
       const gone: string[] = [];
       try {
         for (const id of ids) gone.push(await api.deleteConversation(folder!, id));
@@ -506,7 +514,7 @@ export function App() {
     if (page !== "chat" || !chat || overview.answering !== chat) return;
     if (Date.now() - escaped.current < MOMENT) return void api.cancel();
     escaped.current = Date.now();
-    setBrief("Bấm Esc lần nữa để dừng AI");
+    setBrief(t("Bấm Esc lần nữa để dừng AI"));
   };
   const goTo = (next: Page) => {
     if (next === "settings") return openSettings();
@@ -665,7 +673,7 @@ export function App() {
                 {(wide || page === "chat") && (
                   <div className="bar">
                     {wide && (
-                      <button className="icon" aria-label="Hiện thanh bên" title="Hiện thanh bên (Ctrl + B)" onClick={() => setWide(false)}>
+                      <button className="icon" aria-label={t("Hiện thanh bên")} title={t("Hiện thanh bên (Ctrl + B)")} onClick={() => setWide(false)}>
                         <Icon name="panel" />
                       </button>
                     )}
@@ -673,14 +681,19 @@ export function App() {
                     {page === "chat" && chat && (
                       <>
                         <Asks folder={folder!} id={chat} />
-                        <button className="icon" aria-label="Tìm trong cuộc trò chuyện" title="Tìm trong cuộc trò chuyện (Ctrl + F)" onClick={() => find("", "chat")}>
+                        <button
+                          className="icon"
+                          aria-label={t("Tìm trong cuộc trò chuyện")}
+                          title={t("Tìm trong cuộc trò chuyện (Ctrl + F)")}
+                          onClick={() => find("", "chat")}
+                        >
                           <Icon name="search" />
                         </button>
                       </>
                     )}
                     {page === "chat" && !preview && latest && (
                       <button className="quiet" onClick={() => setShown(latest)}>
-                        <Icon name="preview" /> Xem tài liệu
+                        <Icon name="preview" /> {t("Xem tài liệu")}
                       </button>
                     )}
                   </div>
@@ -744,7 +757,7 @@ export function App() {
                     onChange={reload}
                     onDelete={async (name) => {
                       const id = await api.deleteDocument(folder, name);
-                      setUndo({ text: `Đã xóa “${name}”`, act: () => bringBack([id]) });
+                      setUndo({ text: t("Đã xóa “{0}”", name), act: () => bringBack([id]) });
                     }}
                     onForget={() => setUndo(null)}
                     onCreate={setCreating}
@@ -908,9 +921,9 @@ export function App() {
                   void attempt(undo.act);
                 }}
               >
-                {undo.label ?? "Hoàn tác"}
+                {undo.label ?? t("Hoàn tác")}
               </button>
-              <button className="icon" aria-label="Đóng thông báo" onClick={() => setUndo(null)}>
+              <button className="icon" aria-label={t("Đóng thông báo")} onClick={() => setUndo(null)}>
                 <Icon name="close" />
               </button>
             </div>
@@ -928,9 +941,9 @@ function Divider({ width, onMove }: { width: number; onMove: (width: number) => 
       className="divider"
       role="separator"
       aria-orientation="vertical"
-      aria-label="Chiều rộng khung xem tài liệu"
+      aria-label={t("Chiều rộng khung xem tài liệu")}
       aria-valuenow={Math.round(width)}
-      title="Kéo để đổi chiều rộng, bấm đúp để chia đôi"
+      title={t("Kéo để đổi chiều rộng, bấm đúp để chia đôi")}
       tabIndex={0}
       onDoubleClick={() => onMove(HALF)}
       onKeyDown={(event) => {

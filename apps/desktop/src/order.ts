@@ -1,4 +1,5 @@
 // A document that the user orders with a few clicks, as a message for the AI.
+import { t } from "./i18n";
 import type { Skill } from "./api";
 import { kindOf, oneLine, splitName } from "./logic";
 
@@ -8,9 +9,9 @@ export const FORMATS: Record<string, string> = { ".docx": "Word", ".pdf": "PDF",
 export type Detail = "short" | "usual" | "long";
 /** What the user chooses, what that means, and what the AI is told. */
 export const DETAILS: Record<Detail, [name: string, about: string, told: string]> = {
-  short: ["Gọn", "Chỉ các mục cần nhất, mỗi ý một câu", "Viết gọn: chỉ các mục cần nhất, mỗi ý một câu"],
-  usual: ["Vừa", "Theo hướng dẫn của skill", ""],
-  long: ["Chi tiết", "Đủ mọi mục, có ngoại lệ và ví dụ", "Viết chi tiết: đủ mọi mục của skill, nêu cả ngoại lệ và ví dụ"],
+  short: [t("Gọn"), t("Chỉ các mục cần nhất, mỗi ý một câu"), t("Viết gọn: chỉ các mục cần nhất, mỗi ý một câu")],
+  usual: [t("Vừa"), t("Theo hướng dẫn của skill"), ""],
+  long: [t("Chi tiết"), t("Đủ mọi mục, có ngoại lệ và ví dụ"), t("Viết chi tiết: đủ mọi mục của skill, nêu cả ngoại lệ và ví dụ")],
 };
 
 export type Order = {
@@ -31,15 +32,15 @@ export type Order = {
 };
 
 export function orderText({ skill, about, name, files, documents, only, detail, wishes, outline }: Order): string {
-  const sources = [...documents.map((one) => `"${one}"`), ...(files.length > 0 ? [files.length > 1 ? "các file đính kèm" : "file đính kèm"] : [])];
+  const sources = [...documents.map((one) => `"${one}"`), ...(files.length > 0 ? [files.length > 1 ? t("các file đính kèm") : t("file đính kèm")] : [])];
   const lines = [
-    `Tên tài liệu: ${name}`,
-    sources.length > 0 && `${only ? "Chỉ dựa trên" : "Dựa trên"} ${sources.join(", ")}`,
+    t("Tên tài liệu: {0}", name),
+    sources.length > 0 && `${only ? t("Chỉ dựa trên") : t("Dựa trên")} ${sources.join(", ")}`,
     DETAILS[detail][2],
-    wishes.trim() && `Yêu cầu thêm: ${oneLine(wishes)}`,
-    outline && "Đưa dàn ý cho tôi duyệt trước khi viết",
+    wishes.trim() && t("Yêu cầu thêm: {0}", oneLine(wishes)),
+    outline && t("Đưa dàn ý cho tôi duyệt trước khi viết"),
   ];
-  const what = about.trim() ? `${skill.title}: ${oneLine(about)}` : `${skill.title} cho dự án này`;
+  const what = about.trim() ? `${skill.title}: ${oneLine(about)}` : t("{0} cho dự án này", skill.title);
   return [what, ...lines.filter(Boolean).map((line) => `- ${line}`)].join("\n");
 }
 

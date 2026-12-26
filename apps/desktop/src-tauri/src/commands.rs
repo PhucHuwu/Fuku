@@ -1517,7 +1517,7 @@ pub fn about_app(app: AppHandle, desk: OnDesk) -> AboutApp {
     let system = System::long_os_version().unwrap_or_default();
     AboutApp {
         version: app.package_info().version.to_string(),
-        news: release::news(release::NEWS),
+        news: release::news(release::NEWS, Preferences::load(&desk.data).language),
         system: format!("{system} {}", System::cpu_arch()),
         web_view: tauri::webview_version().unwrap_or_default(),
         data: desk.data.clone(),
@@ -1526,8 +1526,9 @@ pub fn about_app(app: AppHandle, desk: OnDesk) -> AboutApp {
 
 /// Asks GitHub whether there is a newer version.
 #[tauri::command]
-pub async fn newer_version(app: AppHandle) -> Answer<Option<Release>> {
-    release::newer(&app.package_info().version).await
+pub async fn newer_version(app: AppHandle, desk: OnDesk<'_>) -> Answer<Option<Release>> {
+    let language = Preferences::load(&desk.data).language;
+    release::newer(&app.package_info().version, language).await
 }
 
 #[tauri::command]

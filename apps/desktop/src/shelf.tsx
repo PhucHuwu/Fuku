@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { pageNumbers } from "./logic";
 import { Icon } from "./ui";
@@ -57,13 +58,13 @@ export function Shelf<T>({ label, items, keyOf, children, width, height: usual, 
           <li key={keyOf(item)}>{children(item)}</li>
         ))}
       </ul>
-      <nav className="pages" aria-label="Trang">
+      <nav className="pages" aria-label={t("Trang")}>
         <span className="muted" role="status">
-          {count > 1 ? `${from + 1}–${Math.min(from + size, items.length)} trong ${items.length}` : `${items.length} mục`}
+          {count > 1 ? t("{0}–{1} trong {2}", from + 1, Math.min(from + size, items.length), items.length) : t("{0} mục", items.length)}
         </span>
         {count > 1 && (
           <>
-            <button className="icon" aria-label="Trang trước" title="Trang trước" disabled={page === 0} onClick={() => go(page - 1)}>
+            <button className="icon" aria-label={t("Trang trước")} title={t("Trang trước")} disabled={page === 0} onClick={() => go(page - 1)}>
               <Icon name="back" />
             </button>
             {pageNumbers(page, count).map((at, index) =>
@@ -72,12 +73,12 @@ export function Shelf<T>({ label, items, keyOf, children, width, height: usual, 
                   …
                 </span>
               ) : (
-                <button key={at} className="quiet" aria-label={`Trang ${at + 1}`} aria-current={at === page ? "page" : undefined} onClick={() => go(at)}>
+                <button key={at} className="quiet" aria-label={t("Trang {0}", at + 1)} aria-current={at === page ? "page" : undefined} onClick={() => go(at)}>
                   {at + 1}
                 </button>
               ),
             )}
-            <button className="icon" aria-label="Trang sau" title="Trang sau" disabled={page === count - 1} onClick={() => go(page + 1)}>
+            <button className="icon" aria-label={t("Trang sau")} title={t("Trang sau")} disabled={page === count - 1} onClick={() => go(page + 1)}>
               <Icon name="forward" />
             </button>
           </>

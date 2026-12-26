@@ -1,5 +1,6 @@
 ## Có gì mới
 
+- **Giao diện tiếng Anh.** Đổi trong Cài đặt, mục Chung. AI cũng trả lời bằng tiếng Anh, còn tài liệu vẫn viết bằng tiếng Việt, trừ khi bạn yêu cầu khác.
 - **Tạo tài liệu bằng vài cú bấm.** Chọn loại tài liệu, tên, độ chi tiết và file để dựa vào, Fuku soạn sẵn tin nhắn cho AI. Mở bằng nút "Tạo tài liệu" ở trang Tài liệu hoặc `Ctrl+Shift+N`.
 - **Duyệt dàn ý trước khi viết.** AI đưa danh sách mục trước. Bạn kéo để xếp lại, sửa tên, thêm, bỏ mục, rồi AI viết đúng theo đó.
 - **Word theo mẫu của công ty.** Thêm một tài liệu cũ hoặc biểu mẫu của công ty, Fuku giữ bìa, header, kiểu chữ, kiểu bảng rồi điền tài liệu của bạn vào. Chưa có mẫu thì chọn một trong ba bìa có sẵn, kèm logo, bảng lịch sử thay đổi và watermark. Mở ở mũi tên cạnh nút Xuất.
@@ -30,3 +31,33 @@
 - **File xuất ra không kèm nguồn.** Muốn có thì bật "Xuất kèm nguồn" trong Cài đặt, mục Tài liệu.
 - **Lịch sử phiên bản.** Trong menu "…" của tài liệu: mỗi bản do bạn hay AI viết, ở tin nhắn nào, xem lại, so sánh và dùng lại.
 - **Quay lại đúng phần bạn cần.** Khi quay lại trước một tin nhắn, chọn được chỉ tin nhắn, chỉ tài liệu, hoặc từng tài liệu một.
+
+## What's new
+
+- **English user interface.** Switch in Settings, General. The AI then answers in English, too. Documents stay in Vietnamese unless you ask for another language.
+- **Documents in a few clicks.** Choose the kind of document, its name, how detailed it is and the files to build on, and Fuku writes the message to the AI. Click "Create document" on the Documents page or press `Ctrl+Shift+N`.
+- **Approve the outline first.** The AI shows the list of sections before it writes. Reorder, rename, add or remove them, and it follows your outline.
+- **Word files in your company's template.** Add an old document or a form, and Fuku keeps its cover, headers, fonts and tables and fills in your document. Without one, choose from three covers with your logo, a table of changes and a watermark. Open it with the arrow next to Export.
+- **Test scripts in your company's Excel template.** Fuku keeps the cover, summary sheet, formulas and colours, removes the old tests and gives each screen its own sheet.
+- **Skill "Write a solution design".** Business flow, database changes, and each API with input, output, processing steps and error codes.
+- **Test cases for every field and button.** The AI says what is on a screen, and Fuku lists the usual tests for each element, in groups that also fold in Excel.
+- **Better reading of Word and Excel.** The AI sees the right columns next to empty cells, automatic numbers, merged cells, groups of rows and hidden sheets.
+- **Quick edits of a selection.** Shorter, more detailed, spelling, testable, as a table, with a diagram… in one click.
+- **See what the AI has just changed.** New parts are green. Take back single ones and keep the rest.
+- **Reviews through the eyes of the readers.** Customer, developer, tester, security… The AI leaves comments in the document, and you choose which ones to act on.
+- **Traceability page.** See which requirements have no tests, and which places follow a requirement that has changed since.
+- **Q&A page.** All open questions and assumptions of the project in one place. Export them to Excel for your customer, and Fuku matches the answers in the file that comes back.
+- **Feedback from files.** Your customer comments on or changes the Word, Excel or PDF file that you sent, and Fuku shows each place for you to accept or drop.
+- **Hand over to other tools.** Test cases for Azure DevOps, TestRail, Xray and Zephyr; user stories and requirements for Jira and Azure Boards; Gherkin scenarios; whole documents as a web page or Markdown.
+- **PowerPoint slides.** The AI makes slides from the project's documents, with cards, tables, diagrams and speaker notes. Present them in Fuku or export a .pptx file.
+- **Charts, Gantt charts, mind maps and matrices.** In Word, Excel, PDF and slides. You can also draw a chart from any table in a document yourself.
+- **Single files for reference.** The Reference tab takes files as well as folders, also by drag and drop.
+- **Baselines.** Freeze all documents at one moment, see later what has changed, and export the changes or the frozen documents.
+- **Project terms.** Say which words to use and which not. The AI follows them, and Fuku shows and replaces the others.
+- **Replace text in all documents.** See every place first, and undo it if needed.
+- **Unclear requirements.** Traceability shows vague, unmeasurable, combined or repeated requirements, by the rules of INCOSE and EARS.
+- **Skill "Respond to feedback".** The AI lists the feedback, says what is accepted or why not, and changes the document.
+- **Your own look.** 12 light and dark colour schemes, 9 accent colours and your own, high contrast, 8 fonts, spacing, corners, layout and sidebar.
+- **Documents on a dark background.** Exported files stay white.
+- **Louder sounds.** Set the volume and choose one of four sounds for when the AI is done.
+- **Exports without sources.** Turn on "Export with sources" in Settings, Documents, if you want them.

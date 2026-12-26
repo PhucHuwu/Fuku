@@ -1,21 +1,22 @@
 // Asks the AI to read a document like the people who will get it. It leaves comments and changes nothing.
+import { t } from "../i18n";
 import { useState } from "react";
 import { reviewText, splitName } from "../logic";
 import { Dialog, Icon } from "../ui";
 
 /** Who reads the document, and what they look for. The skill tells the AI the same at length. */
 const READERS: [string, string][] = [
-  ["Khách hàng", "Đúng nhu cầu chưa, có cam kết nào khó giữ"],
-  ["Developer", "Làm được luôn hay còn phải hỏi lại"],
-  ["Tester", "Yêu cầu nào chưa test được, thiếu luồng lỗi nào"],
-  ["Bảo mật", "Phân quyền, dữ liệu cá nhân, ghi log"],
-  ["Người dùng cuối", "Làm theo được không, chỗ nào khó hiểu"],
-  ["PM", "Phạm vi, ưu tiên, việc phải chờ nhau, rủi ro"],
-  ["Câu chữ", "Chính tả, câu lủng củng, một thứ gọi nhiều tên"],
+  [t("Khách hàng"), t("Đúng nhu cầu chưa, có cam kết nào khó giữ")],
+  ["Developer", t("Làm được luôn hay còn phải hỏi lại")],
+  ["Tester", t("Yêu cầu nào chưa test được, thiếu luồng lỗi nào")],
+  [t("Bảo mật"), t("Phân quyền, dữ liệu cá nhân, ghi log")],
+  [t("Người dùng cuối"), t("Làm theo được không, chỗ nào khó hiểu")],
+  ["PM", t("Phạm vi, ưu tiên, việc phải chờ nhau, rủi ro")],
+  [t("Câu chữ"), t("Chính tả, câu lủng củng, một thứ gọi nhiều tên")],
 ];
 
 /** Who usually gets what is no text document. */
-const USUAL: Record<string, string[]> = { ".xlsx": ["Tester"], ".pptx": ["Khách hàng"] };
+const USUAL: Record<string, string[]> = { ".xlsx": ["Tester"], ".pptx": [t("Khách hàng")] };
 
 export const REVIEW = "review-document";
 
@@ -29,8 +30,8 @@ export function AskReview({ name, onSend, onClose }: Props) {
   const [more, setMore] = useState("");
   const turn = (reader: string, on: boolean) => setReaders(READERS.map(([one]) => one).filter((one) => (one === reader ? on : readers.includes(one))));
   return (
-    <Dialog title={`Nhờ AI review ${name}`} steady={Boolean(more.trim())} onClose={onClose}>
-      <p>AI đọc tài liệu như người sẽ nhận nó và ghi nhận xét ngay trong tài liệu. Bạn chọn nhận xét nào được sửa.</p>
+    <Dialog title={t("Nhờ AI review {0}", name)} steady={Boolean(more.trim())} onClose={onClose}>
+      <p>{t("AI đọc tài liệu như người sẽ nhận nó và ghi nhận xét ngay trong tài liệu. Bạn chọn nhận xét nào được sửa.")}</p>
       <ul className="readers">
         {READERS.map(([reader, looks]) => (
           <li key={reader}>
@@ -45,9 +46,9 @@ export function AskReview({ name, onSend, onClose }: Props) {
         ))}
       </ul>
       <textarea
-        aria-label="Cần soi kỹ gì thêm"
+        aria-label={t("Cần soi kỹ gì thêm")}
         rows={2}
-        placeholder="Cần soi kỹ gì thêm? Ví dụ: theo checklist trong Checklist review.xlsx"
+        placeholder={t("Cần soi kỹ gì thêm? Ví dụ: theo checklist trong Checklist review.xlsx")}
         value={more}
         onChange={(event) => setMore(event.target.value)}
       />
@@ -60,10 +61,10 @@ export function AskReview({ name, onSend, onClose }: Props) {
             onSend(reviewText(name, readers, more));
           }}
         >
-          <Icon name="skill" /> Bắt đầu review
+          <Icon name="skill" /> {t("Bắt đầu review")}
         </button>
         <button className="quiet" onClick={onClose}>
-          Hủy
+          {t("Hủy")}
         </button>
       </div>
     </Dialog>

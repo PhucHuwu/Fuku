@@ -49,7 +49,10 @@ const rightClick = async (xpath) => {
 /** Waits until a script returns something. */
 const until = async (script) => {
   for (let tries = 0; tries < 100; tries++) {
-    const value = await page.script(script);
+    // A page that is just being left cannot answer.
+    const value = await page.script(script).catch((error) => {
+      if (!error.message.includes("no such frame")) throw error;
+    });
     if (value) return value;
     await new Promise((done) => setTimeout(done, 100));
   }
@@ -1969,6 +1972,83 @@ try {
   await page.command("export_skill", { id: own.id, file: skill });
   for (const file of [all, talkFile, skill]) assert.equal(readFileSync(file).subarray(0, 2).toString(), "PK");
   assert.deepEqual((await page.command("add_files", { from: skill, folder: null })).titles, [own.title]);
+  step("show everything in English");
+  // Those are the keys of the translations.
+  const lines = readFileSync(new URL("../src/en.ts", import.meta.url), "utf8").matchAll(/^  ("(?:[^"\\]|\\.)*"):/gm);
+  const vietnamese = new Set([...lines].map(([, key]) => JSON.parse(key).split("§")[0].trim()));
+  /** Vietnamese words on the screen, but for what is in documents and conversations. */
+  const remaining = () =>
+    page.script(`
+      const vietnamese = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+      const found = new Set();
+      const add = (at, text) => vietnamese.test(text) && !at.closest(".rich, .changes, .bubble, textarea, svg, .paper, .sight, .page-sheet, .past > .link") && at.getClientRects().length > 0 && found.add(text.trim());
+      const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) add(texts.currentNode.parentElement, texts.currentNode.data);
+      for (const at of document.querySelectorAll("[title], [aria-label], [placeholder]"))
+        for (const name of ["title", "aria-label", "placeholder"]) add(at, at.getAttribute(name) ?? "");
+      return [...found];
+    `);
+  const missed = [];
+  const translated = async (name) => {
+    await picture(`en-${name.replace(/\W+/g, "-").toLowerCase()}`);
+    const shown = await remaining();
+    // All of them at the end, because it takes minutes to get here.
+    for (const text of shown) if (vietnamese.has(text)) missed.push(`${name}: ${text}`);
+    if (process.env.WORDS) console.log(name, JSON.stringify(shown));
+  };
+  const reload = async () => {
+    await page.script("window.old = true; location.reload()");
+    await until('return !window.old && document.querySelector("nav button")');
+  };
+  const pause = () => new Promise((done) => setTimeout(done, 500));
+  await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
+  await tab("Chung");
+  await page.clickOn('//*[@role="radio"][text()="English"]');
+  await until('return document.documentElement.lang === "en" && document.querySelector("nav button")');
+  await translated("start");
+  assert.equal((await page.command("preferences", {})).language, "en", "the AI knows the language");
+  await page.clickOn('//nav//button[@aria-label="Settings"]');
+  for (const name of await page.script('return [...document.querySelectorAll("[role=tab]")].map((one) => one.innerText.trim())')) {
+    await tab(name);
+    await translated(`settings ${name}`);
+  }
+  await page.click("Back");
+  for (const name of ["Documents", "Skills", "Marketplace", "Q&A", "Traceability", "Project conventions"]) {
+    await page.clickOn(`//nav//button[contains(., "${name}")]`);
+    await pause();
+    await translated(name);
+    for (let at = 0; at < 12; at++) {
+      const part = await page.script(`const one = document.querySelectorAll('main > .page [role="radio"]')[${at}]; one?.click(); return one?.innerText;`);
+      if (!part) break;
+      await pause();
+      await translated(`${name} ${part}`);
+    }
+  }
+  /** What the menus of a document lead to. */
+  for (const menu of ["More actions for the document", "Other ways to export"]) {
+    for (let at = 0; ; at++) {
+      await reload();
+      // The menu closes when the document comes in.
+      await page.find('//button[@aria-label="More actions for the document"]');
+      await pause();
+      await page.clickOn(`//button[@aria-label="${menu}"]`);
+      await page.find('//*[@role="menuitem"]');
+      if (at === 0) await translated(menu);
+      const item = await page.script(`return document.querySelectorAll('[role="menuitem"]')[${at}]?.innerText;`);
+      if (!item) break;
+      // These need the dialogs of the system, or change something.
+      if (/^(Delete|Rename|Duplicate|Copy|Export|Find|Import|Word|Professional|Get feedback)/.test(item)) continue;
+      await page.script(`document.querySelectorAll('[role="menuitem"]')[${at}].click();`);
+      await pause();
+      await translated(`${menu} ${item}`);
+    }
+  }
+  await reload();
+  await page.clickOn('//nav//button[@aria-label="Project"]');
+  await translated("projects");
+  assert.deepEqual(missed, [], "everything is in English");
+  await page.clickOn('//main//button[text()="Tiếng Việt"]');
+  await until('return document.documentElement.lang === "vi" && document.querySelector("nav button")');
   console.log("Documents were written in a conversation.");
 } catch (error) {
   await page.screenshot(join(pictures ?? ".", "failure.png")).catch(() => undefined);

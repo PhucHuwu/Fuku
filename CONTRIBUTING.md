@@ -35,7 +35,8 @@ A pull request should do one thing. If you find something else on the way, send 
 | Text | Language |
 |---|---|
 | Code, comments, tests, commit messages, documentation | English |
-| What users see: interface, messages, prompts for the AI, skills, release notes in the app | Vietnamese |
+| What users see: interface, messages, release notes in the app | Vietnamese, with an English translation, see [Two languages](docs/development.md#two-languages) |
+| Prompts for the AI, skills | Vietnamese, with an English title, description and example in `core.en.ts` for skills |
 
 Technical terms stay in English inside Vietnamese text: skill, model, provider, prompt, token, actor, acceptance criteria, boundary value, test plan. Use Vietnamese where people really say it: *yêu cầu*, *quy trình*, *tài liệu*. If you do not speak Vietnamese, write the text in English and say so in the pull request. Somebody will translate it.
 

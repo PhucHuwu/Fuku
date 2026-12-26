@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, sourceFiles, type Found, type Hit, type Mention, type Overview, type Skill } from "../api";
 import { fold } from "../logic";
@@ -35,15 +36,15 @@ type Row = {
 };
 
 const PAGES: [Page, IconName, string, boolean][] = [
-  ["library", "document", "Tài liệu", true],
+  ["library", "document", t("Tài liệu"), true],
   ["questions", "question", "Q&A", true],
   ["trace", "trace", "Traceability", true],
-  ["instructions", "notes", "Quy ước dự án", true],
-  ["skills", "skill", "Skill", false],
+  ["instructions", "notes", t("Quy ước dự án"), true],
+  ["skills", "skill", t("Skill"), false],
   ["market", "market", "Marketplace", false],
-  ["projects", "folder", "Đổi dự án", false],
-  ["connection", "settings", "Kết nối AI", false],
-  ["settings", "settings", "Cài đặt", false],
+  ["projects", "folder", t("Đổi dự án"), false],
+  ["connection", "settings", t("Kết nối AI"), false],
+  ["settings", "settings", t("Cài đặt"), false],
 ];
 /** Rows of each group. */
 const MOST = 6;
@@ -98,10 +99,10 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
   const fits = (name: string) => fold(name).includes(wanted);
   const chats: Hit[] = wanted ? hits : overview.conversations.filter((one) => !one.archived).map(({ id, title }) => ({ id, title, excerpt: null }));
   const groups: Row[][] = [
-    folder && fits("Cuộc trò chuyện mới") ? [{ group: "Đi tới", key: "new", icon: <Icon name="chat" />, text: "Cuộc trò chuyện mới", act: onNew }] : [],
-    folder && fits("Tạo tài liệu") ? [{ group: "Đi tới", key: "create", icon: <Icon name="keep" />, text: "Tạo tài liệu", act: onCreate }] : [],
+    folder && fits(t("Cuộc trò chuyện mới")) ? [{ group: t("Đi tới"), key: "new", icon: <Icon name="chat" />, text: t("Cuộc trò chuyện mới"), act: onNew }] : [],
+    folder && fits(t("Tạo tài liệu")) ? [{ group: t("Đi tới"), key: "create", icon: <Icon name="keep" />, text: t("Tạo tài liệu"), act: onCreate }] : [],
     chats.map(({ id, title, excerpt }) => ({
-      group: "Cuộc trò chuyện",
+      group: t("Cuộc trò chuyện"),
       key: id,
       icon: <Icon name="talk" />,
       text: title,
@@ -111,7 +112,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
     [...new Set([...overview.documents.filter(fits), ...documents.map(({ name }) => name)])].map((name) => {
       const mention = documents.find((one) => one.name === name);
       return {
-        group: "Tài liệu",
+        group: t("Tài liệu"),
         key: name,
         icon: <FileIcon path={name} />,
         text: name,
@@ -124,7 +125,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
       (wanted ? files : [])
         .filter(({ path }) => path.startsWith("@") === outside && fits(path))
         .map(({ path }) => ({
-          group: outside ? "File tham khảo" : "File của dự án",
+          group: outside ? t("File tham khảo") : t("File của dự án"),
           key: path,
           icon: <FileIcon path={path} />,
           text: path,
@@ -132,7 +133,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
         })),
     ),
     inside.map(({ name, first, count, excerpt }) => ({
-      group: "Trong nội dung file",
+      group: t("Trong nội dung file"),
       key: name,
       icon: <FileIcon path={name} />,
       text: name,
@@ -144,7 +145,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
       ? skills
           .filter((skill) => fits(`${skill.title} ${skill.id}`))
           .map((skill) => ({
-            group: "Skill",
+            group: t("Skill"),
             key: skill.id,
             icon: <SkillIcon id={skill.id} title={skill.title} />,
             text: skill.title,
@@ -156,7 +157,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
       ? [...loadPrompts(), ...readyPrompts()]
           .filter(({ title }) => fits(title))
           .map((prompt) => ({
-            group: "Prompt",
+            group: t("Prompt"),
             key: prompt.text,
             icon: <Icon name="remember" />,
             text: prompt.title,
@@ -165,7 +166,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
           }))
       : [],
     PAGES.filter(([, , name, inside]) => (folder || !inside) && fits(name)).map(([page, icon, text]) => ({
-      group: "Trang",
+      group: t("Trang"),
       key: page,
       icon: <Icon name={icon} />,
       text,
@@ -180,14 +181,14 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
   };
 
   return (
-    <dialog ref={dialog} className="palette" aria-label="Tìm kiếm" onClose={onClose} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <dialog ref={dialog} className="palette" aria-label={t("Tìm kiếm")} onClose={onClose} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div>
         <label>
           <Icon name="search" />
           <input
-            aria-label="Tìm mọi thứ"
+            aria-label={t("Tìm mọi thứ")}
             ref={input}
-            placeholder="Tìm trong cuộc trò chuyện, tài liệu, file, skill, prompt"
+            placeholder={t("Tìm trong cuộc trò chuyện, tài liệu, file, skill, prompt")}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
@@ -203,7 +204,7 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
             }}
           />
         </label>
-        <ul role="listbox" aria-label="Kết quả">
+        <ul role="listbox" aria-label={t("Kết quả")}>
           {rows.map((row, index) => (
             <li key={row.group + row.key} role="presentation">
               {row.group !== rows[index - 1]?.group && <h2>{row.group}</h2>}
@@ -219,11 +220,11 @@ export function Palette({ folder, overview, skills, words: first, onClose, onNew
                   <strong>{row.text}</strong>
                   {row.note && <span className="muted">{row.note}</span>}
                 </span>
-                {row.count !== undefined && <small>{row.count} chỗ</small>}
+                {row.count !== undefined && <small>{t("{0} chỗ", row.count)}</small>}
               </div>
             </li>
           ))}
-          {rows.length === 0 && <li className="muted">Không tìm thấy.</li>}
+          {rows.length === 0 && <li className="muted">{t("Không tìm thấy.")}</li>}
         </ul>
       </div>
     </dialog>

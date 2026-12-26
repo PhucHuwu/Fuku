@@ -1,4 +1,5 @@
 // A document in LaTeX as the reader sees it, page by page.
+import { t } from "../i18n";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import worker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { memo, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -131,35 +132,33 @@ export function Pdf({ folder, name, version, change, onCite, onHeadings, onRepai
         <div className="notice problem" role="alert">
           <Icon name="warning" />
           <div>
-            {loaded ? "Bản mới còn lỗi nên bên dưới vẫn là bản dựng được trước đó." : "Tài liệu còn lỗi nên chưa dựng được PDF."}
+            {loaded ? t("Bản mới còn lỗi nên bên dưới vẫn là bản dựng được trước đó.") : t("Tài liệu còn lỗi nên chưa dựng được PDF.")}
             <ul>
               {problems.slice(0, 5).map((problem) => (
                 <li key={problem}>{problem}</li>
               ))}
             </ul>
           </div>
-          {onRepair && <button onClick={() => onRepair(problems)}>Nhờ AI sửa</button>}
+          {onRepair && <button onClick={() => onRepair(problems)}>{t("Nhờ AI sửa")}</button>}
         </div>
       )}
       {!loaded && busy && (
         <p className="muted making" role="status">
-          <Spinner /> Đang dựng PDF…
+          <Spinner /> {t("Đang dựng PDF…")}
         </p>
       )}
       {loaded && room > 0 && loaded.sizes.map((size, index) => <Page key={index} pdf={loaded.pdf} number={index + 1} size={size} width={width} onFollow={follow} />)}
       {loaded && (
         <div className="pager">
           {busy && <Spinner />}
-          <span>
-            Trang {Math.min(current, loaded.sizes.length)}/{loaded.sizes.length}
-          </span>
-          <button className="icon" aria-label="Thu nhỏ" title="Thu nhỏ" disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}>
+          <span>{t("Trang {0}/{1}", Math.min(current, loaded.sizes.length), loaded.sizes.length)}</span>
+          <button className="icon" aria-label={t("Thu nhỏ")} title={t("Thu nhỏ")} disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}>
             <Icon name="smaller" />
           </button>
-          <button className="quiet" title="Vừa khung" onClick={() => setZoom(1)}>
+          <button className="quiet" title={t("Vừa khung")} onClick={() => setZoom(1)}>
             {zoom * 100}%
           </button>
-          <button className="icon" aria-label="Phóng to" title="Phóng to" disabled={zoom === ZOOMS.at(-1)} onClick={() => step(1)}>
+          <button className="icon" aria-label={t("Phóng to")} title={t("Phóng to")} disabled={zoom === ZOOMS.at(-1)} onClick={() => step(1)}>
             <Icon name="attach" />
           </button>
         </div>
@@ -250,7 +249,7 @@ async function paint(
       // Links do not lead out of the app, as in the other documents.
       const link = document.createElement(dest ? "button" : "span");
       link.className = "link";
-      link.title = url ?? (typeof dest === "string" && dest.startsWith("cite-") ? "Xem nguồn" : "Tới mục này");
+      link.title = url ?? (typeof dest === "string" && dest.startsWith("cite-") ? t("Xem nguồn") : t("Tới mục này"));
       Object.assign(link.style, {
         left: `${(Math.min(x1, x2) / plain.width) * 100}%`,
         top: `${(Math.min(y1, y2) / plain.height) * 100}%`,

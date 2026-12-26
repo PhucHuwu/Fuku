@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -290,11 +291,11 @@ export function Chat(props: Props) {
               />
             )
           ) : (
-            <h1>Bạn cần tài liệu gì cho {fileName(folder)}?</h1>
+            <h1>{t("Bạn cần tài liệu gì cho {0}?", fileName(folder))}</h1>
           )}
           {next.length > 0 && (
-            <div className="next" role="group" aria-label="Bước tiếp theo">
-              <span className="muted">Tiếp theo</span>
+            <div className="next" role="group" aria-label={t("Bước tiếp theo")}>
+              <span className="muted">{t("Tiếp theo")}</span>
               {next.map((step) => (
                 <button key={step.title} title={step.text} onClick={() => props.onNext(step)}>
                   {step.title}
@@ -306,8 +307,8 @@ export function Chat(props: Props) {
       </div>
       {below && (
         <div className="below">
-          <button aria-label="Xuống cuối" title="Xuống cuối" onClick={goToEnd}>
-            {below === "new" && "Có phần mới"}
+          <button aria-label={t("Xuống cuối")} title={t("Xuống cuối")} onClick={goToEnd}>
+            {below === "new" && t("Có phần mới")}
             <Icon name="down" />
           </button>
         </div>
@@ -326,26 +327,30 @@ export function Chat(props: Props) {
           <Icon name="undo" />
           <div>
             {reverted.entries.length > 0
-              ? `Đã quay lại, bỏ ${reverted.entries.filter((entry) => entry.kind === "user").length} tin nhắn${reverted.documents.length > 0 ? ` và đổi ${reverted.documents.length} tài liệu` : ""}. Phần đã bỏ sẽ vào thùng rác khi bạn gửi tin nhắn mới.`
-              : `Đã đưa ${reverted.documents.length} tài liệu trở lại, tin nhắn giữ nguyên.`}
+              ? t(
+                  "Đã quay lại, bỏ {0} tin nhắn{1}. Phần đã bỏ sẽ vào thùng rác khi bạn gửi tin nhắn mới.",
+                  reverted.entries.filter((entry) => entry.kind === "user").length,
+                  reverted.documents.length > 0 ? t(" và đổi {0} tài liệu", reverted.documents.length) : "",
+                )
+              : t("Đã đưa {0} tài liệu trở lại, tin nhắn giữ nguyên.", reverted.documents.length)}
           </div>
-          <button onClick={() => void restore()}>Hoàn tác</button>
+          <button onClick={() => void restore()}>{t("Hoàn tác")}</button>
         </div>
       )}
       {waiting.length > 0 && (
-        <ul className="waiting" aria-label="Tin nhắn đang chờ">
+        <ul className="waiting" aria-label={t("Tin nhắn đang chờ")}>
           {waiting.map((one, index) => (
             <li key={index}>
               <span title={one.message.text}>{one.message.text}</span>
               {!answering && (
                 <button className="quiet" onClick={() => onWaiting(one, "send")}>
-                  Gửi ngay
+                  {t("Gửi ngay")}
                 </button>
               )}
-              <button className="icon" aria-label="Sửa tin nhắn đang chờ" title="Sửa" onClick={() => onWaiting(one, "edit")}>
+              <button className="icon" aria-label={t("Sửa tin nhắn đang chờ")} title={t("Sửa")} onClick={() => onWaiting(one, "edit")}>
                 <Icon name="edit" />
               </button>
-              <button className="icon" aria-label="Bỏ tin nhắn đang chờ" title="Bỏ" onClick={() => onWaiting(one, "drop")}>
+              <button className="icon" aria-label={t("Bỏ tin nhắn đang chờ")} title={t("Bỏ")} onClick={() => onWaiting(one, "drop")}>
                 <Icon name="close" />
               </button>
             </li>
@@ -365,12 +370,12 @@ export function Chat(props: Props) {
       />
       <p className={near ? "hint near" : "hint"}>
         {elsewhere
-          ? `AI đang trả lời ở cuộc trò chuyện khác.${id ? " Tin nhắn gửi bây giờ sẽ chờ tới lượt." : ""}`
+          ? t("AI đang trả lời ở cuộc trò chuyện khác.{0}", id ? t(" Tin nhắn gửi bây giờ sẽ chờ tới lượt.") : "")
           : near
             ? near
             : id
-              ? "AI có thể sai. Hãy đọc lại tài liệu trước khi dùng."
-              : "Gõ / để chọn skill, @ để nhắc tới một file"}
+              ? t("AI có thể sai. Hãy đọc lại tài liệu trước khi dùng.")
+              : t("Gõ / để chọn skill, @ để nhắc tới một file")}
       </p>
       {!id && loadSettings().starts && <Starts skills={skills} onPick={pick} onCreate={props.onCreate} onPrompt={props.onPrompt} onPrompts={props.onPrompts} />}
     </div>
@@ -389,7 +394,7 @@ export function Asks({ folder, id }: { folder: string; id: string }) {
     return conversation.entries.flatMap((entry, at) => (entry.kind === "user" ? [{ text: entry.text.trim().split("\n")[0]!, act: () => goTo(at) }] : []));
   };
   return (
-    <Menu label="Tới một tin nhắn của bạn" items={items}>
+    <Menu label={t("Tới một tin nhắn của bạn")} items={items}>
       <Icon name="asked" />
     </Menu>
   );
@@ -399,7 +404,7 @@ export function Asks({ folder, id }: { folder: string; id: string }) {
 function overBudget({ answers }: Usage): string | null {
   const { budget } = loadSettings();
   const { input, output } = total(recent(answers, 1));
-  return budget > 0 && input + output >= budget ? `Hôm nay đã dùng ${tokens(input + output)} token, quá mức ${tokens(budget)} bạn đặt.` : null;
+  return budget > 0 && input + output >= budget ? t("Hôm nay đã dùng {0} token, quá mức {1} bạn đặt.", tokens(input + output), tokens(budget)) : null;
 }
 
 /** As many fit without scrolling. */
@@ -420,11 +425,11 @@ function Starts({ skills, onPick, onCreate, onPrompt, onPrompts }: StartsProps) 
             </button>
           ))}
           <button role="tab" aria-selected={role === "prompt"} onClick={() => setRole("prompt")}>
-            Prompt
+            {t("Prompt")}
           </button>
         </div>
-        <button title="Chọn loại, nguồn và độ chi tiết, AI viết giúp" onClick={onCreate}>
-          <Icon name="keep" /> Tạo tài liệu
+        <button title={t("Chọn loại, nguồn và độ chi tiết, AI viết giúp")} onClick={onCreate}>
+          <Icon name="keep" /> {t("Tạo tài liệu")}
         </button>
       </div>
       {role === "prompt" && (
@@ -435,7 +440,7 @@ function Starts({ skills, onPick, onCreate, onPrompt, onPrompts }: StartsProps) 
             </button>
           ))}
           <button className="quiet" onClick={onPrompts}>
-            Xem và tạo prompt <Icon name="forward" />
+            {t("Xem và tạo prompt")} <Icon name="forward" />
           </button>
         </div>
       )}
@@ -534,12 +539,12 @@ function Messages({ view, onConnect, onShow, onAgain, onAnswer, onRevert, onFork
       })}
       {!view.running && (last?.kind === "error" || last?.kind === "stopped") && asked.length > 0 && (
         <button className="again" onClick={() => onAgain(asked.at(-1)!.entry, lastAsked)}>
-          <Icon name="retry" /> Thử lại
+          <Icon name="retry" /> {t("Thử lại")}
         </button>
       )}
       {view.running && (view.compacting || last?.kind !== "agent") && (
         <div className="thinking" role="status">
-          {view.compacting ? "Đang thu gọn hội thoại…" : "Đang làm…"}
+          {view.compacting ? t("Đang thu gọn hội thoại…") : t("Đang làm…")}
         </div>
       )}
     </div>
@@ -561,9 +566,14 @@ type AskedProps = {
 const forMarked = (words: string, folder: string, onQuote: (text: string) => void): Item[] =>
   words
     ? [
-        { text: "Sao chép phần đã chọn", icon: "copy", act: () => void copy(words) },
-        { text: "Hỏi về phần đã chọn", icon: "quote", act: () => onQuote(words) },
-        { text: "Thêm vào quy ước dự án", note: "AI làm theo trong mọi cuộc trò chuyện", icon: "notes", act: () => void keepRules(folder, words).catch(console.warn) },
+        { text: t("Sao chép phần đã chọn"), icon: "copy", act: () => void copy(words) },
+        { text: t("Hỏi về phần đã chọn"), icon: "quote", act: () => onQuote(words) },
+        {
+          text: t("Thêm vào quy ước dự án"),
+          note: t("AI làm theo trong mọi cuộc trò chuyện"),
+          icon: "notes",
+          act: () => void keepRules(folder, words).catch(console.warn),
+        },
       ]
     : [];
 
@@ -584,18 +594,18 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
     box?.addEventListener(REVEAL, show);
     return () => box?.removeEventListener(REVEAL, show);
   }, [text]);
-  const [openMenu, menu] = useContextMenu("Việc với tin nhắn", (at) => [
+  const [openMenu, menu] = useContextMenu(t("Việc với tin nhắn"), (at) => [
     ...forMarked(selected(at), folder, onQuote),
-    { text: "Sao chép tin nhắn", icon: "copy", act: () => void copy(block.text) },
+    { text: t("Sao chép tin nhắn"), icon: "copy", act: () => void copy(block.text) },
     ...(onAgain
       ? [
-          { text: "Sửa và gửi lại", icon: "edit" as const, act: () => setText(block.text) },
-          { text: "Gửi lại", icon: "retry" as const, act: () => onAgain() },
-          { text: "Quay lại trước tin nhắn này", icon: "undo" as const, act: onRevert },
+          { text: t("Sửa và gửi lại"), icon: "edit" as const, act: () => setText(block.text) },
+          { text: t("Gửi lại"), icon: "retry" as const, act: () => onAgain() },
+          { text: t("Quay lại trước tin nhắn này"), icon: "undo" as const, act: onRevert },
         ]
       : []),
-    { text: "Rẽ nhánh từ đây", icon: "branch", act: onFork },
-    { text: "Lưu thành prompt", icon: "remember", act: () => keepPrompt({ title: "", text: block.text }) },
+    { text: t("Rẽ nhánh từ đây"), icon: "branch", act: onFork },
+    { text: t("Lưu thành prompt"), icon: "remember", act: () => keepPrompt({ title: "", text: block.text }) },
   ]);
   if (text !== null && onAgain) {
     const send = () => {
@@ -606,7 +616,7 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
     return (
       <div className="bubble editing" data-at={block.at}>
         <textarea
-          aria-label="Sửa tin nhắn"
+          aria-label={t("Sửa tin nhắn")}
           autoFocus
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -619,12 +629,15 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
           }}
         />
         <small className="muted">
-          {last ? "Câu trả lời cũ sẽ được thay." : "Cuộc trò chuyện cũ vẫn giữ nguyên, phần gửi lại nằm ở một cuộc trò chuyện mới."} Tài liệu đã viết không bị đổi lại.
+          {t(
+            "{0} Tài liệu đã viết không bị đổi lại.",
+            last ? t("Câu trả lời cũ sẽ được thay.") : t("Cuộc trò chuyện cũ vẫn giữ nguyên, phần gửi lại nằm ở một cuộc trò chuyện mới."),
+          )}
         </small>
         <div className="actions">
-          <button onClick={() => setText(null)}>Hủy</button>
+          <button onClick={() => setText(null)}>{t("Hủy")}</button>
           <button className="primary" disabled={!text.trim()} onClick={send}>
-            Gửi lại
+            {t("Gửi lại")}
           </button>
         </div>
       </div>
@@ -645,7 +658,7 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
         </div>
         {long && (
           <button className="quiet" aria-expanded={whole} onClick={() => setWhole(!whole)}>
-            {whole ? "Thu gọn" : "Xem hết"}
+            {whole ? t("Thu gọn") : t("Xem hết")}
           </button>
         )}
         {block.files.map((file) => (
@@ -669,16 +682,16 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
       <div className="tools-row">
         {onAgain && (
           <>
-            <button className="icon" aria-label="Quay lại trước tin nhắn này" title="Quay lại trước tin nhắn này" onClick={onRevert}>
+            <button className="icon" aria-label={t("Quay lại trước tin nhắn này")} title={t("Quay lại trước tin nhắn này")} onClick={onRevert}>
               <Icon name="undo" />
             </button>
-            <button className="icon" aria-label="Sửa và gửi lại" title="Sửa và gửi lại" onClick={() => setText(block.text)}>
+            <button className="icon" aria-label={t("Sửa và gửi lại")} title={t("Sửa và gửi lại")} onClick={() => setText(block.text)}>
               <Icon name="edit" />
             </button>
           </>
         )}
         <Keep text={block.text} />
-        <Copy label="Chép tin nhắn" onCopy={() => copy(block.text)} />
+        <Copy label={t("Chép tin nhắn")} onCopy={() => copy(block.text)} />
       </div>
     </div>
   );
@@ -687,7 +700,7 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
 /** Keeps a message to send it again later. */
 function Keep({ text }: { text: string }) {
   const [kept, setKept] = useState(() => loadPrompts().some((one) => one.text === text.trim()));
-  const label = kept ? "Đã lưu thành prompt, gõ / để dùng lại" : "Lưu thành prompt để dùng lại";
+  const label = kept ? t("Đã lưu thành prompt, gõ / để dùng lại") : t("Lưu thành prompt để dùng lại");
   return (
     <button
       className="icon"
@@ -709,9 +722,9 @@ function Took({ spent }: { spent: Spent }) {
   const { model, input, cached, output, calls, seconds } = spent;
   const more = [
     model && `Model: ${model}`,
-    `Input: ${tokens(input)} token${cached ? `, trong đó ${tokens(cached)} từ cache (rẻ hơn)` : ""}`,
-    `Output: ${tokens(output)} token, gồm cả thinking`,
-    calls > 0 && `Số lượt gọi model: ${calls}. Mỗi lượt AI đọc lại toàn bộ context.`,
+    `Input: ${tokens(input)} token${cached ? t(", trong đó {0} từ cache (rẻ hơn)", tokens(cached)) : ""}`,
+    t("Output: {0} token, gồm cả thinking", tokens(output)),
+    calls > 0 && t("Số lượt gọi model: {0}. Mỗi lượt AI đọc lại toàn bộ context.", calls),
   ];
   return (
     <small className="took" title={more.filter(Boolean).join("\n")}>
@@ -739,14 +752,14 @@ type AnswerProps = {
 function Answer({ text, spent, busy, onShow, onQuote, onKeep, onFork, onAgain, onRevert }: AnswerProps) {
   const folder = useContext(ProjectFolder);
   const rich = useRef<HTMLDivElement>(null);
-  const [openMenu, menu] = useContextMenu("Việc với câu trả lời", (at) => [
+  const [openMenu, menu] = useContextMenu(t("Việc với câu trả lời"), (at) => [
     ...forMarked(selected(at), folder, onQuote),
-    { text: "Sao chép câu trả lời", icon: "copy", act: () => void copyRich(rich.current!) },
-    { text: "Sao chép dạng Markdown", icon: "code", act: () => void copy(text) },
-    ...(busy ? [] : [{ text: "Lưu thành tài liệu Word", icon: "keep" as const, act: () => onKeep(text) }]),
-    ...(onAgain ? [{ text: "Trả lời lại", icon: "retry" as const, act: onAgain }] : []),
-    ...(onRevert ? [{ text: "Quay lại tới đây", icon: "undo" as const, act: onRevert }] : []),
-    ...(busy ? [] : [{ text: "Rẽ nhánh từ đây", icon: "branch" as const, act: onFork }]),
+    { text: t("Sao chép câu trả lời"), icon: "copy", act: () => void copyRich(rich.current!) },
+    { text: t("Sao chép dạng Markdown"), icon: "code", act: () => void copy(text) },
+    ...(busy ? [] : [{ text: t("Lưu thành tài liệu Word"), icon: "keep" as const, act: () => onKeep(text) }]),
+    ...(onAgain ? [{ text: t("Trả lời lại"), icon: "retry" as const, act: onAgain }] : []),
+    ...(onRevert ? [{ text: t("Quay lại tới đây"), icon: "undo" as const, act: onRevert }] : []),
+    ...(busy ? [] : [{ text: t("Rẽ nhánh từ đây"), icon: "branch" as const, act: onFork }]),
   ]);
   return (
     <div className="answer" onContextMenu={openMenu}>
@@ -756,15 +769,20 @@ function Answer({ text, spent, busy, onShow, onQuote, onKeep, onFork, onAgain, o
       </div>
       {!busy && (
         <div className="tools-row">
-          <Copy label="Chép câu trả lời" onCopy={() => copyRich(rich.current!)} />
-          <button className="icon" aria-label="Lưu thành tài liệu" title="Lưu câu trả lời thành tài liệu Word" onClick={() => onKeep(text)}>
+          <Copy label={t("Chép câu trả lời")} onCopy={() => copyRich(rich.current!)} />
+          <button className="icon" aria-label={t("Lưu thành tài liệu")} title={t("Lưu câu trả lời thành tài liệu Word")} onClick={() => onKeep(text)}>
             <Icon name="keep" />
           </button>
-          <button className="icon" aria-label="Rẽ nhánh từ đây" title="Rẽ nhánh: đi tiếp từ đây trong một cuộc trò chuyện mới, cuộc này giữ nguyên" onClick={onFork}>
+          <button
+            className="icon"
+            aria-label={t("Rẽ nhánh từ đây")}
+            title={t("Rẽ nhánh: đi tiếp từ đây trong một cuộc trò chuyện mới, cuộc này giữ nguyên")}
+            onClick={onFork}
+          >
             <Icon name="branch" />
           </button>
           {onAgain && (
-            <button className="icon" aria-label="Trả lời lại" title="Trả lời lại" onClick={onAgain}>
+            <button className="icon" aria-label={t("Trả lời lại")} title={t("Trả lời lại")} onClick={onAgain}>
               <Icon name="retry" />
             </button>
           )}
@@ -784,7 +802,7 @@ function Message({ block, onShow }: MessageProps) {
     case "summary":
       return (
         <details className="summary">
-          <summary>Đã thu gọn phần trên. AI đi tiếp từ bản tóm tắt này</summary>
+          <summary>{t("Đã thu gọn phần trên. AI đi tiếp từ bản tóm tắt này")}</summary>
           <div className="rich">
             <Rich text={block.text} onCite={(cited) => onShow({ kind: "file", ...cited })} />
           </div>
@@ -793,7 +811,7 @@ function Message({ block, onShow }: MessageProps) {
     case "error":
       return <Problem>{block.text}</Problem>;
     case "stopped":
-      return <p className="muted">Bạn đã dừng câu trả lời này.</p>;
+      return <p className="muted">{t("Bạn đã dừng câu trả lời này.")}</p>;
   }
 }
 
@@ -812,30 +830,30 @@ function Copy({ label, onCopy }: { label: string; onCopy: () => Promise<unknown>
 }
 
 /** What a document is called below its name. */
-const MADE: Record<string, string> = { ".xlsx": "Bảng tính Excel", ".pptx": "Slide PowerPoint", ".pdf": "PDF chuyên nghiệp" };
+const MADE: Record<string, string> = { ".xlsx": t("Bảng tính Excel"), ".pptx": t("Slide PowerPoint"), ".pdf": t("PDF chuyên nghiệp") };
 
 const ACTIONS: Record<string, [string, IconName]> = {
-  list: ["Xem danh sách file", "open"],
-  search: ["Tìm", "search"],
-  read: ["Đọc", "read"],
-  reread: ["Đọc lại", "read"],
-  write: ["Viết", "write"],
-  edit: ["Sửa", "write"],
-  comment: ["Ghi nhận xét vào", "comment"],
-  feedback: ["Đọc góp ý trong", "comment"],
-  questions: ["Xem các câu hỏi của", "question"],
-  check: ["Kiểm tra", "check"],
-  trace: ["Đối chiếu", "check"],
-  boundary: ["Tính boundary value của", "check"],
-  combine: ["Lập tổ hợp của", "check"],
-  screen: ["Lập test cho màn hình", "check"],
-  confirm: ["Xác nhận nguồn của", "check"],
-  fits: ["Xác nhận vẫn đúng:", "check"],
-  changes: ["Xem thay đổi", "compare"],
-  terms: ["Lưu thuật ngữ", "book"],
-  skill: ["Dùng skill", "skill"],
-  learn: ["Lưu skill", "skill"],
-  service: ["Tra cứu", "connect"],
+  list: [t("Xem danh sách file"), "open"],
+  search: [t("Tìm"), "search"],
+  read: [t("Đọc"), "read"],
+  reread: [t("Đọc lại"), "read"],
+  write: [t("Viết"), "write"],
+  edit: [t("Sửa"), "write"],
+  comment: [t("Ghi nhận xét vào"), "comment"],
+  feedback: [t("Đọc góp ý trong"), "comment"],
+  questions: [t("Xem các câu hỏi của"), "question"],
+  check: [t("Kiểm tra"), "check"],
+  trace: [t("Đối chiếu"), "check"],
+  boundary: [t("Tính boundary value của"), "check"],
+  combine: [t("Lập tổ hợp của"), "check"],
+  screen: [t("Lập test cho màn hình"), "check"],
+  confirm: [t("Xác nhận nguồn của"), "check"],
+  fits: [t("Xác nhận vẫn đúng:"), "check"],
+  changes: [t("Xem thay đổi"), "compare"],
+  terms: [t("Lưu thuật ngữ"), "book"],
+  skill: [t("Dùng skill"), "skill"],
+  learn: [t("Lưu skill"), "skill"],
+  service: [t("Tra cứu"), "connect"],
 };
 
 /** What the agent did, in one line that opens, and the documents that came out of it. */
@@ -865,7 +883,7 @@ function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) =
                   ) : (
                     target && (action === "search" ? `“${target}”` : target)
                   )}
-                  {!ok && " (không được)"}
+                  {!ok && t(" (không được)")}
                 </span>
               </li>
             );
@@ -877,9 +895,9 @@ function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) =
           <FileIcon path={name} />
           <span>
             <strong>{name}</strong>
-            <span className="muted">{MADE[splitName(name)[1]] ?? "Tài liệu Word"}</span>
+            <span className="muted">{MADE[splitName(name)[1]] ?? t("Tài liệu Word")}</span>
           </span>
-          <span className="look">Xem</span>
+          <span className="look">{t("Xem")}</span>
         </button>
       ))}
     </div>

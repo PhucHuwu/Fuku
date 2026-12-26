@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Face } from "../brands";
@@ -11,7 +12,7 @@ type Kind = Extension["kind"];
 export const KINDS: { kind: Kind; name: string; icon: IconName }[] = [
   { kind: "plugin", name: "Plugin", icon: "bundle" },
   { kind: "service", name: "MCP", icon: "connect" },
-  { kind: "skill", name: "Skill", icon: "skill" },
+  { kind: "skill", name: t("Skill"), icon: "skill" },
 ];
 
 type Way = "folder" | "zip" | "github" | "service" | "library";
@@ -76,7 +77,7 @@ export function Market({ folder, offered, onOffered, onChange }: Props) {
       if (services.some(({ service }) => service?.way !== "open")) setShown(one.key);
     });
   const added = ({ titles, left_out: left }: Added) => {
-    setDone(`Đã thêm: ${titles.join(", ")}.${left.length > 0 ? ` Fuku không nhận: ${left.join(", ")}.` : ""}`);
+    setDone(t("Đã thêm: {0}.{1}", titles.join(", "), left.length > 0 ? t(" Fuku không nhận: {0}.", left.join(", ")) : ""));
     setMine(true);
     setKind(null);
     setWanted("");
@@ -109,49 +110,49 @@ export function Market({ folder, offered, onOffered, onChange }: Props) {
       <header className="top">
         <div>
           <h1>Marketplace</h1>
-          <p className="muted">Skill, MCP và plugin cho AI. Dùng cho riêng dự án này hoặc cho mọi dự án.</p>
+          <p className="muted">{t("Skill, MCP và plugin cho AI. Dùng cho riêng dự án này hoặc cho mọi dự án.")}</p>
         </div>
         <Menu
-          label="Thêm từ nguồn khác"
+          label={t("Thêm từ nguồn khác")}
           className="other"
           items={[
-            { text: "Từ GitHub", note: "Repo công khai có skill hoặc plugin", icon: "code", act: () => setBringing("github") },
-            { text: "Từ thư mục", icon: "folder", act: () => setBringing("folder") },
-            { text: "Từ file .zip", icon: "document", act: () => setBringing("zip") },
-            { text: "MCP server", note: "Kết nối bằng URL, ví dụ MCP server của công ty", icon: "connect", act: () => setBringing("service") },
-            { text: "Thư mục tham khảo", note: "Một thư mục ngoài dự án mà AI được đọc", icon: "library", act: () => setBringing("library") },
+            { text: t("Từ GitHub"), note: t("Repo công khai có skill hoặc plugin"), icon: "code", act: () => setBringing("github") },
+            { text: t("Từ thư mục"), icon: "folder", act: () => setBringing("folder") },
+            { text: t("Từ file .zip"), icon: "document", act: () => setBringing("zip") },
+            { text: "MCP server", note: t("Kết nối bằng URL, ví dụ MCP server của công ty"), icon: "connect", act: () => setBringing("service") },
+            { text: t("Thư mục tham khảo"), note: t("Một thư mục ngoài dự án mà AI được đọc"), icon: "library", act: () => setBringing("library") },
           ]}
         >
-          <Icon name="attach" /> Thêm từ nguồn khác
+          <Icon name="attach" /> {t("Thêm từ nguồn khác")}
         </Menu>
       </header>
       <div className="filters">
         <Tabs
-          label="Phần của Marketplace"
+          label={t("Phần của Marketplace")}
           chosen={mine ? "mine" : "shop"}
           onChoose={(part) => setMine(part === "mine")}
           tabs={[
-            { id: "shop", name: "Khám phá" },
-            { id: "mine", name: "Đã cài", count: all?.filter((one) => one.installed && one.origin !== "built-in").length },
+            { id: "shop", name: t("Khám phá") },
+            { id: "mine", name: t("Đã cài"), count: all?.filter((one) => one.installed && one.origin !== "built-in").length },
           ]}
         />
         <Tabs
-          label="Loại"
+          label={t("Loại")}
           chosen={kind ?? "all"}
           onChoose={(kind) => setKind(kind === "all" ? null : kind)}
-          tabs={[{ id: "all" as const, name: "Tất cả", count: many(null) }, ...KINDS.map(({ kind, name }) => ({ id: kind, name, count: many(kind) }))]}
+          tabs={[{ id: "all" as const, name: t("Tất cả"), count: many(null) }, ...KINDS.map(({ kind, name }) => ({ id: kind, name, count: many(kind) }))]}
         />
       </div>
       <div className="filters">
         <input
           type="search"
-          aria-label="Tìm trong Marketplace"
-          placeholder="Tìm theo tên hoặc việc cần làm"
+          aria-label={t("Tìm trong Marketplace")}
+          placeholder={t("Tìm theo tên hoặc việc cần làm")}
           value={wanted}
           onChange={(event) => setWanted(event.target.value)}
         />
-        <select aria-label="Nhóm" value={chosen} onChange={(event) => setCategory(event.target.value)}>
-          <option value="">Mọi nhóm</option>
+        <select aria-label={t("Nhóm")} value={chosen} onChange={(event) => setCategory(event.target.value)}>
+          <option value="">{t("Mọi nhóm")}</option>
           {categories.map((one) => (
             <option key={one}>{one}</option>
           ))}
@@ -165,10 +166,10 @@ export function Market({ folder, offered, onOffered, onChange }: Props) {
       )}
       {!all ? (
         <p className="loading" role="status">
-          <Spinner /> Đang mở kho…
+          <Spinner /> {t("Đang mở kho…")}
         </p>
       ) : items.length === 0 ? (
-        <p className="muted">{mine && !wanted ? "Chưa cài thêm gì. Chọn Khám phá để xem Marketplace." : "Không tìm thấy. Thử từ khác, hoặc thêm từ nguồn khác."}</p>
+        <p className="muted">{mine && !wanted ? t("Chưa cài thêm gì. Chọn Khám phá để xem Marketplace.") : t("Không tìm thấy. Thử từ khác, hoặc thêm từ nguồn khác.")}</p>
       ) : (
         <Shelf key={[mine, kind, wanted, chosen].join("|")} label="Marketplace" items={items} keyOf={(one) => one.key} width={290} height={112}>
           {card}
@@ -220,7 +221,7 @@ export function Market({ folder, offered, onOffered, onChange }: Props) {
 const idOf = (key: string) => key.slice(key.indexOf("/") + 1);
 
 /** Who made it, in a few words. */
-const maker = ({ origin, author }: Extension) => (origin === "built-in" ? "Có sẵn" : author || (origin === "fuku" ? "Fuku" : "Bạn thêm"));
+const maker = ({ origin, author }: Extension) => (origin === "built-in" ? t("Có sẵn") : author || (origin === "fuku" ? "Fuku" : t("Bạn thêm")));
 
 const needs = ({ installed, service }: Extension) => installed && service && !service.ready;
 
@@ -229,11 +230,11 @@ type AddProps = { one: Extension; folder: string | null; busy: boolean; onAdd: (
 /** Asks where it is to be used. */
 function Add({ one, folder, busy, onAdd }: AddProps) {
   if (busy) return <Spinner />;
-  const everywhere = { text: "Mọi dự án", note: "Từng dự án vẫn tắt được", act: () => onAdd(null) };
-  const here = folder && { text: "Chỉ dự án này", note: fileName(folder), act: () => onAdd(folder) };
+  const everywhere = { text: t("Mọi dự án"), note: t("Từng dự án vẫn tắt được"), act: () => onAdd(null) };
+  const here = folder && { text: t("Chỉ dự án này"), note: fileName(folder), act: () => onAdd(folder) };
   return (
-    <Menu label={`Thêm ${one.title}`} className="add" items={here ? [here, everywhere] : [everywhere]}>
-      Thêm
+    <Menu label={t("Thêm {0}", one.title)} className="add" items={here ? [here, everywhere] : [everywhere]}>
+      {t("Thêm")}
     </Menu>
   );
 }
@@ -256,13 +257,13 @@ function Card({ one, folder, busy, onOpen, onAdd, onSwitch }: CardProps) {
         ) : busy ? (
           <Spinner />
         ) : needs(one) ? (
-          <button onClick={onOpen}>Kết nối</button>
+          <button onClick={onOpen}>{t("Kết nối")}</button>
         ) : (
-          <label className="switch" title={folder ? "Dùng trong dự án này" : "Dùng ở mọi dự án"}>
+          <label className="switch" title={folder ? t("Dùng trong dự án này") : t("Dùng ở mọi dự án")}>
             <input
               type="checkbox"
               role="switch"
-              aria-label={`Dùng ${one.title}${folder ? " trong dự án này" : " ở mọi dự án"}`}
+              aria-label={t("Dùng {0}{1}", one.title, folder ? t(" trong dự án này") : t(" ở mọi dự án"))}
               checked={folder ? one.on : one.everywhere}
               onChange={(event) => onSwitch(event.target.checked)}
             />
@@ -278,9 +279,9 @@ function Card({ one, folder, busy, onOpen, onAdd, onSwitch }: CardProps) {
 
 /** Which projects use it. */
 function where({ on, everywhere }: Extension, folder: string | null): string {
-  if (!folder) return everywhere ? "Mọi dự án" : "Chỉ dự án đã chọn";
-  if (on) return everywhere ? "Mọi dự án" : "Chỉ dự án này";
-  return everywhere ? "Tắt ở dự án này" : "Đang tắt";
+  if (!folder) return everywhere ? t("Mọi dự án") : t("Chỉ dự án đã chọn");
+  if (on) return everywhere ? t("Mọi dự án") : t("Chỉ dự án này");
+  return everywhere ? t("Tắt ở dự án này") : t("Đang tắt");
 }
 
 type DetailProps = AddProps & {
@@ -311,7 +312,7 @@ function Detail({ one, all, folder, busy, problem, onProblem, onAct, onAdd, onOp
                   <strong>{member.title}</strong>
                   <span className="muted">{member.description}</span>
                 </span>
-                {needs(member) && <span className="tag warn">Cần kết nối</span>}
+                {needs(member) && <span className="tag warn">{t("Cần kết nối")}</span>}
               </button>
             </li>
           ))}
@@ -322,8 +323,8 @@ function Detail({ one, all, folder, busy, problem, onProblem, onAct, onAdd, onOp
           {folder && (
             <li>
               <Toggle
-                title={`Dùng trong ${fileName(folder)}`}
-                note="Chỉ đổi ở dự án đang mở."
+                title={t("Dùng trong {0}", fileName(folder))}
+                note={t("Chỉ đổi ở dự án đang mở.")}
                 on={one.on}
                 busy={busy}
                 onChange={(on) => void onAct(() => api.switchExtension(one.key, folder, on))}
@@ -332,8 +333,8 @@ function Detail({ one, all, folder, busy, problem, onProblem, onAct, onAdd, onOp
           )}
           <li>
             <Toggle
-              title="Dùng ở mọi dự án"
-              note="Đổi ở đây thì áp dụng lại cho tất cả dự án."
+              title={t("Dùng ở mọi dự án")}
+              note={t("Đổi ở đây thì áp dụng lại cho tất cả dự án.")}
               on={one.everywhere}
               busy={busy}
               onChange={(on) =>
@@ -351,19 +352,19 @@ function Detail({ one, all, folder, busy, problem, onProblem, onAct, onAdd, onOp
         {!one.installed && <Add one={one} folder={folder} busy={busy} onAdd={onAdd} />}
         {one.page && (
           <button onClick={() => void api.openExtension(one.key).catch((error) => onProblem(String(error)))}>
-            <Icon name="read" /> Xem trang gốc
+            <Icon name="read" /> {t("Xem trang gốc")}
           </button>
         )}
         {one.installed && one.origin !== "built-in" && (
           <Delete
-            label={`Gỡ ${one.title}`}
-            text="Gỡ"
-            sure={one.kind === "plugin" ? "Gỡ cả bộ?" : "Gỡ hẳn?"}
+            label={t("Gỡ {0}", one.title)}
+            text={t("Gỡ")}
+            sure={one.kind === "plugin" ? t("Gỡ cả bộ?") : t("Gỡ hẳn?")}
             onDelete={() => void onAct(() => api.removeExtension(one.key)).then(onClose)}
           />
         )}
         <button className="quiet end" onClick={onClose}>
-          Đóng
+          {t("Đóng")}
         </button>
       </div>
     </Dialog>
@@ -441,17 +442,17 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
     <>
       <p className="notice">
         <span>
-          Điều AI tra cứu ở đây được gửi tới <strong>{host}</strong>. Fuku dặn AI chỉ gửi từ khóa cần tìm, nhưng đừng bật cho dự án không được phép gửi thông tin ra
-          ngoài.
+          {t("Điều AI tra cứu ở đây được gửi tới")} <strong>{host}</strong>
+          {t(". Fuku dặn AI chỉ gửi từ khóa cần tìm, nhưng đừng bật cho dự án không được phép gửi thông tin ra ngoài.")}
         </span>
       </p>
       {one.installed && (!ready || refused) && (
         <div className="state">
           {signing ? (
             <p className="loading" role="status">
-              <Spinner /> Hãy đăng nhập trên trang vừa mở trong trình duyệt…
+              <Spinner /> {t("Hãy đăng nhập trên trang vừa mở trong trình duyệt…")}
               <button className="quiet" onClick={() => void api.cancel()}>
-                Hủy
+                {t("Hủy")}
               </button>
             </p>
           ) : bringing && locked ? (
@@ -470,25 +471,25 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
             <div className="actions">
               {locked && (
                 <button className="primary" disabled={busy} onClick={signIn}>
-                  Đăng nhập bằng trình duyệt
+                  {t("Đăng nhập bằng trình duyệt")}
                 </button>
               )}
               {locked && client?.kept && (
                 <button className="quiet" disabled={busy} onClick={() => setBringing(true)}>
-                  Đổi Client ID
+                  {t("Đổi Client ID")}
                 </button>
               )}
               {!locked && (
                 <button className="primary" disabled={busy} onClick={() => void connect(null)}>
-                  {busy ? "Đang kết nối…" : "Kết nối"}
+                  {busy ? t("Đang kết nối…") : t("Kết nối")}
                 </button>
               )}
             </div>
           )}
           {client?.shared && !signing && !bringing && (
             <Toggle
-              title="Cho phép cả sửa và tạo"
-              note="Tắt thì Fuku chỉ xin quyền đọc. Bật thì AI được dặn hỏi bạn trước mỗi lần sửa."
+              title={t("Cho phép cả sửa và tạo")}
+              note={t("Tắt thì Fuku chỉ xin quyền đọc. Bật thì AI được dặn hỏi bạn trước mỗi lần sửa.")}
               on={writes}
               busy={busy}
               onChange={(on) => void onAct(() => api.letServiceWrite(id, on))}
@@ -502,31 +503,31 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
                 void connect(key);
               }}
             >
-              <input type="password" aria-label="Access token" placeholder="Hoặc dán access token" value={key} onChange={(event) => setKey(event.target.value)} />
-              <button disabled={busy || !key.trim()}>Dùng token</button>
+              <input type="password" aria-label="Access token" placeholder={t("Hoặc dán access token")} value={key} onChange={(event) => setKey(event.target.value)} />
+              <button disabled={busy || !key.trim()}>{t("Dùng token")}</button>
             </form>
           )}
         </div>
       )}
       {one.installed && ready && (
-        <section className="group" aria-label="AI được làm gì">
+        <section className="group" aria-label={t("AI được làm gì")}>
           <div className="title">
-            <h2>AI được làm gì ở đây</h2>
+            <h2>{t("AI được làm gì ở đây")}</h2>
             {client && !refused && (
               <button
                 className="quiet"
                 disabled={busy}
-                title="Đổi tài khoản, Client ID hoặc quyền"
+                title={t("Đổi tài khoản, Client ID hoặc quyền")}
                 onClick={() => {
                   setLocked(true);
                   setRefused(true);
                 }}
               >
-                Đăng nhập lại
+                {t("Đăng nhập lại")}
               </button>
             )}
-            <button className="quiet" disabled={busy} title="Hỏi lại MCP server xem có gì mới" onClick={() => void connect(null)}>
-              <Icon name="retry" /> Kiểm tra lại
+            <button className="quiet" disabled={busy} title={t("Hỏi lại MCP server xem có gì mới")} onClick={() => void connect(null)}>
+              <Icon name="retry" /> {t("Kiểm tra lại")}
             </button>
           </div>
           <ul className="list options abilities">
@@ -536,7 +537,7 @@ function Service({ one, busy, onAct }: { one: Extension; busy: boolean; onAct: D
                 <li key={name} title={description}>
                   <Toggle
                     title={title}
-                    note={reads ? "Chỉ đọc" : "Có thể thay đổi dữ liệu trên dịch vụ. AI được dặn hỏi bạn trước."}
+                    note={reads ? t("Chỉ đọc") : t("Có thể thay đổi dữ liệu trên dịch vụ. AI được dặn hỏi bạn trước.")}
                     on={allowed.includes(name)}
                     busy={busy}
                     onChange={(on) => void onAct(() => api.allowAbility(id, name, on))}
@@ -569,29 +570,31 @@ function ClientForm({ one, busy, onCancel, onDone }: ClientProps) {
     >
       {one.service!.client?.shared ? (
         <>
-          <p>Google cần một Client ID (OAuth client) của riêng bạn. Chỉ làm một lần, dùng chung cho Google Docs và Google Drive.</p>
+          <p>{t("Google cần một Client ID (OAuth client) của riêng bạn. Chỉ làm một lần, dùng chung cho Google Docs và Google Drive.")}</p>
           <ol className="steps">
             <li>
               <button type="button" onClick={() => void api.openExtension(one.key)}>
-                <Icon name="read" /> Mở trang hướng dẫn của Google
+                <Icon name="read" /> {t("Mở trang hướng dẫn của Google")}
               </button>{" "}
-              rồi chọn cách thiết lập nhanh cho cá nhân (Quick setup).
+              {t("rồi chọn cách thiết lập nhanh cho cá nhân (Quick setup).")}
             </li>
             <li>
-              Chọn Google Docs và Google Drive, loại ứng dụng <strong>Desktop</strong>. Nếu trang hỏi, bật “Use this client for an AI-powered agent”.
+              {t("Chọn Google Docs và Google Drive, loại ứng dụng")} <strong>Desktop</strong>
+              {t(". Nếu trang hỏi, bật “Use this client for an AI-powered agent”.")}
             </li>
-            <li>Chép Client ID và Client secret vào đây.</li>
+            <li>{t("Chép Client ID và Client secret vào đây.")}</li>
           </ol>
-          <p className="muted">Tài khoản công ty có thể cần quản trị viên cho phép.</p>
+          <p className="muted">{t("Tài khoản công ty có thể cần quản trị viên cho phép.")}</p>
         </>
       ) : (
         <p>
-          MCP server này không cho Fuku tự đăng ký. Hãy tạo OAuth client trên trang của dịch vụ hoặc xin quản trị viên, với redirect URI là <code>{COMES_BACK_TO}</code>.
+          {t("MCP server này không cho Fuku tự đăng ký. Hãy tạo OAuth client trên trang của dịch vụ hoặc xin quản trị viên, với redirect URI là")}{" "}
+          <code>{COMES_BACK_TO}</code>.
         </p>
       )}
       <label>
         Client ID
-        <input value={client} placeholder="Hoặc dán cả nội dung file JSON đã tải" onChange={(event) => setClient(event.target.value)} />
+        <input value={client} placeholder={t("Hoặc dán cả nội dung file JSON đã tải")} onChange={(event) => setClient(event.target.value)} />
       </label>
       <label>
         Client secret
@@ -599,11 +602,11 @@ function ClientForm({ one, busy, onCancel, onDone }: ClientProps) {
       </label>
       <div className="actions">
         <button className="primary" disabled={busy || !client.trim()}>
-          Lưu và tiếp tục
+          {t("Lưu và tiếp tục")}
         </button>
         {onCancel && (
           <button type="button" className="quiet" onClick={onCancel}>
-            Hủy
+            {t("Hủy")}
           </button>
         )}
       </div>
@@ -612,19 +615,19 @@ function ClientForm({ one, busy, onCancel, onDone }: ClientProps) {
 }
 
 const TITLES: Record<Way, string> = {
-  github: "Thêm từ GitHub",
-  folder: "Thêm từ thư mục",
-  zip: "Thêm từ file .zip",
-  service: "Thêm MCP server",
-  library: "Thư mục tham khảo",
+  github: t("Thêm từ GitHub"),
+  folder: t("Thêm từ thư mục"),
+  zip: t("Thêm từ file .zip"),
+  service: t("Thêm MCP server"),
+  library: t("Thư mục tham khảo"),
 };
 
 const ABOUT: Record<Way, ReactNode> = {
-  github: "Dán URL một repo GitHub công khai, hoặc một thư mục trong repo đó.",
-  folder: "Chọn thư mục có file SKILL.md, hoặc một plugin theo dạng của Claude Code.",
-  zip: "Chọn file .zip có SKILL.md bên trong, ví dụ file đồng nghiệp chia sẻ từ Fuku.",
-  service: "Dành cho MCP server có URL riêng, ví dụ của công ty bạn.",
-  library: "AI được đọc, tìm và trích nguồn trong thư mục này ở những dự án bạn chọn, ví dụ quy định và mẫu tài liệu chung. AI không sửa được gì.",
+  github: t("Dán URL một repo GitHub công khai, hoặc một thư mục trong repo đó."),
+  folder: t("Chọn thư mục có file SKILL.md, hoặc một plugin theo dạng của Claude Code."),
+  zip: t("Chọn file .zip có SKILL.md bên trong, ví dụ file đồng nghiệp chia sẻ từ Fuku."),
+  service: t("Dành cho MCP server có URL riêng, ví dụ của công ty bạn."),
+  library: t("AI được đọc, tìm và trích nguồn trong thư mục này ở những dự án bạn chọn, ví dụ quy định và mẫu tài liệu chung. AI không sửa được gì."),
 };
 
 type BringProps = { way: Way; folder: string | null; given: Offered | null; onClose: () => void; onDone: (result: Added | string) => Promise<void> };
@@ -642,7 +645,7 @@ function Bring({ way, folder, given, onClose, onDone }: BringProps) {
   const add = async (): Promise<Added | string | null> => {
     if (way === "github") return api.addFromGithub(address, project);
     if (way === "service") return api.addService(title, address, project);
-    const from = await open(way === "zip" ? { filters: [{ name: "Bộ skill", extensions: ["zip"] }] } : { directory: true });
+    const from = await open(way === "zip" ? { filters: [{ name: t("Bộ skill"), extensions: ["zip"] }] } : { directory: true });
     if (!from) return null;
     return way === "library" ? api.addLibrary(from, project) : api.addFiles(from, project);
   };
@@ -669,8 +672,8 @@ function Bring({ way, folder, given, onClose, onDone }: BringProps) {
         <p className="muted">{ABOUT[way]}</p>
         {way === "service" && (
           <label>
-            Tên
-            <input value={title} placeholder="Ví dụ: Tra cứu nội bộ" onChange={(event) => setTitle(event.target.value)} />
+            {t("Tên")}
+            <input value={title} placeholder={t("Ví dụ: Tra cứu nội bộ")} onChange={(event) => setTitle(event.target.value)} />
           </label>
         )}
         {!picks && (
@@ -684,28 +687,30 @@ function Bring({ way, folder, given, onClose, onDone }: BringProps) {
           </label>
         )}
         {folder && (
-          <div className="roles" role="radiogroup" aria-label="Dùng ở đâu">
+          <div className="roles" role="radiogroup" aria-label={t("Dùng ở đâu")}>
             <button type="button" role="radio" aria-checked={here} onClick={() => setHere(true)}>
-              Chỉ dự án này
+              {t("Chỉ dự án này")}
             </button>
             <button type="button" role="radio" aria-checked={!here} onClick={() => setHere(false)}>
-              Mọi dự án
+              {t("Mọi dự án")}
             </button>
           </div>
         )}
         {way !== "library" && (
           <p className="notice">
             <Icon name="warning" />
-            <span>Chỉ thêm từ nơi bạn tin. {way === "service" ? "MCP server sẽ nhận được điều AI tra cứu ở đó." : "Skill là lời hướng dẫn mà AI sẽ làm theo."}</span>
+            <span>
+              {t("Chỉ thêm từ nơi bạn tin. {0}", way === "service" ? t("MCP server sẽ nhận được điều AI tra cứu ở đó.") : t("Skill là lời hướng dẫn mà AI sẽ làm theo."))}
+            </span>
           </p>
         )}
         {problem && <Problem>{problem}</Problem>}
         <div className="actions">
           <button className="primary" disabled={busy || (!picks && !address.trim()) || (way === "service" && !title.trim())}>
-            {busy ? "Đang thêm…" : picks ? (way === "zip" ? "Chọn file" : "Chọn thư mục") : "Thêm"}
+            {busy ? t("Đang thêm…") : picks ? (way === "zip" ? t("Chọn file") : t("Chọn thư mục")) : t("Thêm")}
           </button>
           <button type="button" className="quiet" onClick={onClose}>
-            Hủy
+            {t("Hủy")}
           </button>
         </div>
       </form>

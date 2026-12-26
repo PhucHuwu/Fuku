@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import type { Heading, Overview, Release } from "../api";
 import { ago } from "../logic";
@@ -64,7 +65,7 @@ export function Sidebar(props: Props) {
   // The page the user is on is always shown.
   const isInRow = (to: MovablePage) => page === to || !tucked.includes(to);
   const { archived = [], here = [] } = Object.groupBy(overview.conversations, (one) => (one.archived ? "archived" : "here"));
-  const groups = Map.groupBy(here, (one) => (one.pinned ? "Đã ghim" : ago(one.changed)));
+  const groups = Map.groupBy(here, (one) => (one.pinned ? t("Đã ghim") : ago(one.changed)));
   /** Whether the archive is open, which it has to be to show the conversation the user is in. */
   const [unfolded, setUnfolded] = useState(false);
   const within = page === "chat" && archived.some((one) => one.id === chat);
@@ -90,7 +91,7 @@ export function Sidebar(props: Props) {
   return (
     <nav
       className="sidebar"
-      aria-label="Điều hướng"
+      aria-label={t("Điều hướng")}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !ticked) return;
         event.preventDefault();
@@ -98,50 +99,60 @@ export function Sidebar(props: Props) {
       }}
     >
       <div className="top">
-        <button className="project" aria-label="Dự án" title="Đổi dự án" aria-current={page === "projects" ? "page" : undefined} onClick={() => onPage("projects")}>
+        <button
+          className="project"
+          aria-label={t("Dự án")}
+          title={t("Đổi dự án")}
+          aria-current={page === "projects" ? "page" : undefined}
+          onClick={() => onPage("projects")}
+        >
           <span className="badge">{(project ?? "Fuku")[0]!.toUpperCase()}</span>
-          <strong>{project ?? "Chọn dự án"}</strong>
+          <strong>{project ?? t("Chọn dự án")}</strong>
           <Icon name="down" />
         </button>
-        <button className="icon" aria-label="Ẩn thanh bên" title="Ẩn thanh bên (Ctrl + B)" onClick={onHide}>
+        <button className="icon" aria-label={t("Ẩn thanh bên")} title={t("Ẩn thanh bên (Ctrl + B)")} onClick={onHide}>
           <Icon name="panel" />
         </button>
       </div>
       {project && (
         <button className="link" title="Ctrl + N" onClick={onNew}>
           <Icon name="chat" />
-          <span>Cuộc trò chuyện mới</span>
+          <span>{t("Cuộc trò chuyện mới")}</span>
           {drafted.has(NEW) && !(page === "chat" && chat === null) && <Unsent />}
         </button>
       )}
       <button className="link" onClick={onSearch}>
         <Icon name="search" />
-        <span>Tìm kiếm</span>
+        <span>{t("Tìm kiếm")}</span>
         <small>Ctrl K</small>
       </button>
       {pages.filter(isInRow).map((to) => link(to, ICONS[to], PAGES[to], to === "library" ? String(overview.documents.length || "") : undefined))}
       {!pages.every(isInRow) && (
-        <Menu label="Mục khác" className="link" items={pages.filter((to) => !isInRow(to)).map((to) => ({ text: PAGES[to], icon: ICONS[to], act: () => onPage(to) }))}>
+        <Menu
+          label={t("Mục khác")}
+          className="link"
+          items={pages.filter((to) => !isInRow(to)).map((to) => ({ text: PAGES[to], icon: ICONS[to], act: () => onPage(to) }))}
+        >
           <Icon name="more" />
-          <span>Khác</span>
+          <span>{t("Khác")}</span>
         </Menu>
       )}
       {ticked && (
-        <div className="ticked" role="toolbar" aria-label="Việc với các cuộc trò chuyện đã chọn">
-          <span role="status">{ticked.length > 0 ? `Đã chọn ${ticked.length}` : "Chưa chọn"}</span>
+        <div className="ticked" role="toolbar" aria-label={t("Việc với các cuộc trò chuyện đã chọn")}>
+          <span role="status">{ticked.length > 0 ? t("Đã chọn {0}", ticked.length) : t("Chưa chọn")}</span>
           <button
             className="icon"
-            aria-label={away ? "Đưa trở lại" : "Lưu trữ"}
-            title={away ? "Đưa trở lại" : "Lưu trữ"}
+            aria-label={away ? t("Đưa trở lại") : t("Lưu trữ")}
+            title={away ? t("Đưa trở lại") : t("Lưu trữ")}
             disabled={ticked.length === 0}
             onClick={() => all((ids) => onArchive(ids, !away))}
           >
             <Icon name={away ? "unarchive" : "archive"} />
           </button>
-          <button className="icon" aria-label="Xóa các cuộc đã chọn" title="Xóa" disabled={ticked.length === 0} onClick={() => all(onDelete)}>
+          <button className="icon" aria-label={t("Xóa các cuộc đã chọn")} title={t("Xóa")} disabled={ticked.length === 0} onClick={() => all(onDelete)}>
             <Icon name="trash" />
           </button>
-          <button className="icon" aria-label="Thôi chọn" title="Thôi chọn (Esc)" onClick={() => setTicked(null)}>
+          <button className="icon" aria-label={t("Thôi chọn")} title={t("Thôi chọn (Esc)")} onClick={() => setTicked(null)}>
             <Icon name="close" />
           </button>
         </div>
@@ -156,7 +167,7 @@ export function Sidebar(props: Props) {
         {archived.length > 0 && (
           <details open={unfolded} onToggle={(event) => setUnfolded(event.currentTarget.open)}>
             <summary>
-              Đã lưu trữ <small>{archived.length}</small>
+              {t("Đã lưu trữ")} <small>{archived.length}</small>
               <Icon name="forward" />
             </summary>
             {list(archived)}
@@ -166,21 +177,21 @@ export function Sidebar(props: Props) {
       {newer && (
         <button className="link newer" onClick={onNewer}>
           <Icon name="download" />
-          <span>Có Fuku {newer.version}</span>
+          <span>{t("Có Fuku {0}", newer.version)}</span>
         </button>
       )}
       <div className="foot">
         <button className="link account" aria-current={page === "connection" ? "page" : undefined} onClick={() => onPage("connection")}>
           {connection ? <Brand name={connection[0]} /> : <span className="dot" />}
           <span>
-            {connection?.[0] ?? "Chưa kết nối"}
-            <small>{connection ? (connection[1] ?? "Tự chọn model") : "Kết nối AI"}</small>
+            {connection?.[0] ?? t("Chưa kết nối")}
+            <small>{connection ? (connection[1] ?? t("Tự chọn model")) : t("Kết nối AI")}</small>
           </span>
         </button>
         <button
           className="icon"
-          aria-label="Cài đặt"
-          title="Cài đặt (Ctrl + ,)"
+          aria-label={t("Cài đặt")}
+          title={t("Cài đặt (Ctrl + ,)")}
           aria-current={page === "settings" ? "page" : undefined}
           onClick={() => onPage("settings")}
         >
@@ -192,7 +203,7 @@ export function Sidebar(props: Props) {
 }
 
 /** Something was typed and not sent. */
-const Unsent = () => <small className="unsent">Nháp</small>;
+const Unsent = () => <small className="unsent">{t("Nháp")}</small>;
 
 type PastProps = Props & { one: Heading; ticked: string[] | null; onTick: (ids: string[], on: boolean) => void };
 
@@ -203,20 +214,20 @@ function Past({ one: { id, title, pinned, archived }, ticked, onTick, ...props }
   const current = page === "chat" && id === chat;
   const unread = props.unread.has(id);
   const items: Item[] = [
-    ...(archived ? [] : [{ text: pinned ? "Bỏ ghim" : "Ghim lên đầu", icon: pinned ? ("unpin" as const) : ("pin" as const), act: () => onPin(id, !pinned) }]),
-    { text: "Đổi tên", icon: "edit", act: () => setNaming(true) },
-    { text: unread ? "Đánh dấu đã đọc" : "Đánh dấu chưa đọc", icon: unread ? "check" : "unread", act: () => onUnread(id, !unread) },
-    { text: "Xuất ra Word", icon: "export", act: () => onExport(id, title) },
+    ...(archived ? [] : [{ text: pinned ? t("Bỏ ghim") : t("Ghim lên đầu"), icon: pinned ? ("unpin" as const) : ("pin" as const), act: () => onPin(id, !pinned) }]),
+    { text: t("Đổi tên"), icon: "edit", act: () => setNaming(true) },
+    { text: unread ? t("Đánh dấu đã đọc") : t("Đánh dấu chưa đọc"), icon: unread ? "check" : "unread", act: () => onUnread(id, !unread) },
+    { text: t("Xuất ra Word"), icon: "export", act: () => onExport(id, title) },
   ];
   if (!busy) {
     items.push(
-      { text: "Chọn nhiều", icon: "select", act: () => onTick([id], true) },
-      { text: archived ? "Đưa trở lại" : "Lưu trữ", icon: archived ? "unarchive" : "archive", act: () => onArchive([id], !archived) },
+      { text: t("Chọn nhiều"), icon: "select", act: () => onTick([id], true) },
+      { text: archived ? t("Đưa trở lại") : t("Lưu trữ"), icon: archived ? "unarchive" : "archive", act: () => onArchive([id], !archived) },
       // It can be brought back, so nobody has to be asked.
-      { text: "Xóa", icon: "trash", act: () => onDelete([id]) },
+      { text: t("Xóa"), icon: "trash", act: () => onDelete([id]) },
     );
   }
-  const label = `Tùy chọn cho ${title}`;
+  const label = t("Tùy chọn cho {0}", title);
   const [openMenu, menu] = useContextMenu(label, () => items);
   if (naming) {
     return (
@@ -244,7 +255,7 @@ function Past({ one: { id, title, pinned, archived }, ticked, onTick, ...props }
       <button className="link" aria-current={current ? "page" : undefined} title={title} onClick={() => onChat(id)} onDoubleClick={() => setNaming(true)}>
         <span>{title}</span>
         {drafted.has(id) && !current && <Unsent />}
-        {unread && !busy && <span className="dot new" role="img" aria-label="Chưa đọc" title="Có câu trả lời bạn chưa đọc" />}
+        {unread && !busy && <span className="dot new" role="img" aria-label={t("Chưa đọc")} title={t("Có câu trả lời bạn chưa đọc")} />}
         {busy && <Spinner />}
       </button>
       <Menu label={label} items={items}>

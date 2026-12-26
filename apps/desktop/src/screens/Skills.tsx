@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "react";
 import { api, type Role, type Skill } from "../api";
 import { fileName, fold } from "../logic";
@@ -10,7 +11,7 @@ import { PromptForm } from "./Prompts";
 export const ROLES: { role: Role; name: string }[] = [
   { role: "ba", name: "BA" },
   { role: "tester", name: "Tester" },
-  { role: "common", name: "Dùng chung" },
+  { role: "common", name: t("Dùng chung") },
 ];
 
 export type Part = Role | "all" | "own" | "prompts";
@@ -48,10 +49,10 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
   };
   const share = (skill: Skill) =>
     attempt(async () => {
-      const file = await askWhere(`${skill.title}.zip`, "Bộ skill");
+      const file = await askWhere(`${skill.title}.zip`, t("Bộ skill"));
       if (!file) return;
       await api.exportSkill(skill.id, file);
-      setDone(`Đã lưu ${fileName(file)}. Người nhận thêm vào ở Marketplace, mục Từ file .zip.`);
+      setDone(t("Đã lưu {0}. Người nhận thêm vào ở Marketplace, mục Từ file .zip.", fileName(file)));
     });
   // Another project may have no skills of its own.
   const part = chosen === "own" && !skills.some((skill) => skill.own) ? "all" : chosen;
@@ -64,33 +65,33 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
   );
   const within = (part: Part) => found.filter((skill) => part === "all" || (part === "own" ? skill.own : !skill.own && skill.role === part));
   const offered: Offered[] = [...prompts, ...readyPrompts(prompts)].filter(({ title, text }) => fits(`${title} ${text}`));
-  const use = canUse ? undefined : "Hãy mở một dự án trước";
+  const use = canUse ? undefined : t("Hãy mở một dự án trước");
   const sample = skills.find((skill) => skill.id === "learn-sample");
 
   return (
     <div className="page fit">
       <header className="top">
         <div>
-          <h1>{part === "prompts" ? "Prompt" : "Skill"}</h1>
+          <h1>{part === "prompts" ? t("Prompt") : t("Skill")}</h1>
           <p className="muted">
             {part === "prompts"
-              ? "Câu yêu cầu viết sẵn, có chỗ để điền mỗi lần dùng. Gõ / trong khung chat để chọn."
-              : "Mỗi skill dạy AI cách làm một loại tài liệu. AI tự chọn skill hợp với yêu cầu, hoặc bạn gõ / trong khung chat để chọn."}
+              ? t("Câu yêu cầu viết sẵn, có chỗ để điền mỗi lần dùng. Gõ / trong khung chat để chọn.")
+              : t("Mỗi skill dạy AI cách làm một loại tài liệu. AI tự chọn skill hợp với yêu cầu, hoặc bạn gõ / trong khung chat để chọn.")}
           </p>
         </div>
         <div className="actions">
           {part === "prompts" ? (
             <button className="primary" onClick={() => setWritten("new")}>
-              Tạo prompt
+              {t("Tạo prompt")}
             </button>
           ) : (
             <>
               <button onClick={onMarket}>
-                <Icon name="market" /> Thêm từ Marketplace
+                <Icon name="market" /> {t("Thêm từ Marketplace")}
               </button>
               {sample && (
                 <button className="primary" disabled={!canUse} title={use} onClick={() => onUse(sample)}>
-                  Tạo từ tài liệu mẫu
+                  {t("Tạo từ tài liệu mẫu")}
                 </button>
               )}
             </>
@@ -99,20 +100,20 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
       </header>
       <div className="filters">
         <Tabs
-          label="Nhóm skill"
+          label={t("Nhóm skill")}
           chosen={part}
           onChoose={onPart}
           tabs={[
-            { id: "all", name: "Tất cả", count: found.length },
-            ...(skills.some((skill) => skill.own) ? [{ id: "own" as const, name: "Đã thêm", count: within("own").length }] : []),
+            { id: "all", name: t("Tất cả"), count: found.length },
+            ...(skills.some((skill) => skill.own) ? [{ id: "own" as const, name: t("Đã thêm"), count: within("own").length }] : []),
             ...ROLES.map(({ role, name }) => ({ id: role, name, count: within(role).length })),
-            { id: "prompts", name: "Prompt", count: offered.length },
+            { id: "prompts", name: t("Prompt"), count: offered.length },
           ]}
         />
         <input
           type="search"
-          aria-label="Tìm skill"
-          placeholder={part === "prompts" ? "Tìm prompt" : "Tìm skill"}
+          aria-label={t("Tìm skill")}
+          placeholder={part === "prompts" ? t("Tìm prompt") : t("Tìm skill")}
           value={wanted}
           onChange={(event) => setWanted(event.target.value)}
         />
@@ -121,21 +122,21 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
       {done && <div className="notice good">{done}</div>}
       {part === "prompts" ? (
         offered.length > 0 ? (
-          <Shelf key={`prompts ${wanted}`} label="Prompt" items={offered} keyOf={({ role, text }) => `${role} ${text}`} width={290} height={112}>
+          <Shelf key={`prompts ${wanted}`} label={t("Prompt")} items={offered} keyOf={({ role, text }) => `${role} ${text}`} width={290} height={112}>
             {(prompt) => (
               <article className="ware" aria-label={prompt.title}>
                 <header>
-                  <button className="open" title="Xem và sửa" onClick={() => setWritten(prompt)}>
+                  <button className="open" title={t("Xem và sửa")} onClick={() => setWritten(prompt)}>
                     <span className="tile">
                       <Icon name="remember" />
                     </span>
                     <span>
                       <strong>{prompt.title}</strong>
-                      <span className="muted">{prompt.role ? `Có sẵn · ${nameOf(prompt.role)}` : "Của bạn"}</span>
+                      <span className="muted">{prompt.role ? t("Có sẵn · {0}", nameOf(prompt.role)) : t("Của bạn")}</span>
                     </span>
                   </button>
                   <button disabled={!canUse} title={use} onClick={() => onPrompt(prompt)}>
-                    Dùng
+                    {t("Dùng")}
                   </button>
                 </header>
                 <p className="muted" title={outlined(prompt.text)}>
@@ -145,12 +146,12 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
             )}
           </Shelf>
         ) : (
-          <p className="muted">Không tìm thấy prompt nào. Thử từ khác, hoặc tạo prompt của bạn.</p>
+          <p className="muted">{t("Không tìm thấy prompt nào. Thử từ khác, hoặc tạo prompt của bạn.")}</p>
         )
       ) : within(part).length === 0 ? (
-        <p className="muted">Không tìm thấy skill nào. Thử từ khác, hoặc xem trong Marketplace.</p>
+        <p className="muted">{t("Không tìm thấy skill nào. Thử từ khác, hoặc xem trong Marketplace.")}</p>
       ) : (
-        <Shelf key={`${part} ${wanted}`} label="Skill" items={within(part)} keyOf={(skill) => skill.id} width={290} height={112}>
+        <Shelf key={`${part} ${wanted}`} label={t("Skill")} items={within(part)} keyOf={(skill) => skill.id} width={290} height={112}>
           {(skill) => (
             <article className="ware" aria-label={skill.title}>
               <header>
@@ -158,11 +159,11 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
                   <SkillIcon id={skill.id} title={skill.title} />
                   <span>
                     <strong title={skill.title}>{skill.title}</strong>
-                    <span className="muted">{skill.own ? "Đã thêm" : nameOf(skill.role)}</span>
+                    <span className="muted">{skill.own ? t("Đã thêm") : nameOf(skill.role)}</span>
                   </span>
                 </button>
                 <button disabled={!canUse} title={use} onClick={() => onUse(skill)}>
-                  Dùng
+                  {t("Dùng")}
                 </button>
               </header>
               <p className="muted" title={skill.description}>
@@ -175,7 +176,7 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
       {written && (
         <PromptForm
           prompt={written === "new" ? undefined : written}
-          title={written === "new" ? "Tạo prompt" : written.role ? "Sửa thành prompt của bạn" : "Sửa prompt"}
+          title={written === "new" ? t("Tạo prompt") : written.role ? t("Sửa thành prompt của bạn") : t("Sửa prompt")}
           onClose={() => setWritten(null)}
           onSave={(prompt) => {
             keepPrompt(prompt, written === "new" || written.role ? undefined : written);
@@ -201,18 +202,22 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
           </div>
           <div className="actions">
             <button className="primary" disabled={!canUse} title={use} onClick={() => onUse(shown)}>
-              Dùng
+              {t("Dùng")}
             </button>
             {shown.own && (
               <>
-                <button title="Lưu thành file .zip để gửi cho người khác" onClick={() => void share(shown).then(() => setShown(null))}>
-                  <Icon name="share" /> Chia sẻ
+                <button title={t("Lưu thành file .zip để gửi cho người khác")} onClick={() => void share(shown).then(() => setShown(null))}>
+                  <Icon name="share" /> {t("Chia sẻ")}
                 </button>
-                <Delete label={`Xóa skill ${shown.title}`} text="Xóa" onDelete={() => void attempt(() => api.deleteSkill(shown.id)).then(() => setShown(null))} />
+                <Delete
+                  label={t("Xóa skill {0}", shown.title)}
+                  text={t("Xóa")}
+                  onDelete={() => void attempt(() => api.deleteSkill(shown.id)).then(() => setShown(null))}
+                />
               </>
             )}
             <button className="quiet end" onClick={() => setShown(null)}>
-              Đóng
+              {t("Đóng")}
             </button>
           </div>
         </Dialog>

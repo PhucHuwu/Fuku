@@ -4,6 +4,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- English user interface. The AI answers in the language of the interface, and documents stay in Vietnamese unless the user asks for another language
+
 ## [0.1.3] - 2026-12-26
 
 ### Added

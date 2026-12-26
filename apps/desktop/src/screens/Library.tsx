@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { api, type Baseline, type Deleted, type Found, type Listed, type Reference } from "../api";
@@ -143,12 +144,12 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   };
   const exportAll = () =>
     attempt(async () => {
-      const file = await askWhere(`Tài liệu ${fileName(folder)}.zip`, "File nén");
+      const file = await askWhere(t("Tài liệu {0}.zip", fileName(folder)), t("File nén"));
       if (file) setExported({ file, problems: await api.exportAll(folder, loadSettings().withSources, file) });
     });
   const bring = () =>
     attempt(async () => {
-      const from = await open({ multiple: true, title: "Thêm file vào dự án" });
+      const from = await open({ multiple: true, title: t("Thêm file vào dự án") });
       if (from) await attach(from);
     });
   const attach = async (from: string[]) => {
@@ -159,12 +160,12 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
   };
   const refer = () =>
     attempt(async () => {
-      const from = await open({ directory: true, title: "Chọn thư mục AI được đọc" });
+      const from = await open({ directory: true, title: t("Chọn thư mục AI được đọc") });
       if (from) await take([from]);
     });
   const referFiles = () =>
     attempt(async () => {
-      const from = await open({ multiple: true, title: "Chọn file AI được đọc" });
+      const from = await open({ multiple: true, title: t("Chọn file AI được đọc") });
       if (from) await take(from);
     });
   const take = async (from: string[]) => {
@@ -200,77 +201,77 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
     <div className={hovering ? "page fit dropping" : "page fit"}>
       <header className="top">
         <div>
-          <h1>Tài liệu</h1>
+          <h1>{t("Tài liệu")}</h1>
           <p className="muted">
             {part === "documents"
-              ? "Tài liệu AI đã viết. Bấm để xem, sửa hoặc xuất ra Word, Excel, PowerPoint, PDF."
+              ? t("Tài liệu AI đã viết. Bấm để xem, sửa hoặc xuất ra Word, Excel, PowerPoint, PDF.")
               : part === "files"
-                ? "File có sẵn trong thư mục dự án mà AI dùng làm nguồn. Fuku không sửa chúng."
+                ? t("File có sẵn trong thư mục dự án mà AI dùng làm nguồn. Fuku không sửa chúng.")
                 : part === "references"
-                  ? "File và thư mục ngoài dự án mà bạn cho AI đọc, ví dụ quy định chung hoặc mã nguồn. AI chỉ đọc, không sửa được."
+                  ? t("File và thư mục ngoài dự án mà bạn cho AI đọc, ví dụ quy định chung hoặc mã nguồn. AI chỉ đọc, không sửa được.")
                   : part === "baselines"
-                    ? "Mỗi baseline giữ nguyên mọi tài liệu ở một thời điểm, ví dụ lúc khách hàng chốt. Bấm để xem đã đổi gì từ đó."
-                    : "Tài liệu và cuộc trò chuyện đã xóa. Giữ 30 ngày."}
+                    ? t("Mỗi baseline giữ nguyên mọi tài liệu ở một thời điểm, ví dụ lúc khách hàng chốt. Bấm để xem đã đổi gì từ đó.")
+                    : t("Tài liệu và cuộc trò chuyện đã xóa. Giữ 30 ngày.")}
           </p>
         </div>
         <div className="actions">
           {part === "documents" && documents.length > 0 && (
-            <button className="icon" aria-label="Thay chữ trong mọi tài liệu" title="Thay chữ trong mọi tài liệu" onClick={() => setReplacing(true)}>
+            <button className="icon" aria-label={t("Thay chữ trong mọi tài liệu")} title={t("Thay chữ trong mọi tài liệu")} onClick={() => setReplacing(true)}>
               <Icon name="replace" />
             </button>
           )}
           {part === "documents" && documents.length > 1 && (
             <button onClick={() => void exportAll()}>
-              <Icon name="export" /> Xuất tất cả
+              <Icon name="export" /> {t("Xuất tất cả")}
             </button>
           )}
           {part === "files" && (
-            <button title="Chép file vào thư mục dự án để AI đọc được" onClick={() => void bring()}>
-              <Icon name="attach" /> Thêm file
+            <button title={t("Chép file vào thư mục dự án để AI đọc được")} onClick={() => void bring()}>
+              <Icon name="attach" /> {t("Thêm file")}
             </button>
           )}
           {part === "references" && (
             <button onClick={() => void refer()}>
-              <Icon name="folder" /> Thêm thư mục
+              <Icon name="folder" /> {t("Thêm thư mục")}
             </button>
           )}
           {part === "baselines" ? (
             <button className="primary" disabled={documents.length === 0} onClick={() => setCalled("new")}>
-              <Icon name="flag" /> Chốt baseline
+              <Icon name="flag" /> {t("Chốt baseline")}
             </button>
           ) : part === "trash" ? (
-            <Delete text="Dọn sạch" label="Dọn sạch thùng rác" onDelete={() => void forget(api.emptyTrash(folder))} />
+            <Delete text={t("Dọn sạch")} label={t("Dọn sạch thùng rác")} onDelete={() => void forget(api.emptyTrash(folder))} />
           ) : part === "references" ? (
-            <button className="primary" title="Fuku chép file vào một chỗ riêng, ngoài thư mục dự án" onClick={() => void referFiles()}>
-              <Icon name="attach" /> Thêm file
+            <button className="primary" title={t("Fuku chép file vào một chỗ riêng, ngoài thư mục dự án")} onClick={() => void referFiles()}>
+              <Icon name="attach" /> {t("Thêm file")}
             </button>
           ) : (
             <button className="primary" onClick={() => onCreate({})}>
-              <Icon name="keep" /> Tạo tài liệu
+              <Icon name="keep" /> {t("Tạo tài liệu")}
             </button>
           )}
         </div>
       </header>
       <div className="filters">
         <Tabs
-          label="Phần tài liệu"
+          label={t("Phần tài liệu")}
           chosen={part}
           onChoose={(part) => {
             setPart(part);
             setKind("");
           }}
           tabs={[
-            { id: "documents", name: "Đã viết", count: documents.length },
-            { id: "baselines", name: "Baseline", count: baselines.length },
-            { id: "files", name: "File của dự án", count: files?.length },
-            { id: "references", name: "Tham khảo", count: references.length },
-            ...(trash.length > 0 ? [{ id: "trash" as const, name: "Thùng rác", count: trash.length }] : []),
+            { id: "documents", name: t("Đã viết"), count: documents.length },
+            { id: "baselines", name: t("Baseline"), count: baselines.length },
+            { id: "files", name: t("File của dự án"), count: files?.length },
+            { id: "references", name: t("Tham khảo"), count: references.length },
+            ...(trash.length > 0 ? [{ id: "trash" as const, name: t("Thùng rác"), count: trash.length }] : []),
           ]}
         />
-        <input type="search" aria-label="Tìm file" placeholder="Tìm theo tên" value={filter} onChange={(event) => setFilter(event.target.value)} />
+        <input type="search" aria-label={t("Tìm file")} placeholder={t("Tìm theo tên")} value={filter} onChange={(event) => setFilter(event.target.value)} />
         {(kinds.length > 1 || kind) && (
-          <select aria-label="Loại file" value={kind} onChange={(event) => setKind(event.target.value as FileKind | "")}>
-            <option value="">Mọi loại</option>
+          <select aria-label={t("Loại file")} value={kind} onChange={(event) => setKind(event.target.value as FileKind | "")}>
+            <option value="">{t("Mọi loại")}</option>
             {kinds.map((kind) => (
               <option key={kind} value={kind}>
                 {FILE_KINDS[kind]}
@@ -279,9 +280,9 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           </select>
         )}
         {part !== "trash" && part !== "baselines" && (
-          <select aria-label="Sắp xếp" value={byName ? "name" : "time"} onChange={(event) => setByName(event.target.value === "name")}>
-            <option value="time">Mới sửa trước</option>
-            <option value="name">Theo tên</option>
+          <select aria-label={t("Sắp xếp")} value={byName ? "name" : "time"} onChange={(event) => setByName(event.target.value === "name")}>
+            <option value="time">{t("Mới sửa trước")}</option>
+            <option value="name">{t("Theo tên")}</option>
           </select>
         )}
       </div>
@@ -289,30 +290,31 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
       {exported && (
         <div className={exported.problems.length > 0 ? "notice" : "notice good"}>
           <div>
-            Đã lưu {fileName(exported.file)}.{exported.problems.length > 0 && ` Chưa xuất được: ${exported.problems.join(" ")}`}
+            {t("Đã lưu {0}.", fileName(exported.file))}
+            {exported.problems.length > 0 && t(" Chưa xuất được: {0}", exported.problems.join(" "))}
           </div>
-          <button onClick={() => void attempt(() => api.showFile(exported.file))}>Mở thư mục</button>
-          <button className="icon" aria-label="Đóng thông báo" onClick={() => setExported(null)}>
+          <button onClick={() => void attempt(() => api.showFile(exported.file))}>{t("Mở thư mục")}</button>
+          <button className="icon" aria-label={t("Đóng thông báo")} onClick={() => setExported(null)}>
             <Icon name="close" />
           </button>
         </div>
       )}
       {part === "documents" ? (
         !listed ? null : written.length === 0 ? (
-          <Nothing icon="document" text={listed.length > 0 ? "Không có tài liệu nào như vậy." : "Chưa có tài liệu nào. Hãy nhờ AI viết trong cuộc trò chuyện."} />
+          <Nothing icon="document" text={listed.length > 0 ? t("Không có tài liệu nào như vậy.") : t("Chưa có tài liệu nào. Hãy nhờ AI viết trong cuộc trò chuyện.")} />
         ) : (
-          <Shelf key={current} label="Đã viết trong Fuku" items={written} keyOf={(one) => one.name} width={330} height={106} dense={ROW.height}>
+          <Shelf key={current} label={t("Đã viết trong Fuku")} items={written} keyOf={(one) => one.name} width={330} height={106} dense={ROW.height}>
             {({ name, version, changed, chapters, standing }) => (
               <Row
-                about={chapters.join(" · ") || "Chưa chia mục."}
-                label={`Tùy chọn cho ${name}`}
+                about={chapters.join(" · ") || t("Chưa chia mục.")}
+                label={t("Tùy chọn cho {0}", name)}
                 items={[
-                  { text: "Đổi tên", icon: "edit", act: () => setNaming(name) },
-                  { text: "Tạo tài liệu khác từ đây", icon: "keep", act: () => onCreate({ documents: [name] }) },
-                  { text: "Nhân bản", icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
-                  { text: "Nhập góp ý từ file", icon: "receive", act: () => setBringing(name) },
-                  ...(/\.(pdf|pptx)$/.test(name) ? [] : [{ text: "Đưa sang công cụ khác", icon: "share" as const, act: () => setHanding(name) }]),
-                  { text: "Xóa", icon: "trash", act: () => void change(name, () => onDelete(name).then(() => null)) },
+                  { text: t("Đổi tên"), icon: "edit", act: () => setNaming(name) },
+                  { text: t("Tạo tài liệu khác từ đây"), icon: "keep", act: () => onCreate({ documents: [name] }) },
+                  { text: t("Nhân bản"), icon: "duplicate", act: () => void change(name, () => api.duplicateDocument(folder, name).then(() => name)) },
+                  { text: t("Nhập góp ý từ file"), icon: "receive", act: () => setBringing(name) },
+                  ...(/\.(pdf|pptx)$/.test(name) ? [] : [{ text: t("Đưa sang công cụ khác"), icon: "share" as const, act: () => setHanding(name) }]),
+                  { text: t("Xóa"), icon: "trash", act: () => void change(name, () => onDelete(name).then(() => null)) },
                 ]}
               >
                 {naming === name ? (
@@ -330,17 +332,17 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                       <strong>{name}</strong>
                       <span className="muted">
                         {[
-                          `Bản ${version}`,
+                          t("Bản {0}", version),
                           standing && stageName(standing, version).toLowerCase(),
-                          isEdited(placeOf(folder, name)) ? "đang sửa dở" : changed > 0 && `sửa ${when(changed)}`,
+                          isEdited(placeOf(folder, name)) ? t("đang sửa dở") : changed > 0 && t("sửa {0}", when(changed)),
                         ]
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
                     </span>
                     {outdated[name] && (
-                      <span className="tag late" title={`${outdated[name]} nguồn đã đổi từ khi viết`}>
-                        Nguồn đã đổi
+                      <span className="tag late" title={t("{0} nguồn đã đổi từ khi viết", outdated[name])}>
+                        {t("Nguồn đã đổi")}
                       </span>
                     )}
                   </button>
@@ -355,12 +357,12 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
             icon="flag"
             text={
               baselines.length > 0
-                ? "Không có baseline nào như vậy."
-                : "Chưa có baseline nào. Chốt một cái trước khi gửi khách hàng hoặc bắt đầu một giai đoạn, để về sau biết đã đổi gì."
+                ? t("Không có baseline nào như vậy.")
+                : t("Chưa có baseline nào. Chốt một cái trước khi gửi khách hàng hoặc bắt đầu một giai đoạn, để về sau biết đã đổi gì.")
             }
           />
         ) : (
-          <Shelf key={current} label="Baseline" items={marked} keyOf={(one) => one.id} {...ROW}>
+          <Shelf key={current} label={t("Baseline")} items={marked} keyOf={(one) => one.id} {...ROW}>
             {(one) => (
               <div className="row">
                 <button className="open" title={one.note || one.name} onClick={() => setOpened(one.id)}>
@@ -368,68 +370,74 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
                   <span>
                     <strong>{one.name}</strong>
                     <span className="muted">
-                      {[`${one.documents.length} tài liệu`, `chốt ${when(one.made)}`, listed && (moved(one) > 0 ? `${moved(one)} đã đổi` : "chưa đổi gì")]
+                      {[
+                        t("{0} tài liệu", one.documents.length),
+                        t("chốt {0}", when(one.made)),
+                        listed && (moved(one) > 0 ? t("{0} đã đổi", moved(one)) : t("chưa đổi gì")),
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
                   </span>
                 </button>
-                <button className="icon" title="Đổi tên, ghi chú" aria-label={`Đổi tên ${one.name}`} onClick={() => setCalled(one)}>
+                <button className="icon" title={t("Đổi tên, ghi chú")} aria-label={t("Đổi tên {0}", one.name)} onClick={() => setCalled(one)}>
                   <Icon name="edit" />
                 </button>
-                <Delete label={`Xóa baseline ${one.name}`} onDelete={() => void attempt(() => api.deleteBaseline(folder, one.id).then(loadBaselines))} />
+                <Delete label={t("Xóa baseline {0}", one.name)} onDelete={() => void attempt(() => api.deleteBaseline(folder, one.id).then(loadBaselines))} />
               </div>
             )}
           </Shelf>
         )
       ) : part === "files" ? (
         !files ? null : found.length === 0 ? (
-          <Nothing icon="folder" text={files.length > 0 ? "Không có file nào như vậy." : "Thư mục dự án chưa có file nào. Bấm Thêm file để đưa tài liệu vào."} />
+          <Nothing icon="folder" text={files.length > 0 ? t("Không có file nào như vậy.") : t("Thư mục dự án chưa có file nào. Bấm Thêm file để đưa tài liệu vào.")} />
         ) : (
-          <Shelf key={current} label="File của dự án" items={found} keyOf={(one) => one.path} {...ROW}>
+          <Shelf key={current} label={t("File của dự án")} items={found} keyOf={(one) => one.path} {...ROW}>
             {(file) => <FileRow file={file} onShow={onShow} onCreate={onCreate} />}
           </Shelf>
         )
       ) : part === "references" ? (
         references.length === 0 ? (
-          <Nothing icon="folder" text="AI chỉ đọc được thư mục dự án và những gì bạn thêm ở đây. Kéo file hoặc thư mục vào, hoặc bấm nút ở trên." />
+          <Nothing icon="folder" text={t("AI chỉ đọc được thư mục dự án và những gì bạn thêm ở đây. Kéo file hoặc thư mục vào, hoặc bấm nút ở trên.")} />
         ) : (
           <>
-            <ul className="references" aria-label="Thư mục tham khảo">
+            <ul className="references" aria-label={t("Thư mục tham khảo")}>
               {references.map(({ key, place, everywhere, own, files }) => (
                 <li key={key} className={within === key ? "chosen" : undefined}>
                   <button
                     className="open"
                     aria-pressed={within === key}
-                    title={own ? "Bản sao của các file bạn thêm" : place}
+                    title={own ? t("Bản sao của các file bạn thêm") : place}
                     onClick={() => setWithin(within === key ? null : key)}
                   >
                     <Icon name="folder" />
                     <span>
                       <strong>{fileName(place)}</strong>
-                      <span className={files ? "muted" : "late"}>{files ? `${files.length} file${everywhere ? " · mọi dự án" : ""}` : "Không mở được lúc này"}</span>
+                      <span className={files ? "muted" : "late"}>
+                        {files ? `${t("{0} file", files.length)}${everywhere ? t(" · mọi dự án") : ""}` : t("Không mở được lúc này")}
+                      </span>
                     </span>
                   </button>
                   <Menu
-                    label={`Tùy chọn cho ${fileName(place)}`}
+                    label={t("Tùy chọn cho {0}", fileName(place))}
                     items={[
                       everywhere
                         ? {
-                            text: "Chỉ dùng ở dự án này",
+                            text: t("Chỉ dùng ở dự án này"),
                             icon: "folder",
                             act: () => void changeReference(() => api.switchExtension(key, null, false).then(() => api.switchExtension(key, folder, true))),
                           }
-                        : { text: "Dùng ở mọi dự án", icon: "library", act: () => void changeReference(() => api.switchExtension(key, null, true)) },
+                        : { text: t("Dùng ở mọi dự án"), icon: "library", act: () => void changeReference(() => api.switchExtension(key, null, true)) },
                       own
                         ? {
-                            text: "Xóa các file này",
-                            note: "File gốc trên máy vẫn còn",
+                            text: t("Xóa các file này"),
+                            note: t("File gốc trên máy vẫn còn"),
                             icon: "trash",
                             act: () => void changeReference(() => api.deleteReferences(folder, null)),
                           }
                         : {
-                            text: "Bỏ khỏi dự án này",
-                            note: "Thư mục vẫn còn nguyên",
+                            text: t("Bỏ khỏi dự án này"),
+                            note: t("Thư mục vẫn còn nguyên"),
                             icon: "close",
                             act: () => void changeReference(() => api.dropReference(key, folder)),
                           },
@@ -441,9 +449,9 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
               ))}
             </ul>
             {outside.length === 0 ? (
-              <Nothing icon="folder" text={referred.length > 0 ? "Không có file nào như vậy." : "Chưa thấy file nào đọc được ở đây."} />
+              <Nothing icon="folder" text={referred.length > 0 ? t("Không có file nào như vậy.") : t("Chưa thấy file nào đọc được ở đây.")} />
             ) : (
-              <Shelf key={current} label="File tham khảo" items={outside} keyOf={(one) => one.path} {...ROW}>
+              <Shelf key={current} label={t("File tham khảo")} items={outside} keyOf={(one) => one.path} {...ROW}>
                 {(file) => (
                   <FileRow
                     file={file}
@@ -461,19 +469,19 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
           </>
         )
       ) : (
-        <section className="fill" aria-label="Thùng rác">
-          <Shelf key={current} label="Đã xóa" items={gone} keyOf={(one) => one.id} {...ROW}>
+        <section className="fill" aria-label={t("Thùng rác")}>
+          <Shelf key={current} label={t("Đã xóa")} items={gone} keyOf={(one) => one.id} {...ROW}>
             {(one) => (
               <div className="row">
                 <span className="gone" title={one.name}>
                   {one.kind === "document" ? <FileIcon path={one.name} /> : <Icon name="talk" />}
                   <span>
                     {one.name}
-                    <small className="muted">Xóa {when(one.deleted)}</small>
+                    <small className="muted">{t("Xóa {0}", when(one.deleted))}</small>
                   </span>
                 </span>
-                <button onClick={() => void bringBack(one)}>Khôi phục</button>
-                <Delete label={`Xóa hẳn ${one.name}`} onDelete={() => void forget(api.deleteForGood(folder, one.id))} />
+                <button onClick={() => void bringBack(one)}>{t("Khôi phục")}</button>
+                <Delete label={t("Xóa hẳn {0}", one.name)} onDelete={() => void forget(api.deleteForGood(folder, one.id))} />
               </div>
             )}
           </Shelf>
@@ -559,13 +567,15 @@ function FileRow({ file: { path, size, changed }, onDelete, onShow, onCreate }: 
         <FileIcon path={path} />
         <span>
           <strong>{fileName(path)}</strong>
-          <span className="muted">{[path.slice(0, -fileName(path).length - 1), weight(size), changed > 0 && `sửa ${when(changed)}`].filter(Boolean).join(" · ")}</span>
+          <span className="muted">
+            {[path.slice(0, -fileName(path).length - 1), weight(size), changed > 0 && t("sửa {0}", when(changed))].filter(Boolean).join(" · ")}
+          </span>
         </span>
       </button>
-      <button className="icon" title="Tạo tài liệu từ file này" aria-label={`Tạo tài liệu từ ${fileName(path)}`} onClick={() => onCreate({ files: [path] })}>
+      <button className="icon" title={t("Tạo tài liệu từ file này")} aria-label={t("Tạo tài liệu từ {0}", fileName(path))} onClick={() => onCreate({ files: [path] })}>
         <Icon name="keep" />
       </button>
-      {onDelete && <Delete label={`Xóa ${fileName(path)}`} onDelete={onDelete} />}
+      {onDelete && <Delete label={t("Xóa {0}", fileName(path))} onDelete={onDelete} />}
     </div>
   );
 }

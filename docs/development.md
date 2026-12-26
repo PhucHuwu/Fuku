@@ -85,6 +85,21 @@ cd apps/desktop && keyctl session - xvfb-run -a -s "-screen 0 1280x860x24" node 
 
 Screenshots are saved in `apps/desktop/pictures`. Set `WINDOW=1000x680` to test the narrow layout too. Pages must fit into the window at both sizes: only parts of the window scroll, never all of it.
 
+## Two languages
+
+The user interface is written in Vietnamese and translated into English. Vietnamese is the usual language. The files are in `apps/desktop/src`:
+
+| Text | Where the English is | How |
+|---|---|---|
+| Written in the user interface | `en.ts` | `t("{0} tài liệu", count)`. The Vietnamese text is the key, and TypeScript refuses one without an English entry |
+| Messages of the core, names of skills and of what the marketplace offers | `core.en.ts` | The core knows no English. `api.ts` translates what arrives, by patterns such as `Không có provider "{0}".` |
+
+- `{0|s}` adds an s unless the number is 1, and `{0|is|are}` chooses between two words.
+- If the same Vietnamese word needs two English ones, say which is meant after a `§`: `t("Tròn§corner")`. Nobody sees that part.
+- Words of the syntax of diagrams and tables, and everything that goes into a document, stay Vietnamese.
+- Something without an English entry is shown in Vietnamese, so a missing one is no reason for the app to fail. The end-to-end test looks for Vietnamese words on the pages of the English interface.
+- The AI hears which language the user has chosen (`preferences.rs`) and answers in it.
+
 ## Trying things from the terminal
 
 The command line program uses the same crates as the app. Its texts are in Vietnamese.

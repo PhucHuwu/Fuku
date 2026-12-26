@@ -1,3 +1,4 @@
+import { LOCALE, t } from "../i18n";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { fileName, rulesIn, rulesText, withRules, type Rule } from "../logic";
@@ -6,12 +7,14 @@ import { Tabs } from "../shelf";
 import { Delete, Icon, Menu, NameInput, Problem, Spinner, type Item } from "../ui";
 import { Terms } from "./Terms";
 
-const ASK =
-  "Đọc các tài liệu của dự án và đề xuất quy ước chung cho các tài liệu sẽ viết: cách gọi tên, cách đánh mã, văn phong, điều bắt buộc phải có, điều không được làm. Mỗi quy ước một dòng ngắn, nêu nguồn nếu có.";
+const ASK = t(
+  "Đọc các tài liệu của dự án và đề xuất quy ước chung cho các tài liệu sẽ viết: cách gọi tên, cách đánh mã, văn phong, điều bắt buộc phải có, điều không được làm. Mỗi quy ước một dòng ngắn, nêu nguồn nếu có.",
+);
 const LONGEST = 10_000;
 
-const ASK_TERMS =
-  "Đọc các tài liệu của dự án rồi lập danh sách thuật ngữ: từ nào phải dùng thống nhất, nghĩa trong dự án này, và các từ khác đang được viết thay cho nó. Chỉ lấy từ có trong tài liệu. Cho tôi xem danh sách trước, tôi đồng ý thì lưu.";
+const ASK_TERMS = t(
+  "Đọc các tài liệu của dự án rồi lập danh sách thuật ngữ: từ nào phải dùng thống nhất, nghĩa trong dự án này, và các từ khác đang được viết thay cho nó. Chỉ lấy từ có trong tài liệu. Cho tôi xem danh sách trước, tôi đồng ý thì lưu.",
+);
 
 type Props = {
   folder: string;
@@ -66,16 +69,16 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
       .filter(([, rules]) => rules.length > 0)
       .map(([other, more]) => ({
         text: fileName(other),
-        note: `${more.length} quy ước`,
+        note: t("{0} quy ước", more.length),
         icon: "folder" as const,
         act: () => void save(withRules(rules!, more)),
       }));
-    return items.length > 0 ? items : [{ text: "Chưa có dự án nào khác có quy ước", act: () => undefined }];
+    return items.length > 0 ? items : [{ text: t("Chưa có dự án nào khác có quy ước"), act: () => undefined }];
   };
 
   // Headings the user has made up get a place of their own.
   const own = [...new Set(rules?.map(({ group }) => group))].filter((name) => !GROUPS.some((group) => group.name === name));
-  const groups = [...GROUPS, ...own.map((name) => ({ name, title: name, note: "Nhóm bạn tự đặt.", examples: [] as string[] }))];
+  const groups = [...GROUPS, ...own.map((name) => ({ name, title: name, note: t("Nhóm bạn tự đặt."), examples: [] as string[] }))];
   const group = groups.find(({ name }) => name === chosen) ?? groups[0]!;
   const shown = rules?.filter((rule) => rule.group === group.name) ?? [];
   const examples = group.examples.filter((example) => !rules?.some((rule) => rule.text === example));
@@ -84,44 +87,44 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
     <div className="page fit">
       <header className="top">
         <div>
-          <h1>Quy ước dự án</h1>
+          <h1>{t("Quy ước dự án")}</h1>
           <p className="muted">
             {part === "rules"
-              ? "Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án này."
-              : "Mọi tài liệu gọi cùng một thứ bằng cùng một từ. Fuku chỉ ra chỗ viết khác."}
+              ? t("Đặt một lần, AI làm theo trong mọi cuộc trò chuyện của dự án này.")
+              : t("Mọi tài liệu gọi cùng một thứ bằng cùng một từ. Fuku chỉ ra chỗ viết khác.")}
           </p>
         </div>
         {part === "terms" ? (
           <div className="actions">
-            <button title="AI đọc tài liệu của dự án rồi đề xuất trong một cuộc trò chuyện mới" onClick={() => onStart(ASK_TERMS)}>
-              <Icon name="skill" /> Nhờ AI lập
+            <button title={t("AI đọc tài liệu của dự án rồi đề xuất trong một cuộc trò chuyện mới")} onClick={() => onStart(ASK_TERMS)}>
+              <Icon name="skill" /> {t("Nhờ AI lập")}
             </button>
             <button className="primary" onClick={() => setAdding(true)}>
-              <Icon name="book" /> Thêm thuật ngữ
+              <Icon name="book" /> {t("Thêm thuật ngữ")}
             </button>
           </div>
         ) : rules && text === null ? (
           <div className="actions">
-            <button title="AI đọc tài liệu của dự án rồi đề xuất trong một cuộc trò chuyện mới" onClick={() => onStart(ASK)}>
-              <Icon name="skill" /> Nhờ AI đề xuất
+            <button title={t("AI đọc tài liệu của dự án rồi đề xuất trong một cuộc trò chuyện mới")} onClick={() => onStart(ASK)}>
+              <Icon name="skill" /> {t("Nhờ AI đề xuất")}
             </button>
-            <Menu label="Chép từ dự án khác" className="" items={others}>
-              <Icon name="copy" /> Chép từ dự án khác
+            <Menu label={t("Chép từ dự án khác")} className="" items={others}>
+              <Icon name="copy" /> {t("Chép từ dự án khác")}
             </Menu>
             <button onClick={() => setText(rulesText(rules))}>
-              <Icon name="write" /> Sửa dạng văn bản
+              <Icon name="write" /> {t("Sửa dạng văn bản")}
             </button>
           </div>
         ) : null}
       </header>
       <div className="filters">
         <Tabs
-          label="Phần của quy ước"
+          label={t("Phần của quy ước")}
           chosen={part}
           onChoose={setPart}
           tabs={[
-            { id: "rules", name: "Quy ước", count: rules?.length },
-            { id: "terms", name: "Thuật ngữ" },
+            { id: "rules", name: t("Quy ước"), count: rules?.length },
+            { id: "terms", name: t("Thuật ngữ") },
           ]}
         />
       </div>
@@ -134,8 +137,8 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
         <>
           <textarea
             className="notes fill"
-            aria-label="Quy ước dạng văn bản"
-            placeholder={"## Đánh mã\n- Use case đánh mã UC-001"}
+            aria-label={t("Quy ước dạng văn bản")}
+            placeholder={t("## Đánh mã\n- Use case đánh mã UC-001")}
             value={text}
             onChange={(event) => setText(event.target.value)}
           />
@@ -147,17 +150,17 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
                 if (await save(rulesIn(text))) setText(null);
               }}
             >
-              Lưu quy ước
+              {t("Lưu quy ước")}
             </button>
-            <button onClick={() => setText(null)}>Hủy</button>
+            <button onClick={() => setText(null)}>{t("Hủy")}</button>
             <span className="muted">
-              Mỗi dòng một quy ước, dòng bắt đầu bằng ## là tên nhóm. {text.length.toLocaleString("vi-VN")}/{LONGEST.toLocaleString("vi-VN")} chữ.
+              {t("Mỗi dòng một quy ước, dòng bắt đầu bằng ## là tên nhóm. {0}/{1} chữ.", text.length.toLocaleString(LOCALE), LONGEST.toLocaleString(LOCALE))}
             </span>
           </div>
         </>
       ) : (
         <div className="rules">
-          <div className="groups" role="radiogroup" aria-label="Nhóm quy ước">
+          <div className="groups" role="radiogroup" aria-label={t("Nhóm quy ước")}>
             {groups.map(({ name, title }) => {
               const many = rules.filter((rule) => rule.group === name).length;
               return (
@@ -188,13 +191,13 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
               }}
             >
               <input
-                aria-label="Quy ước mới"
-                placeholder={group.examples[0] ? `Ví dụ: ${group.examples[0]}` : "Viết quy ước mới"}
+                aria-label={t("Quy ước mới")}
+                placeholder={group.examples[0] ? t("Ví dụ: {0}", group.examples[0]) : t("Viết quy ước mới")}
                 value={added}
                 onChange={(event) => setAdded(event.target.value)}
               />
               <button className="primary" disabled={!added.trim()}>
-                Thêm
+                {t("Thêm")}
               </button>
             </form>
             <div className="fill scroll">
@@ -213,10 +216,10 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
                       ) : (
                         <>
                           <span className="rule">{rule.text}</span>
-                          <button className="icon" aria-label={`Sửa quy ước ${rule.text}`} title="Sửa" onClick={() => setChanging(rule)}>
+                          <button className="icon" aria-label={t("Sửa quy ước {0}", rule.text)} title={t("Sửa")} onClick={() => setChanging(rule)}>
                             <Icon name="edit" />
                           </button>
-                          <Delete label={`Xóa quy ước ${rule.text}`} onDelete={() => void save(rules.filter((one) => one !== rule))} />
+                          <Delete label={t("Xóa quy ước {0}", rule.text)} onDelete={() => void save(rules.filter((one) => one !== rule))} />
                         </>
                       )}
                     </li>
@@ -225,7 +228,7 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
               )}
               {examples.length > 0 && (
                 <div className="suggested">
-                  <h3>Gợi ý, bấm để thêm</h3>
+                  <h3>{t("Gợi ý, bấm để thêm")}</h3>
                   {examples.map((example) => (
                     <button key={example} onClick={() => void add(group.name, example)}>
                       <Icon name="attach" /> <span>{example}</span>
@@ -235,7 +238,7 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
               )}
             </div>
             <p className="muted" role="status">
-              {saved ? "Đã lưu. AI áp dụng từ tin nhắn tiếp theo." : rules.length > 0 ? `${rules.length} quy ước đang áp dụng.` : "Chưa có quy ước nào."}
+              {saved ? t("Đã lưu. AI áp dụng từ tin nhắn tiếp theo.") : rules.length > 0 ? t("{0} quy ước đang áp dụng.", rules.length) : t("Chưa có quy ước nào.")}
             </p>
           </section>
         </div>

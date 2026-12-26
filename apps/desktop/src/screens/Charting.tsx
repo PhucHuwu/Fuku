@@ -1,4 +1,5 @@
 // Makes a picture from a table of a document, and changes how a chart looks. The AI has no part in it.
+import { t } from "../i18n";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type Drawing } from "../api";
 import {
@@ -34,14 +35,14 @@ type Kind = Form | "gantt" | "grid";
 /** Those that not every table can become come first: they suit it best. */
 const KINDS: [Kind, string, IconName][] = [
   ["gantt", "Gantt chart", "chartPlan"],
-  ["grid", "Ma trận", "chartGrid"],
-  ["cột", "Cột", "chart"],
-  ["cột chồng", "Cột chồng", "chartPiled"],
-  ["thanh", "Thanh", "chartBars"],
-  ["thanh chồng", "Thanh chồng", "chartBarsPiled"],
-  ["đường", "Đường", "chartLine"],
-  ["tỷ lệ", "Tỷ lệ", "chartShare"],
-  ["tròn", "Tròn", "chartRing"],
+  ["grid", t("Ma trận"), "chartGrid"],
+  ["cột", t("Cột"), "chart"],
+  ["cột chồng", t("Cột chồng"), "chartPiled"],
+  ["thanh", t("Thanh"), "chartBars"],
+  ["thanh chồng", t("Thanh chồng"), "chartBarsPiled"],
+  ["đường", t("Đường"), "chartLine"],
+  ["tỷ lệ", t("Tỷ lệ"), "chartShare"],
+  ["tròn", t("Tròn"), "chartRing"],
 ];
 
 const isPiled = (kind: Kind) => kind === "cột chồng" || kind === "thanh chồng";
@@ -49,8 +50,8 @@ const isWhole = (kind: Kind) => kind === "tỷ lệ" || kind === "tròn";
 
 /** Why a kind cannot show that many series. Empty when it can. */
 function barred(kind: Kind, series: number): string {
-  if (isPiled(kind) && series < 2) return "Cần từ hai cột số liệu";
-  return isWhole(kind) && series > 1 ? "Chỉ chia được một cột số liệu" : "";
+  if (isPiled(kind) && series < 2) return t("Cần từ hai cột số liệu");
+  return isWhole(kind) && series > 1 ? t("Chỉ chia được một cột số liệu") : "";
 }
 
 /** The kind that shows this many series and is most like the one that was asked for. */
@@ -70,7 +71,7 @@ function useDrawing(kind: string, text: string): { drawing: Drawing | null; prob
       api.drawDiagram(kind, text).then(
         (drawing) => current && setDrawn({ of, drawing, problem: "" }),
         // Nobody sees the lines of the text here.
-        (error) => current && setDrawn(({ drawing }) => ({ of, drawing, problem: String(error).replace(/^Dòng \d+: /, "") })),
+        (error) => current && setDrawn(({ drawing }) => ({ of, drawing, problem: String(error).replace(/^(Dòng|Line) \d+: /, "") })),
       );
     }, 120);
     return () => {
@@ -115,7 +116,7 @@ function Frame({ title, kinds, kind, onKind, series, text, act, onSave, onClose,
   return (
     <Dialog title={title} steady={touched} onClose={onClose}>
       <div className="charting" onChange={() => setTouched(true)}>
-        <div className="forms" role="radiogroup" aria-label="Kiểu">
+        <div className="forms" role="radiogroup" aria-label={t("Kiểu")}>
           {KINDS.filter(([one]) => kinds.includes(one)).map(([one, name, icon]) => (
             <button
               key={one}
@@ -148,7 +149,7 @@ function Frame({ title, kinds, kind, onKind, series, text, act, onSave, onClose,
           <Icon name="check" /> {act}
         </button>
         <button className="quiet" onClick={onClose}>
-          Hủy
+          {t("Hủy")}
         </button>
       </div>
     </Dialog>
@@ -177,27 +178,27 @@ function LookFields({ look, names, limited, onChange }: { look: Look; names: str
   return (
     <>
       <label className="field">
-        <span>Đơn vị</span>
-        <input value={look.unit} placeholder="Ví dụ: test case" maxLength={30} onChange={(event) => onChange({ ...look, unit: event.target.value })} />
+        <span>{t("Đơn vị")}</span>
+        <input value={look.unit} placeholder={t("Ví dụ: test case")} maxLength={30} onChange={(event) => onChange({ ...look, unit: event.target.value })} />
       </label>
       <Pick
-        label="Làm nổi"
+        label={t("Làm nổi")}
         value={names.find((name) => fold(name) === fold(look.bright)) ?? ""}
-        among={[["", "Không"], ...[...new Set(names)].map((name): [string, string] => [name, name])]}
+        among={[["", t("Không§none")], ...[...new Set(names)].map((name): [string, string] => [name, name])]}
         disabled={names.length === 0}
         onChange={(bright) => onChange({ ...look, bright })}
       />
       {limited && (
         <>
           <label className="field">
-            <span>Mốc để so</span>
-            <input value={look.limit} placeholder="Ví dụ: 95" maxLength={20} onChange={(event) => onChange({ ...look, limit: event.target.value })} />
+            <span>{t("Mốc để so")}</span>
+            <input value={look.limit} placeholder={t("Ví dụ: 95")} maxLength={20} onChange={(event) => onChange({ ...look, limit: event.target.value })} />
           </label>
           <label className="field">
-            <span>Tên của mốc</span>
+            <span>{t("Tên của mốc")}</span>
             <input
               value={look.goal}
-              placeholder="Ví dụ: Mục tiêu"
+              placeholder={t("Ví dụ: Mục tiêu")}
               maxLength={30}
               disabled={!look.limit.trim()}
               onChange={(event) => onChange({ ...look, goal: event.target.value })}
@@ -246,18 +247,18 @@ export function ChartLook({ text, lines: [first, last], onSave, onClose }: Props
   const drawn = withLook(before, look);
   return (
     <Frame
-      title="Chỉnh biểu đồ"
+      title={t("Chỉnh biểu đồ")}
       kinds={[...FORMS]}
       kind={look.form}
       onKind={(kind) => setLook({ ...look, form: kind as Form })}
       series={Math.max(1, groups.length)}
       text={drawn}
-      act="Lưu"
-      onSave={() => onSave(withBlock(text, first, last, drawn), first, "Đã chỉnh biểu đồ trong")}
+      act={t("Lưu")}
+      onSave={() => onSave(withBlock(text, first, last, drawn), first, t("Đã chỉnh biểu đồ trong"))}
       onClose={onClose}
     >
       <LookFields look={look} names={standingOut(look.form, groups, rows)} limited={look.form === null || !isWhole(look.form)} onChange={setLook} />
-      <p className="muted">Muốn đổi số liệu thì chọn Tự sửa, hoặc nhờ AI.</p>
+      <p className="muted">{t("Muốn đổi số liệu thì chọn Tự sửa, hoặc nhờ AI.")}</p>
     </Frame>
   );
 }
@@ -295,10 +296,20 @@ export function TableChart({ text, lines: [first, last], sheet, onSave, onClose 
   const saveIt = () => {
     const block = kind === "gantt" || kind === "grid" ? kind : "chart";
     const next = withPicture(text, table, { kind: block, text: drawn, caption, above });
-    return onSave(next.text, next.line, "Đã thêm biểu đồ vào");
+    return onSave(next.text, next.line, t("Đã thêm biểu đồ vào"));
   };
   return (
-    <Frame title="Vẽ biểu đồ từ bảng" kinds={kinds} kind={shown} onKind={setKind} series={series} text={drawn} act="Thêm vào tài liệu" onSave={saveIt} onClose={onClose}>
+    <Frame
+      title={t("Vẽ biểu đồ từ bảng")}
+      kinds={kinds}
+      kind={shown}
+      onKind={setKind}
+      series={series}
+      text={drawn}
+      act={t("Thêm vào tài liệu")}
+      onSave={saveIt}
+      onClose={onClose}
+    >
       {kind === "gantt" && plan ? (
         <PlanFields columns={columns} plan={plan} onChange={setPlan} />
       ) : kind === "grid" && sorting ? (
@@ -309,14 +320,14 @@ export function TableChart({ text, lines: [first, last], sheet, onSave, onClose 
           <>
             <Figures columns={columns} choice={choice} onChange={setChoice} onUnit={(unit) => setLook({ ...look, unit })} />
             <details>
-              <summary>Thêm tùy chọn</summary>
+              <summary>{t("Thêm tùy chọn")}</summary>
               <div>
                 <LookFields look={look} names={bright} limited={!isWhole(shown)} onChange={setLook} />
                 <Tick checked={choice.sorted} onChange={(sorted) => setChoice({ ...choice, sorted })}>
-                  Xếp từ lớn đến nhỏ
+                  {t("Xếp từ lớn đến nhỏ")}
                 </Tick>
                 <Tick checked={choice.swapped} disabled={choice.figures.length < 2 && !choice.swapped} onChange={(swapped) => setChoice({ ...choice, swapped })}>
-                  Đổi hàng và cột
+                  {t("Đổi hàng và cột")}
                 </Tick>
               </div>
             </details>
@@ -324,15 +335,15 @@ export function TableChart({ text, lines: [first, last], sheet, onSave, onClose 
         )
       )}
       <label className="field">
-        <span>Chú thích dưới hình</span>
-        <textarea rows={1} value={caption} placeholder="Để trống thì không ghi" onChange={(event) => setTyped(event.target.value.replace(/\n/g, " "))} />
+        <span>{t("Chú thích dưới hình")}</span>
+        <textarea rows={1} value={caption} placeholder={t("Để trống thì không ghi")} onChange={(event) => setTyped(event.target.value.replace(/\n/g, " "))} />
       </label>
       <Pick
-        label="Đặt ở"
+        label={t("Đặt ở")}
         value={above ? "above" : "below"}
         among={[
-          ["below", "Dưới bảng"],
-          ["above", "Trên bảng"],
+          ["below", t("Dưới bảng")],
+          ["above", t("Trên bảng")],
         ]}
         onChange={(place) => setAbove(place === "above")}
       />
@@ -358,7 +369,7 @@ function Figures({ columns, choice, onChange, onUnit }: { columns: Column[]; cho
   return (
     <>
       <fieldset>
-        <legend>Cột số liệu</legend>
+        <legend>{t("Cột số liệu")}</legend>
         <div>
           {columns.map((column, at) =>
             column.figures && at !== names ? (
@@ -368,14 +379,17 @@ function Figures({ columns, choice, onChange, onUnit }: { columns: Column[]; cho
               </Tick>
             ) : null,
           )}
-          {units.size > 1 && <small className="muted">Cột khác đơn vị thì vẽ thành biểu đồ khác.</small>}
+          {units.size > 1 && <small className="muted">{t("Cột khác đơn vị thì vẽ thành biểu đồ khác.")}</small>}
         </div>
       </fieldset>
-      <Pick label="Tên lấy từ cột" value={names} among={namesOf(columns).filter(([at]) => !figures.includes(at))} onChange={(names) => onChange({ ...choice, names })} />
+      <Pick
+        label={t("Tên lấy từ cột")}
+        value={names}
+        among={namesOf(columns).filter(([at]) => !figures.includes(at))}
+        onChange={(names) => onChange({ ...choice, names })}
+      />
       <fieldset className="rows">
-        <legend>
-          Dòng ({rows.length}/{all.length})
-        </legend>
+        <legend>{t("Dòng ({0}/{1})", rows.length, all.length)}</legend>
         <div>
           {all.map((row) => (
             <Tick
@@ -384,7 +398,7 @@ function Figures({ columns, choice, onChange, onUnit }: { columns: Column[]; cho
               disabled={rows.length === 1 && rows[0] === row}
               onChange={(on) => onChange({ ...choice, rows: all.filter((one) => (one === row ? on : rows.includes(one))) })}
             >
-              {columns[names]!.cells[row] || columns.map(({ cells }) => cells[row]).find(Boolean) || "(trống)"}
+              {columns[names]!.cells[row] || columns.map(({ cells }) => cells[row]).find(Boolean) || t("(trống)")}
             </Tick>
           ))}
         </div>
@@ -398,20 +412,20 @@ const NOTHING = -1;
 /** Which columns of a table make a plan. */
 function PlanFields({ columns, plan, onChange }: { columns: Column[]; plan: Plan; onChange: (plan: Plan) => void }) {
   const all = namesOf(columns);
-  const some: [number, string][] = [[NOTHING, "Không có"], ...all];
+  const some: [number, string][] = [[NOTHING, t("Không có")], ...all];
   const maybe = (label: string, key: "phase" | "to" | "done" | "who") => (
     <Pick label={label} value={plan[key] ?? NOTHING} among={some} onChange={(at) => onChange({ ...plan, [key]: at === NOTHING ? null : at })} />
   );
   return (
     <>
-      <Pick label="Công việc" value={plan.name} among={all} onChange={(name) => onChange({ ...plan, name })} />
-      <Pick label="Bắt đầu" value={plan.from} among={all} onChange={(from) => onChange({ ...plan, from })} />
-      {maybe("Kết thúc", "to")}
-      {maybe("Giai đoạn", "phase")}
-      {maybe("Tiến độ", "done")}
-      {maybe("Người làm", "who")}
+      <Pick label={t("Công việc")} value={plan.name} among={all} onChange={(name) => onChange({ ...plan, name })} />
+      <Pick label={t("Bắt đầu")} value={plan.from} among={all} onChange={(from) => onChange({ ...plan, from })} />
+      {maybe(t("Kết thúc"), "to")}
+      {maybe(t("Giai đoạn"), "phase")}
+      {maybe(t("Tiến độ"), "done")}
+      {maybe(t("Người làm"), "who")}
       <Tick checked={plan.today} onChange={(today) => onChange({ ...plan, today })}>
-        Kẻ ngày hôm nay, tô việc đã trễ
+        {t("Kẻ ngày hôm nay, tô việc đã trễ")}
       </Tick>
     </>
   );
@@ -422,10 +436,13 @@ function SortingFields({ columns, sorting, onChange }: { columns: Column[]; sort
   const { up, across } = sorting;
   return (
     <>
-      <Pick label="Tên" value={sorting.name} among={namesOf(columns).filter(([at]) => at !== up && at !== across)} onChange={(name) => onChange({ ...sorting, name })} />
-      <p className="muted">
-        Trục dọc là {columns[up]!.name}, trục ngang là {columns[across]!.name}.
-      </p>
+      <Pick
+        label={t("Tên")}
+        value={sorting.name}
+        among={namesOf(columns).filter(([at]) => at !== up && at !== across)}
+        onChange={(name) => onChange({ ...sorting, name })}
+      />
+      <p className="muted">{t("Trục dọc là {0}, trục ngang là {1}.", columns[up]!.name, columns[across]!.name)}</p>
     </>
   );
 }

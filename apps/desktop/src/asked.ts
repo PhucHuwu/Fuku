@@ -1,4 +1,5 @@
 // Questions about a project: what the user has answered, what the customer gets, and what has come back.
+import { t } from "./i18n";
 import { api, type Answered, type Asked, type Posed, type Reply } from "./api";
 import { choicesOf, day, oneLine, type Decided } from "./logic";
 import { answerers, answers, giveAnswer, placeOf } from "./unfinished";
@@ -47,7 +48,7 @@ export const matched = (open: Asked[], replies: Reply[]) =>
 export function posed(asked: Asked, { answer, by }: { answer: string; by: string | null }): Posed {
   const { text, options, proposal, remark, documents, place } = asked;
   return {
-    question: remark ? `Nhờ xác nhận: ${text}` : text,
+    question: remark ? t("Nhờ xác nhận: {0}", text) : text,
     options,
     choices: remark ? ["Đúng", "Không đúng"] : choicesOf(asked).choices,
     proposal,
@@ -75,11 +76,11 @@ export const recorded = ({ question, answer, by, documents, place, time }: Answe
 /** Names of people for a sentence. Many are only counted. */
 export const people = (names: (string | null | undefined)[]): string => {
   const all = [...new Set(names.flatMap((name) => name ?? []))];
-  return all.length > 2 ? `${all.length} người` : all.join(" và ");
+  return all.length > 2 ? t("{0} người", all.length) : all.join(t(" và "));
 };
 
 /** Asks the agent about answers to something that no document has asked. */
 export function unaskedText(replies: Reply[]): string {
-  const list = replies.map(({ question, answer, by }, index) => `${index + 1}. “${oneLine(question)}” → ${oneLine(answer)}${by ? ` (${by} trả lời)` : ""}`);
-  return `Khách trả lời thêm các câu sau, tài liệu chưa có câu nào hỏi như vậy:\n${list.join("\n")}\nHãy xem câu nào ảnh hưởng tới tài liệu nào rồi cập nhật.`;
+  const list = replies.map(({ question, answer, by }, index) => `${index + 1}. “${oneLine(question)}” → ${oneLine(answer)}${by ? t(" ({0} trả lời)", by) : ""}`);
+  return t("Khách trả lời thêm các câu sau, tài liệu chưa có câu nào hỏi như vậy:\n{0}\nHãy xem câu nào ảnh hưởng tới tài liệu nào rồi cập nhật.", list.join("\n"));
 }
