@@ -199,7 +199,16 @@ export function Thing({ thing, look, piece }: ThingProps) {
       )}
       {art && (
         <svg className="art" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-          <text x="0" y={height * 0.8} textLength={width} lengthAdjust="spacingAndGlyphs" fontSize={height} fill={art.color} fontFamily={family(null)}>
+          <text
+            x="0"
+            y={height * 0.8}
+            textLength={width}
+            lengthAdjust="spacingAndGlyphs"
+            fontSize={height}
+            fill={art.color}
+            opacity={art.opacity}
+            fontFamily={family(null)}
+          >
             {art.text}
           </text>
         </svg>

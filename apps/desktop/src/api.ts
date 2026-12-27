@@ -282,7 +282,7 @@ export type WordThing = {
   crop: Sides<number>;
   unseen: { kind: "chart" | "object" | "picture"; name: string } | null;
   /** Words that fill all of the room. */
-  art: { text: string; color: string } | null;
+  art: { text: string; color: string; opacity: number } | null;
   fill: string | null;
   line: string | null;
   thick: number;
