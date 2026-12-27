@@ -4,6 +4,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-27
+
 ### Added
 
 - Professional documents (PDF) can look like a Word file: cover, headers and footers, fonts, numbering, lists, tables, captions and table of contents
@@ -81,7 +83,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
 
-[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.5...main
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.6...main
+[0.1.6]: https://github.com/PhucHuwu/Fuku/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...v0.1.5
 [0.1.2]: https://github.com/PhucHuwu/Fuku/compare/v0.1.0...v0.1.2
 [0.1.0]: https://github.com/PhucHuwu/Fuku/releases/tag/v0.1.0

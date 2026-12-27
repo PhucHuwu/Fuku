@@ -1,67 +1,27 @@
 ## Có gì mới
 
-- **Logo mới.** Trên desktop và taskbar, hãy tìm chữ F trắng có chấm đỏ cam.
-- **Giao diện tiếng Anh.** Đổi trong Cài đặt, mục Chung. AI cũng trả lời bằng tiếng Anh, còn tài liệu vẫn viết bằng tiếng Việt, trừ khi bạn yêu cầu khác.
-- **Chỉ dẫn cho AI rõ hơn.** Chỉ dẫn cho AI trong skill và công cụ nay viết bằng tiếng Anh. Tên và tóm tắt skill bạn thấy vẫn theo ngôn ngữ giao diện.
-- **Tạo tài liệu bằng vài cú bấm.** Chọn loại tài liệu, tên, độ chi tiết và file để dựa vào, Fuku soạn sẵn tin nhắn cho AI. Mở bằng nút "Tạo tài liệu" ở trang Tài liệu hoặc `Ctrl+Shift+N`.
-- **Duyệt dàn ý trước khi viết.** AI đưa danh sách mục trước. Bạn kéo để xếp lại, sửa tên, thêm, bỏ mục, rồi AI viết đúng theo đó.
-- **Word theo mẫu của công ty.** Thêm một tài liệu cũ hoặc biểu mẫu của công ty, Fuku giữ bìa, header, kiểu chữ, kiểu bảng rồi điền tài liệu của bạn vào. Chưa có mẫu thì chọn một trong ba bìa có sẵn, kèm logo, bảng lịch sử thay đổi và watermark. Mở ở mũi tên cạnh nút Xuất.
-- **Kịch bản kiểm thử theo mẫu Excel của công ty.** Thêm một bộ test cũ hoặc biểu mẫu của công ty, Fuku giữ bìa, sheet tổng hợp, công thức và màu, bỏ test cũ rồi đưa mỗi màn hình vào một sheet. Mở ở mũi tên cạnh nút Xuất.
-- **Skill "Viết tài liệu giải pháp".** Luồng nghiệp vụ, thay đổi cơ sở dữ liệu, từng API với dữ liệu vào, dữ liệu ra, các bước xử lý và mã lỗi.
-- **Test case tới từng ô nhập, từng nút.** AI cho biết màn hình có gì, Fuku lập đủ các test thường gặp cho từng thành phần, chia nhóm gập lại được cả trong Excel.
-- **Đọc file Word, Excel kỹ hơn.** AI thấy đúng cột khi có ô trống, thấy số thứ tự tự động, ô gộp, nhóm dòng và sheet ẩn.
-- **Sửa nhanh đoạn bôi đen.** Ngắn gọn hơn, chi tiết hơn, sửa chính tả, viết cho test được, thành bảng, thêm sơ đồ… Chỉ một cú bấm, không phải gõ.
-- **Thấy ngay AI vừa sửa chỗ nào.** Chỗ mới có nền xanh. Không ưng chỗ nào thì bỏ riêng chỗ đó, giữ các chỗ khác.
-- **AI review như người sẽ đọc tài liệu.** Chọn góc nhìn khách hàng, developer, tester, bảo mật… AI ghi nhận xét ngay trong tài liệu, bạn chọn nhận xét nào được sửa.
-- **Trang Traceability.** Thấy ngay yêu cầu nào chưa có test. Khi một yêu cầu đổi, Fuku chỉ ra mọi chỗ ở tài liệu khác viết theo yêu cầu cũ.
-- **Trang Q&A.** Mọi câu hỏi và chỗ AI tự giả định của cả dự án nằm ở một nơi. Xuất ra Excel cho khách điền, nhận file về thì Fuku tự ghép câu trả lời, rồi AI cập nhật tài liệu.
-- **Nhập góp ý từ file.** Khách nhận xét hoặc sửa thẳng vào file Word, Excel, PDF bạn đã gửi: Fuku so với bản đã gửi, chỉ ra từng chỗ để bạn nhận hoặc bỏ.
-- **Đưa sang công cụ khác.** Test case thành file nhập cho Azure DevOps, TestRail, Xray, Zephyr; user story và yêu cầu cho Jira, Azure Boards; scenario Gherkin cho automation test; cả tài liệu thành trang web hoặc Markdown. Fuku báo trước chỗ còn thiếu.
-- **Slide PowerPoint.** AI làm slide từ tài liệu của dự án: thẻ, bảng, sơ đồ tự vừa slide, có ghi chú cho người nói. Xem trước, trình chiếu ngay trong Fuku, chọn font và màu, rồi xuất file .pptx. Fuku cũng đọc được file PowerPoint có sẵn.
-- **Biểu đồ số liệu, Gantt chart, mind map, ma trận.** AI vẽ được thêm bốn loại hình trong Word, Excel, PDF và slide. Bạn cũng tự vẽ được từ một bảng có sẵn trong tài liệu: rê chuột vào bảng, bấm "Vẽ biểu đồ", chọn kiểu rồi thêm vào, không tốn lượt AI.
-- **Thêm từng file tham khảo.** Tab Tham khảo nhận cả file lẻ, không chỉ thư mục. Kéo thả file vào trang Tài liệu cũng được.
-- **Baseline.** Chốt cả bộ tài liệu tại một thời điểm, về sau xem đã đổi những gì, xuất danh sách thay đổi ra Excel hoặc xuất lại đúng bộ đã chốt.
-- **Thuật ngữ của dự án.** Khai báo từ phải dùng và các từ không được viết thay. AI viết theo, Fuku chỉ ra chỗ viết khác và thay giúp.
-- **Thay chữ trong mọi tài liệu.** Xem từng chỗ trước khi thay, hoàn tác được.
-- **Yêu cầu nào chưa rõ.** Traceability chỉ ra yêu cầu mơ hồ, thiếu con số, gộp nhiều ý hoặc trùng nhau, theo quy tắc của INCOSE và EARS.
-- **Skill "Tiếp thu, giải trình góp ý".** AI lập bảng tổng hợp góp ý, nêu tiếp thu hay giải trình từng ý và sửa tài liệu.
-- **Giao diện theo ý bạn.** 12 bộ màu sáng và tối, 9 màu nhấn và màu riêng, tương phản cao. Đổi tới đâu thấy ngay tới đó.
-- **Chọn font.** 8 font đủ dấu tiếng Việt. Tin nhắn có font, cỡ chữ và giãn dòng riêng.
-- **Sắp xếp lại cửa sổ.** Độ thoáng, góc bo, chiều rộng khung trò chuyện, thanh bên ở trái hoặc phải và những mục hiện trên đó.
-- **Xem tài liệu trên nền tối.** File xuất ra vẫn nền trắng.
-- **Tiếng báo to hơn.** Chỉnh được âm lượng và chọn một trong bốn kiểu tiếng khi AI làm xong.
-- **File xuất ra không kèm nguồn.** Muốn có thì bật "Xuất kèm nguồn" trong Cài đặt, mục Tài liệu.
-- **Lịch sử phiên bản.** Trong menu "…" của tài liệu: mỗi bản do bạn hay AI viết, ở tin nhắn nào, xem lại, so sánh và dùng lại.
-- **Quay lại đúng phần bạn cần.** Khi quay lại trước một tin nhắn, chọn được chỉ tin nhắn, chỉ tài liệu, hoặc từng tài liệu một.
+- **Tự sửa tài liệu như trong Word, Excel, PowerPoint.** Sửa ngay trên tài liệu, có kiểu chữ, danh sách, bảng, sheet và slide. Không còn thấy Markdown hay LaTeX.
+- **Dán từ nơi khác.** Chữ, bảng và ảnh từ Word, Excel, trang web hay chatbot tự nhận kiểu của tài liệu.
+- **So sánh hai bản ngay trong tài liệu.** Chỗ thêm, chỗ bỏ được tô màu. Không ưng chỗ nào thì bấm Bỏ ở chỗ đó.
+- **Xem file như trong chương trình gốc.** File Word, Excel, PowerPoint, PDF của dự án hiện đủ trang, màu, ảnh và biểu đồ. Bấm vào nguồn thì mở đúng chỗ trên trang.
+- **PDF chuyên nghiệp theo file mẫu.** Đưa một file Word, PDF lấy theo bìa, header, footer, font, cách đánh số, bảng và mục lục của file đó.
+- **AI tự làm theo mẫu.** Chỉ cần nhắn, ví dụ, "trình bày theo mẫu của file này".
+- **Prompt có nhãn.** Chỗ thay đổi mỗi lần dùng là một nhãn có tên và lựa chọn, không phải gõ ký hiệu.
+- **Quy ước dự án là một danh sách.** Thêm được nhóm riêng và dán nhiều quy ước một lúc.
+- **Chọn file AI không được xem.** Thêm từng file, thư mục hoặc tên, hiện ra bằng lời.
+- **Hình chưa vẽ được thì nhờ AI sửa.** Chỉ một cú bấm.
+- **Sửa lỗi.** Nhận xét không còn bị mất khi thêm hai cái liền nhau, tài liệu mở lại luôn hiện bản mới nhất, icon trong Marketplace nằm đúng chỗ.
 
 ## What's new
 
-- **New logo.** On the desktop and the taskbar, look for a white F with a vermilion dot.
-- **English user interface.** Switch in Settings, General. The AI then answers in English, too. Documents stay in Vietnamese unless you ask for another language.
-- **Clearer instructions for the AI.** Those in skills and tools are now in English. The names and summaries of skills that you see follow the language of the interface.
-- **Documents in a few clicks.** Choose the kind of document, its name, how detailed it is and the files to build on, and Fuku writes the message to the AI. Click "Create document" on the Documents page or press `Ctrl+Shift+N`.
-- **Approve the outline first.** The AI shows the list of sections before it writes. Reorder, rename, add or remove them, and it follows your outline.
-- **Word files in your company's template.** Add an old document or a form, and Fuku keeps its cover, headers, fonts and tables and fills in your document. Without one, choose from three covers with your logo, a table of changes and a watermark. Open it with the arrow next to Export.
-- **Test scripts in your company's Excel template.** Fuku keeps the cover, summary sheet, formulas and colours, removes the old tests and gives each screen its own sheet.
-- **Skill "Write a solution design".** Business flow, database changes, and each API with input, output, processing steps and error codes.
-- **Test cases for every field and button.** The AI says what is on a screen, and Fuku lists the usual tests for each element, in groups that also fold in Excel.
-- **Better reading of Word and Excel.** The AI sees the right columns next to empty cells, automatic numbers, merged cells, groups of rows and hidden sheets.
-- **Quick edits of a selection.** Shorter, more detailed, spelling, testable, as a table, with a diagram… in one click.
-- **See what the AI has just changed.** New parts are green. Take back single ones and keep the rest.
-- **Reviews through the eyes of the readers.** Customer, developer, tester, security… The AI leaves comments in the document, and you choose which ones to act on.
-- **Traceability page.** See which requirements have no tests, and which places follow a requirement that has changed since.
-- **Q&A page.** All open questions and assumptions of the project in one place. Export them to Excel for your customer, and Fuku matches the answers in the file that comes back.
-- **Feedback from files.** Your customer comments on or changes the Word, Excel or PDF file that you sent, and Fuku shows each place for you to accept or drop.
-- **Hand over to other tools.** Test cases for Azure DevOps, TestRail, Xray and Zephyr; user stories and requirements for Jira and Azure Boards; Gherkin scenarios; whole documents as a web page or Markdown.
-- **PowerPoint slides.** The AI makes slides from the project's documents, with cards, tables, diagrams and speaker notes. Present them in Fuku or export a .pptx file.
-- **Charts, Gantt charts, mind maps and matrices.** In Word, Excel, PDF and slides. You can also draw a chart from any table in a document yourself.
-- **Single files for reference.** The Reference tab takes files as well as folders, also by drag and drop.
-- **Baselines.** Freeze all documents at one moment, see later what has changed, and export the changes or the frozen documents.
-- **Project terms.** Say which words to use and which not. The AI follows them, and Fuku shows and replaces the others.
-- **Replace text in all documents.** See every place first, and undo it if needed.
-- **Unclear requirements.** Traceability shows vague, unmeasurable, combined or repeated requirements, by the rules of INCOSE and EARS.
-- **Skill "Respond to feedback".** The AI lists the feedback, says what is accepted or why not, and changes the document.
-- **Your own look.** 12 light and dark colour schemes, 9 accent colours and your own, high contrast, 8 fonts, spacing, corners, layout and sidebar.
-- **Documents on a dark background.** Exported files stay white.
-- **Louder sounds.** Set the volume and choose one of four sounds for when the AI is done.
-- **Exports without sources.** Turn on "Export with sources" in Settings, Documents, if you want them.
+- **Edit documents as in Word, Excel and PowerPoint.** Change the document as it looks, with styles, lists, tables, sheets and slides. No more Markdown or LaTeX.
+- **Paste from elsewhere.** Text, tables and pictures from Word, Excel, web pages and chatbots take the look of the document.
+- **Compare versions in the document itself.** Added and removed parts are coloured, and each change can be taken back with a click.
+- **See files as in their own programs.** Word, Excel, PowerPoint and PDF files of the project come with pages, colours, pictures and charts. Sources open at the right place on the page.
+- **Professional PDFs that look like your Word file.** They take over its cover, headers, footers, fonts, numbering, tables and table of contents.
+- **The AI follows a sample by itself.** Just ask, for example, "lay it out like this file".
+- **Prompts with labels.** What changes each time is a label with a name and choices, with no signs to type.
+- **Project conventions as a list.** Add groups of your own, and paste several conventions at once.
+- **Choose files that the AI must not see.** Add files, folders or names one by one, shown in plain words.
+- **Drawings that fail can be repaired by the AI.** With one click.
+- **Fixes.** Comments no longer get lost when two are added in a row, documents that are opened again show the newest version, and icons in the marketplace are in place.
