@@ -9,9 +9,9 @@ use std::{
 };
 
 use fuku_latex::{Sample, escape};
-use fuku_template::house::{
-    Front, Naming, Shape,
-    pages::{Block, Counted, Grid, GridCell, Line, Page, Part, Piece, Text},
+use fuku_template::{
+    house::{Front, Naming, Shape},
+    view::page::{Block, Counted, Grid, GridCell, Line, Page, Part, Piece, Text},
 };
 
 use super::tex::{Heights, Writer, bp, counter, hex, rule, words_of};

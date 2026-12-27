@@ -2,299 +2,49 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use serde::Serialize;
-
 use super::{
-    looks::{fill, has_head_style},
-    numbers::{Counts, LEVELS, Numbers, sign},
-    places::Mark,
-    roles::Role,
+    house::{
+        looks::{fill, has_head_style},
+        numbers::{Counts, LEVELS, Numbers, numeral, sign},
+        places::Mark,
+    },
+    ink::{Sheet, first, on},
+    styles::is_on,
 };
 use crate::{
-    docx::{
-        ink::{Sheet, first, on},
-        styles::is_on,
-    },
     ooxml::{
         dom::{Dom, Node},
-        package::{Package, Relationship},
+        package::Package,
+    },
+    view::{
+        drawing::crop,
+        media::{Media, Pictures},
+        page::{
+            Around, Block, Counted, Flow, Frame, Grid, GridCell, GridRow, Line, Listed, Page,
+            Piece, Spot, Text, Thing, Unseen, Varies, WordArt, add, join,
+        },
+        shape::{Theme, emu, frame, stretch},
+        words::Words,
     },
 };
 
-/// Of drawings, for one point.
-const EMU: f32 = 12700.0;
 /// Between the text and the sides of a cell, in points.
 const PADDING: f32 = 5.4;
-/// Between the text and the sides of a box, and above it.
-const INSET: [f32; 2] = [7.2, 3.6];
+/// Between the text and the edges of a box: top, right, bottom and left.
+const INSET: [f32; 4] = [3.6, 7.2, 3.6, 7.2];
 
-/// Lengths are in points here.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Page {
-    pub width: f32,
-    pub height: f32,
-    /// Top, right, bottom and left.
-    pub margins: [f32; 4],
-    /// How far the header is from the top, and the footer from the bottom.
-    pub edges: [f32; 2],
-    pub frame: Option<Frame>,
-    pub header: Vec<Block>,
-    pub body: Vec<Block>,
-    pub footer: Vec<Block>,
-    /// What has its own place on the page.
-    pub loose: Vec<Thing>,
-    /// Where the text stands on a page that it does not fill: `top`, `center` or `bottom`.
-    #[serde(skip)]
-    pub stands: &'static str,
-    /// The number of the page, if the pages are counted anew from here.
-    #[serde(skip)]
-    pub starts: Option<usize>,
-    /// How Word names the way in which the pages are counted, such as `lowerRoman`.
-    #[serde(skip)]
-    pub count: String,
-}
-
-/// Lines around a page. Top, right, bottom and left.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Frame {
-    /// From the edges of the page.
-    pub sides: [f32; 4],
-    pub lines: [Option<String>; 4],
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
-pub enum Block {
-    Line(Box<Line>),
-    Table(Grid),
-}
-
-/// One paragraph.
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Line {
-    /// Of those that can be the first line of the content.
-    pub id: Option<String>,
-    pub align: &'static str,
-    pub before: f32,
-    pub after: f32,
-    /// Times the height of the letters, or in points if it is fixed.
-    pub leading: f32,
-    pub fixed: bool,
-    /// Whether higher letters still get more than that.
-    pub least: bool,
-    pub left: f32,
-    pub right: f32,
-    /// Further in than the other lines, or further out.
-    pub first: f32,
-    pub label: Option<Text>,
-    pub fill: Option<String>,
-    /// Above and below, as borders of a page on the web.
-    pub rules: [Option<String>; 2],
-    /// Of the letters, for paragraphs without any.
-    pub size: f32,
-    pub font: Option<String>,
-    pub pieces: Vec<Piece>,
-    /// The spaces above and below, before the larger one of two neighbours was taken.
-    #[serde(skip)]
-    pub spaces: [f32; 2],
-    #[serde(skip)]
-    pub counted: Option<Counted>,
-    /// Places where text goes on behind a tab, how it stands there, and whether dots lead to it.
-    #[serde(skip)]
-    pub stops: Vec<(f32, &'static str, bool)>,
-    /// For the lines of a table of contents or of figures.
-    #[serde(skip)]
-    pub listed: Option<Listed>,
-    #[serde(skip)]
-    style: String,
-    /// No space between paragraphs with the same style.
-    #[serde(skip)]
-    close: bool,
-}
-
-impl Line {
-    /// Its text without the number or the sign before it.
-    pub fn words(&self) -> String {
-        let text = |piece: &Piece| match piece {
-            Piece::Text(text) => text.text.clone(),
-            Piece::Tab { .. } => "\t".into(),
-            Piece::Thing(_) => String::new(),
-        };
-        self.pieces.iter().map(text).collect()
-    }
-
-    /// The space between this paragraph and one with that look right below it.
-    pub fn gap(&self, below: &Self) -> f32 {
-        let same = self.style == below.style;
-        let after = if same && self.close {
-            0.0
-        } else {
-            self.spaces[1]
-        };
-        let before = if same && below.close {
-            0.0
-        } else {
-            below.spaces[0]
-        };
-        // Word takes the larger one of the two spaces.
-        after.max(before)
-    }
-}
-
-/// A line of a table that Word makes from the text.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Listed {
-    /// Of the field, such as `TOC \o "1-3"`.
-    pub code: String,
-    /// From 1.
-    pub level: usize,
-}
-
-/// How the list of a paragraph counts, whatever its number is.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Counted {
-    /// From 0.
-    pub level: usize,
-    /// Numbers and other signs between them.
-    pub parts: Vec<Part>,
-    /// What stands behind it: `tab`, `space` or `nothing`.
-    pub end: &'static str,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Part {
-    Sign(String),
-    /// The number of a level, from 0, and how Word names the way in which it is written.
-    Number(usize, String),
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
-pub enum Piece {
-    Text(Text),
-    /// The text goes on at a place of the line, or around it.
-    Tab {
-        stop: Option<f32>,
-        align: &'static str,
-        leader: bool,
-    },
-    Thing(Thing),
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Text {
-    pub text: String,
-    pub size: f32,
-    pub font: Option<String>,
-    pub color: Option<String>,
-    pub back: Option<String>,
-    pub bold: bool,
-    pub italic: bool,
-    pub underline: bool,
-    pub strike: bool,
-    pub caps: bool,
-    /// Small letters are written as capitals of their height.
-    pub small_caps: bool,
-    pub spot: Option<Spot>,
-    #[serde(skip)]
-    pub varies: Option<Varies>,
-}
-
-/// What only the finished pages know.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Varies {
-    Page,
-    Pages,
-    /// The text of the heading that the page is about, with its level.
-    Heading(usize),
-}
-
-/// A text of the front that is different in every document.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Spot {
-    pub id: String,
-    pub role: Option<Role>,
-    pub missing: bool,
-}
-
-/// A picture, a box with text, or several of them.
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Thing {
-    pub width: f32,
-    pub height: f32,
-    pub x: f32,
-    pub y: f32,
-    pub flow: Flow,
-    /// The name of a picture.
-    pub picture: Option<String>,
-    pub fill: Option<String>,
-    pub line: Option<String>,
-    /// Between the edge and the text: to the left, and above.
-    pub inset: [f32; 2],
-    pub blocks: Vec<Block>,
-    pub inside: Vec<Thing>,
-}
-
-/// How a thing stands in the text.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Flow {
-    #[default]
-    Inline,
-    /// Above or behind the text.
-    Over,
-    /// With no text beside it.
-    Block,
-    Left,
-    Right,
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Grid {
-    pub widths: Vec<f32>,
-    pub align: &'static str,
-    pub indent: f32,
-    pub rows: Vec<GridRow>,
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GridRow {
-    pub height: f32,
-    pub cells: Vec<GridCell>,
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GridCell {
-    pub columns: usize,
-    pub rows: usize,
-    pub fill: Option<String>,
-    /// Top, right, bottom and left.
-    pub lines: [Option<String>; 4],
-    pub align: &'static str,
-    /// To the left and to the right.
-    pub padding: [f32; 2],
-    pub blocks: Vec<Block>,
-}
-
-/// Headers, footers and the text itself. Each has its own pictures.
+/// Headers, footers, notes and the text itself. Each has its own pictures.
+#[derive(Clone)]
 struct Story {
     root: Node,
-    links: Vec<Relationship>,
+    media: Media,
 }
 
 pub struct Viewer<'f> {
     package: &'f Package,
     dom: &'f Dom,
     sheet: Sheet,
+    theme: Theme,
     numbers: Option<Numbers>,
     /// By the id that sections use for them.
     stories: HashMap<String, Story>,
@@ -305,9 +55,15 @@ pub struct Viewer<'f> {
     ids: HashMap<Node, String>,
     marks: HashMap<String, Vec<Mark>>,
     counts: Counts,
-    pub pictures: BTreeMap<String, Vec<u8>>,
-    /// Where the text that is read now belongs.
-    links: Vec<Relationship>,
+    /// Notes at the end of a page and at the end of the text, by their ids in the file.
+    texts: [Option<Story>; 2],
+    /// Those that the text leads to, in the order of their numbers.
+    noted: [Vec<String>; 2],
+    /// Whether the words that go across every page are shown as well. Others draw them themselves.
+    pub stamped: bool,
+    pub pictures: Pictures,
+    /// What the text that is read now uses.
+    media: Media,
     section: Option<Node>,
     number: usize,
     /// What the text that is read now puts at a fixed place.
@@ -327,13 +83,29 @@ impl<'f> Viewer<'f> {
         marks: HashMap<String, Vec<Mark>>,
     ) -> crate::model::Result<Self> {
         let sheet = Sheet::load(package, main)?;
+        let theme = match package.related(main, "theme") {
+            Some(theme) => {
+                let root = package.root(&theme)?;
+                Theme::read(&package.dom, root)
+            }
+            None => Theme::default(),
+        };
         let numbers = Numbers::existing(package, main)?;
+        let mut texts = [None, None];
+        for (texts, kind) in texts.iter_mut().zip(["footnotes", "endnotes"]) {
+            if let Some(part) = package.related(main, kind) {
+                let root = package.root(&part)?;
+                let media = Media::load(package, &part)?;
+                *texts = Some(Story { root, media });
+            }
+        }
+        let media = Media::load(package, main)?;
         let mut stories = HashMap::new();
         for link in package.relationships(main) {
             if matches!(&link.kind[..], "header" | "footer") && package.has(&link.target) {
                 let root = package.root(&link.target)?;
-                let links = package.relationships(&link.target);
-                stories.insert(link.id, Story { root, links });
+                let media = Media::load(package, &link.target)?;
+                stories.insert(link.id, Story { root, media });
             }
         }
         let aligned = match package.related(main, "settings") {
@@ -352,6 +124,7 @@ impl<'f> Viewer<'f> {
             package,
             dom: &package.dom,
             sheet,
+            theme,
             numbers,
             stories,
             running: HashMap::new(),
@@ -359,8 +132,11 @@ impl<'f> Viewer<'f> {
             ids,
             marks,
             counts: Counts::default(),
-            pictures: BTreeMap::new(),
-            links: package.relationships(main),
+            texts,
+            noted: Default::default(),
+            stamped: false,
+            pictures: Pictures::new(),
+            media,
             section: None,
             number: 0,
             loose: Vec::new(),
@@ -401,8 +177,7 @@ impl<'f> Viewer<'f> {
                     if on(dom, &places, "pageBreakBefore") && !first_line {
                         pages.push(self.page(section, false));
                     }
-                    let top = self.ids.get(&block).cloned();
-                    for (index, mut line) in self.lines(block, &[]).into_iter().enumerate() {
+                    for (index, line) in self.lines(block, &[]).into_iter().enumerate() {
                         if index > 0 {
                             pages.push(self.page(section, false));
                             // Nothing is left of a paragraph that only turns the page.
@@ -410,7 +185,6 @@ impl<'f> Viewer<'f> {
                                 continue;
                             }
                         }
-                        line.id.clone_from(&top);
                         push(&mut pages, Block::Line(line.into()));
                     }
                 }
@@ -421,10 +195,35 @@ impl<'f> Viewer<'f> {
                 _ => {}
             }
             if let Some(page) = pages.last_mut() {
-                page.loose.append(&mut self.loose);
+                let beside = Some(page.body.len().saturating_sub(1));
+                let loose = self.loose.drain(..);
+                page.loose
+                    .extend(loose.map(|thing| Thing { beside, ..thing }));
             }
         }
         pages
+    }
+
+    /// The notes that the text leads to: those of the pages, and those at its end.
+    pub fn notes(&mut self) -> [Vec<Vec<Block>>; 2] {
+        [0, 1].map(|kind| {
+            let Some(story) = self.texts[kind].take() else {
+                return Vec::new();
+            };
+            let own = std::mem::replace(&mut self.media, story.media);
+            let ids = std::mem::take(&mut self.noted[kind]);
+            let all = self.dom.children(story.root);
+            let mut notes = Vec::new();
+            for (index, id) in ids.iter().enumerate() {
+                let mut notes_of = all.iter();
+                let note = notes_of.find(|&&note| self.dom.attr(note, "id") == Some(id));
+                self.number = index + 1;
+                notes.push(note.map_or(Vec::new(), |&note| self.blocks(note, &[])));
+            }
+            self.media = own;
+            self.loose.clear();
+            notes
+        })
     }
 
     /// Finds the headers and footers of a section.
@@ -490,6 +289,8 @@ impl<'f> Viewer<'f> {
         ]
         .map(|(side, usual)| length("pgMar", side, usual).abs());
         let mut page = Page {
+            fill: None,
+            next: None,
             width: length("pgSz", "w", 595.0),
             height: length("pgSz", "h", 842.0),
             margins,
@@ -507,25 +308,32 @@ impl<'f> Viewer<'f> {
             starts,
             count: value("pgNumType", "fmt").unwrap_or("decimal").into(),
         };
-        let wanted = if special { "first" } else { "default" };
+        let around = self.around(if special { "first" } else { "default" });
+        (page.header, page.footer, page.loose) = (around.header, around.footer, around.loose);
+        page.next = special.then(|| self.around("default"));
+        page
+    }
+
+    /// What stands at the top and at the bottom of some pages of the section.
+    fn around(&mut self, wanted: &str) -> Around {
+        let mut around = Around::default();
         for header in [true, false] {
             let id = self.running.get(&(header, wanted.to_string()));
-            let story = id.and_then(|id| {
-                let story = self.stories.get(id)?;
-                Some((story.root, story.links.clone()))
-            });
-            let Some((root, links)) = story else { continue };
-            let own = std::mem::replace(&mut self.links, links);
+            let story = id.and_then(|id| self.stories.get(id).cloned());
+            let Some(Story { root, media }) = story else {
+                continue;
+            };
+            let own = std::mem::replace(&mut self.media, media);
             let blocks = self.blocks(root, &[]);
-            self.links = own;
-            page.loose.append(&mut self.loose);
+            self.media = own;
+            around.loose.append(&mut self.loose);
             if header {
-                page.header = blocks;
+                around.header = blocks;
             } else {
-                page.footer = blocks;
+                around.footer = blocks;
             }
         }
-        page
+        around
     }
 
     /// Paragraphs and tables of a cell, a box or a header. `around` is what the style of a table says about them.
@@ -682,6 +490,7 @@ impl<'f> Viewer<'f> {
         });
         let spaces = ["before", "after"].map(|side| value("spacing", side).unwrap_or(0.0));
         let empty = Line {
+            id: self.ids.get(&paragraph).cloned(),
             align: match first(dom, &places, "jc", "val") {
                 Some("center") => "center",
                 Some("right" | "end") => "right",
@@ -704,7 +513,13 @@ impl<'f> Viewer<'f> {
                 .iter()
                 .find_map(|&place| dom.child(place, "shd"))
                 .and_then(|shade| color(dom.attr(shade, "fill"))),
-            rules: [edge("top"), edge("bottom")],
+            rules: ["top", "right", "bottom", "left"].map(edge),
+            heading: first(dom, &places, "outlineLvl", "val")
+                .and_then(|level| level.parse::<usize>().ok())
+                .filter(|level| *level < 9)
+                .map(|level| level + 1),
+            keep: ["keepNext", "keepLines"].map(|name| on(dom, &places, name)),
+            turned: turned(dom, paragraph),
             size: usual.size,
             font: usual.font.clone(),
             style: dom
@@ -727,7 +542,7 @@ impl<'f> Viewer<'f> {
         };
         if frame.is_none() {
             for (_, thing) in std::mem::take(&mut self.held) {
-                reader.add(Piece::Thing(thing));
+                reader.add(Piece::Thing(thing.into()));
             }
         }
         reader.lists();
@@ -755,7 +570,8 @@ impl<'f> Viewer<'f> {
             label: empty.label.clone().filter(|_| index == 0),
             counted: empty.counted.clone().filter(|_| index == 0),
             listed: listed.clone(),
-            pieces: join(part),
+            pieces: join(part.into_iter().map(|(_, piece)| piece)),
+            turned: empty.turned && index == 0,
             ..empty.clone()
         };
         let lines = parts.into_iter().enumerate().map(line).collect();
@@ -816,8 +632,13 @@ impl<'f> Viewer<'f> {
             strike: on(dom, places, "strike"),
             caps: on(dom, places, "caps"),
             small_caps: on(dom, places, "smallCaps"),
-            spot: None,
-            varies: None,
+            raise: match first(dom, places, "vertAlign", "val") {
+                Some("superscript") => Some("super"),
+                Some("subscript") => Some("sub"),
+                _ => None,
+            },
+            spread: points(first(dom, places, "spacing", "val")).unwrap_or(0.0),
+            ..Text::default()
         }
     }
 
@@ -834,6 +655,14 @@ impl<'f> Viewer<'f> {
                     reader.fields.pop();
                 }
                 "hyperlink" | "dir" | "bdo" => self.read(node, styles, reader),
+                "oMath" | "oMathPara" => {
+                    let mut text = self.ink(&self.sheet.letters(dom, None, styles));
+                    text.text = formula(dom, node);
+                    text.italic = true;
+                    if reader.is_shown() && !text.text.is_empty() {
+                        reader.add(Piece::Text(text));
+                    }
+                }
                 _ => {}
             }
         }
@@ -896,8 +725,15 @@ impl<'f> Viewer<'f> {
                 "drawing" | "pict" | "object" | "AlternateContent" => {
                     if reader.is_shown() && !hidden {
                         for thing in self.things(node) {
-                            reader.add(Piece::Thing(thing));
+                            reader.add(Piece::Thing(thing.into()));
                         }
+                    }
+                    continue;
+                }
+                kind
+                @ ("footnoteReference" | "endnoteReference" | "footnoteRef" | "endnoteRef") => {
+                    if reader.is_shown() && !hidden {
+                        reader.add(Piece::Text(self.note(node, kind, &ink)));
                     }
                     continue;
                 }
@@ -916,6 +752,28 @@ impl<'f> Viewer<'f> {
                 }
             }
             reader.offset += length;
+        }
+    }
+
+    /// The number of a note, in the text and before the note itself.
+    fn note(&mut self, node: Node, kind: &str, ink: &Text) -> Text {
+        let end = kind.starts_with("end");
+        let mut note = None;
+        let number = if kind.ends_with("Reference") {
+            let id = self.dom.attr(node, "id").unwrap_or_default();
+            let noted = &mut self.noted[usize::from(end)];
+            noted.push(id.into());
+            note = (!end).then_some(noted.len() - 1);
+            noted.len()
+        } else {
+            self.number
+        };
+        let way = if end { "lowerRoman" } else { "decimal" };
+        Text {
+            text: numeral(number as u32, way),
+            note,
+            raise: Some("super"),
+            ..ink.clone()
         }
     }
 
@@ -950,11 +808,18 @@ impl<'f> Viewer<'f> {
         let size = |side: &str| emu(dom.attr(extent, side)).unwrap_or(0.0);
         let (width, height) = (size("cx"), size("cy"));
         let data = dom.path(holder, &["graphic", "graphicData"])?;
-        let mut thing = self.shape(dom.children(data).into_iter().next()?);
+        let mut thing = self.shape(dom.children(data).into_iter().next()?, [width, height]);
         (thing.width, thing.height) = (width, height);
+        if let Some(unseen) = &mut thing.unseen {
+            let name = dom
+                .child(holder, "docPr")
+                .and_then(|own| dom.attr(own, "name"));
+            unseen.name = name.unwrap_or_default().into();
+        }
         if dom.is(holder, "inline") {
             return Some(thing);
         }
+        thing.behind = dom.attr(holder, "behindDoc").is_some_and(is_on);
         let [top, right, bottom, left] = self.margins();
         let [wide, high] = self.paper();
         // Where it stands on one side, from the start of an area.
@@ -1011,83 +876,93 @@ impl<'f> Viewer<'f> {
     }
 
     /// A picture, a shape or a group of them.
-    fn shape(&mut self, node: Node) -> Thing {
+    fn shape(&mut self, node: Node, size: [f32; 2]) -> Thing {
         let dom = self.dom;
         let format = dom
             .child(node, "spPr")
             .or_else(|| dom.child(node, "grpSpPr"));
+        let place = format.and_then(|format| dom.child(format, "xfrm"));
+        let own = place.map(|place| frame(dom, place)).unwrap_or_default();
         let mut thing = Thing::default();
         match dom.name(node) {
             "pic" => {
-                let blip = dom.path(node, &["blipFill", "blip"]);
-                let id = blip.and_then(|blip| dom.attr(blip, "embed"));
-                thing.picture = id.and_then(|id| self.picture(id));
+                if let Some(format) = format {
+                    thing = self.theme.shape(dom, &[format], None, size);
+                }
+                let fill = dom.child(node, "blipFill");
+                let id = fill.and_then(|fill| dom.attr(dom.child(fill, "blip")?, "embed"));
+                self.show(&mut thing, id);
+                thing.crop = fill.map_or([0.0; 4], |fill| crop(dom, fill));
             }
             "wsp" => {
                 let format = format.unwrap_or(node);
-                thing.fill = self.paint(format);
-                let line = dom.child(format, "ln");
-                thing.line = line.and_then(|line| self.paint(line));
+                let style = dom.child(node, "style");
+                thing = self.theme.shape(dom, &[format], style, size);
+                if let Some(id) = thing.picture.take() {
+                    self.show(&mut thing, Some(&id));
+                }
                 if let Some(text) = dom.path(node, &["txbx", "txbxContent"]) {
-                    let sides = dom.child(node, "bodyPr");
-                    let inset = |side: &str| emu(dom.attr(sides?, side));
-                    thing.inset = [
-                        inset("lIns").unwrap_or(INSET[0]),
-                        inset("tIns").unwrap_or(INSET[1]),
-                    ];
+                    let body = dom.child(node, "bodyPr");
+                    thing.settle(dom, body.as_slice(), INSET);
                     thing.blocks = self.blocks(text, &[]);
                 }
             }
             "wgp" | "grpSp" => {
-                let frame = format.and_then(|format| dom.child(format, "xfrm"));
-                let pair = |frame: Node, name: &str, sides: [&str; 2]| {
-                    let pair = dom.child(frame, name);
-                    sides
-                        .map(|side| emu(dom.attr(pair?, side)))
-                        .map(|side| side.unwrap_or(0.0))
-                };
-                let Some(frame) = frame else { return thing };
-                let size = pair(frame, "ext", ["cx", "cy"]);
-                let inner = pair(frame, "chExt", ["cx", "cy"]);
-                let start = pair(frame, "chOff", ["x", "y"]);
-                let scale = [0, 1].map(|side| {
-                    if inner[side] > 0.0 {
-                        size[side] / inner[side]
-                    } else {
-                        1.0
-                    }
-                });
+                let Some(place) = place else { return thing };
+                let stretch = stretch(dom, place);
                 for child in dom.children(node) {
-                    let own = dom
+                    let format = dom
                         .child(child, "spPr")
                         .or_else(|| dom.child(child, "grpSpPr"));
-                    let Some(own) = own.and_then(|own| dom.child(own, "xfrm")) else {
+                    let Some(place) = format.and_then(|format| dom.child(format, "xfrm")) else {
                         continue;
                     };
-                    let mut part = self.shape(child);
-                    let (at, room) = (pair(own, "off", ["x", "y"]), pair(own, "ext", ["cx", "cy"]));
+                    let place = stretch(frame(dom, place));
+                    let mut part = self.shape(child, place.size);
                     part.flow = Flow::Over;
-                    part.x = (at[0] - start[0]) * scale[0];
-                    part.y = (at[1] - start[1]) * scale[1];
-                    part.width = room[0] * scale[0];
-                    part.height = room[1] * scale[1];
+                    [part.x, part.y] = place.at;
+                    [part.width, part.height] = place.size;
                     thing.inside.push(part);
                 }
             }
-            // Charts and the like are only seen in Word.
-            _ => thing.fill = Some("#EEF0F3".into()),
+            "relIds" => {
+                let words = Words {
+                    dom,
+                    theme: &self.theme,
+                    lists: Vec::new(),
+                    color: None,
+                    strong: false,
+                    size: 18.0,
+                    scale: 1.0,
+                    tight: 0.0,
+                    number: None,
+                };
+                let id = dom.attr(node, "dm").unwrap_or_default();
+                match self.media.drawn(id, &words, size) {
+                    Some(inside) => thing.inside = inside,
+                    None => thing.unseen = Some(Unseen::of("object")),
+                }
+            }
+            "chart" => {
+                let id = dom.attr(node, "id").unwrap_or_default();
+                let media = &self.media;
+                thing.picture = media.chart(dom, &self.theme, id, size, &mut self.pictures);
+                if thing.picture.is_none() {
+                    thing.unseen = Some(Unseen::of("chart"));
+                }
+            }
+            _ => thing.unseen = Some(Unseen::of("object")),
         }
+        (thing.turn, thing.flip) = (own.turn, own.flip);
         thing
     }
 
-    /// The colour of a shape or of its line.
-    fn paint(&self, format: Node) -> Option<String> {
-        let dom = self.dom;
-        let fill = dom.child(format, "solidFill")?;
-        match dom.children(fill).into_iter().next() {
-            Some(own) if dom.is(own, "srgbClr") => color(dom.attr(own, "val")),
-            Some(own) if dom.is(own, "schemeClr") => self.sheet.color(dom.attr(own, "val")?),
-            _ => None,
+    /// Puts a picture into a thing, by its id. A picture that browsers do not know is only named.
+    fn show(&mut self, thing: &mut Thing, id: Option<&str>) {
+        let Some(id) = id else { return };
+        thing.picture = self.media.picture(self.package, id, &mut self.pictures);
+        if thing.picture.is_none() {
+            thing.unseen = Some(Unseen::of("picture"));
         }
     }
 
@@ -1102,11 +977,11 @@ impl<'f> Viewer<'f> {
             .filter_map(|part| part.split_once(':'))
             .map(|(name, value)| (name.trim().into(), value.trim().into()))
             .collect();
-        // Words behind the text of every page are drawn by whoever shows the pages.
-        if dom.child(shape, "textpath").is_some() {
-            return None;
-        }
         let length = |name: &str| style.get(name).and_then(|value| css_length(value));
+        // Words behind the text of every page are drawn by whoever shows the pages.
+        if let Some(words) = dom.child(shape, "textpath") {
+            return self.stamp(shape, words, &style);
+        }
         let mut thing = Thing {
             width: length("width")?,
             height: length("height")?,
@@ -1122,7 +997,17 @@ impl<'f> Viewer<'f> {
         }
         if let Some(image) = dom.child(shape, "imagedata") {
             let id = dom.attr(image, "r:id").or(dom.attr(image, "id"));
-            thing.picture = id.and_then(|id| self.picture(id));
+            self.show(&mut thing, id);
+            // Such as a drawing of Visio, which Word shows as a picture.
+            let object = dom.child(node, "OLEObject");
+            if let (Some(unseen), Some(object)) = (&mut thing.unseen, object) {
+                let program = dom.attr(object, "ProgID").unwrap_or_default();
+                let program = program.split('.').next().unwrap_or_default();
+                *unseen = Unseen {
+                    kind: "object",
+                    name: program.into(),
+                };
+            }
         } else {
             thing.fill = color(
                 dom.attr(shape, "fillcolor")
@@ -1136,19 +1021,37 @@ impl<'f> Viewer<'f> {
         Some(thing)
     }
 
-    /// Takes a picture that browsers know. Returns its name.
-    fn picture(&mut self, id: &str) -> Option<String> {
-        const KNOWN: [&str; 6] = ["png", "jpg", "jpeg", "gif", "bmp", "svg"];
-        let link = self.links.iter().find(|link| link.id == id)?;
-        let ending = link.target.rsplit('.').next()?.to_ascii_lowercase();
-        if !KNOWN.contains(&&ending[..]) {
-            return None;
-        }
-        let data = self.package.bytes(&link.target).ok()?;
-        self.pictures
-            .entry(link.target.clone())
-            .or_insert_with(|| data.to_vec());
-        Some(link.target.clone())
+    /// Words that go across the page, such as "Draft".
+    fn stamp(
+        &mut self,
+        shape: Node,
+        words: Node,
+        style: &HashMap<String, String>,
+    ) -> Option<Thing> {
+        let dom = self.dom;
+        let text = dom.attr(words, "string").filter(|_| self.stamped)?;
+        let length = |name: &str| style.get(name).and_then(|value| css_length(value));
+        let (width, height) = (length("width")?, length("height")?);
+        let [top, right, bottom, left] = self.margins();
+        let [wide, high] = self.paper();
+        let fill = dom.attr(shape, "fillcolor").unwrap_or("silver");
+        let turn = style.get("rotation").and_then(|turn| turn.parse().ok());
+        let middle = |from: f32, room: f32, own: f32| from + (room - own) / 2.0;
+        self.loose.push(Thing {
+            width,
+            height,
+            x: middle(left, wide - left - right, width),
+            y: middle(top, high - top - bottom, height),
+            flow: Flow::Over,
+            behind: true,
+            turn: turn.unwrap_or(0.0),
+            art: Some(WordArt {
+                text: text.into(),
+                color: fill.split_whitespace().next().unwrap_or("silver").into(),
+            }),
+            ..Thing::default()
+        });
+        None
     }
 
     // Tables
@@ -1168,13 +1071,14 @@ impl<'f> Viewer<'f> {
                 .map(|column| points(dom.attr(column, "w")).unwrap_or(0.0))
                 .collect()
         });
-        let padding = ["left", "right"].map(|side| {
-            let own = formats.iter().find_map(|&format| {
+        let margin = |side: &str| {
+            formats.iter().find_map(|&format| {
                 let margins = dom.child(format, "tblCellMar")?;
                 points(dom.attr(dom.child(margins, side)?, "w"))
-            });
-            own.unwrap_or(PADDING)
-        });
+            })
+        };
+        let padding = ["left", "right"].map(|side| margin(side).unwrap_or(PADDING));
+        let room = ["top", "bottom"].map(|side| margin(side).unwrap_or(0.0));
         let borders: Vec<Node> = formats
             .iter()
             .filter_map(|&format| dom.child(format, "tblBorders"))
@@ -1208,8 +1112,15 @@ impl<'f> Viewer<'f> {
         };
         // The cell that goes on below, by its first column.
         let mut open: HashMap<usize, (usize, usize)> = HashMap::new();
+        let mut heads = true;
         for (index, &row) in rows.iter().enumerate() {
             let height = dom.path(row, &["trPr", "trHeight"]);
+            let is = |name: &str| {
+                let switch = dom.path(row, &["trPr", name]);
+                switch.is_some_and(|switch| dom.attr(switch, "val").is_none_or(is_on))
+            };
+            // Only the first rows can be repeated.
+            heads &= is("tblHeader");
             let mut cells: Vec<GridCell> = Vec::new();
             let mut column = 0;
             for cell in named(row, "tc") {
@@ -1280,6 +1191,10 @@ impl<'f> Viewer<'f> {
                     };
                     edge(dom, own.or_else(styled).or_else(usual)?)
                 });
+                let own = |side: &str| {
+                    let margins = dom.child(format?, "tcMar")?;
+                    points(dom.attr(dom.child(margins, side)?, "w"))
+                };
                 cells.push(GridCell {
                     columns: span,
                     rows: 1,
@@ -1290,12 +1205,29 @@ impl<'f> Viewer<'f> {
                         Some("bottom") => "bottom",
                         _ => "top",
                     },
-                    padding,
+                    padding: [
+                        own("left").unwrap_or(padding[0]),
+                        own("right").unwrap_or(padding[1]),
+                    ],
+                    room: [
+                        own("top").unwrap_or(room[0]),
+                        own("bottom").unwrap_or(room[1]),
+                    ],
+                    turned: match value(&["textDirection"]) {
+                        Some("btLr") => Some("up"),
+                        Some("tbRl" | "tbRlV") => Some("down"),
+                        _ => None,
+                    },
                     blocks: self.blocks(cell, &around),
                 });
             }
+            let first = dom.find(row, &["p"]).first().copied();
             grid.rows.push(GridRow {
+                id: self.ids.get(&row).cloned(),
                 height: points(height.and_then(|height| dom.attr(height, "val"))).unwrap_or(0.0),
+                head: heads,
+                whole: is("cantSplit"),
+                turned: first.is_some_and(|first| turned(dom, first)),
                 cells,
             });
         }
@@ -1319,6 +1251,48 @@ fn inside(dom: &Dom, parent: Node) -> Vec<Node> {
         }
     }
     found
+}
+
+/// Whether Word began a new page with a paragraph when it wrote the file.
+fn turned(dom: &Dom, paragraph: Node) -> bool {
+    let inside = dom.descend(paragraph, |name| matches!(name, "pPr" | "rPr"));
+    let mut inside = inside.into_iter().map(|node| dom.name(node));
+    inside.find(|name| matches!(*name, "t" | "drawing" | "pict" | "lastRenderedPageBreak"))
+        == Some("lastRenderedPageBreak")
+}
+
+/// A formula in one line.
+fn formula(dom: &Dom, node: Node) -> String {
+    let all = |nodes: Vec<Node>| -> String {
+        let nodes = nodes.into_iter();
+        nodes.map(|node| formula(dom, node)).collect()
+    };
+    let part = |name: &str| {
+        let part = dom.child(node, name);
+        part.map_or(String::new(), |part| formula(dom, part))
+    };
+    let single = |text: String| {
+        if text.chars().count() > 1 {
+            format!("({text})")
+        } else {
+            text
+        }
+    };
+    match dom.name(node) {
+        "t" => dom.text(node),
+        "f" => format!("{}/{}", single(part("num")), single(part("den"))),
+        "sSup" => format!("{}^{}", part("e"), single(part("sup"))),
+        "sSub" => format!("{}_{}", part("e"), single(part("sub"))),
+        "rad" => format!("√{}", single(part("e"))),
+        "d" => format!("({})", part("e")),
+        "nary" => {
+            let sign = dom.path(node, &["naryPr", "chr"]);
+            let sign = sign.and_then(|sign| dom.attr(sign, "val")).unwrap_or("∫");
+            format!("{sign} {}", part("e"))
+        }
+        name if name.ends_with("Pr") => String::new(),
+        _ => all(dom.children(node)),
+    }
 }
 
 struct Field {
@@ -1468,41 +1442,6 @@ fn push(pages: &mut [Page], block: Block) {
     }
 }
 
-fn add(blocks: &mut Vec<Block>, mut block: Block) {
-    if let (Some(Block::Line(above)), Block::Line(line)) = (blocks.last_mut(), &mut block) {
-        if above.style == line.style {
-            if above.close {
-                above.after = 0.0;
-            }
-            if line.close {
-                line.before = 0.0;
-            }
-        }
-        // Word takes the larger one of the two spaces.
-        line.before = (line.before - above.after).max(0.0);
-    }
-    blocks.push(block);
-}
-
-/// Text with the same letters in one piece.
-fn join(part: Vec<(usize, Piece)>) -> Vec<Piece> {
-    let mut pieces: Vec<Piece> = Vec::new();
-    for (_, piece) in part {
-        if let (Some(Piece::Text(last)), Piece::Text(text)) = (pieces.last_mut(), &piece) {
-            let same = Text {
-                text: last.text.clone(),
-                ..text.clone()
-            };
-            if last.spot.is_none() && format!("{same:?}") == format!("{last:?}") {
-                last.text.push_str(&text.text);
-                continue;
-            }
-        }
-        pieces.push(piece);
-    }
-    pieces
-}
-
 /// Cuts the text where a place begins and ends. Places without a text get an empty piece.
 fn spot(parts: &mut [Vec<(usize, Piece)>], mark: &Mark, usual: &Text) {
     let spot = Spot {
@@ -1625,11 +1564,6 @@ pub fn color(value: Option<&str>) -> Option<String> {
 fn points(value: Option<&str>) -> Option<f32> {
     let value = value?.trim_end_matches("pt").parse::<f32>().ok()?;
     Some(value / 20.0)
-}
-
-fn emu(value: Option<&str>) -> Option<f32> {
-    let value = value?.parse::<f32>().ok()?;
-    Some((value / EMU * 10.0).round() / 10.0)
 }
 
 fn css_length(value: &str) -> Option<f32> {

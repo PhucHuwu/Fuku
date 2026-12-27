@@ -42,7 +42,7 @@ flowchart TB
 | `crates/extensions` | The marketplace: what is installed and switched on for which project, and the MCP client for services |
 | `crates/diagram` | Lays out and draws diagrams from a few lines of text |
 | `crates/latex` | Checks the LaTeX that the agent writes and makes PDF files from it |
-| `crates/template` | Exports into the Word and Excel files of a company, and turns sample files into templates |
+| `crates/template` | Shows Word, Excel and PowerPoint files, exports into those of a company, and turns sample files into templates |
 | `crates/labelling` | Lets an agent label a sample file until its template works. Only used by the command line program so far |
 | `crates/capture` | Takes a picture of Fuku's own window, for questions about a region of the screen |
 | `skills` | Skills that come with Fuku, one folder each |
@@ -59,6 +59,16 @@ flowchart TB
 5. The engine asks the model. When the model calls a tool, Fuku runs it and reports an event.
 6. The user interface shows the text, the steps and the changed documents as the events arrive.
 7. The conversation, the usage and the new versions are saved.
+
+## How files of the project are shown
+
+Word, Excel and PowerPoint files look like in these programs, although nothing of them is needed. `crates/template/src/view` reads a file and describes its pages, sheets or slides: texts with their letters, lines and fills, pictures, shapes as paths, and charts as SVG. The user interface draws that description:
+
+- `WordView.tsx` with `cut.ts`, which finds out where pages end. That depends on the fonts of the computer, so it measures the text first.
+- `BookView.tsx` with `sheet.ts`, which decides how wide and high cells are. Only cells in sight are drawn.
+- `SlidesView.tsx`, `Pdf.tsx`, and the view of documents for Markdown. All other text files are shown line by line.
+
+Paragraphs and rows have the same names there as in the text that the agent reads (`crates/workspace/src/reading.rs`), so a citation leads to its place on the page. What cannot be shown, such as pictures in old formats, is named in its place, and every file can be opened in the program that belongs to it.
 
 ## What is stored where
 

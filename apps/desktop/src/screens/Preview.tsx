@@ -2,13 +2,13 @@ import { t } from "../i18n";
 import { askWhere, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { api, type Comment, type Deck, type Document, type Heading, type Message, type NewComment, type Point, type Reading, type Stage } from "../api";
+import { api, type Comment, type Deck, type Document, type Heading, type Message, type NewComment, type Point, type Stage } from "../api";
 import { Ask, Drawable } from "../Diagram";
 import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
-import { clock, exportName, fileName, inOrder, isPicture, placeIn, sheets, splitName, stageName, when } from "../logic";
+import { clock, exportName, fileName, inOrder, placeIn, sheets, splitName, stageName, when } from "../logic";
 import { spotsOf, useMarks, type Edits } from "../marks";
 import { QUICK } from "../quick";
-import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Picture, Problem, Rich, selected, useContextMenu, type Item } from "../ui";
+import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Problem, Rich, selected, SheetTabs, useContextMenu, type Item } from "../ui";
 import { edits, moveUnfinished, placeOf } from "../unfinished";
 import { AskReview, REVIEW } from "./AskReview";
 import { ChartLook, TableChart } from "./Charting";
@@ -16,6 +16,7 @@ import { Cover } from "./Cover";
 import { HandOver } from "./HandOver";
 import { EditedNotice, useEdited } from "./Edited";
 import { Facts, stages } from "./Facts";
+import { FileView } from "./FileView";
 import { Finding } from "./Find";
 import { History } from "./History";
 import { Comments, Sources, Stale } from "./Notices";
@@ -81,7 +82,10 @@ export function Preview(props: Props) {
       {shown.kind === "document" ? (
         <DocumentView key={shown.name} {...props} shown={shown} onRegion={onRegion} />
       ) : (
-        <FileView key={shown.path} {...props} shown={shown} onRegion={onRegion} />
+        <FileView key={shown.path} folder={folder} shown={shown} onShow={props.onShow} onFind={props.onFind}>
+          <DrawRegion onRegion={onRegion} />
+          <Corner {...props} />
+        </FileView>
       )}
       {drawing && <Region folder={folder} view={view} onPicture={onPicture} onClose={stop} />}
     </aside>
@@ -744,7 +748,8 @@ function DocumentView({
 function Workbook({ text, edits, onCite }: { text: string; edits: Edits | undefined; onCite: Parameters<typeof Rich>[0]["onCite"] }) {
   const all = sheets(text);
   const [chosen, setChosen] = useState(0);
-  const sheet = all[Math.min(chosen, all.length - 1)];
+  const at = Math.min(chosen, all.length - 1);
+  const sheet = all[at];
   const finding = useContext(Finding);
   const book = useRef<HTMLDivElement>(null);
   // The user may be brought to another sheet.
@@ -757,6 +762,19 @@ function Workbook({ text, edits, onCite }: { text: string; edits: Edits | undefi
     grid.addEventListener(REVEAL, show);
     return () => grid.removeEventListener(REVEAL, show);
   }, []);
+  const tabs = all.map(({ name, start }, index) => {
+    const end = all[index + 1]?.start ?? Infinity;
+    const changed = edits?.places.some(({ line }) => line > start && line < end);
+    return {
+      name: (
+        <>
+          {name}
+          {changed && <i className="fresh-dot" />}
+        </>
+      ),
+      title: changed ? t("AI vừa sửa ở đây") : undefined,
+    };
+  });
   return (
     <div className="workbook" ref={book}>
       <div className="grid">
@@ -766,20 +784,7 @@ function Workbook({ text, edits, onCite }: { text: string; edits: Edits | undefi
           </div>
         ))}
       </div>
-      {all.length > 1 && (
-        <div className="sheets" role="tablist">
-          {all.map(({ name, start }, index) => {
-            const end = all[index + 1]?.start ?? Infinity;
-            const changed = edits?.places.some(({ line }) => line > start && line < end);
-            return (
-              <button key={index} role="tab" title={changed ? t("AI vừa sửa ở đây") : undefined} aria-selected={all[index] === sheet} onClick={() => setChosen(index)}>
-                {name}
-                {changed && <i className="fresh-dot" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {all.length > 1 && <SheetTabs tabs={tabs} chosen={at} onChoose={setChosen} />}
     </div>
   );
 }
@@ -907,78 +912,5 @@ function Quotable({ body: box, children, onQuote, onQuick, onNote, onRegion, onS
         </div>
       )}
     </div>
-  );
-}
-
-/** Rows drawn at once. Source files can have thousands of lines. */
-const MOST_ROWS = 1500;
-const MOST_SEARCHED = 20_000;
-
-type FileProps = Pick<ViewProps, "folder" | "onShow" | "onFind" | "onRegion" | "expanded" | "onExpand"> & { shown: Extract<Shown, { kind: "file" }> };
-
-function FileView({ folder, shown, onShow, onFind, onRegion, expanded, onExpand }: FileProps) {
-  const { path, first, last = first, from } = shown;
-  const [reading, setReading] = useState<Reading | null>(null);
-  const [problem, setProblem] = useState("");
-  const cited = useRef<HTMLLIElement>(null);
-  const picture = isPicture(path);
-  useEffect(() => {
-    if (!picture) api.readFile(folder, path).then(setReading, (error) => setProblem(String(error)));
-  }, [folder, path, picture]);
-  useEffect(() => {
-    cited.current?.scrollIntoView({ block: "center" });
-  }, [reading, first]);
-  const most = useContext(Finding) ? MOST_SEARCHED : MOST_ROWS;
-  const start = Math.max(0, (first ?? 1) - 1 - most / 2);
-  const rows = reading?.passages.slice(start, start + most) ?? [];
-  return (
-    <>
-      <header>
-        {from && (
-          <button className="quiet" onClick={() => onShow(from)}>
-            <Icon name="back" /> {t("Tài liệu")}
-          </button>
-        )}
-        <FileIcon path={path} />
-        <strong title={path}>{fileName(path)}</strong>
-        {!picture && (
-          <button className="icon" aria-label={t("Tìm trong file")} title={t("Tìm trong file (Ctrl + F)")} onClick={onFind}>
-            <Icon name="search" />
-          </button>
-        )}
-        <DrawRegion onRegion={onRegion} />
-        <Corner expanded={expanded} onExpand={onExpand} onShow={onShow} />
-      </header>
-      {problem && <Problem>{problem}</Problem>}
-      {picture ? (
-        <div className="body photo">
-          <Picture path={path} text={fileName(path)} />
-        </div>
-      ) : (
-        <div className="body">
-          <ol className={reading?.lines ? "source lines" : "source"}>
-            {start > 0 && <li>…</li>}
-            {rows.map((passage, index) => {
-              const number = start + index + 1;
-              // Formulas without a result say nothing.
-              if (!reading?.lines && !passage.text) return null;
-              const chosen = first !== undefined && number >= first && number <= last!;
-              const place = passage.place !== rows[index - 1]?.place && passage.place;
-              return (
-                <li key={number} ref={number === first ? cited : undefined} className={chosen ? "chosen" : undefined}>
-                  <small>{number}</small>
-                  <span className={passage.level > 0 ? "strong" : undefined}>
-                    {place && <em>{place}</em>}
-                    {passage.mark}
-                    {passage.text}
-                  </span>
-                </li>
-              );
-            })}
-            {reading && start + most < reading.passages.length && <li>…</li>}
-          </ol>
-        </div>
-      )}
-    </>
   );
 }

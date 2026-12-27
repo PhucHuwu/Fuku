@@ -8,6 +8,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 - Professional documents (PDF) can look like a Word file: cover, headers and footers, fonts, numbering, lists, tables, captions and table of contents
 - Asked to write a document like a Word or Excel file of the project, the AI takes over its look and structure by itself
+- Word, Excel, PowerPoint and PDF files of the project are shown as they look in their own programs, with pages, colours, pictures and charts. Citations lead to the marked place on the page, and one click opens a file in its program
 
 ### Fixed
 

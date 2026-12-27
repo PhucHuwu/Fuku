@@ -10,3 +10,4 @@ pub mod read;
 pub mod render;
 mod styles;
 pub(crate) mod text;
+pub mod viewer;

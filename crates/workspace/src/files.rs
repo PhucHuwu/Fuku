@@ -398,6 +398,17 @@ impl Files {
         self.read_file(&self.resolve(path)?)
     }
 
+    /// Where a file is, for other programs. They do not know how Windows writes long paths.
+    pub fn place(&self, path: &str) -> Result<PathBuf> {
+        let place = self.resolve(path)?;
+        let text = place.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+            return Ok(format!(r"\\{rest}").into());
+        }
+        let short = text.strip_prefix(r"\\?\").map(PathBuf::from);
+        Ok(short.unwrap_or(place))
+    }
+
     /// A file as it is.
     pub(crate) fn content(&self, path: &str) -> Result<Vec<u8>> {
         whole(&self.resolve(path)?)

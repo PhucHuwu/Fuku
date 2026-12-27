@@ -8,10 +8,9 @@ mod captions;
 mod changes;
 mod chapters;
 mod dates;
-mod looks;
-pub(in crate::docx) mod numbers;
-pub mod pages;
-mod places;
+pub(in crate::docx) mod looks;
+pub(crate) mod numbers;
+pub(in crate::docx) mod places;
 pub(crate) mod roles;
 mod start;
 
@@ -19,11 +18,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::view::page::Page;
 pub use captions::{Naming, Shape};
 pub use changes::{Change, Columns, Field, Kind};
 pub use chapters::{Chapter, Held};
 pub use dates::{Day, read as read_day};
-pub use pages::Page;
 pub use places::Choice;
 pub use roles::{Role, is_project};
 pub use start::is_front;
@@ -32,6 +31,7 @@ use super::{
     build::drop_unused_notes,
     ink::Sheet,
     read::{BEGIN, DocxFile},
+    viewer::Viewer,
 };
 use crate::{
     model::{Fixed, Item, Result, loose, shorten},
@@ -43,7 +43,6 @@ use crate::{
 use body::{Content, Tailor};
 use changes::History;
 use looks::Looks;
-use pages::Viewer;
 use places::{Line, Mark};
 use start::{Heading, is_entry};
 

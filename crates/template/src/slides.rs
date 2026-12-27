@@ -27,25 +27,27 @@ pub fn read_slides(data: &[u8]) -> Result<Vec<SlideText>> {
     let mut package = Package::open(data)?;
     let main = package.main_part()?;
     let root = package.root(&main)?;
+    let parts = slide_parts(&mut package, &main, root)?;
+    parts.iter().map(|part| slide(&mut package, part)).collect()
+}
+
+/// The parts with the slides, in their order.
+pub(crate) fn slide_parts(package: &mut Package, main: &str, root: Node) -> Result<Vec<String>> {
     if !package.dom.is(root, "presentation") {
         return Err(TemplateError::new("File không phải bài trình chiếu."));
     }
-    let relations = package.relationships(&main);
+    let relations = package.relationships(main);
     let listed = package.dom.child(root, "sldIdLst");
     let listed = listed.map(|list| package.dom.children_named(list, "sldId"));
-    let parts: Vec<String> = listed
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|slide| {
-            // It has an id of its own next to the one that leads to the slide.
-            let name = package.dom.link_name(slide)?;
-            let mut attributes = package.dom.attributes(slide).iter();
-            let (_, id) = attributes.find(|(key, _)| **key == *name)?;
-            let relation = relations.iter().find(|relation| relation.id == *id)?;
-            Some(relation.target.clone())
-        })
-        .collect();
-    parts.iter().map(|part| slide(&mut package, part)).collect()
+    let parts = listed.unwrap_or_default().into_iter().filter_map(|slide| {
+        // It has an id of its own next to the one that leads to the slide.
+        let name = package.dom.link_name(slide)?;
+        let mut attributes = package.dom.attributes(slide).iter();
+        let (_, id) = attributes.find(|(key, _)| **key == *name)?;
+        let relation = relations.iter().find(|relation| relation.id == *id)?;
+        Some(relation.target.clone())
+    });
+    Ok(parts.collect())
 }
 
 fn slide(package: &mut Package, part: &str) -> Result<SlideText> {
@@ -92,12 +94,19 @@ fn slide(package: &mut Package, part: &str) -> Result<SlideText> {
             _ => {}
         }
     }
+    read.notes = noted(package, part)?;
+    Ok(read)
+}
+
+/// What the speaker of a slide says.
+pub(crate) fn noted(package: &mut Package, part: &str) -> Result<String> {
+    let mut read = String::new();
     for (_, root) in package.related_roots(part, "notesSlide")? {
         let dom = &package.dom;
         let shapes = dom.find(root, &["sp"]).into_iter();
         let notes = shapes.filter(|&shape| kind(dom, shape) == "body");
         let notes: Vec<String> = notes.map(|shape| said(dom, shape)).collect();
-        read.notes = notes.join("\n").trim().into();
+        read = notes.join("\n").trim().into();
     }
     Ok(read)
 }
@@ -131,29 +140,8 @@ fn said(dom: &Dom, within: Node) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Cursor, Write as _};
-
-    use zip::{ZipWriter, write::SimpleFileOptions};
-
     use super::*;
-
-    const RELATION: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-    fn file(parts: &[(&str, String)]) -> Vec<u8> {
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-        for (name, text) in parts {
-            zip.start_file(*name, SimpleFileOptions::default()).unwrap();
-            zip.write_all(text.as_bytes()).unwrap();
-        }
-        zip.finish().unwrap().into_inner()
-    }
-
-    fn relations(all: &[(&str, &str, &str)]) -> String {
-        let all = all.iter().map(|(id, kind, target)| {
-            format!(r#"<Relationship Id="{id}" Type="{RELATION}/{kind}" Target="{target}"/>"#)
-        });
-        format!("<Relationships>{}</Relationships>", all.collect::<String>())
-    }
+    use crate::testing::{file, relations};
 
     fn shape(kind: &str, paragraphs: &[&str]) -> String {
         let text = paragraphs
@@ -177,9 +165,8 @@ mod tests {
             .map(|(id, target)| (&id[..], "slide", &target[..]))
             .collect();
         let mut parts = vec![
-            ("[Content_Types].xml".to_string(), "<Types/>".to_string()),
             (
-                "_rels/.rels".into(),
+                "_rels/.rels".to_string(),
                 relations(&[("r1", "officeDocument", "ppt/presentation.xml")]),
             ),
             (
@@ -222,9 +209,9 @@ mod tests {
                 ),
             ));
         }
-        let parts: Vec<(&str, String)> = parts
+        let parts: Vec<(&str, &str)> = parts
             .iter()
-            .map(|(name, text)| (&name[..], text.clone()))
+            .map(|(name, text)| (&name[..], &text[..]))
             .collect();
         file(&parts)
     }
@@ -269,12 +256,11 @@ mod tests {
     fn other_files_are_refused() {
         assert!(read_slides(b"x").is_err());
         let word = file(&[
-            ("[Content_Types].xml", "<Types/>".into()),
             (
                 "_rels/.rels",
-                relations(&[("r1", "officeDocument", "word/document.xml")]),
+                &relations(&[("r1", "officeDocument", "word/document.xml")]),
             ),
-            ("word/document.xml", r#"<w:document xmlns:w="w"/>"#.into()),
+            ("word/document.xml", r#"<w:document xmlns:w="w"/>"#),
         ]);
         assert!(read_slides(&word).is_err());
     }

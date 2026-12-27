@@ -17,6 +17,7 @@ import type {
   Point,
   Progress,
   Question,
+  Reading,
   Service,
   Skill,
   Spent,
@@ -323,7 +324,7 @@ export function written(tools: ToolEntry[]): string[] {
 
 export type Citation = { path: string; first: number; last: number };
 
-const CITATION = /\[\[([^[\]\n]+?):(\d+)(?:\s*[-–]\s*(\d+))?\]\]/g;
+export const CITATION = /\[\[([^[\]\n]+?):(\d+)(?:\s*[-–]\s*(\d+))?\]\]/g;
 
 /** What is drawn on its own, with the lines of the text that it comes from. */
 const LINED = new Set(["paragraph", "heading", "listItem", "tableRow", "code"]);
@@ -340,6 +341,51 @@ export function splitCitations(text: string): (string | Citation)[] {
   }
   if (end < text.length) parts.push(text.slice(end));
   return parts;
+}
+
+/** What a citation stands for in a file that is shown as it looks. */
+export type Cited = {
+  /** Of paragraphs and rows in a Word file. */
+  names: ReadonlySet<string>;
+  sheet: string | null;
+  rows: [first: number, last: number] | null;
+  /** Of a PDF, or the slide. */
+  page: number | null;
+  texts: string[];
+  /** Of a file that is nothing but text. */
+  lines: [first: number, last: number] | null;
+};
+const NOTHING: Cited = { names: new Set(), sheet: null, rows: null, page: null, texts: [], lines: null };
+
+export function citedIn(reading: Reading | null, first: number | undefined, last = first): Cited {
+  if (!reading || first === undefined || last === undefined) return NOTHING;
+  const passages = reading.passages.slice(first - 1, last);
+  const place = passages[0]?.place ?? null;
+  const own = passages.filter((passage) => passage.place === place);
+  const rows = reading.lines ? [first, last] : own.flatMap(({ row }) => row ?? []);
+  const lines: Cited["lines"] = reading.lines ? [first, last] : null;
+  return {
+    names: new Set(passages.flatMap(({ at }) => at ?? [])),
+    // The core says about hidden sheets that they are.
+    sheet: place?.replace(/ \(ẩn\)$/, "") ?? null,
+    rows: rows.length > 0 ? [Math.min(...rows), Math.max(...rows)] : null,
+    page: Number(/^(?:trang|slide) (\d+)$/.exec(place ?? "")?.[1] ?? 0) || null,
+    texts: own.map(({ text }) => text),
+    lines,
+  };
+}
+
+/** Which page the user looks at, from 1: the first one of those that show the most. The last one where nothing comes after it. */
+export function pageInSight(pages: { top: number; bottom: number }[], from: number, to: number, end: number): number {
+  if (from > 0 && to >= end - 1) return Math.max(1, pages.length);
+  const shown = pages.map(({ top, bottom }) => Math.min(bottom, to) - Math.max(top, from));
+  // Heights are not whole numbers.
+  return (
+    Math.max(
+      0,
+      shown.findIndex((height) => height > Math.max(...shown) - 1),
+    ) + 1
+  );
 }
 
 export const isPicture = (path: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(path);

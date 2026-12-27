@@ -439,6 +439,22 @@ const SCRIPTS = [
     ["read_file", { path: "@Quy định chung/luu-tru.txt" }],
     "Hồ sơ phải giữ 10 năm [[@Quy định chung/luu-tru.txt:3]].",
   ],
+  [
+    "Đối chiếu file khách gửi",
+    ...["Khóa tài khoản sau 5 lần", "Giờ đã có người đặt", "Phiếu nhập đã duyệt", "Chỉ giữ ca còn trống"].map((text) => ["search", { text }]),
+    (found) => {
+      const source = (name) => {
+        const place = found.match(new RegExp(`^Khách gửi/${name}:\\d+`, "m"));
+        return place ? `[[${place[0]}]]` : `(không thấy trong ${name})`;
+      };
+      return [
+        `- Khóa tài khoản sau 5 lần nhập sai ${source("Yêu cầu.docx")}`,
+        `- Giờ đã có người đặt thì gợi ý giờ khác ${source("Kết quả test.xlsx")}`,
+        `- Phiếu nhập đã duyệt không được sửa ${source("Kho.pdf")}`,
+        `- Chỉ giữ ca còn trống ${source("Trình duyệt.pptx")}`,
+      ].join("\n");
+    },
+  ],
   ["Viết yêu cầu đổi lịch", ["write_document", { name: "Đổi lịch.docx", content: OPEN }], "Đã viết **Đổi lịch.docx**."],
   [
     "Tôi trả lời các điểm cần xác nhận trong Đổi lịch.docx",
@@ -581,7 +597,8 @@ function next(messages) {
   // The pictures that a tool shows can come in a message of their own.
   const last = messages.findLastIndex((message, index) => message.role === "user" && messages[index - 1]?.role !== "tool");
   const request = text(messages[last].content);
-  const done = messages.slice(last).filter((message) => message.role === "tool").length;
+  const results = messages.slice(last).filter((message) => message.role === "tool");
+  const done = results.length;
   const code = /check with the code "(\d+)"/.exec(request);
   if (code) return done ? "Xong." : ["check", { code: code[1] }];
   // The first message also holds the instructions.
@@ -590,7 +607,8 @@ function next(messages) {
   if (said.includes("Kể chuyện dài")) return "Ngày xưa có một dự án phần mềm. ".repeat(400);
   const script = SCRIPTS.find(([name]) => said.includes(name));
   if (!script) throw new Error(`unexpected request: ${said.slice(-300)}`);
-  return script[done + 1];
+  const step = script[done + 1];
+  return typeof step === "function" ? step(results.map(({ content }) => text(content)).join("\n")) : step;
 }
 
 export async function startFakeModel(delay) {

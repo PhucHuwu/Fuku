@@ -438,14 +438,8 @@ fn workbook(package: &mut Package, main: &str, root: Node) -> Result<Remarks> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Cursor, Write as _};
-
-    use zip::{ZipWriter, write::SimpleFileOptions};
-
     use super::*;
-
-    const TYPES: &str =
-        r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#;
+    use crate::testing::file;
 
     /// The relationships of a part, with the kind and the target of each.
     fn relations(all: &[(&str, &str)]) -> String {
@@ -454,15 +448,6 @@ mod tests {
         };
         let all: String = all.iter().enumerate().map(one).collect();
         format!("<Relationships>{all}</Relationships>")
-    }
-
-    fn file(parts: &[(&str, &str)]) -> Vec<u8> {
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-        for (name, text) in [("[Content_Types].xml", TYPES)].iter().chain(parts) {
-            zip.start_file(*name, SimpleFileOptions::default()).unwrap();
-            zip.write_all(text.as_bytes()).unwrap();
-        }
-        zip.finish().unwrap().into_inner()
     }
 
     fn word(body: &str, comments: &str, more: &str) -> Vec<u8> {

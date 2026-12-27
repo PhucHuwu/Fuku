@@ -59,6 +59,7 @@ import {
   stageName,
   isNewer,
   lastWords,
+  pageInSight,
   supportText,
 } from "./logic";
 
@@ -504,4 +505,18 @@ test("answers that come too late are left out", async () => {
   answers[2]!.resolve("third");
   await done[2];
   expect(shown).toEqual(["second", "third"]);
+});
+
+test("the page that shows the most is the one that the user looks at", () => {
+  const pages = [0, 300, 600, 900].map((top) => ({ top: top + 20, bottom: top + 300 }));
+  const at = (from: number, height = 700) => pageInSight(pages, from, from + height, 1220);
+  // Two pages are there completely.
+  expect(at(0)).toBe(1);
+  expect(at(100)).toBe(2);
+  expect(at(310, 200)).toBe(2);
+  expect(at(520, 200)).toBe(3);
+  // The end is reached, although the last one is not alone.
+  expect(at(520)).toBe(4);
+  expect(pageInSight(pages.slice(0, 1), 0, 700, 700)).toBe(1);
+  expect(pageInSight([], 0, 700, 700)).toBe(1);
 });

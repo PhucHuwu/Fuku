@@ -86,6 +86,8 @@ fn main() {
             commands::send,
             commands::files,
             commands::read_file,
+            commands::view_file,
+            commands::open_source,
             commands::attach,
             commands::document,
             commands::preview_document,

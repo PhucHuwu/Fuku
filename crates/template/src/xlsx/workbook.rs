@@ -245,7 +245,7 @@ impl Workbook {
 }
 
 /// Checks that this is an Excel file that can be handled, and returns its main element.
-fn main_element(package: &mut Package, main: &str) -> Result<Node> {
+pub fn main_element(package: &mut Package, main: &str) -> Result<Node> {
     if main.ends_with(".bin") {
         return Err(TemplateError::new(
             "File ở dạng nhị phân (.xlsb). Hãy mở bằng Excel và lưu lại dạng \"Excel Workbook (.xlsx)\".",
