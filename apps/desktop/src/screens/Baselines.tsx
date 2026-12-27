@@ -2,11 +2,10 @@
 import { LOCALE, t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Baseline, type Shift } from "../api";
-import { compare } from "../changes";
 import { when } from "../logic";
 import { askWhere, loadSettings } from "../settings";
 import { Dialog, FileIcon, Icon, Problem } from "../ui";
-import { Changes } from "./Review";
+import { Difference } from "./Compare";
 
 type FormProps = {
   folder: string;
@@ -228,18 +227,9 @@ function Parts({ shift, onOpen }: { shift: Shift; onOpen: ((name: string, versio
             </span>{" "}
             {id} {name}
           </h3>
-          <Difference before={before ?? ""} now={now ?? ""} />
+          <Difference before={before} now={now} />
         </article>
       ))}
     </section>
-  );
-}
-
-function Difference({ before, now }: { before: string; now: string }) {
-  const { changes } = useMemo(() => compare(before, now, false), [before, now]);
-  return (
-    <div className="changes">
-      <Changes changes={changes} />
-    </div>
   );
 }

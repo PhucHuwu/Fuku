@@ -708,21 +708,75 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .band select { width: auto; padding-block: 4px; color: var(--ink); }
 .editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .editor textarea { flex: 1; min-height: 0; resize: none; field-sizing: fixed; border: 0; border-radius: 0; outline: 0; padding: 18px 22px; line-height: 1.65; background: var(--paper); }
-.changes { background: var(--paper); padding: 14px 0; }
-.changes > .muted { display: block; padding: 0 20px 10px 23px; }
-.changes p { padding: 4px 20px; border-left: 3px solid transparent; overflow-wrap: anywhere; }
-.changes p > button { float: right; min-height: 24px; margin: -1px -10px 0 10px; padding: 0 9px; font-size: 13px; text-decoration: none; }
-.changes hr { border: 0; border-top: 1px dashed var(--line); margin: 10px 20px; }
-.changes ins, .changes .added { background: var(--green-pale); text-decoration: none; }
-.changes .added { border-color: var(--green); }
-.changes del, .changes .removed { background: var(--red-pale); }
-.changes del + ins { margin-left: 3px; }
-.changes .removed { border-color: var(--red); text-decoration: line-through; }
-.changes .changed { border-color: var(--blue); }
-.changes .dropped { background: none; border-color: var(--line); color: var(--soft); }
-.changes .dropped :is(ins, del) { background: var(--fill); }
-.changes .added.dropped, .changes .dropped ins { text-decoration: line-through; }
-.changes .removed.dropped, .changes .dropped del { text-decoration: none; }
+.band.places > strong { min-width: 92px; font-weight: 550; color: var(--ink); font-variant-numeric: tabular-nums; }
+.band.places > .check { margin-left: auto; }
+/* A document that is not shown by a file: two versions in one, or one that the user changes. */
+.rich h1.main { text-align: center; font-size: 1.5em; margin-bottom: 18px; }
+.number { font-variant-numeric: tabular-nums; }
+.rich :is(h1, h2) > .tag { margin-right: 9px; font-family: var(--font); vertical-align: 0.15em; }
+.rich .caption, .rich figcaption { text-align: center; font-style: italic; font-size: 0.92em; }
+.rich .titled > .caption { margin-bottom: 6px; }
+.rich figure { margin: 0; }
+.rich figcaption { margin-top: 6px; }
+.rich .center, .rich .center :is(p, h1, h2, h3) { text-align: center; }
+.rich .right { text-align: right; }
+.rich :is(blockquote, .callout) { margin-inline: 0; padding: 7px 12px; border-left: 3px solid light-dark(#1f3a5f, #7ea9e0); background: light-dark(#eef2f7, var(--fill)); }
+.rich .callout > .caption { margin-bottom: 3px; text-align: left; font-style: normal; font-weight: 600; font-size: 1em; }
+.rich blockquote > small { display: block; font: 550 11.5px/1.6 var(--font); color: var(--soft); }
+.rich :is(blockquote, .callout, .center, .right, li) > * + * { margin-top: 6px; }
+.rich .terms { list-style: none; padding-left: 0; }
+.rich .automatic { padding: 7px 12px; border: 1px dashed light-dark(#cfcfd4, var(--line)); border-radius: 6px; text-align: center; font: 13px/1.5 var(--font); color: light-dark(#6b7280, var(--soft)); }
+.rich .page-break { display: flex; align-items: center; gap: 10px; font: 12px/1.5 var(--font); color: light-dark(#6b7280, var(--soft)); }
+.rich .page-break::before, .rich .page-break::after { content: ""; flex: 1; border-top: 1px dashed light-dark(#cfcfd4, var(--line)); }
+.rich .title-page { display: grid; gap: 5px; padding: 14px 16px; border: 1px solid light-dark(#dfe3e8, var(--line)); border-radius: 6px; }
+.rich .title-page > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; }
+.rich .title-page > div::before { content: attr(data-label); font: 12.5px/1.9 var(--font); color: light-dark(#6b7280, var(--soft)); }
+
+.compared > .muted { max-width: 800px; margin: 14px auto 0; padding: 0 22px; font-size: 13.5px; }
+.compared > .muted ~ .paper { margin-top: 12px; }
+/* A workbook needs all the room. */
+.preview .paper.tabular { max-width: none; width: calc(100% - 24px); padding: 16px 18px; font: calc(13.5px * var(--page)) / 1.5 var(--font); }
+.compared :is(ins, .added:not(.place, tr)) { background-color: var(--green-pale); text-decoration: none; }
+.compared :is(del, .removed:not(.place, tr)) { background-color: var(--red-pale); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--red) 65%, transparent); }
+.compared del + ins { margin-left: 3px; }
+.compared :is(ins, del) { border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.compared .place { --bar: var(--blue); position: relative; margin: 17px -10px 0 -13px; padding: 5px 10px; border-left: 3px solid var(--bar); border-radius: 0 6px 6px 0; }
+.compared .place > * + * { margin-top: 11px; }
+.compared .place.added, .compared .is { --bar: var(--green); background: var(--green-pale); }
+.compared .place.removed, .compared .was { --bar: var(--red); background: var(--red-pale); }
+.compared :is(.place.removed, .was) :is(p, h1, h2, h3, h4, h5, li, td, th) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--red) 65%, transparent); }
+.compared :is(.place, .was, .is) :is(td, th, blockquote, .callout) { background-color: transparent; }
+.compared :is(.was, .is) { padding: 6px 10px; border-radius: 6px; }
+.compared :is(.was, .is) > small { display: block; margin-bottom: 4px; font: 550 12px/1.6 var(--font); color: var(--bar); }
+.compared :is(.was, .removed) .diagram { opacity: 0.62; }
+.compared li:is(.added, .removed) { border-radius: 4px; box-shadow: 0 0 0 2px var(--red-pale); }
+.compared li.added { box-shadow: 0 0 0 2px var(--green-pale); }
+.compared tr.added > :not(.beside), .compared :is(td, th).added { background-color: var(--green-pale); }
+.compared tr.removed > :not(.beside), .compared :is(td, th).removed { background-color: var(--red-pale); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--red) 65%, transparent); }
+.compared .rich .beside { position: sticky; z-index: 1; left: 0; width: 1px; min-width: 0; padding: 4px 8px 4px 0; border: 0; background: light-dark(#ffffff, var(--raised)); vertical-align: middle; }
+.turn { min-height: 23px; padding: 0 9px; border-radius: 12px; background: light-dark(#ffffff, var(--raised)); font: 500 12.5px/1.5 var(--font); color: light-dark(#171717, var(--ink)); text-decoration: none; }
+.place > .turn { position: absolute; z-index: 1; top: -12px; right: 10px; }
+.place > .turn + * { margin-top: 0; }
+:is(li, th, td, .title-page > div) > .turn { float: right; margin: 0 0 2px 8px; }
+/* Inside a list or a frame, there is no room for more lines at the left. */
+.compared :is(li, blockquote, .callout, .center, .right, .titled) > .place { margin: 0; padding: 0; border: 0; }
+:is(li, blockquote, .callout, .center, .right, .titled) > .place > .turn { position: static; float: right; margin: 0 0 2px 8px; }
+.beside > .turn { float: none; margin: 0; }
+/* What the user does not want any more. */
+.compared .place.dropped { --bar: light-dark(#c9c9ce, var(--line)); background: none; }
+.compared .dropped:not(.place), .compared tr.dropped > :not(.beside), .compared .dropped :is(ins, del, .was, .is) { background-color: light-dark(#f2f2f3, var(--fill)); }
+.compared li.dropped { box-shadow: 0 0 0 2px light-dark(#f2f2f3, var(--fill)); }
+.compared :is(.place.added, li.added, tr.added, td.added, th.added).dropped, .compared .place.added.dropped :is(p, h1, h2, h3, h4, h5, li, td, th), .compared tr.added.dropped > *, .compared ins.dropped, .compared .dropped :is(ins, .is) { color: light-dark(#8a8a90, var(--soft)); text-decoration: line-through; }
+.compared .place.removed.dropped :is(p, h1, h2, h3, h4, h5, li, td, th), .compared tr.removed.dropped > *, .compared :is(li, td, th).removed.dropped, .compared del.dropped, .compared .dropped :is(del, .was, .was *) { text-decoration: none; }
+/* Where the arrows have led. */
+.compared :is(.place, li, .title-page > div).here { outline: 2px solid var(--blue); outline-offset: 2px; }
+.compared tr.here > :not(.beside), .compared :is(td, th).here { box-shadow: inset 0 2px var(--blue), inset 0 -2px var(--blue); }
+.skipped { display: flex; width: 100%; min-height: 24px; margin-block: 14px; padding: 0; gap: 10px; border: 0; background: none; font: 450 12.5px/1.5 var(--font); color: light-dark(#6b7280, var(--soft)); }
+.skipped::before, .skipped::after { content: ""; flex: 1; border-top: 1px dashed light-dark(#cfcfd4, var(--line)); }
+.skipped:hover:not(:disabled) { background: none; color: light-dark(#1d55d6, var(--blue)); }
+.rich .alike { list-style: none; }
+.alike .skipped { margin-block: 0; }
+.rich .alike > td:not(.beside) { padding: 0 9px; }
 .report { background: var(--paper); padding: 20px 22px 32px; }
 .report h2 { font-size: 16px; }
 
@@ -1130,7 +1184,7 @@ progress::-webkit-progress-value { background: var(--blue); }
 }
 .question:has(> .stale) { width: min(660px, 100%); }
 .question .stale { max-height: 32vh; overflow: auto; }
-.question > .body.changes { max-height: 30vh; overflow: auto; border: 1px solid var(--line); border-radius: calc(11px * var(--round)); }
+.question > .body:has(> .compared) { max-height: 34vh; overflow: auto; padding: 10px 16px 14px; border: 1px solid var(--line); border-radius: calc(11px * var(--round)); background: var(--paper); }
 
 /* Questions of the project: what is asked on the left, the answer on the right. */
 .row.posed { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px 18px; padding: 8px 10px 8px 14px; }
@@ -1239,7 +1293,7 @@ progress::-webkit-progress-value { background: var(--blue); }
 .shifts > section > header p { margin: 0; }
 .shifts article { margin-bottom: 16px; }
 .shifts article h3 { margin: 0 0 6px; font-size: 14px; font-weight: 550; }
-.shifts article .changes { border: 1px solid var(--line); border-radius: calc(8px * var(--round)); padding: 8px 0; }
+.shifts article .compared { border: 1px solid var(--line); border-radius: calc(8px * var(--round)); padding: 10px 18px 12px; }
 .shifts .tag.added { background: var(--green-pale); }
 .shifts .tag.removed { background: var(--red-pale); }
 

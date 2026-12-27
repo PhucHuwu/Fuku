@@ -105,6 +105,8 @@ const DEEPEST: usize = 9;
 const TOGETHER: u64 = 3600;
 /// These tell what has happened once, and stay as they are.
 const RECORDS: [&str; 3] = ["BUG", "DEF", "LOI"];
+/// Where a line ends within a cell. A row is always one line of a text.
+const BREAK: &str = "\u{2028}";
 /// Columns that sort things instead of naming them.
 const SORTS: [&str; 7] = [
     "nhóm",
@@ -128,6 +130,8 @@ struct Part {
     place: usize,
     test: bool,
     text: String,
+    /// The names of the columns, for a row.
+    names: Vec<String>,
     /// The ids in it, and the one of the section around it.
     named: BTreeSet<String>,
 }
@@ -137,7 +141,11 @@ impl Part {
         if !self.text.is_empty() {
             self.text.push('\n');
         }
-        self.text.push_str(&line.text);
+        if line.table.is_some() {
+            self.text.push_str(&line.text.replace('\n', BREAK));
+        } else {
+            self.text.push_str(&line.text);
+        }
         let ids = ID.find_iter(&line.text).map(|id| id.as_str());
         let others = ids.filter(|id| *id != self.id).map(Into::into);
         self.named.extend(others);
@@ -145,6 +153,13 @@ impl Part {
 
     fn record(&self) -> bool {
         is_record(&self.id)
+    }
+
+    fn told(&self) -> Told {
+        Told {
+            text: self.text.clone(),
+            names: self.names.clone(),
+        }
     }
 }
 
@@ -212,6 +227,9 @@ fn parts(lines: &[Line]) -> Vec<Part> {
                 name: name_of(line, id),
                 place,
                 test: is_test(id, &line.head),
+                names: { line.head.split(" | ").map(|name| name.trim().into()) }
+                    .filter(|_| !line.head.is_empty())
+                    .collect(),
                 ..Part::default()
             };
             part.add(line);
@@ -256,6 +274,23 @@ pub(crate) fn differences(before: &str, now: &str) -> (Vec<String>, Vec<String>)
     (only(before, now), only(now, before))
 }
 
+/// What a document says about something.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Told {
+    /// A line for each heading, for each paragraph, and for each row, with bars between its cells. Where a line ends
+    /// within a cell, `U+2028` stands.
+    pub text: String,
+    /// The names of the columns, when it is nothing but a row.
+    pub names: Vec<String>,
+}
+
+impl Told {
+    /// The lines of its cells are lines of their own.
+    pub(crate) fn lines(&self) -> String {
+        self.text.replace(BREAK, "\n")
+    }
+}
+
 /// What became of a part of a document between two of its versions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Altered {
@@ -264,9 +299,9 @@ pub struct Altered {
     /// Empty for what stands before the first chapter.
     pub name: String,
     /// What it said. Nothing when it is new.
-    pub before: Option<String>,
+    pub before: Option<Told>,
     /// What it says now. Nothing when it is gone.
-    pub now: Option<String>,
+    pub now: Option<Told>,
 }
 
 /// Something that a document describes.
@@ -275,7 +310,7 @@ struct Described {
     key: String,
     id: String,
     name: String,
-    text: String,
+    told: Told,
 }
 
 /// Everything that a document describes, in its order. What stands in the row of an id is not told again for the
@@ -293,13 +328,12 @@ fn described(parts: &[Part]) -> Vec<Described> {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     let mut found = Vec::new();
     for part in parts {
-        let text = if part.id.is_empty() {
+        let mut told = part.told();
+        if part.id.is_empty() {
             let lines = part.text.lines().filter(|line| !rows.contains(line));
-            lines.collect::<Vec<_>>().join("\n")
-        } else {
-            part.text.clone()
-        };
-        if text.is_empty() || (!part.id.is_empty() && !is_main(part)) {
+            told.text = lines.collect::<Vec<_>>().join("\n");
+        }
+        if told.text.is_empty() || (!part.id.is_empty() && !is_main(part)) {
             continue;
         }
         let key = if part.id.is_empty() {
@@ -315,7 +349,7 @@ fn described(parts: &[Part]) -> Vec<Described> {
             key,
             id: part.id.clone(),
             name: part.name.clone(),
-            text,
+            told,
         });
     }
     found
@@ -668,16 +702,16 @@ impl Project {
         own.map(|place| {
             let part = all.part(place);
             let about = all.reads[place.0].subject(part);
-            (about, part.text.clone(), part.level == 0)
+            (about, part.told().lines(), part.level == 0)
         })
         .collect()
     }
 
     /// What a document says about an id, in one of its versions.
-    pub fn traced_text(&self, name: &str, id: &str, version: Option<u32>) -> Result<String> {
+    pub fn traced_text(&self, name: &str, id: &str, version: Option<u32>) -> Result<Told> {
         let parts = parts(&self.lines_without_sources(name, version)?);
         let part = main_part(&parts, id);
-        part.map(|part| part.text.clone())
+        part.map(Part::told)
             .ok_or_else(|| format!("\"{name}\" không có {id}."))
     }
 
@@ -685,8 +719,8 @@ impl Project {
     fn changes(&self, item: &Traced, since: u32) -> (String, String) {
         let text = |version| {
             let Subject { document, id, .. } = &item.about;
-            let text = self.traced_text(document, id, version);
-            text.unwrap_or_default()
+            let told = self.traced_text(document, id, version);
+            told.unwrap_or_default().lines()
         };
         let (before, now) = differences(&text(Some(since)), &text(None));
         (before.join("\n"), now.join("\n"))
@@ -711,20 +745,20 @@ impl Project {
         let (before, now) = (read(before), read(now));
         let find = |all: &[Described], key: &str| {
             let part = all.iter().find(|part| part.key == key);
-            part.map(|part| part.text.clone())
+            part.map(|part| part.told.clone())
         };
         let mut altered = Vec::new();
         for part in &now {
             let old = find(&before, &part.key);
             if old
                 .as_ref()
-                .is_none_or(|old| number(old) != number(&part.text))
+                .is_none_or(|old| number(&old.text) != number(&part.told.text))
             {
                 altered.push(Altered {
                     id: part.id.clone(),
                     name: part.name.clone(),
                     before: old,
-                    now: Some(part.text.clone()),
+                    now: Some(part.told.clone()),
                 });
             }
         }
@@ -734,7 +768,7 @@ impl Project {
         altered.extend(gone.map(|part| Altered {
             id: part.id,
             name: part.name,
-            before: Some(part.text),
+            before: Some(part.told),
             now: None,
         }));
         altered
@@ -1124,8 +1158,8 @@ mod tests {
         let doubtful = [("UC02".into(), "TC_02".into(), 1)];
         assert_eq!(sample.stale(), doubtful);
         let text = |version| {
-            let text = sample.project.traced_text("SRS.docx", "UC02", version);
-            text.unwrap()
+            let told = sample.project.traced_text("SRS.docx", "UC02", version);
+            told.unwrap().text
         };
         assert_eq!(text(Some(1)), "UC02 – Hủy lịch\nHủy trước 24 giờ.");
         assert_eq!(text(None), "UC02 – Hủy lịch\nHủy trước 12 giờ");
@@ -1288,6 +1322,36 @@ mod tests {
                 .any(|(name, _)| name == "UC01" || name == "4. Quy tắc"),
             "{altered:?}"
         );
+    }
+
+    #[test]
+    fn a_row_is_told_with_the_names_of_its_columns() {
+        let sample = Sample::new();
+        let text = "# Test\n\n| Mã | Các bước | Kết quả mong đợi |\n|---|---|---|\n| TC_01 | 1. Mở lịch<br>2. Bấm Đặt | Có mã |\n";
+        sample.save("Test case.xlsx", text, 9);
+        let next = text
+            .replace("| Mã | Các bước |", "| Mã | Tên | Các bước |")
+            .replace("|---|---|---|", "|---|---|---|---|")
+            .replace("| TC_01 |", "| TC_01 | Đặt lịch |");
+        sample.save("Test case.xlsx", &next, 5);
+        let altered = sample.project.altered("Test case.xlsx", 1, None).unwrap();
+        let [
+            Altered {
+                before: Some(before),
+                now: Some(now),
+                ..
+            },
+        ] = &altered[..]
+        else {
+            panic!("{altered:?}");
+        };
+        assert_eq!(before.names, ["Mã", "Các bước", "Kết quả mong đợi"]);
+        assert_eq!(now.names, ["Mã", "Tên", "Các bước", "Kết quả mong đợi"]);
+        assert_eq!(
+            now.text,
+            "TC_01 | Đặt lịch | 1. Mở lịch\u{2028}2. Bấm Đặt | Có mã"
+        );
+        assert_eq!(before.lines(), "TC_01 | 1. Mở lịch\n2. Bấm Đặt | Có mã");
     }
 
     #[test]

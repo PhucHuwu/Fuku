@@ -588,8 +588,11 @@ export type Traced = Subject & {
 export type Loose = Subject & { test: boolean; missing: string[] };
 
 export type Baseline = { id: string; name: string; note: string; made: number; documents: { name: string; version: number; now: string }[] };
+/** What a document says about something: a line for each heading, for each paragraph, and for each row, with bars between
+ * its cells. A row alone comes with the names of the columns. */
+export type Told = { text: string; names: string[] };
 /** What became of a part of a document. Nothing stands where it was not there. */
-export type Altered = { id: string; name: string; before: string | null; now: string | null };
+export type Altered = { id: string; name: string; before: Told | null; now: Told | null };
 export type Shift = { name: string; was: string | null; fate: "same" | "changed" | "new" | "gone"; before: number | null; now: number | null; altered: Altered[] };
 export type Term = { name: string; meaning: string; avoid: string[] };
 /** A word that documents use instead of a term. */
@@ -772,7 +775,7 @@ export const api = {
   qualities: (folder: string) => invoke<Quality[]>("qualities", { folder }),
   tracing: (folder: string) => invoke<Tracing>("tracing", { folder }),
   /** What a document says about an id, in its newest version or in another one. */
-  tracedText: (folder: string, name: string, id: string, version: number | null) => invoke<string>("traced_text", { folder, name, id, version }),
+  tracedText: (folder: string, name: string, id: string, version: number | null) => invoke<Told>("traced_text", { folder, name, id, version }),
   /** These still fit, although the requirements that they name have changed. */
   confirmLinks: (folder: string, links: { document: string; id: string; requirement: string }[]) => invoke<void>("confirm_links", { folder, links }),
   exportTracing: (folder: string, file: string) => invoke<void>("export_tracing", { folder, file }),

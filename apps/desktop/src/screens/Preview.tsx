@@ -20,11 +20,12 @@ import { FileView } from "./FileView";
 import { Finding } from "./Find";
 import { History } from "./History";
 import { Comments, Sources, Stale } from "./Notices";
+import { Compare } from "./Compare";
 import { Pdf } from "./Pdf";
 import { OpenPoints, Points } from "./Points";
 import { Region } from "./Region";
 import { Returned, wayBack } from "./Returned";
-import { Check, Compare, Editor } from "./Review";
+import { Check, Editor } from "./Review";
 import { Slides } from "./Slides";
 
 export type Shown =
@@ -233,7 +234,7 @@ function DocumentView({
         setDeck(deck);
         const line = fresh.current;
         fresh.current = null;
-        if (line !== null) setSought({ find: (box) => spotsOf(box, [{ unit: 0, line, gone: false }], { text: "", latex: false })[0]! });
+        if (line !== null) setSought({ find: (box) => spotsOf(box, [{ line, words: "" }], false)[0]! });
       },
       (error) => {
         if (current) setProblem(String(error));
@@ -310,13 +311,13 @@ function DocumentView({
   /** The words as they stand in the text. Lines of a PDF end where the paper does. */
   const joined = (text: string) => (pdf ? text.replace(/\s+/g, " ") : text);
   const findEdit = (unit: number) => {
-    const { places, ...text } = edited!.edits;
+    const { places, latex } = edited!.edits;
     setSought({
       find: (box) =>
         spotsOf(
           box,
           places.filter((place) => place.unit === unit),
-          text,
+          latex,
         ).find((spot) => spot !== null) ?? null,
     });
   };

@@ -3,10 +3,12 @@ import { t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Document } from "../api";
 import { compare, type Comparison } from "../changes";
+import { languageOf } from "../doc/text";
 import type { Edits } from "../marks";
 import { loadSettings } from "../settings";
 import { Icon } from "../ui";
 import { placeOf, unseen } from "../unfinished";
+import { Arrows } from "./Compare";
 
 type Found = { document: Document; comparison: Comparison };
 export type Edited = { units: number; edits: Edits; onSeen: () => void };
@@ -22,7 +24,7 @@ export function useEdited(folder: string, document: Document | null): Edited | n
     if (!document || !wanted || !loadSettings().showEdits) return;
     let current = true;
     api.document(folder, document.name, document.version - 1).then(
-      (before) => current && setFound({ document, comparison: compare(before.text, document.text, document.name.endsWith(".pdf")) }),
+      (before) => current && setFound({ document, comparison: compare(before.text, document.text, languageOf(document.name)) }),
       // It is only a hint.
       () => undefined,
     );
@@ -34,7 +36,7 @@ export function useEdited(folder: string, document: Document | null): Edited | n
     const { units, places } = found.comparison;
     return {
       units,
-      edits: { places, text: document.text, latex: document.name.endsWith(".pdf") },
+      edits: { places, latex: languageOf(document.name) === "latex" },
       onSeen: () => {
         unseen.delete(place);
         setSeen(document);
@@ -54,8 +56,7 @@ type Props = {
 /** Tells what the agent has changed, and leads from one place to the next. */
 export function EditedNotice({ units, onGo, onOpen, onClose }: Props) {
   const [at, setAt] = useState<number | null>(null);
-  const go = (by: 1 | -1) => {
-    const next = at === null ? (by > 0 ? 0 : units - 1) : (at + by + units) % units;
+  const go = (next: number) => {
     setAt(next);
     onGo(next);
   };
@@ -63,14 +64,7 @@ export function EditedNotice({ units, onGo, onOpen, onClose }: Props) {
     <div className="notice asks edits" role="status">
       <Icon name="edit" />
       <div>{at === null ? t("AI vừa sửa {0} chỗ", units) : t("Chỗ sửa {0}/{1}", at + 1, units)}</div>
-      <span className="arrows">
-        <button className="icon" aria-label={t("Chỗ sửa trước")} title={t("Chỗ sửa trước")} onClick={() => go(-1)}>
-          <Icon name="up" />
-        </button>
-        <button className="icon" aria-label={t("Chỗ sửa sau")} title={t("Chỗ sửa sau")} onClick={() => go(1)}>
-          <Icon name="down" />
-        </button>
-      </span>
+      <Arrows at={at} count={units} onGo={go} />
       <button title={t("Xem trước và sau khi sửa, bỏ chỗ không ưng")} onClick={onOpen}>
         {t("So sánh")}
       </button>
