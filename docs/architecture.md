@@ -70,7 +70,7 @@ Word, Excel and PowerPoint files look like in these programs, although nothing o
 
 Paragraphs and rows have the same names there as in the text that the agent reads (`crates/workspace/src/reading.rs`), so a citation leads to its place on the page. What cannot be shown, such as pictures in old formats, is named in its place, and every file can be opened in the program that belongs to it.
 
-## How the text of a document is shown
+## How the text of a document is shown and changed
 
 Documents are text ([documents](documents.md)), but the people who use Fuku should never have to read Markdown or LaTeX. `apps/desktop/src/doc` turns the text into a tree that both languages share, and back:
 
@@ -78,6 +78,9 @@ Documents are text ([documents](documents.md)), but the people who use Fuku shou
 - `markdown.ts` and `latex.ts` read and write. Each part remembers where it came from, so whoever changes a cell gets back all other parts letter by letter. Reading what was written must give the same tree.
 - `changes.ts` finds out what is different between two versions, down to the words. A place of a change can be taken back without touching the others.
 - `View.tsx` draws the tree, with green for what is new and red for what is gone.
+- `Editor.tsx` is where people change a document by hand. `editing.ts` puts together what the keys do: `commands.ts` for text, lists and styles, `tables.ts` for tables, `parts.ts` for sheets and slides, `paste.ts` for what comes from other programs. `looks.ts` shows what is not in the text, such as the numbers of chapters in a PDF.
+
+A command only offers what the text can hold and the exported file can show. None of this needs a window, so the tests work on documents as people do: `desk("# Title").at("Title").type("<Enter>")` in `editing.test.ts`. New commands belong there too.
 
 ## What is stored where
 

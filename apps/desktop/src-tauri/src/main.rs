@@ -92,6 +92,7 @@ fn main() {
             commands::document,
             commands::preview_document,
             commands::slides,
+            commands::draw_slides,
             commands::restore_document,
             commands::delete_document,
             commands::save_document,

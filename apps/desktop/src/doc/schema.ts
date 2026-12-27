@@ -18,7 +18,7 @@ const from =
     Object.fromEntries(names.map((name) => [name, dataset[name] ?? ""]));
 
 /** Something without text of its own that people cannot change here, such as a page break. */
-const thing = (spec: NodeSpec): NodeSpec => ({ group: "block", atom: true, selectable: true, draggable: true, ...spec, attrs: { ...OWN, ...spec.attrs } });
+const thing = (spec: NodeSpec): NodeSpec => ({ group: "block", atom: true, ...spec, attrs: { ...OWN, ...spec.attrs } });
 
 const spans = {
   colspan: { default: 1, validate: "number" },
@@ -134,7 +134,6 @@ const nodes: Record<string, NodeSpec> = {
     content: "inline*",
     defining: true,
     isolating: true,
-    draggable: true,
     attrs: { ...OWN, kind: { default: "" }, text: { default: "" }, label: { default: "" } },
     parseDOM: [{ tag: "figure[data-kind]", contentElement: "figcaption", getAttrs: from("kind", "text", "label") }],
     toDOM: ({ attrs }) => ["figure", kept(attrs, ["kind", "text", "label"]), ["figcaption", 0]],
@@ -149,11 +148,18 @@ const nodes: Record<string, NodeSpec> = {
     toDOM: () => ["div", { class: "automatic", "data-contents": "" }, t("Mục lục được tạo khi xuất file")],
   }),
   page_break: thing({ parseDOM: [{ tag: "div.page-break" }], toDOM: () => ["div", { class: "page-break" }, ["span", t("Sang trang mới")]] }),
-  /** A part that Fuku cannot show. `label` says what it is about, and is empty for what nobody has to know. */
+  /** A part that Fuku cannot show. `label` says what it is about. */
   other: thing({
     attrs: { source: { default: "" }, label: { default: "" } },
-    parseDOM: [{ tag: "div[data-source]", getAttrs: from("source", "label") }],
-    toDOM: ({ attrs }) => ["div", { class: attrs.label ? "automatic" : "unseen", ...kept(attrs, ["source", "label"]) }, attrs.label],
+    parseDOM: [{ tag: "div.automatic[data-source]", getAttrs: from("source", "label") }],
+    toDOM: ({ attrs }) => ["div", { class: "automatic", ...kept(attrs, ["source", "label"]) }, attrs.label],
+  }),
+  /** A part that nobody has to know, such as a space between paragraphs or a remark in LaTeX. */
+  unseen: thing({
+    selectable: false,
+    attrs: { source: { default: "" } },
+    parseDOM: [{ tag: "div.unseen[data-source]", getAttrs: from("source") }],
+    toDOM: ({ attrs }) => ["div", { class: "unseen", ...kept(attrs, ["source"]) }],
   }),
   /** The facts on the title page. */
   cover: {
@@ -212,6 +218,8 @@ const nodes: Record<string, NodeSpec> = {
     parseDOM: [{ tag: "br" }],
     toDOM: () => ["br"],
     leafText: () => "\n",
+    // Lines of code that come into a text keep their ends.
+    linebreakReplacement: true,
   },
   /** The end of a line in the text that nobody sees. */
   soft_break: { group: "inline", inline: true, selectable: false, toDOM: () => ["span", " "], leafText: () => " " },
@@ -220,7 +228,6 @@ const nodes: Record<string, NodeSpec> = {
     group: "inline",
     inline: true,
     atom: true,
-    draggable: true,
     attrs: { path: {}, first: {}, last: {} },
     parseDOM: [
       {
@@ -236,10 +243,9 @@ const nodes: Record<string, NodeSpec> = {
     group: "inline",
     inline: true,
     atom: true,
-    draggable: true,
     attrs: { path: {}, text: { default: "" }, size: { default: "" } },
-    parseDOM: [{ tag: "span.image[data-path]", getAttrs: ({ dataset }) => ({ path: dataset.path, text: dataset.text ?? "" }) }],
-    toDOM: ({ attrs }) => ["span", { class: "image", "data-path": attrs.path, "data-text": attrs.text }],
+    parseDOM: [{ tag: "span.image[data-path]", getAttrs: from("path", "text", "size") }],
+    toDOM: ({ attrs }) => ["span", { class: "image", ...kept(attrs, ["path", "text", "size"]) }],
   },
   /** Something within a line that Fuku cannot show, such as a formula. `label` comes close to what is printed. */
   sign: {
@@ -247,9 +253,19 @@ const nodes: Record<string, NodeSpec> = {
     inline: true,
     atom: true,
     attrs: { source: {}, label: { default: "" } },
-    parseDOM: [{ tag: "span[data-source]", getAttrs: from("source", "label") }],
-    toDOM: ({ attrs }) => ["span", { class: attrs.label ? "sign" : "unseen", ...kept(attrs, ["source", "label"]) }, attrs.label],
+    parseDOM: [{ tag: "span.sign[data-source]", getAttrs: from("source", "label") }],
+    toDOM: ({ attrs }) => ["span", { class: "sign", ...kept(attrs, ["source", "label"]) }, attrs.label],
     leafText: ({ attrs }) => attrs.label,
+  },
+  /** The same within a line as `unseen` between the parts. */
+  unseen_sign: {
+    group: "inline",
+    inline: true,
+    atom: true,
+    selectable: false,
+    attrs: { source: {} },
+    parseDOM: [{ tag: "span.unseen[data-source]", getAttrs: from("source") }],
+    toDOM: ({ attrs }) => ["span", { class: "unseen", ...kept(attrs, ["source"]) }],
   },
 };
 
@@ -319,6 +335,25 @@ let count = 0;
 export const newOrigin = () => (count += 1);
 
 export const sourceOf = (node: Node, sources: Sources): Source | undefined => sources.get(node.attrs.origin as number);
+
+/** What stood behind a part when it was read, if the same one still follows, or still nothing. Text may follow a heading
+ * directly, but not another text, so both of them must also be what they were. */
+export function gapOf(node: Node, next: Node | undefined, sources: Sources): string | null {
+  const source = sourceOf(node, sources);
+  if (source?.node.type !== node.type) return null;
+  if (!next) return source.next === null ? source.gap : null;
+  // A new part has no number yet.
+  const isSame = source.next !== null && source.next === next.attrs.origin && sourceOf(next, sources)?.node.type === next.type;
+  return isSame ? source.gap : null;
+}
+
+/** Some content in which every end of a line is a part of its own. In code, it is a letter. */
+export const withBreaks = (content: readonly Node[]): Node[] =>
+  content.flatMap((node) => {
+    if (!node.text?.includes("\n")) return node;
+    const lines = node.text.split("\n").map((line) => (line ? [schema.text(line, node.marks)] : []));
+    return lines.flatMap((line, at) => (at > 0 ? [schema.nodes.line_break!.create(null, null, node.marks), ...line] : line));
+  });
 
 /** The text that a part was read from, if nobody has changed it since. */
 export function rawOf(node: Node, sources: Sources): string | null {

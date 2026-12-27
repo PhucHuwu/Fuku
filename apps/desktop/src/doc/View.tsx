@@ -262,7 +262,9 @@ function Block({ node }: { node: Node }) {
         </div>
       );
     case nodes.other:
-      return attrs.label ? <p className="automatic">{attrs.label as string}</p> : null;
+      return <p className="automatic">{attrs.label as string}</p>;
+    case nodes.unseen:
+      return null;
     case nodes.cover:
       return <div className="title-page">{node.children.map((fact, at) => (fact.childCount > 0 ? <Fact key={at} node={fact} /> : null))}</div>;
     case nodes.table:

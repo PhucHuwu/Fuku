@@ -74,7 +74,7 @@ test("a professional document is read as people see it, without any command", ()
     "cover",
     "contents",
     "page_break",
-    "other",
+    "unseen",
     "heading",
     "paragraph",
     "bullets",
@@ -110,7 +110,15 @@ test("a professional document is read as people see it, without any command", ()
   expect(doc.child(9).firstChild!.type.name).toBe("caption");
   expect(doc.child(10).attrs).toMatchObject({ kind: "states", text: "Đang mượn -> Đã trả", label: "\\label{fig:vongdoi}" });
   // Whoever reads the document never sees what only LaTeX understands.
-  doc.descendants((node) => void (["other", "sign"].includes(node.type.name) && expect(node.attrs.label).not.toMatch(/\\|[{}$]/)));
+  doc.descendants((node) => void (["other", "sign"].includes(node.type.name) && expect(node.attrs.label).toMatch(/^[^\\{}$]+$/)));
+});
+
+test("an address keeps its percent signs", () => {
+  const text = "Xem \\url{https://a.vn/x%20y?b=1#z} và \\href{https://a.vn/c%2Fd}{trang này}.\n\nHết.\n";
+  const { doc } = read(text);
+  expect(doc.childCount).toBe(2);
+  expect(doc.firstChild!.child(1).attrs.label).toBe("https://a.vn/x%20y?b=1#z");
+  expect(doc.firstChild!.textContent).toBe("Xem https://a.vn/x%20y?b=1#z và trang này.");
 });
 
 test("only what was changed is written anew, with its special characters", () => {

@@ -38,6 +38,7 @@ const SEEN: Record<string, string[]> = {
   figure: ["kind", "text"],
   diagram: ["kind", "text"],
   other: ["source"],
+  unseen: ["source"],
   row: ["group"],
   cell: ["colspan", "rowspan"],
   head: ["colspan", "rowspan"],
@@ -45,9 +46,10 @@ const SEEN: Record<string, string[]> = {
   cite: ["path", "first", "last"],
   image: ["path"],
   sign: ["source"],
+  unseen_sign: ["source"],
 };
 
-const isHidden = (node: Node) => (node.type === nodes.other || node.type === nodes.sign) && !node.attrs.label;
+const isHidden = (node: Node) => node.type === nodes.unseen || node.type === nodes.unseen_sign;
 const isBlank = (node: Node) => node.type === nodes.soft_break || (node.isText && !node.text!.trim());
 
 const attrsOf = (node: Node) => (SEEN[node.type.name] ?? []).map((name) => String(node.attrs[name]).replace(/\s+/g, " ").trim()).join("\u0001");
@@ -94,7 +96,7 @@ function countOf(node: Node): Count {
   const known = counts.get(node);
   if (known) return known;
   const count: Count = { size: 0, words: new Map() };
-  const drawn = [nodes.diagram, nodes.figure, nodes.other].includes(node.type) ? ((node.attrs.text ?? node.attrs.source) as string) : "";
+  const drawn = [nodes.diagram, nodes.figure, nodes.other, nodes.unseen].includes(node.type) ? ((node.attrs.text ?? node.attrs.source) as string) : "";
   for (const word of `${drawn} ${node.textBetween(0, node.content.size, " ")}`.split(/\s+/)) {
     if (!word) continue;
     count.size += word.length;

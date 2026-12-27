@@ -12,7 +12,7 @@ use crate::{
     columns::{Column, share},
     documents::CITATION,
     files::whereabouts,
-    grid::{Grid, Row},
+    grid::{Grid, Row, is_empty},
     layout::is_caption,
     markdown::{Block, Span, options, parse, plain, without_sources},
     pictures,
@@ -451,7 +451,10 @@ fn drafts(lines: &[&str], files: &Files) -> Vec<Draft> {
         match &mut blocks[..] {
             [Block::Heading(1..=2, spans)] => {
                 let spans = std::mem::take(spans);
-                draft.title = Some(piece(vec![Block::Paragraph(spans)]));
+                // Whoever adds a slide may not have a title for it yet.
+                if !is_empty(&spans) {
+                    draft.title = Some(piece(vec![Block::Paragraph(spans)]));
+                }
                 continue;
             }
             [Block::Heading(3, _)] => {
@@ -1292,6 +1295,19 @@ mod tests {
         assert_eq!(slides[1].parts[0].start, None);
         assert_eq!(slides[3].title.as_ref().unwrap().text, "## Chờ lâu");
         assert!(slides.iter().all(|slide| slide.remarks.is_empty()));
+    }
+
+    #[test]
+    fn a_heading_without_words_still_starts_a_slide() {
+        let slides = deck(
+            "# Báo cáo\n\n## Nội dung\n\n[TOC]\n\n##\n\nChưa có tên\n\n## Hai\n\n###\n\nMột\n\n### B\n\nHai\n",
+        );
+        assert_eq!(slides.len(), 4);
+        assert_eq!(slides[1].parts[0].text, "1. Hai");
+        assert!(slides[2].title.is_none());
+        assert_eq!(slides[2].parts[0].text, "Chưa có tên");
+        assert_eq!(slides[2].remarks, ["chưa có tiêu đề"]);
+        assert_eq!(looks(&slides[3]), [PartLook::Card, PartLook::Card]);
     }
 
     #[test]

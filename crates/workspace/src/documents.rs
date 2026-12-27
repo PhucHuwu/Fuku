@@ -782,8 +782,12 @@ impl Documents {
 
     /// The slides of a document as the reader sees them.
     pub fn deck(&self, name: &str, version: Option<u32>, files: &Files) -> Result<Deck> {
-        let document = self.load(name, version)?;
-        Ok(Deck::of(&document.text, files, &self.look()))
+        Ok(self.draw(&self.load(name, version)?.text, files))
+    }
+
+    /// The slides of a text that nobody has saved yet.
+    pub fn draw(&self, text: &str, files: &Files) -> Deck {
+        Deck::of(text, files, &self.look())
     }
 
     /// The finished Word, Excel or PowerPoint file. Sources mean nothing to readers who do not have the files of the

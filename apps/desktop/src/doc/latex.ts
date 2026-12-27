@@ -4,7 +4,7 @@ import { Fragment, type Mark, type Node } from "prosemirror-model";
 import { DIAGRAMS } from "../diagrams";
 import { t } from "../i18n";
 import { CITATION } from "../logic";
-import { newOrigin, rawOf, schema, sourceOf, type Paper, type Source, type Sources } from "./schema";
+import { gapOf, newOrigin, rawOf, schema, sourceOf, withBreaks, type Paper, type Source, type Sources } from "./schema";
 
 const { nodes, marks } = schema;
 
@@ -35,6 +35,7 @@ const PATTERNS = {
   comment: /%[^\n]*(?:\n[^\S\n]*(?=\S))?/y,
   math: /\$\$(?:\\[^]|[^\\])*?\$\$|\$(?:\\[^]|[^\\$])*\$|\\\([^]*?\\\)|\\\[[^]*?\\\]/y,
   cite: new RegExp(CITATION.source, "y"),
+  address: /\{[^{}\n]*\}/y,
   begin: /\\begin\s*\{([a-zA-Z]+\*?)\}/y,
   end: /\\end\s*\{([a-zA-Z]+\*?)\}/y,
   command: /\\(?:[a-zA-Z@]+\*?|[^]?)/y,
@@ -74,8 +75,16 @@ function tokensOf(text: string): Token[] {
         const type = (["comment", "math", "cite", "text"] as const).find((name) => match(name));
         const command = type ? null : match("command");
         if (type) found.push({ type, ...take(match(type)![0].length) });
-        else if (command) found.push({ type: "command", name: command[0].slice(1), ...take(command[0].length) });
-        else found.push({ type: "sign", ...take(1) });
+        else if (command) {
+          found.push({ type: "command", name: command[0].slice(1), ...take(command[0].length) });
+          // A percent sign belongs to an address. Everywhere else, a remark begins there.
+          const address = /^\\(url|href)$/.test(command[0]) ? match("address") : null;
+          if (address) {
+            const start = at;
+            at += address[0].length;
+            found.push({ type: "group", from: start, to: at, inner: [{ type: "text", from: start + 1, to: at - 1 }] });
+          }
+        } else found.push({ type: "sign", ...take(1) });
       }
     }
     return found;
@@ -253,7 +262,7 @@ function argumentsAt(text: string, tokens: Token[], from: number, most = Infinit
     // Arguments may stand on the next line, but only where one has to come.
     const at = most !== Infinity && isSpace(tokens[next]) ? next + 1 : next;
     const token = tokens[at];
-    if (token?.type === "group") {
+    if (token?.type === "group" && most >= 1) {
       groups.push(token);
       next = at + 1;
     } else if (token?.type === "sign" && text[token.from] === "[") {
@@ -353,6 +362,9 @@ function blocksOf(reader: Reader, tokens: Token[], end: number): Node[] {
 
 type Made = [make: (origin: number) => Node, next: number, more?: Partial<Source>];
 
+/** Something that Fuku cannot show. Without a label, nobody has to know about it. */
+const unknown = (origin: number, source: string, label: string) => (label ? nodes.other!.create({ origin, source, label }) : nodes.unseen!.create({ origin, source }));
+
 const startsBlock = (token: Token) =>
   token.type === "environment" || (token.type === "space" && token.breaks > 1) || (token.type === "command" && (headingOf(token.name) > 0 || isLone(token.name)));
 
@@ -361,7 +373,7 @@ function blockAt(reader: Reader, tokens: Token[], at: number): Made {
   const token = tokens[at]!;
   const other = (label: string, next = at + 1): Made => {
     const source = text.slice(token.from, tokens[next - 1]!.to).trimEnd();
-    return [(origin) => nodes.other!.create({ origin, source, label }), next];
+    return [(origin) => unknown(origin, source, label), next];
   };
   if (token.type === "comment") return other("");
   if (token.type === "math" && /^(\$\$|\\\[)/.test(rawText(text, token))) return other(rough(rawText(text, token)));
@@ -431,7 +443,7 @@ function environmentAt(reader: Reader, token: Environment, at: number): Made {
   const { text } = reader;
   const { name, start, end } = token;
   const next = at + 1;
-  const other = (label: string): Made => [(origin) => nodes.other!.create({ origin, source: rawText(text, token), label }), next];
+  const other = (label: string): Made => [(origin) => unknown(origin, rawText(text, token), label), next];
   const written = text.slice(start, end).replace(/^[^\S\n]*\n|\n[^\S\n]*$/g, "");
   if (name in DIAGRAMS) return [(origin) => nodes.diagram!.create({ origin, kind: name, text: written }), next];
   if (LITERAL.includes(name)) return [(origin) => nodes.listing!.create({ origin }, written ? schema.text(written) : null), next, { around: { name } }];
@@ -479,7 +491,7 @@ function listAt(reader: Reader, token: Environment, next: number): Made {
     const [from, to] = [inner[at]!.from, inner[end - 1]!.to];
     return { node: keep(reader, from, to, (origin) => nodes.item!.create({ origin }, blocks)), from, to };
   });
-  if (found.length === 0) return [(origin) => nodes.other!.create({ origin, source: rawText(text, token), label: rough(text.slice(token.start, token.end)) }), next];
+  if (found.length === 0) return [(origin) => unknown(origin, rawText(text, token), rough(text.slice(token.start, token.end))), next];
   chain(reader, found, found.at(-1)!.to);
   const written = options[0]?.length ? text.slice(options[0][0]!.from, options[0].at(-1)!.to) : "";
   const style = /\\(alph|Alph|roman|Roman|arabic)\b/.exec(written)?.[1];
@@ -897,7 +909,7 @@ function inlineOf(reader: Reader, tokens: Token[], own: readonly Mark[] = []): N
   const { text } = reader;
   const found: Node[] = [];
   const say = (words: string) => words && found.push(schema.text(words, own));
-  const sign = (source: string, label: string) => found.push(nodes.sign!.create({ source, label }, null, own));
+  const sign = (source: string, label: string) => found.push(label ? nodes.sign!.create({ source, label }, null, own) : nodes.unseen_sign!.create({ source }, null, own));
   const inside = (content: Token[], mark: Mark) => found.push(...inlineOf(reader, content, mark.addToSet(own)));
   for (let at = 0; at < tokens.length; ) {
     const token = tokens[at]!;
@@ -991,6 +1003,19 @@ function inlineOf(reader: Reader, tokens: Token[], own: readonly Mark[] = []): N
         return (sign(text.slice(from, groups[0].to), name === "autoref" ? place : place.replace(/^\S+(\s+lục)?\s+/, "")), next);
       }
     }
+    if (name === "url") {
+      const { groups, next } = argumentsAt(text, tokens, at, 1);
+      if (groups[0])
+        return (
+          sign(
+            text.slice(from, groups[0].to),
+            rawText(text, groups[0])
+              .slice(1, -1)
+              .replace(/\\([%#_&~])/g, "$1"),
+          ),
+          next
+        );
+    }
     if (name in SWITCHES || name === "label") {
       const { groups, next } = argumentsAt(text, tokens, at, name === "label" || name === "color" ? 1 : 0);
       const end = groups.length > 0 ? next : swallowed;
@@ -1039,7 +1064,7 @@ export function write(doc: Node, { sources, lead }: Paper): string {
 }
 
 const isEmpty = (node: Node) =>
-  node.type === nodes.paragraph &&
+  (node.type === nodes.paragraph || node.type === nodes.heading) &&
   node.children.every((child) => (child.isText ? !child.text!.trim() : child.type === nodes.soft_break || child.type === nodes.line_break));
 
 function blocks(writer: Writer, content: readonly Node[], gap = "\n\n"): string {
@@ -1048,9 +1073,7 @@ function blocks(writer: Writer, content: readonly Node[], gap = "\n\n"): string 
     .map((node, at) => {
       const text = rawOf(node, writer.sources) ?? block(writer, node);
       const next = all[at + 1];
-      const source = sourceOf(node, writer.sources);
-      if (source && source.next === (next?.attrs.origin ?? null)) return text + source.gap;
-      return next ? text + gap : text;
+      return text + (gapOf(node, next, writer.sources) ?? (next ? gap : ""));
     })
     .join("");
 }
@@ -1067,7 +1090,7 @@ function block(writer: Writer, node: Node): string {
     case nodes.frame: {
       const title = node.firstChild?.type === nodes.caption && attrs.look === "callout" ? node.firstChild : null;
       const name = { quote: "quote", callout: "callout", center: "center", right: "flushright" }[attrs.look as string] ?? "samepage";
-      const named = title ? `\\begin{callout}[${inline(title, "line")}]\n` : undefined;
+      const named = title ? `\\begin{callout}${bracketed(inline(title, "line"))}\n` : undefined;
       const content = title ? node.children.slice(1) : node.children;
       return (named ?? around.open ?? `\\begin{${name}}\n`) + blocks(writer, content).trimEnd() + (around.close ?? `\n\\end{${name}}`);
     }
@@ -1082,6 +1105,7 @@ function block(writer: Writer, node: Node): string {
     case nodes.page_break:
       return "\\clearpage";
     case nodes.other:
+    case nodes.unseen:
       return attrs.source as string;
     case nodes.cover: {
       const facts = node.children.flatMap((fact) => {
@@ -1119,17 +1143,17 @@ function list(writer: Writer, node: Node, around: Record<string, string>): strin
     const count = bold < 0 ? first!.childCount : bold;
     const term =
       count > 0
-        ? `[${render(
-            first!.children.slice(0, count).map((child) => child.mark(marks.strong!.removeFromSet(child.marks))),
-            "line",
-          ).trim()}]`
+        ? bracketed(
+            render(
+              first!.children.slice(0, count).map((child) => child.mark(marks.strong!.removeFromSet(child.marks))),
+              "line",
+            ).trim(),
+          )
         : "";
     const words = render(first!.children.slice(count), "text", true).trim();
-    const text = raw ?? [`\\item${term} ${words}`.trimEnd(), ...(rest.length > 0 ? [blocks(writer, rest)] : [])].join("\n");
+    const text = raw ?? [`\\item${term} ${words}`.trimEnd(), ...(rest.length > 0 ? [blocks(writer, rest)] : [])].join(rest[0]?.type === nodes.paragraph ? "\n\n" : "\n");
     const next = node.children[at + 1];
-    const source = sourceOf(item, writer.sources);
-    if (!next) return text;
-    return text + (source && source.next === next.attrs.origin ? source.gap : "\n");
+    return next ? text + (gapOf(item, next, writer.sources) ?? "\n") : text;
   });
   return open + items.join("") + close;
 }
@@ -1139,7 +1163,7 @@ function titled(writer: Writer, node: Node, around: Record<string, string>): str
   const name = inline(caption, "line");
   const known = sourceOf(inner, writer.sources)?.around?.name;
   const raw = rawOf(caption, writer.sources);
-  if (!known || known === "datatable") return table(writer, inner, name && `[${raw ?? name + caption.attrs.label}]`);
+  if (!known || known === "datatable") return table(writer, inner, name && (raw ? `[${raw}]` : bracketed(name, caption.attrs.label as string)));
   const { first, start, middle, end } = around as Record<string, string>;
   const text = rawOf(inner, writer.sources) ?? table(writer, inner);
   const above = raw ?? (name || caption.attrs.label ? `\\caption{${name}}${caption.attrs.label}` : "");
@@ -1198,9 +1222,7 @@ function table(writer: Writer, node: Node, name = ""): string {
 
 function gapAfter(writer: Writer, row: Node, rows: readonly Node[]): string {
   const next = rows[rows.indexOf(row) + 1];
-  if (!next) return "";
-  const source = sourceOf(row, writer.sources);
-  return source && source.next === next.attrs.origin ? source.gap : "\n";
+  return next ? (gapOf(row, next, writer.sources) ?? "\n") : "";
 }
 
 type Layout = { columns: (string | null)[]; grid: Map<Node, number[]> };
@@ -1258,7 +1280,7 @@ function cellsOf(row: Node, places: number[], width: number): string[] {
 /** Where a text stands. Only some places can have a new line. */
 type Place = "text" | "cell" | "line";
 
-const inline = (node: Node, place: Place) => render(node.children, place).trim();
+const inline = (node: Node, place: Place) => render(withBreaks(node.children), place).trim();
 
 const NAMES: Record<string, string> = { strong: "textbf", em: "textit", strike: "sout", code: "texttt" };
 
@@ -1304,7 +1326,8 @@ function leaf(node: Node, place: Place, next: Node | undefined, done: readonly M
       return `[[${attrs.path}:${attrs.first}${attrs.last > attrs.first ? `-${attrs.last}` : ""}]]`;
     case nodes.image:
       return `\\includegraphics[${attrs.size || "width=0.8\\linewidth"}]{${attrs.path}}`;
-    case nodes.sign: {
+    case nodes.sign:
+    case nodes.unseen_sign: {
       const source = attrs.source as string;
       // A letter would become part of the command, and a space would get lost.
       const words = next?.isText ? next.text! : "";
@@ -1317,9 +1340,12 @@ function leaf(node: Node, place: Place, next: Node | undefined, done: readonly M
 export const escaped = (text: string) =>
   text
     .replace(/[\\%&_#${}~^\u00a0\u2009\u00ad]/g, (sign) => ESCAPES[sign] ?? `\\${sign}`)
-    .replace(/--/g, "-{}-")
-    .replace(/``/g, "`{}`")
-    .replace(/''/g, "'{}'");
+    .replace(/([-`'])(?=\1)/g, "$1{}")
+    // Nobody writes a citation by hand.
+    .replace(/\[(?=\[[^\]\n]+:\d+(-\d+)?\]\])/g, "[{}");
+
+/** What a command takes in square brackets. Its own ones must not end it. */
+const bracketed = (text: string, label = "") => (/[[\]]/.test(text) ? `[{${text}}${label}]` : `[${text}${label}]`);
 
 const ESCAPES: Record<string, string> = {
   "\\": "\\textbackslash{}",

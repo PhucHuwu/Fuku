@@ -128,6 +128,16 @@ function Bar({ wanted, places, where, text, onText, onWhere, onClose }: BarProps
     };
   }, [ranges, at]);
 
+  const close = () => {
+    onClose();
+    // Whoever is changing the document goes on with what was found.
+    const found = place.current;
+    const field = found?.startContainer.parentElement?.closest<HTMLElement>('[contenteditable="true"]');
+    if (!found || !field || ranges.length === 0) return;
+    field.focus();
+    getSelection()!.setBaseAndExtent(found.startContainer, found.startOffset, found.endContainer, found.endOffset);
+  };
+
   const latest = useRef(step);
   latest.current = step;
   useEffect(() => {
@@ -148,7 +158,7 @@ function Bar({ wanted, places, where, text, onText, onWhere, onClose }: BarProps
       onSubmit={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape") close();
         else if (event.key === "Enter" && event.target instanceof HTMLInputElement) step(event.shiftKey ? -1 : 1);
         else return;
         event.preventDefault();
@@ -177,7 +187,7 @@ function Bar({ wanted, places, where, text, onText, onWhere, onClose }: BarProps
           ))}
         </div>
       )}
-      <button type="button" className="icon" aria-label={t("Đóng phần tìm")} title={t("Đóng (Esc)")} onClick={onClose}>
+      <button type="button" className="icon" aria-label={t("Đóng phần tìm")} title={t("Đóng (Esc)")} onClick={close}>
         <Icon name="close" />
       </button>
     </form>,

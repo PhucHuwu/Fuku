@@ -5,7 +5,9 @@ import { flushSync } from "react-dom";
 import { api, type Comment, type Deck, type Document, type Heading, type Message, type NewComment, type Point, type Stage } from "../api";
 import { Ask, Drawable } from "../Diagram";
 import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
-import { clock, exportName, fileName, inOrder, placeIn, sheets, splitName, stageName, when } from "../logic";
+import { Editor } from "../doc/Editor";
+import type { Start } from "../doc/editing";
+import { clock, exportName, fileName, inOrder, sheets, splitName, stageName, when } from "../logic";
 import { spotsOf, useMarks, type Edits } from "../marks";
 import { QUICK } from "../quick";
 import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Problem, Rich, selected, SheetTabs, useContextMenu, type Item } from "../ui";
@@ -25,7 +27,7 @@ import { Pdf } from "./Pdf";
 import { OpenPoints, Points } from "./Points";
 import { Region } from "./Region";
 import { Returned, wayBack } from "./Returned";
-import { Check, Editor } from "./Review";
+import { Check } from "./Review";
 import { Slides } from "./Slides";
 
 export type Shown =
@@ -204,8 +206,8 @@ function DocumentView({
   const Charting = charting?.table ? TableChart : ChartLook;
   /** The line of something new, to be shown as soon as the document is there. */
   const fresh = useRef<number | null>(null);
-  /** Where the user goes on writing, in the text. */
-  const [start, setStart] = useState<number | null>(null);
+  /** Where the user goes on writing. */
+  const [start, setStart] = useState<Start | null>(null);
   /** The version to compare the newest one with, if it is not the one before. */
   const [since, setSince] = useState<number | null>(null);
   /** How far down the user was reading. */
@@ -329,7 +331,7 @@ function DocumentView({
     const box = body.current;
     if (box && mode === "read") {
       const [line, share] = lineInSight(box);
-      setStart(placeIn(edits.of(place)!.text, selected(box) || line, share));
+      setStart({ words: selected(box) || line, share });
     }
     turn("edit");
   };
@@ -424,8 +426,8 @@ function DocumentView({
   const listed = points.filter((point) => !point.remark).length;
   const item = (when: unknown, item: Item): Item[] => (when ? [item] : []);
   const items: Item[] = [
-    ...item(document && !old, { text: t("Tự sửa"), icon: "write", act: edit }),
-    ...item(mode === "read", { text: t("Tìm trong tài liệu"), icon: "search", act: onFind }),
+    ...item(document && !old && mode !== "edit", { text: t("Tự sửa"), icon: "write", act: edit }),
+    ...item(mode === "read" || mode === "edit", { text: t("Tìm trong tài liệu"), icon: "search", act: onFind }),
     ...item(mode === "read" && !pdf && !slides, {
       text: excel ? t("Chép cả sheet") : t("Chép cả tài liệu"),
       icon: "copy",
@@ -640,7 +642,8 @@ function DocumentView({
       )}
       {document && mode === "edit" && (
         <Editor
-          place={place}
+          folder={folder}
+          name={name}
           start={start}
           onSave={(text, version) => void save(text, version)}
           onCancel={() => {

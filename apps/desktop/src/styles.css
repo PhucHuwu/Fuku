@@ -264,6 +264,8 @@ details.sketch .number { padding-top: 1px; }
 .bubble .tag { margin-left: -4px; }
 .bubble blockquote { margin: 0; padding-left: 11px; border-left: 3px solid var(--line); color: var(--soft); max-height: 6em; overflow: auto; }
 .answer { position: relative; }
+/* The buttons below a message need this much room. */
+.asked, .answer { margin-bottom: max(0px, 26px - var(--between)); }
 .answer > .rich { font-family: var(--reading); line-height: var(--leading); }
 .answer:last-child { margin-bottom: 20px; }
 .answer:hover .tools-row, .answer:last-child .tools-row, .tools-row:focus-within { opacity: 1; }
@@ -390,8 +392,8 @@ button.tag { flex: none; min-height: 24px; border: 0; }
 .paper { max-width: 800px; margin: 20px auto; padding: clamp(24px, 9cqi, 56px); border-radius: 3px; box-shadow: 0 1px 3px #0000001f, 0 4px 18px #00000012; font-family: "Times New Roman", "Liberation Serif", serif; font-size: calc(16.5px * var(--page)); }
 .night :is(.paper, .grid) { color: var(--ink); background: var(--raised); }
 .preview .paper { width: calc(100% - 40px); }
-.paper:not(:has(> h1 ~ h1)) > p:has(~ h1):not(h1 ~ p) { text-align: center; }
-.paper > h1:first-child, .paper:not(:has(> h1 ~ h1)) > h1 { text-align: center; font-size: calc(25px * var(--page)); letter-spacing: 0; margin-bottom: 18px; }
+.paper:not(:has(> h1 ~ h1), .ProseMirror) > p:has(~ h1):not(h1 ~ p) { text-align: center; }
+.paper:not(.ProseMirror) > h1:first-child, .paper:not(:has(> h1 ~ h1), .ProseMirror) > h1 { text-align: center; font-size: calc(25px * var(--page)); letter-spacing: 0; margin-bottom: 18px; }
 .rich .signed { width: 100%; }
 .rich .signed :is(th, td) { border: 0; background: none; text-align: center; }
 .rich .signed tbody tr:first-child td { font-style: italic; padding-bottom: 72px; }
@@ -588,7 +590,7 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 @media (prefers-reduced-motion: reduce) { *, .thinking, .spinner { animation-duration: 5s; transition: none; } }
 
 .veil { position: fixed; inset: 0; z-index: 20; }
-.menu { position: fixed; min-width: 200px; max-width: 360px; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 5px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: var(--raised); box-shadow: var(--shadow); }
+.menu { position: fixed; width: max-content; min-width: 200px; max-width: 360px; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 5px; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); background: var(--raised); box-shadow: var(--shadow); }
 .menu .groups, .menu section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .menu:has(> .wide) { min-width: 400px; max-width: min(600px, calc(100vw - 24px)); }
 .menu .wide { display: block; columns: 2; column-gap: 5px; }
@@ -707,7 +709,88 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .band .pair { display: flex; align-items: center; gap: 6px; }
 .band select { width: auto; padding-block: 4px; color: var(--ink); }
 .editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.editor textarea { flex: 1; min-height: 0; resize: none; field-sizing: fixed; border: 0; border-radius: 0; outline: 0; padding: 18px 22px; line-height: 1.65; background: var(--paper); }
+.editor > .workbook { flex: 1; min-height: 0; height: auto; }
+.editor > .band { flex-wrap: wrap; gap: 4px 8px; padding: 6px 10px; }
+.editor .back-again { flex: none; display: flex; }
+.finish { flex: 1 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.finish > span { margin-right: auto; }
+.toolbar, .toolbar > span { display: flex; align-items: center; }
+.toolbar > span + span::before, .toolbar:not(.formats)::before { content: ""; width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+.formats { flex: 1 0 100%; min-width: 0; }
+.editor:has(> .workbook) .formats { flex: none; }
+.editor > .band .icon { width: 28px; min-height: 28px; padding: 0; }
+.editor > .band .glyph { width: 17px; height: 17px; }
+.toolbar [aria-pressed="true"] { color: var(--ink); background: light-dark(#0000001a, #ffffff24); }
+.toolbar .quiet { gap: 5px; padding-inline: 6px; }
+.editor .toolbar .quiet .glyph:last-child { width: 13px; height: 13px; }
+.toolbar > span:has(> .style) { flex: 1 1 112px; max-width: 164px; }
+.toolbar .style { flex: 1; min-width: 0; justify-content: space-between; border-color: var(--line); }
+.toolbar .style b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--ink); }
+@container (max-width: 760px) { .finish > span, .toolbar .quiet:not(.style) > span { display: none; } }
+@container (max-width: 420px) {
+  .editor > .band { column-gap: 3px; }
+  .editor > .band .icon { width: 26px; }
+  .finish { gap: 4px; }
+  .finish button { padding-inline: 7px; font-size: 13px; }
+  .toolbar .quiet:not(.style) { gap: 2px; padding-inline: 4px; }
+  .toolbar:not(.formats)::before { margin-inline: 2px; }
+}
+@container (min-width: 1060px) {
+  .editor > .band { flex-wrap: nowrap; }
+  .formats { order: 1; flex: none; }
+  .formats::before { content: ""; width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+  .toolbar:not(.formats) { order: 2; }
+  .finish { order: 3; }
+  .finish > span { margin-right: 0; }
+}
+.panel:has(> .sizes) { width: 238px; }
+.sizes { display: grid; gap: 3px; }
+.panel .sizes button { min-height: 0; aspect-ratio: 1; padding: 0; border-radius: 4px; background: none; }
+.panel .sizes button.on { border-color: var(--blue); background: var(--blue-pale); }
+/* The slide with the caret, as large as the window has room for. */
+.live { position: relative; flex: none; border-bottom: 1px solid var(--line); background: var(--frame); font-size: 13px; }
+.live > .wall { height: clamp(130px, 30vh, 330px); margin: 10px 12px; }
+.live .screen { box-shadow: 0 1px 3px #0000001f, 0 4px 18px #00000012; }
+.live > .remark { margin: -3px 14px 9px; }
+.live > button { min-height: 28px; font-size: 13px; }
+.live > button.icon { position: absolute; top: 6px; right: 8px; width: 28px; }
+.live > button .glyph { width: 15px; height: 15px; }
+.ProseMirror { position: relative; outline: 0; white-space: pre-wrap; white-space: break-spaces; }
+[data-kind="slides"] > .ProseMirror { font: calc(15px * var(--page)) / 1.55 Arial, "Liberation Sans", sans-serif; }
+.ProseMirror .unseen, .ProseMirror .elsewhere { display: none; }
+.ProseMirror > .elsewhere + :not(.elsewhere) { margin-top: 0; }
+.ProseMirror-hideselection *::selection { background: none; }
+.ProseMirror-separator { display: inline !important; width: 0 !important; margin: 0 !important; border: 0 !important; }
+/* Between two things without words, where people can write too. */
+.ProseMirror-gapcursor { display: none; position: absolute; pointer-events: none; }
+.ProseMirror-gapcursor::after { content: ""; position: absolute; top: -6px; display: block; width: 22px; border-top: 1.5px solid currentColor; animation: blink 1.1s steps(2, start) infinite; }
+.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+@keyframes blink { to { visibility: hidden; } }
+.ProseMirror :is(td, th) { position: relative; }
+.ProseMirror .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--blue) 20%, transparent); pointer-events: none; }
+.ProseMirror .above { text-align: center; }
+/* Numbers and hints are no part of the text, so nobody can change them. */
+.ProseMirror .counted:not(figure)::before, .ProseMirror figure.counted > figcaption::before { content: var(--number) " "; }
+.ProseMirror .hollow:not(figure), .ProseMirror figure.hollow > figcaption { position: relative; }
+.ProseMirror .hollow:not(figure)::after, .ProseMirror figure.hollow > figcaption::after { content: var(--hint); position: absolute; inset: auto 0 0; padding: inherit; pointer-events: none; color: light-dark(#a1a1aa, var(--soft)); }
+.body:not([data-kind="slides"]) .ProseMirror .counted.hollow:not(figure)::before { content: none; }
+.body:not([data-kind="slides"]) .ProseMirror .counted.hollow:not(figure)::after { content: var(--number) " " var(--hint); }
+[data-kind="slides"] .ProseMirror .counted { padding-top: 16px; border-top: 1px dashed light-dark(#cfcfd4, var(--line)); }
+[data-kind="slides"] .ProseMirror > .counted:first-child { padding-top: 0; border-top: 0; }
+[data-kind="slides"] .ProseMirror .counted::before { display: table; margin-bottom: 5px; padding: 2px 8px; border-radius: calc(6px * var(--round)); font: 550 12.5px/1.5 var(--font); color: var(--blue); background: var(--blue-pale); }
+.ProseMirror .prompter::before { content: var(--label); display: block; font: 550 11.5px/1.6 var(--font); color: var(--soft); }
+.ProseMirror .numbered > table { table-layout: fixed; }
+.grid .ProseMirror .numbered > table { width: 100%; }
+.ProseMirror .numbered > table > tbody > tr > :first-child:not([colspan]) { width: 52px; text-align: center; }
+.ProseMirror [data-level] td { padding-left: calc(9px + var(--level) * 1.1em); }
+.grid .ProseMirror :is(td, th):first-child { white-space: pre; }
+.drawn { position: relative; }
+.drawn > .over { z-index: 2; }
+.drawn:is(:hover, :focus-within) > .over { opacity: 1; }
+.drawn > .over .icon { width: 30px; min-height: 30px; padding: 0; border: 1px solid var(--line); color: var(--ink); background: var(--raised); }
+.ProseMirror .drawn.ProseMirror-selectednode, .ProseMirror figure.ProseMirror-selectednode > .drawn { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 2px; }
+.ProseMirror .image { display: inline-block; max-width: 100%; }
+.ProseMirror p:has(> .image), .ProseMirror :is(p:has(> .image), .drawn) + p:has(> em:only-child) { text-align: center; }
 .band.places > strong { min-width: 92px; font-weight: 550; color: var(--ink); font-variant-numeric: tabular-nums; }
 .band.places > .check { margin-left: auto; }
 /* A document that is not shown by a file: two versions in one, or one that the user changes. */
@@ -729,8 +812,8 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .rich .page-break { display: flex; align-items: center; gap: 10px; font: 12px/1.5 var(--font); color: light-dark(#6b7280, var(--soft)); }
 .rich .page-break::before, .rich .page-break::after { content: ""; flex: 1; border-top: 1px dashed light-dark(#cfcfd4, var(--line)); }
 .rich .title-page { display: grid; gap: 5px; padding: 14px 16px; border: 1px solid light-dark(#dfe3e8, var(--line)); border-radius: 6px; }
-.rich .title-page > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; }
-.rich .title-page > div::before { content: attr(data-label); font: 12.5px/1.9 var(--font); color: light-dark(#6b7280, var(--soft)); }
+.rich .title-page > div { position: relative; padding-left: 142px; }
+.rich .title-page > div::before { content: attr(data-label); position: absolute; left: 0; width: 130px; font: 12.5px/1.9 var(--font); color: light-dark(#6b7280, var(--soft)); }
 
 .compared > .muted { max-width: 800px; margin: 14px auto 0; padding: 0 22px; font-size: 13.5px; }
 .compared > .muted ~ .paper { margin-top: 12px; }
@@ -1391,7 +1474,6 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 :is(.board, .lying) .boxed { overflow: visible; }
 .paged > section { display: grid; gap: 10px; scroll-margin-top: 14px; }
 .paged > section.chosen > .page-sheet { outline: 3px solid #f0b429; outline-offset: 2px; }
-.remark { display: flex; align-items: center; gap: 6px; }
 .body:has(> .book) { overflow: hidden; }
 .book { height: 100%; display: flex; flex-direction: column; }
 .book > p { flex: none; margin: 0; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 13px; background: var(--paper); }
@@ -1479,6 +1561,12 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 .cells > div > p { margin: 8px; }
 .spotted { width: 310px; gap: 11px; padding: 13px; }
 .spotted .field { gap: 5px; }
+.renaming { display: grid; gap: 9px; }
+.renaming input { margin: 0; }
+.renaming p { font-size: 13px; color: var(--red); }
+.renaming .actions { justify-content: flex-end; }
+.menu .renaming button { justify-content: center; border: 1px solid var(--line); padding: 4px 12px; }
+.menu .renaming .primary { border-color: var(--strong); background: var(--strong); }
 .spotted .field > :is(input, select) { font-weight: 400; }
 @media (max-width: 860px) {
   .ordering { grid-template: auto auto minmax(180px, auto) / minmax(0, 1fr); overflow: auto; }

@@ -14,6 +14,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 - Two versions of a document are compared in the document itself, with its headings, tables, lists and drawings, instead of in lines of Markdown or LaTeX. Every change can be taken back with a click next to it
 - Baselines and requirements that have changed show what is different below the names of the columns
+- People change documents themselves as in Word, Excel and PowerPoint: in the document as it looks, with styles, lists, tables, sheets and slides, and with the keys they know. Nobody sees Markdown or LaTeX any more. The slide with the caret is drawn while they type
+- Text, tables and pictures from Word, Excel, web pages and chatbots can be pasted into a document. They get its look
 
 ### Fixed
 

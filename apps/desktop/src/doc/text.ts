@@ -75,5 +75,6 @@ export function read(text: string, language: Language): Paper {
   return found!.paper;
 }
 
-/** The text of a document that was read and then changed. */
-export const write = (doc: Node, paper: Paper, language: Language): string => (language === "latex" ? latexText : markdownText).write(doc, paper);
+/** The text of a document that was read and then changed. `slides` is whether it is a presentation. */
+export const write = (doc: Node, paper: Paper, language: Language, slides = false): string =>
+  language === "latex" ? latexText.write(doc, paper) : markdownText.write(doc, paper, slides);

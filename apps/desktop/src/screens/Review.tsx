@@ -1,79 +1,8 @@
-// What the user does with a document by themselves: change and check it.
+// What the user checks in a document without the AI.
 import { t } from "../i18n";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
-import { splitName } from "../logic";
 import { Icon, Problem, Rich } from "../ui";
-import { edits } from "../unfinished";
-
-/** What the user has to know about the text of a document. */
-const HINTS: Record<string, string> = {
-  ".xlsx": t("Mỗi dòng | ô | ô | là một dòng của bảng, dòng # là tên sheet."),
-  ".docx": t("# là tiêu đề, **chữ** là in đậm, | ô | ô | là dòng của bảng."),
-  ".pptx": t("Mỗi dòng ## là một slide, ### là một thẻ, - là gạch đầu dòng, > là ghi chú của người nói."),
-  ".pdf": t("Đây là mã LaTeX của tài liệu. Lưu xong, Fuku dựng lại PDF."),
-};
-
-type EditorProps = {
-  place: string;
-  /** Where the user goes on, in the text. */
-  start: number | null;
-  onSave: (text: string, version: number) => void;
-  onCancel: () => void;
-};
-
-/** Puts the caret at a place, and brings it into sight. The web view only does that while the user types. */
-function goTo(field: HTMLTextAreaElement, at: number) {
-  field.setSelectionRange(at, at);
-  const above = field.cloneNode() as HTMLTextAreaElement;
-  above.value = field.value.slice(0, at);
-  above.style.cssText = `position: absolute; visibility: hidden; overflow: hidden; height: 0; width: ${field.clientWidth}px`;
-  field.after(above);
-  field.scrollTop = above.scrollHeight - field.clientHeight / 3;
-  above.remove();
-}
-
-export function Editor({ place, start, onSave, onCancel }: EditorProps) {
-  const [{ version, before, text }, setText] = useState(edits.of(place)!);
-  const [asked, setAsked] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    if (start !== null) goTo(field.current!, start);
-  }, []);
-  const changed = text.trim() && text !== before;
-  return (
-    <div
-      className="editor"
-      onKeyDown={(event) => {
-        if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
-        event.preventDefault();
-        if (changed) onSave(text, version);
-      }}
-    >
-      <div className="band">
-        <span>{HINTS[splitName(place)[1]]}</span>
-        <button className={asked ? "danger" : undefined} onBlur={() => setAsked(false)} onClick={() => (asked || text === before ? onCancel() : setAsked(true))}>
-          {asked ? t("Bỏ hẳn?") : t("Bỏ thay đổi")}
-        </button>
-        <button className="primary" title={t("Lưu bản mới (Ctrl + S)")} disabled={!changed} onClick={() => onSave(text, version)}>
-          {t("Lưu bản mới")}
-        </button>
-      </div>
-      <textarea
-        ref={field}
-        aria-label={t("Nội dung tài liệu")}
-        autoFocus
-        spellCheck={false}
-        value={text}
-        onChange={(event) => {
-          const next = { version, before, text: event.target.value };
-          edits.keep(place, next);
-          setText(next);
-        }}
-      />
-    </div>
-  );
-}
 
 function Close({ onClose }: { onClose: () => void }) {
   return <button onClick={onClose}>{t("Xong")}</button>;
