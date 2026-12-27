@@ -70,6 +70,15 @@ Word, Excel and PowerPoint files look like in these programs, although nothing o
 
 Paragraphs and rows have the same names there as in the text that the agent reads (`crates/workspace/src/reading.rs`), so a citation leads to its place on the page. What cannot be shown, such as pictures in old formats, is named in its place, and every file can be opened in the program that belongs to it.
 
+## How the text of a document is shown
+
+Documents are text ([documents](documents.md)), but the people who use Fuku should never have to read Markdown or LaTeX. `apps/desktop/src/doc` turns the text into a tree that both languages share, and back:
+
+- `schema.ts` says what a document can consist of, with [ProseMirror](https://prosemirror.net). Something that Fuku cannot show, such as a formula, stays in the tree with the text that it was written in.
+- `markdown.ts` and `latex.ts` read and write. Each part remembers where it came from, so whoever changes a cell gets back all other parts letter by letter. Reading what was written must give the same tree.
+- `changes.ts` finds out what is different between two versions, down to the words. A place of a change can be taken back without touching the others.
+- `View.tsx` draws the tree, with green for what is new and red for what is gone.
+
 ## What is stored where
 
 In the project, in a folder named `.fuku`. It has its own `.gitignore`, so it does not end up in the repository of the project by accident.

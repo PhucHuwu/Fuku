@@ -20,7 +20,7 @@ use crate::{
     front::{FRONT, TEMPLATES},
     latex::Printer,
     markdown::without_sources,
-    trace::{Altered, differences},
+    trace::{Altered, Told, differences},
 };
 
 /// Folders of Fuku in the project.
@@ -393,7 +393,7 @@ impl Altered {
 
     /// The lines that are different, or everything when it is new or gone.
     fn lines(&self) -> (String, String) {
-        let text = |text: &Option<String>| text.clone().unwrap_or_default();
+        let text = |told: &Option<Told>| told.as_ref().map(Told::lines).unwrap_or_default();
         let (before, now) = (text(&self.before), text(&self.now));
         if self.before.is_none() || self.now.is_none() {
             return (before, now);

@@ -18,7 +18,7 @@ use fuku_workspace::{
     Answered, Baseline, Change, Comment, Confirmed, Conversation, Deck, Deleted, Diagram, Document,
     Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message,
     Misused, NewComment, NewFront, Outdated, Picked, Places, Point, Posed, Program, Quality,
-    Questions, Reading, Replies, Returned, Shift, Shown, Sight, Skill, Stage, Template, Term,
+    Questions, Reading, Replies, Returned, Shift, Shown, Sight, Skill, Stage, Template, Term, Told,
     Tracing, Wanted, Wishes, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
@@ -1057,7 +1057,7 @@ pub async fn traced_text(
     name: String,
     id: String,
     version: Option<u32>,
-) -> Answer<String> {
+) -> Answer<Told> {
     let project = desk.project(folder)?;
     blocking(move || project.traced_text(&name, &id, version)).await
 }

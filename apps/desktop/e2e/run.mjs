@@ -233,7 +233,7 @@ try {
   await page.see("Bản 3/3");
   await page.clickOn(document);
   await item("So sánh các bản");
-  await page.find('//*[contains(@class, "changes")]//*[@class="added"][contains(., "Ban giám đốc đã duyệt.")]');
+  await page.find('//*[contains(@class, "compared")]//*[contains(@class, "added")][contains(., "Ban giám đốc đã duyệt.")]');
   await picture("compare");
   await page.click("Xong");
   await page.clickOn('//button[@aria-label="Mục lục"]');
@@ -472,7 +472,7 @@ try {
   await page.find('//ol[@aria-label="Các bản"]/li[1][contains(., "Bạn đưa về bản 1")][contains(., "mới nhất")]');
   await picture("history");
   await page.clickOn(`${versionOf(2)}//button[normalize-space(.)="So sánh"]`);
-  await page.find('//*[contains(@class, "changes")]//*[self::ins or self::del or @class="added" or @class="removed"]');
+  await page.find('//*[contains(@class, "compared")]//*[self::ins or self::del or contains(@class, "added") or contains(@class, "removed")]');
   await page.click("Xong");
   await page.clickOn(document);
   await item("Lịch sử phiên bản");
@@ -859,7 +859,7 @@ try {
   await page.clickOn(standing("Đã sửa sau khi duyệt"));
   await item("Xem phần đã sửa từ khi duyệt");
   // Drivers do not agree where the words are typed.
-  await page.find('//*[contains(@class, "changes")]//*[self::ins or @class="added"][contains(., "Hai bên đồng ý.")]');
+  await page.find('//*[contains(@class, "compared")]//*[self::ins or contains(@class, "added")][contains(., "Hai bên đồng ý.")]');
   await picture("since-approval");
   await page.click("Xong");
   await page.clickOn('//button[@aria-label="Chọn bản"]');
@@ -2068,7 +2068,7 @@ try {
     page.script(`
       const vietnamese = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
       const found = new Set();
-      const add = (at, text) => vietnamese.test(text) && !at.closest(".rich, .changes, .bubble, textarea, svg, .paper, .sight, .page-sheet, .paged > section, .cells-area, .book [role=tab], .past > .link") && at.getClientRects().length > 0 && found.add(text.trim());
+      const add = (at, text) => vietnamese.test(text) && !at.closest(".rich, .bubble, textarea, svg, .paper, .sight, .page-sheet, .paged > section, .cells-area, .book [role=tab], .past > .link") && at.getClientRects().length > 0 && found.add(text.trim());
       const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       while (texts.nextNode()) add(texts.currentNode.parentElement, texts.currentNode.data);
       for (const at of document.querySelectorAll("[title], [aria-label], [placeholder]"))

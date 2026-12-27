@@ -82,7 +82,7 @@ pub use slides::{Area, Deck, Part as SlidePart, PartLook, Slide, SlideKind};
 pub use sources::{Now, Outdated, Source};
 pub use templates::{Template, Templates};
 pub use terms::{Misused, Term};
-pub use trace::{Altered, Confirmed, Link, Loose, Subject, Traced, Tracing};
+pub use trace::{Altered, Confirmed, Link, Loose, Subject, Told, Traced, Tracing};
 pub use trash::{Deleted, Kind, Trash};
 pub use word::{Look, Margins};
 

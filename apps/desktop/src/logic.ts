@@ -28,7 +28,6 @@ import type {
   Usage,
 } from "./api";
 import { withSteps, type Node } from "./grid";
-import { readable } from "./changes";
 
 export function addEvent(entries: Entry[], event: Event): Entry[] {
   if (event.kind === "entry") {
@@ -651,6 +650,15 @@ export function zoomed(zoom: number, event: Pick<KeyboardEvent, "key" | "ctrlKey
 /** Whether a version such as 0.10.0 is newer than another. */
 export const isNewer = (one: string, other: string) => one.localeCompare(other, "en", { numeric: true }) > 0;
 
+/** A line of Markdown as people read it. */
+const readable = (line: string) =>
+  line
+    .replace(/^#+\s+/, "")
+    .replace(/^\s*\|\s*|\s*\|\s*$/g, "")
+    .replace(/<br\s*\/?>/gi, " / ")
+    .replace(/\*\*/g, "")
+    .trim();
+
 /** What a notification says when the AI has stopped: its question, what went wrong, or what it has answered.
  * Nothing when the user has stopped it. */
 export function lastWords(entries: Entry[]): string {
@@ -662,10 +670,7 @@ export function lastWords(entries: Entry[]): string {
   if (last?.kind === "stopped") return "";
   if (last?.kind !== "agent") return t("AI đã làm xong.");
   const lines = last.text.replace(/\s*\[\[[^\]]+\]\]/g, "").split("\n");
-  return lines
-    .map((line) => readable(line, false))
-    .filter(Boolean)
-    .join(" ");
+  return lines.map(readable).filter(Boolean).join(" ");
 }
 
 type Look = { width: number; height: number; zoom: number };

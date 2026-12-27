@@ -1,20 +1,11 @@
 // Shows in a document what the agent has changed, and what has a comment.
 import { useLayoutEffect, type RefObject } from "react";
 import type { Comment } from "./api";
-import { readable, type Place } from "./changes";
+import type { Place } from "./changes";
 import { rangesWith, type Spot } from "./find";
-import { splitCitations } from "./logic";
 
-/** What is different in a text. */
-export type Edits = { places: Place[]; text: string; latex: boolean };
-
-/** A line of LaTeX as it can be found in the PDF. Sources are numbers there, so it is the longest part between them. */
-function printed(line: string): string {
-  const parts = splitCitations(line).map((part) => (typeof part === "string" ? readable(part, true) : ""));
-  const longest = parts.reduce((longest, part) => (part.length > longest.length ? part : longest), "");
-  // Few words stand in many places.
-  return longest.length > 12 ? longest : "";
-}
+/** Where a document is different. In a PDF, nobody knows the lines of its text. */
+export type Edits = { places: Place[]; latex: boolean };
 
 /** Lines of the document, from those that part of it counts. The lines of a sheet count from its heading. */
 export function linesAt(element: Element, first: number, last: number): [number, number] {
@@ -29,14 +20,11 @@ export function linesOf(element: HTMLElement): [number, number] {
 }
 
 /** Where changes stand in what is on the screen. Nothing for what is not drawn there. */
-export function spotsOf(root: Element, places: Place[], { text, latex }: Pick<Edits, "text" | "latex">): (Spot | null)[] {
+export function spotsOf(root: Element, places: Pick<Place, "line" | "words">[], latex: boolean): (Spot | null)[] {
   if (latex) {
-    const lines = text.split("\n");
-    return rangesWith(
-      root,
-      places.map(({ line }) => printed(lines[line - 1] ?? "")),
-      true,
-    );
+    // Few words stand in many places.
+    const words = places.map(({ words }) => (words.length > 12 ? words : ""));
+    return rangesWith(root, words, true);
   }
   const drawn = [...root.querySelectorAll<HTMLElement>("[data-lines]")].map((element) => {
     const [first, last] = linesOf(element);
@@ -69,7 +57,7 @@ export function useMarks(body: RefObject<HTMLElement | null>, comments: Comment[
         ? spotsOf(
             root,
             edits.places.filter(({ gone }) => !gone),
-            edits,
+            edits.latex,
           )
         : [];
       marked = spots.filter((spot) => spot instanceof Element);

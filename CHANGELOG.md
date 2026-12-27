@@ -10,6 +10,11 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 - Asked to write a document like a Word or Excel file of the project, the AI takes over its look and structure by itself
 - Word, Excel, PowerPoint and PDF files of the project are shown as they look in their own programs, with pages, colours, pictures and charts. Citations lead to the marked place on the page, and one click opens a file in its program
 
+### Changed
+
+- Two versions of a document are compared in the document itself, with its headings, tables, lists and drawings, instead of in lines of Markdown or LaTeX. Every change can be taken back with a click next to it
+- Baselines and requirements that have changed show what is different below the names of the columns
+
 ### Fixed
 
 - Tables in Word files with the cover "modern" had the colours of the cover

@@ -1,14 +1,13 @@
 // Which requirements have tests, and what was written before a requirement was changed. Fuku compares the ids without the AI.
 import { t } from "../i18n";
-import { useEffect, useMemo, useState } from "react";
-import { api, type Link, type Loose, type Quality, type Subject, type Traced, type Tracing } from "../api";
-import { compare } from "../changes";
+import { useEffect, useState } from "react";
+import { api, type Link, type Loose, type Quality, type Subject, type Told, type Traced, type Tracing } from "../api";
 import { fileName, fold } from "../logic";
 import { askWhere, loadSettings } from "../settings";
 import { Shelf, Tabs } from "../shelf";
 import { clearText, isTested, isUntested, kindOfId, looseText, remarksText, staleLinks, subjectName, testsText, tieText, updateText } from "../trace";
 import { Dialog, FileIcon, Icon, Menu, Problem } from "../ui";
-import { Changes } from "./Review";
+import { Difference } from "./Compare";
 
 export type TracePart = "all" | "untested" | "stale" | "loose" | "weak";
 
@@ -336,7 +335,7 @@ function Changed({ folder, item, onShow, onConfirm, onAsk, onClose }: ChangedPro
   const { id, name, document } = item;
   const stale = staleLinks(item);
   const since = Math.min(...stale.map((link) => link.since!));
-  const [texts, setTexts] = useState<[string, string] | null>(null);
+  const [texts, setTexts] = useState<[Told, Told] | null>(null);
   const [problem, setProblem] = useState("");
   useEffect(() => {
     let current = true;
@@ -346,12 +345,11 @@ function Changed({ folder, item, onShow, onConfirm, onAsk, onClose }: ChangedPro
     );
     return () => void (current = false);
   }, [folder, document, id, since]);
-  const comparison = useMemo(() => texts && compare(...texts, false), [texts]);
   return (
     <Dialog title={`${id} ${name}`} onClose={onClose}>
       <p className="muted">{t("Đã đổi trong {0} so với bản {1}:", document, since)}</p>
       {problem && <Problem>{problem}</Problem>}
-      <div className="body changes">{comparison && <Changes changes={comparison.changes} />}</div>
+      <div className="body">{texts && <Difference before={texts[0]} now={texts[1]} />}</div>
       <p className="muted">{t("{0} chỗ viết theo yêu cầu cũ:", stale.length)}</p>
       <ul className="stale">
         {stale.map((link, index) => (
