@@ -17,6 +17,7 @@ import {
   kindOf,
   pageNumbers,
   rulesIn,
+  rulesOf,
   rulesText,
   weight,
   withRules,
@@ -26,6 +27,7 @@ import {
   isSameAccount,
   mention,
   modelName,
+  orOld,
   outdatedText,
   resets,
   serviceOf,
@@ -339,6 +341,10 @@ test("rules of a project are kept as text", () => {
   ]);
   expect(rulesIn(rulesText(rules))).toEqual(rules);
   expect(rulesText([])).toBe("");
+  const long = [{ group: "", text: "Mỗi màn hình có:\nbảng trường" }];
+  expect(rulesIn(rulesText(long))).toEqual([{ group: "", text: "Mỗi màn hình có:\n  bảng trường" }]);
+  const pasted = rulesOf("• Câu ngắn.\r\n\n2) Ghi nguồn\na) UC-001 là đặt lịch\n- 14 ngày là hạn", "Khác");
+  expect(pasted.map(({ text }) => text)).toEqual(["Câu ngắn.", "Ghi nguồn", "UC-001 là đặt lịch", "14 ngày là hạn"]);
   expect(
     withRules(rules, [
       { group: "", text: "câu ngắn." },
@@ -505,6 +511,14 @@ test("answers that come too late are left out", async () => {
   answers[2]!.resolve("third");
   await done[2];
   expect(shown).toEqual(["second", "third"]);
+});
+
+test("what is read again only counts when it says something else", () => {
+  const old = { version: 2, text: "a" };
+  expect(orOld({ version: 2, text: "a" })(old)).toBe(old);
+  const read = { version: 3, text: "a" };
+  expect(orOld(read)(old)).toBe(read);
+  expect(orOld(read)(null)).toBe(read);
 });
 
 test("the page that shows the most is the one that the user looks at", () => {

@@ -2,13 +2,16 @@ import { t } from "./i18n";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Drawing } from "./api";
-import { DIAGRAMS } from "./diagrams";
+import { DIAGRAMS, quoteOf } from "./diagrams";
 import { linesOf } from "./marks";
 import { askWhere } from "./settings";
-import { Icon, Problem } from "./ui";
+import { Icon, Problem, Spinner } from "./ui";
 
 /** Puts part of a document in the message box, to ask for a change there. Null where that makes no sense. */
 export const Ask = createContext<((text: string) => void) | null>(null);
+
+/** What becomes of a diagram that cannot be drawn. Its text may still be on its way, or the agent gets a message about it. */
+export const Repair = createContext<"coming" | ((text: string, quote: string) => void) | null>(null);
 
 /** What the user does without the AI: makes a picture from a table, and changes how a chart looks. Both are told by their
  * lines in the document. Null where that is not possible. */
@@ -49,13 +52,32 @@ const Face = ({ drawing: { svg, description } }: { drawing: Drawing }) => <img s
 /** Only the picture of a diagram, for places with buttons of their own. */
 export function Sketch({ kind, text }: { kind: string; text: string }) {
   const [drawing, problem] = useDrawing(kind, text);
-  if (problem) return <p className="automatic">{t("Chưa vẽ được hình này: {0}", problem)}</p>;
+  if (problem) return <Undrawn kind={kind} text={text} problem={problem} />;
   return <div className="diagram">{drawing && <Face drawing={drawing} />}</div>;
+}
+
+/** Stands where a diagram should be. Its text would tell people nothing. */
+function Undrawn({ kind, text, lines, problem }: { kind: string; text: string; lines?: string; problem: string }) {
+  const repair = useContext(Repair);
+  if (repair === "coming") {
+    return (
+      <p className="automatic">
+        <Spinner /> {t("Đang vẽ {0}…", DIAGRAMS[kind]!)}
+      </p>
+    );
+  }
+  return (
+    <p className="automatic" data-lines={lines} title={problem}>
+      {t("Chưa vẽ được hình này ({0}).", DIAGRAMS[kind]!)}
+      {repair && <button onClick={() => repair(t("Hình này chưa vẽ được, hãy sửa lại: {0}", problem), quoteOf(kind, text))}>{t("Nhờ AI sửa")}</button>}
+    </p>
+  );
 }
 
 /** The app draws a diagram from its text, the same as in the exported file. `lines` tells where that stands in a document. */
 export function Diagram({ kind, text, lines }: { kind: string; text: string; lines?: string }) {
   const ask = useContext(Ask);
+  const coming = useContext(Repair) === "coming";
   const { onChart } = useContext(Drawable);
   const box = useRef<HTMLDivElement>(null);
   const [drawing, problem] = useDrawing(kind, text);
@@ -72,15 +94,8 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
     }
   };
 
-  // In a conversation the text may still be on its way.
-  if (problem) {
-    return (
-      <>
-        {ask && <Problem>{problem}</Problem>}
-        <pre>{text}</pre>
-      </>
-    );
-  }
+  // While the text is on its way, what could be drawn of it stays.
+  if (problem && !(coming && drawing)) return <Undrawn kind={kind} text={text} lines={lines} problem={problem} />;
   if (!drawing) return <div className="diagram" data-lines={lines} />;
   const picture = <Face drawing={drawing} />;
   return (
@@ -95,7 +110,7 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
           </button>
         )}
         {ask && (
-          <button title={t("Yêu cầu sửa sơ đồ này")} onClick={() => ask(text)}>
+          <button title={t("Yêu cầu sửa sơ đồ này")} onClick={() => ask(quoteOf(kind, text))}>
             <Icon name="skill" /> <span>{t("Yêu cầu sửa")}</span>
           </button>
         )}

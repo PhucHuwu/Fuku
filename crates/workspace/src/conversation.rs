@@ -10,13 +10,14 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use fuku_diagram::KINDS;
 use regex::Regex;
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Deleted, Kind, Memory, Outline, Result, Trash,
+    markdown::seen,
     pictures::is_picture,
     search::{Words, search},
 };
@@ -282,7 +283,9 @@ impl Conversation {
                 } => {
                     agent = false;
                     text.push_str("\n**Bạn**\n\n");
-                    if let Some(quote) = quote {
+                    if let Some(drawing) = quote.as_ref().filter(|quote| is_drawing(quote)) {
+                        let _ = writeln!(text, "*Về hình này:*\n\n{drawing}\n");
+                    } else if let Some(quote) = quote {
                         let _ = writeln!(text, "> *Về đoạn:* {}\n>", quoted(quote));
                     }
                     let _ = writeln!(text, "> {}", quoted(said));
@@ -365,15 +368,16 @@ impl Conversation {
 
     /// The first place with the words. Nothing around them when only the title has them.
     fn find(&self, words: &Words) -> Option<Option<String>> {
-        let texts = self.entries.iter().filter_map(|entry| match entry {
-            Entry::User { text, .. } | Entry::Agent { text } => Some(text),
+        fn line<'a>(text: &'a str, words: &Words) -> Option<&'a str> {
+            text.lines().find(|line| words.are_in(line))
+        }
+        let line = self.entries.iter().find_map(|entry| match entry {
+            Entry::User { text, .. } => line(text, words).map(Into::into),
+            Entry::Agent { text } => line(text, words).map(seen),
             _ => None,
         });
-        let line = texts
-            .flat_map(|text| text.lines())
-            .find(|line| words.are_in(line));
         match line {
-            Some(line) => Some(Some(words.excerpt(line))),
+            Some(line) => Some(Some(words.excerpt(&line))),
             None => words.are_in(&self.title).then_some(None),
         }
     }
@@ -392,6 +396,13 @@ fn literal(text: &str) -> String {
         safe.push(char);
     }
     safe
+}
+
+/// A message can be about a drawing instead of some words.
+fn is_drawing(quote: &str) -> bool {
+    let first = quote.lines().next();
+    let kind = first.and_then(|line| line.strip_prefix("```"));
+    kind.is_some_and(|kind| KINDS.contains(&kind))
 }
 
 /// Every line of a message stays a line.
@@ -552,7 +563,7 @@ mod tests {
             title: "Viết SRS".into(),
             entries: vec![
                 user("Viết SRS"),
-                agent("Xong.\nBệnh nhân được ĐỔI lịch khám."),
+                agent("Xong.\n- Bệnh nhân được **ĐỔI** lịch khám."),
             ],
             ..Conversation::default()
         };
@@ -728,6 +739,13 @@ mod tests {
                     ],
                 }),
                 agent("# Kết quả\n**Xong**"),
+                Entry::User {
+                    text: "Thêm actor".into(),
+                    files: vec![],
+                    quote: Some("```usecase\nA: B\n```".into()),
+                    skill: None,
+                    versions: None,
+                },
             ],
             ..Conversation::default()
         };
@@ -757,6 +775,16 @@ Dàn ý cho SRS\\_1.docx
 
 ### Kết quả
 **Xong**
+
+**Bạn**
+
+*Về hình này:*
+
+```usecase
+A: B
+```
+
+> Thêm actor
 ";
         assert_eq!(conversation.document(), expected);
     }

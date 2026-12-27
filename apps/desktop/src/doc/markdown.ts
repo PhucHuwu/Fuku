@@ -408,7 +408,7 @@ function line(writer: Writer, row: Node, width: number, first: boolean): string 
   if (width > 1 && filled.length === 1) {
     // Words that stand alone in their row could become the name of a group or of the table.
     const at = cells.indexOf(filled[0]!);
-    cells[at] = cells[at]!.replace(/^(?:\*\*|[*_\\]|~~)*#{1,6}(?=\s)/, `$&${HOLD}`);
+    cells[at] = cells[at]!.replace(/^(?:\*\*|[*_\\`[]|~~)*#{1,6}(?=\s)/, `$&${HOLD}`);
     if (first && at === 0 && row.childCount > 1) cells[1] = HOLD;
   }
   return `| ${cells.join(" | ")} |`;

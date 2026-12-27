@@ -2,16 +2,19 @@
 
 use std::{ops::Range, sync::LazyLock};
 
+use fuku_diagram::KINDS;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::{Project, Result, documents::CITATION, terms::whole};
+use crate::{Project, Result, documents::CITATION, latex, markdown::seen, terms::whole};
 
 const LONGEST: usize = 200;
 /// Places that the user can look through.
 const MOST: usize = 2000;
 /// Letters around the words that show where they stand.
 const AROUND: usize = 60;
+/// Stand around the words while the signs of the format go. No document has them.
+const MARKS: [char; 2] = ['\u{fdd0}', '\u{fdd1}'];
 
 /// What is not text for people: where links and pictures lead, what kind of diagram follows, and commands of LaTeX.
 static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
@@ -30,7 +33,7 @@ pub struct Wanted {
     pub within: bool,
 }
 
-/// A place with the words, and some text around them.
+/// A place with the words, and some text around them as a reader sees it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Place {
     pub before: String,
@@ -110,15 +113,93 @@ impl Wanted {
     }
 }
 
-/// The text of the line on both sides of the words.
-fn around(text: &str, range: &Range<usize>) -> (String, String) {
+/// What a reader sees on both sides of the words, in the same line.
+fn around(text: &str, range: &Range<usize>, form: Form) -> (String, String) {
     let line = text[..range.start].rfind('\n').map_or(0, |at| at + 1);
     let end = text[range.end..].find('\n');
     let end = end.map_or(text.len(), |at| range.end + at);
-    let before = text[line..range.start].chars().rev().take(AROUND);
-    let before: String = before.collect::<Vec<_>>().into_iter().rev().collect();
-    let after = text[range.end..end].chars().take(AROUND);
-    (before, after.collect())
+    let (before, after) = (&text[line..range.start], &text[range.end..end]);
+    let words = &text[range.clone()];
+    let [open, close] = MARKS;
+    let sides = |before: &str, after: &str| {
+        let whole = form.seen(&format!("{before}{open}{words}{close}{after}"));
+        let (before, rest) = whole.split_once(open)?;
+        Some((near(before, true), near(rest.split_once(close)?.1, false)))
+    };
+    // Some of what commands contain is not in the text around them, such as the title on the cover.
+    let inside = || {
+        let start = before.rfind(['{', '[']).map_or(0, |at| at + 1);
+        let stop = after.find(['}', ']']).unwrap_or(after.len());
+        sides(&before[start..], &after[..stop])
+    };
+    sides(before, after).or_else(inside).unwrap_or_default()
+}
+
+/// Where the texts of the drawings of a document are.
+fn drawings(text: &str, latex: bool) -> Vec<Range<usize>> {
+    static FENCED: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?ms)^[ \t]*```.*?(?:^[ \t]*```[ \t]*$|\z)").unwrap());
+    if !latex {
+        return FENCED.find_iter(text).map(|found| found.range()).collect();
+    }
+    let of = |kind| {
+        let (begin, end) = (format!("\\begin{{{kind}}}"), format!("\\end{{{kind}}}"));
+        let starts: Vec<_> = text.match_indices(&begin).map(|(at, _)| at).collect();
+        let stop = move |at: usize| {
+            text[at..]
+                .find(&end)
+                .map_or(text.len(), |length| at + length)
+        };
+        starts.into_iter().map(move |at| at..stop(at))
+    };
+    KINDS.into_iter().flat_map(of).collect()
+}
+
+/// How a line of a document is written.
+#[derive(Clone, Copy)]
+enum Form {
+    Markdown,
+    Latex,
+    Diagram,
+}
+
+impl Form {
+    fn seen(self, line: &str) -> String {
+        match self {
+            Self::Markdown => seen(line),
+            Self::Latex => {
+                static CELL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|[^\\])&").unwrap());
+                latex::plain(&CELL.replace_all(&CITATION.replace_all(line, " "), "$1 · "))
+            }
+            Self::Diagram => {
+                static ARROW: LazyLock<Regex> = LazyLock::new(|| Regex::new("[-=.]+>").unwrap());
+                ARROW.replace_all(line, "→").replace('|', " · ")
+            }
+        }
+    }
+}
+
+/// The end of a text, or its beginning, in whole words. The space beside the words stays.
+fn near(text: &str, end: bool) -> String {
+    static SPACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
+    let text = SPACE.replace_all(text, " ");
+    let text = if end {
+        text.trim_start()
+    } else {
+        text.trim_end()
+    };
+    let count = text.chars().count();
+    if count <= AROUND {
+        return text.into();
+    }
+    if end {
+        let part: String = text.chars().skip(count - AROUND).collect();
+        let part = part.split_once(' ').map_or(&part[..], |(_, words)| words);
+        return format!("… {part}");
+    }
+    let part: String = text.chars().take(AROUND).collect();
+    let part = part.rsplit_once(' ').map_or(&part[..], |(words, _)| words);
+    format!("{part} …")
 }
 
 impl Project {
@@ -137,8 +218,17 @@ impl Project {
             if count > MOST {
                 return Err(format!("Có hơn {MOST} chỗ. Hãy nhập cụm từ cụ thể hơn."));
             }
+            let latex = document.latex();
+            let drawings = drawings(&document.text, latex);
             let place = |range: Range<usize>| {
-                let (before, after) = around(&document.text, &range);
+                let form = if drawings.iter().any(|one| one.contains(&range.start)) {
+                    Form::Diagram
+                } else if latex {
+                    Form::Latex
+                } else {
+                    Form::Markdown
+                };
+                let (before, after) = around(&document.text, &range, form);
                 let words = document.text[range].to_string();
                 Place {
                     before,
@@ -252,6 +342,73 @@ mod tests {
             ["Khách"]
         );
         assert!(wanted("  ").regex().is_err());
+    }
+
+    #[test]
+    fn the_text_around_a_place_is_what_a_reader_sees() {
+        let sides = |text: &str, form| {
+            let words = "cuộc hẹn";
+            let at = text.find(words).unwrap();
+            around(text, &(at..at + words.len()), form)
+        };
+        let both = |before: &str, after: &str| (before.to_string(), after.to_string());
+        assert_eq!(
+            sides(
+                "# A\n- **Mở** [cuộc hẹn](a.md) `A_1` [[a.txt:3]], xem *lại*\nB",
+                Form::Markdown
+            ),
+            both("Mở ", " A_1, xem lại")
+        );
+        assert_eq!(
+            sides(
+                "| **UC01** | Mở cuộc hẹn<br>từ lịch | | a \\| b |",
+                Form::Markdown
+            ),
+            both("UC01 · Mở ", " từ lịch · a | b")
+        );
+        assert_eq!(
+            sides(
+                r"\textbf{UC01} & Mở \emph{cuộc hẹn} trong 10\% \& hơn & A \\",
+                Form::Latex
+            ),
+            both("UC01 · Mở ", " trong 10% & hơn · A")
+        );
+        assert_eq!(
+            sides(
+                r"\cover{title={Quy trình cuộc hẹn}, kind={SRS}}",
+                Form::Latex
+            ),
+            both("Quy trình ", "")
+        );
+        assert_eq!(
+            sides("  Khách --> Hệ thống: Mở cuộc hẹn", Form::Diagram),
+            both("Khách → Hệ thống: Mở ", "")
+        );
+        let (before, after) = sides(
+            &format!("{}cuộc hẹn{}", "trước ".repeat(30), " phía sau".repeat(30)),
+            Form::Markdown,
+        );
+        assert!(before.starts_with("… trước ") && before.ends_with("trước trước "));
+        assert!(after.starts_with(" phía sau phía") && after.ends_with(" …"));
+        assert!(before.chars().count() <= AROUND + 2 && after.chars().count() <= AROUND + 2);
+    }
+
+    #[test]
+    fn drawings_are_found_in_both_kinds_of_documents() {
+        let of = |text: &str, latex| {
+            let found = drawings(text, latex).into_iter();
+            found
+                .map(|range| text[range].to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            of("A\n```states\nB\n```\nC\n```gantt\nD", false),
+            ["```states\nB\n```", "```gantt\nD"]
+        );
+        assert_eq!(
+            of(r"A \begin{states}B\end{states} \begin{itemize}", true),
+            [r"\begin{states}B"]
+        );
     }
 
     #[test]

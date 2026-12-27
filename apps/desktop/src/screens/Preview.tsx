@@ -3,11 +3,11 @@ import { askWhere, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { api, type Comment, type Deck, type Document, type Heading, type Message, type NewComment, type Point, type Stage } from "../api";
-import { Ask, Drawable } from "../Diagram";
+import { Ask, Drawable, Repair } from "../Diagram";
 import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
 import { Editor } from "../doc/Editor";
 import type { Start } from "../doc/editing";
-import { clock, exportName, fileName, inOrder, sheets, splitName, stageName, when } from "../logic";
+import { clock, exportName, fileName, inOrder, orOld, sheets, splitName, stageName, when } from "../logic";
 import { spotsOf, useMarks, type Edits } from "../marks";
 import { QUICK } from "../quick";
 import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Problem, Rich, selected, SheetTabs, useContextMenu, type Item } from "../ui";
@@ -175,7 +175,7 @@ function DocumentView({
   const [points, setPoints] = useState<Point[]>([]);
   /** Finds what the user wants to see in the document, as soon as all of it is on the screen. */
   const [sought, setSought] = useState<{ find: (box: HTMLElement) => Spot | null } | null>(null);
-  const pages = useCallback(() => api.previewDocument(folder, name, version), [folder, name, version, change, again]);
+  const pages = useCallback(() => api.previewDocument(folder, name, version), [folder, name, version, document?.version, change, again]);
   const headingsOf = useRef<Item[]>([]);
   headingsOf.current = outline;
   useEffect(() => {
@@ -227,13 +227,14 @@ function DocumentView({
   }, [folder, name, change, again, follow]);
   const note = (...changes: NewComment[]) => attempt(() => follow(api.changeComments(folder, name, changes)));
 
+  // Read whenever the user opens the document, as there may be a version that this window does not know of.
   useEffect(() => {
     let current = true;
     Promise.all([api.document(folder, name, version), slides ? api.slides(folder, name, version) : null]).then(
       ([document, deck]) => {
         if (!current) return;
-        setDocument(document);
-        setDeck(deck);
+        setDocument(orOld(document));
+        setDeck(orOld(deck));
         const line = fresh.current;
         fresh.current = null;
         if (line !== null) setSought({ find: (box) => spotsOf(box, [{ line, words: "" }], false)[0]! });
@@ -243,7 +244,7 @@ function DocumentView({
       },
     );
     return () => void (current = false);
-  }, [folder, name, version, change, again]);
+  }, [folder, shown, name, version, change, again]);
 
   const old = document && document.version < document.latest;
   useEffect(() => {
@@ -483,7 +484,7 @@ function DocumentView({
     }),
     ...item(end === ".docx", {
       group: t("Viết lại thành"),
-      text: t("Bản chuyên nghiệp (LaTeX)"),
+      text: t("Bản chuyên nghiệp (PDF)"),
       icon: "professional",
       act: () => onAsk(t("Viết lại {0} thành bản chuyên nghiệp {1}.pdf, giữ nguyên nội dung và nguồn.", name, stem), true),
     }),
@@ -719,29 +720,33 @@ function DocumentView({
           onNote={(quote, text) => void note([null, { quote, text }])}
         >
           <Drawable value={drawable}>
-            <Finding.Provider value={finding || sought !== null}>
-              {excel ? (
-                <Workbook text={document.text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
-              ) : pdf ? (
-                <Pdf
-                  source={pages}
-                  onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
-                  onHeadings={setOutline}
-                  onRepair={
-                    old ? undefined : (problems) => onAsk(t("Sửa các lỗi khiến {0} chưa dựng được PDF:\n{1}", name, problems.map((problem) => `- ${problem}`).join("\n")))
-                  }
-                />
-              ) : slides ? (
-                deck && <Slides deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
-              ) : (
-                <div className="paper rich" ref={paper}>
-                  <Rich
-                    text={document.text.replace(/^\[TOC\]$/gim, t("*(Mục lục được tạo khi xuất Word)*"))}
+            <Repair value={old ? null : (text, quote) => void send(text, { quote })}>
+              <Finding.Provider value={finding || sought !== null}>
+                {excel ? (
+                  <Workbook text={document.text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+                ) : pdf ? (
+                  <Pdf
+                    source={pages}
                     onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
+                    onHeadings={setOutline}
+                    onRepair={
+                      old
+                        ? undefined
+                        : (problems) => onAsk(t("Sửa các lỗi khiến {0} chưa dựng được PDF:\n{1}", name, problems.map((problem) => `- ${problem}`).join("\n")))
+                    }
                   />
-                </div>
-              )}
-            </Finding.Provider>
+                ) : slides ? (
+                  deck && <Slides deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+                ) : (
+                  <div className="paper rich" ref={paper}>
+                    <Rich
+                      text={document.text.replace(/^\[TOC\]$/gim, t("*(Mục lục được tạo khi xuất Word)*"))}
+                      onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
+                    />
+                  </div>
+                )}
+              </Finding.Provider>
+            </Repair>
           </Drawable>
         </Quotable>
       )}

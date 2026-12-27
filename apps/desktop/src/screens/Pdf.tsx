@@ -6,7 +6,7 @@ import { memo, useCallback, useContext, useEffect, useRef, useState } from "reac
 import { type Preview } from "../api";
 import { rangesWith } from "../find";
 import { citedPlace, type Citation, type Cited } from "../logic";
-import { Icon, Spinner, type Item } from "../ui";
+import { Icon, Problem, Spinner, type Item } from "../ui";
 import { Finding } from "./Find";
 import { Pager, usePages } from "./Pager";
 import { SCROLLER, useNear } from "./Pages";
@@ -49,7 +49,10 @@ type Props = {
 
 export function Pdf({ source, onCite, onHeadings, onRepair, cited }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  /** What is wrong in the document, for the agent. */
   const [problems, setProblems] = useState<string[]>([]);
+  /** What went wrong in the app, for the user. */
+  const [failure, setFailure] = useState("");
   const [busy, setBusy] = useState(true);
   const box = useRef<HTMLDivElement>(null);
   const { width, zoom, setZoom, current } = usePages(box, loaded);
@@ -63,10 +66,11 @@ export function Pdf({ source, onCite, onHeadings, onRepair, cited }: Props) {
     open(source())
       .then((found) => {
         if (!wanted) return void (Array.isArray(found) || found.pdf.loadingTask.destroy());
+        setFailure("");
         setProblems(Array.isArray(found) ? found : []);
         if (!Array.isArray(found)) setLoaded(found);
       })
-      .catch((error) => wanted && setProblems([String(error)]))
+      .catch((error) => wanted && setFailure(String(error)))
       .finally(() => wanted && setBusy(false));
     return () => void (wanted = false);
   }, [source]);
@@ -114,16 +118,20 @@ export function Pdf({ source, onCite, onHeadings, onRepair, cited }: Props) {
 
   return (
     <div className="paged" ref={box}>
+      {failure && <Problem>{failure}</Problem>}
       {problems.length > 0 && (
         <div className="notice problem" role="alert">
           <Icon name="warning" />
           <div>
             {loaded ? t("Bản mới còn lỗi nên bên dưới vẫn là bản dựng được trước đó.") : t("Tài liệu còn lỗi nên chưa dựng được PDF.")}
-            <ul>
-              {problems.slice(0, 5).map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
+            <details className="technical">
+              <summary>{t("Chi tiết kỹ thuật")}</summary>
+              <ul>
+                {problems.slice(0, 5).map((problem) => (
+                  <li key={problem}>{problem}</li>
+                ))}
+              </ul>
+            </details>
           </div>
           {onRepair && <button onClick={() => onRepair(problems)}>{t("Nhờ AI sửa")}</button>}
         </div>

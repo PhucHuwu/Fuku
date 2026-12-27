@@ -207,9 +207,12 @@ const LONE: Record<string, () => string> = {
 const BREAKS = ["clearpage", "newpage", "pagebreak"];
 const isLone = (name: string) => name in LONE || BREAKS.includes(name) || ["tableofcontents", "cover", "caption"].includes(name);
 
+/** An environment that only takes what stands in square brackets. */
+const OPTION = 0.5;
+
 /** Environments that hold other parts of the text, with how many arguments they have. */
 const FRAMES: Record<string, { look: string; groups: number }> = {
-  callout: { look: "callout", groups: 0 },
+  callout: { look: "callout", groups: OPTION },
   quote: { look: "quote", groups: 0 },
   quotation: { look: "quote", groups: 0 },
   abstract: { look: "quote", groups: 0 },
@@ -253,7 +256,7 @@ export function read(text: string): Paper {
 const rawText = (text: string, { from, to }: { from: number; to: number }) => text.slice(from, to);
 const isSpace = (token: Token | undefined) => token?.type === "space" || token?.type === "comment";
 
-/** The arguments right after a command: as many groups as there are, and what stands in square brackets. */
+/** The arguments right after a command: as many groups as there are, and what stands in square brackets. With `OPTION`, that is one of these and no group. */
 function argumentsAt(text: string, tokens: Token[], from: number, most = Infinity): { groups: Group[]; options: Token[][]; next: number } {
   const groups: Group[] = [];
   const options: Token[][] = [];
@@ -265,7 +268,7 @@ function argumentsAt(text: string, tokens: Token[], from: number, most = Infinit
     if (token?.type === "group" && most >= 1) {
       groups.push(token);
       next = at + 1;
-    } else if (token?.type === "sign" && text[token.from] === "[") {
+    } else if (token?.type === "sign" && text[token.from] === "[" && (most !== OPTION || options.length === 0)) {
       const close = tokens.findIndex((other, place) => place > at && other.type === "sign" && text[other.from] === "]");
       if (close < 0) break;
       options.push(tokens.slice(at + 1, close));
@@ -451,21 +454,22 @@ function environmentAt(reader: Reader, token: Environment, at: number): Made {
   if (FORMULAS.includes(name)) return other(rough(written));
   if (["itemize", "enumerate", "description"].includes(name)) return listAt(reader, token, next);
   if (TABLES.includes(name)) return tableAt(reader, token, next) ?? other(rough(written));
-  if (name === "figure") return figureAt(reader, token, next) ?? frameAt(reader, token, next, "center", 0);
-  if (name === "table") return titledAt(reader, token, next) ?? frameAt(reader, token, next, "center", 0);
+  if (name === "figure") return figureAt(reader, token, next) ?? frameAt(reader, token, next, "center", OPTION);
+  if (name === "table") return titledAt(reader, token, next) ?? frameAt(reader, token, next, "center", OPTION);
   const frame = FRAMES[name];
   return frame ? frameAt(reader, token, next, frame.look, frame.groups) : other(rough(written));
 }
 
 function frameAt(reader: Reader, token: Environment, next: number, look: string, count: number): Made {
   const { text } = reader;
-  const { options, next: first } = argumentsAt(text, token.inner, 0, count || 0.5);
-  const inner = token.inner.slice(count > 0 || options.length > 0 ? first : 0);
+  const { options, next: first } = argumentsAt(text, token.inner, 0, count);
+  const inner = token.inner.slice(first);
   const content = inner.slice(inner.findIndex(({ type }) => type !== "space"));
   const blocks = content.length > 0 ? blocksOf(reader, content, content.at(-1)!.to) : [];
   if (blocks.length === 0) blocks.push(nodes.paragraph!.create());
   const title = look === "callout" ? options[0] : undefined;
-  if (title) blocks.unshift(nodes.caption!.create(null, inlineOf(reader, title)));
+  // Without a title, `fuku.sty` prints this one.
+  if (look === "callout") blocks.unshift(nodes.caption!.create(null, title ? inlineOf(reader, title) : schema.text("Lưu ý")));
   const open = text.slice(token.from, title ? token.start : (content[0]?.from ?? token.end));
   const close = text.slice(content.filter(({ type }) => type !== "space").at(-1)?.to ?? token.end, token.to);
   return [(origin) => nodes.frame!.create({ origin, look }, blocks), next, { around: { open, close } }];
@@ -476,12 +480,12 @@ const STYLES: Record<string, string> = { alph: "lower-alpha", Alph: "upper-alpha
 function listAt(reader: Reader, token: Environment, next: number): Made {
   const { text } = reader;
   const { name, inner } = token;
-  const { options, next: first } = argumentsAt(text, inner, 0, 0.5);
+  const { options, next: first } = argumentsAt(text, inner, 0, OPTION);
   const starts = inner.flatMap((token, at) => (at >= first && token.type === "command" && token.name === "item" ? [at] : []));
   const found = starts.map((at, place): Found => {
     let end = starts[place + 1] ?? inner.length;
     while (end > at + 1 && inner[end - 1]!.type === "space") end -= 1;
-    const { options, next } = argumentsAt(text, inner, at + 1, 0.5);
+    const { options, next } = argumentsAt(text, inner, at + 1, OPTION);
     const content = inner.slice(next, end);
     const blocks = blocksOf(reader, content, content.at(-1)?.to ?? 0);
     // A paragraph always comes first.
@@ -584,7 +588,7 @@ function rowsOf(text: string, tokens: Token[]): { top: string; rows: Row[]; foot
     while (last > from && tokens[last - 1]!.type === "space") last -= 1;
     if (at < tokens.length) {
       // \\*[3pt]
-      const { next } = argumentsAt(text, tokens, at + 1, 0.5);
+      const { next } = argumentsAt(text, tokens, at + 1, OPTION);
       at = rules(next);
     }
     const words = between(from, last);
@@ -959,7 +963,7 @@ function inlineOf(reader: Reader, tokens: Token[], own: readonly Mark[] = []): N
     const behind = tokens[at];
     const swallowed = isWord && ((behind?.type === "space" && behind.breaks < 2) || (behind?.type === "group" && behind.inner.length === 0)) ? at + 1 : at;
     if (name === "\\" || name === "\\*" || name === "newline" || name === "linebreak") {
-      const { options, next } = argumentsAt(text, tokens, at, 0.5);
+      const { options, next } = argumentsAt(text, tokens, at, OPTION);
       const isLength = options[0] && /^\s*-?[\d.]+\s*[a-z]{2}/.test(text.slice(options[0][0]?.from ?? 0, options[0].at(-1)?.to ?? 0));
       const end = isLength ? next : swallowed;
       // Nor does the space before the end of a line.
@@ -1090,9 +1094,11 @@ function block(writer: Writer, node: Node): string {
     case nodes.frame: {
       const title = node.firstChild?.type === nodes.caption && attrs.look === "callout" ? node.firstChild : null;
       const name = { quote: "quote", callout: "callout", center: "center", right: "flushright" }[attrs.look as string] ?? "samepage";
-      const named = title ? `\\begin{callout}${bracketed(inline(title, "line"))}\n` : undefined;
-      const content = title ? node.children.slice(1) : node.children;
-      return (named ?? around.open ?? `\\begin{${name}}\n`) + blocks(writer, content).trimEnd() + (around.close ?? `\n\\end{${name}}`);
+      const named = name === "callout" ? `\\begin{callout}${bracketed(title ? inline(title, "line") : "")}\n` : undefined;
+      const text = blocks(writer, title ? node.children.slice(1) : node.children).trimEnd();
+      // An environment could take what stands in square brackets for its own.
+      const open = named ?? `${around.open ?? `\\begin{${name}}\n`}${text.startsWith("[") ? "{}" : ""}`;
+      return open + text + (around.close ?? `\n\\end{${name}}`);
     }
     case nodes.listing: {
       const name = around.name ?? "code";
@@ -1138,9 +1144,10 @@ function list(writer: Writer, node: Node, around: Record<string, string>): strin
   const items = node.children.map((item, at) => {
     const raw = rawOf(item, writer.sources);
     const [first, ...rest] = item.children;
-    // A term is what stands in bold at the beginning.
+    // A term is what stands in bold at the beginning, with a space behind it.
     const bold = name === "description" ? first!.children.findIndex((child) => !marks.strong!.isInSet(child.marks)) : 0;
-    const count = bold < 0 ? first!.childCount : bold;
+    const isApart = bold > 0 && (/\s$/.test(first!.child(bold - 1).textContent) || /^\s/.test(first!.child(bold).textContent));
+    const count = bold < 0 ? first!.childCount : isApart ? bold : 0;
     const term =
       count > 0
         ? bracketed(

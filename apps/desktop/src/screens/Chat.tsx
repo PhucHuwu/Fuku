@@ -18,6 +18,8 @@ import {
   type Usage,
   type Offered,
 } from "../api";
+import { Repair, Sketch } from "../Diagram";
+import { quotedDrawing } from "../diagrams";
 import { blocks, fileName, follow, isPicture, lasted, recent, spentIn, splitName, summary, tokens, total, warning, withSkill, written, type Block } from "../logic";
 import { REVEAL } from "../find";
 import { nextSteps, type Next } from "../next";
@@ -282,7 +284,7 @@ export function Chat(props: Props) {
                 view={view}
                 onShow={onShow}
                 onAgain={(entry, index, text = entry.text) => void send({ ...draftOf(entry), text }, index)}
-                onAnswer={(text) => void send({ ...EMPTY, text })}
+                onAnswer={(text, quote) => void send({ ...EMPTY, text, quote: quote ?? null })}
                 onRevert={(index, refill) => void revert(index, refill)}
                 onFork={(index, entry) => onFork(index, entry && draftOf(entry))}
                 onQuote={(quote) => onDraft((draft) => ({ ...draft, quote }))}
@@ -467,7 +469,7 @@ type MessagesProps = Pick<Props, "onShow" | "onKeep"> & {
   view: ConversationView;
   /** Sends a message again, perhaps with another text. */
   onAgain: (entry: Asking, index: number, text?: string) => void;
-  onAnswer: (text: string) => void;
+  onAnswer: (text: string, quote?: string) => void;
   /** Goes back to the moment before a message. `refill` puts it back into the field. */
   onRevert: (index: number, refill: boolean) => void;
   /** With a message, the branch ends before it and begins with its text. */
@@ -510,6 +512,7 @@ function Messages({ view, onConnect, onShow, onAgain, onAnswer, onRevert, onFork
               onShow={onShow}
               onQuote={onQuote}
               onKeep={onKeep}
+              onRepair={onAnswer}
               onFork={() => onFork(block.at)}
               onAgain={free && before ? () => onAgain(before.entry, before.index) : undefined}
               onRevert={free && after ? () => onRevert(after.index, false) : undefined}
@@ -652,7 +655,7 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
             <Icon name="skill" /> {block.skill}
           </span>
         )}
-        {block.quote && <blockquote>{block.quote}</blockquote>}
+        {block.quote && <Quote text={block.quote} />}
         <div ref={words} className={long && !whole ? "folded" : undefined}>
           {block.text}
         </div>
@@ -695,6 +698,12 @@ function Asked({ block, last, onShow, onQuote, onAgain, onRevert, onFork }: Aske
       </div>
     </div>
   );
+}
+
+/** What a message is about: some words, or a drawing. */
+function Quote({ text }: { text: string }) {
+  const drawing = quotedDrawing(text);
+  return <blockquote>{drawing ? <Sketch kind={drawing.kind} text={drawing.text} /> : text}</blockquote>;
 }
 
 /** Keeps a message to send it again later. */
@@ -742,6 +751,7 @@ type AnswerProps = {
   onShow: (shown: Shown) => void;
   onQuote: (text: string) => void;
   onKeep: (text: string) => void;
+  onRepair: (text: string, quote: string) => void;
   onFork: () => void;
   /** Missing while the agent is answering. */
   onAgain?: () => void;
@@ -749,7 +759,7 @@ type AnswerProps = {
   onRevert?: () => void;
 };
 
-function Answer({ text, spent, busy, onShow, onQuote, onKeep, onFork, onAgain, onRevert }: AnswerProps) {
+function Answer({ text, spent, busy, onShow, onQuote, onKeep, onRepair, onFork, onAgain, onRevert }: AnswerProps) {
   const folder = useContext(ProjectFolder);
   const rich = useRef<HTMLDivElement>(null);
   const [openMenu, menu] = useContextMenu(t("Việc với câu trả lời"), (at) => [
@@ -765,7 +775,9 @@ function Answer({ text, spent, busy, onShow, onQuote, onKeep, onFork, onAgain, o
     <div className="answer" onContextMenu={openMenu}>
       {menu}
       <div className="rich" ref={rich}>
-        <Rich text={text} onCite={(cited) => onShow({ kind: "file", ...cited })} />
+        <Repair value={busy ? "coming" : onRepair}>
+          <Rich text={text} onCite={(cited) => onShow({ kind: "file", ...cited })} />
+        </Repair>
       </div>
       {!busy && (
         <div className="tools-row">

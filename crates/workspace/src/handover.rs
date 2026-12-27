@@ -134,7 +134,7 @@ impl Project {
     fn blocks_of(&self, name: &str, version: Option<u32>) -> Result<Vec<Block>> {
         let document = self.documents.load(name, version)?;
         if document.latex() {
-            return Err("Tài liệu viết bằng LaTeX chỉ xuất được thành PDF hoặc mã LaTeX.".into());
+            return Err("Tài liệu chuyên nghiệp chỉ xuất được thành PDF hoặc mã LaTeX.".into());
         }
         Ok(parse(&without_sources(&document.text), &self.files).blocks)
     }

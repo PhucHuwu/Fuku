@@ -28,6 +28,7 @@ flowchart TB
 2. **Citations can be checked.** What comes from the project names the file and the line, and Fuku verifies that they exist. What has no source is marked as an assumption to confirm.
 3. **Nothing gets lost.** Every conversation and every version of a document is saved in the project folder. The user can change to another engine in the middle of a conversation.
 4. **Code does what has to be exact.** The AI writes. Counting, tracing, checking ids, laying out diagrams and building files is done by code, with the same result every time.
+5. **Nobody has to read code.** People see, compare and change documents, drawings and prompts as they look, and settings as lists and words. Markdown, LaTeX, JSON and patterns stay inside. What only a developer understands is folded away under "Technical details".
 
 ## Where things are
 
