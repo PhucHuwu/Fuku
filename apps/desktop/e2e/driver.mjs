@@ -46,8 +46,8 @@ export async function openApp(app, driver, env) {
   }
   const path = `/session/${session.sessionId}`;
 
-  const find = async (xpath) => {
-    for (const end = Date.now() + WAIT; ; ) {
+  const find = async (xpath, wait = WAIT) => {
+    for (const end = Date.now() + wait; ; ) {
       // The page may be loading again or changing at this moment.
       const [found] = await call("POST", `${path}/elements`, { using: "xpath", value: xpath }).catch((error) => {
         if (/unload|stale element/i.test(String(error))) return [];
@@ -61,7 +61,7 @@ export async function openApp(app, driver, env) {
   const label = (text) => `//label[contains(normalize-space(.), "${text}")]//*[self::input or self::textarea or self::select]`;
   return {
     find,
-    see: (text) => find(`//*[contains(normalize-space(.), "${text}")][not(*[contains(normalize-space(.), "${text}")])]`),
+    see: (text, wait) => find(`//*[contains(normalize-space(.), "${text}")][not(*[contains(normalize-space(.), "${text}")])]`, wait),
     gone: async (text) => {
       const script = "return !document.body.innerText.includes(arguments[0])";
       for (const end = Date.now() + WAIT; !(await call("POST", `${path}/execute/sync`, { script, args: [text] })); await sleep(100)) {

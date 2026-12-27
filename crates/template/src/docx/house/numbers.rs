@@ -6,10 +6,7 @@ use std::{
     rc::Rc,
 };
 
-use super::{
-    pages::Part,
-    start::{Form, Typed},
-};
+use super::start::{Form, Typed};
 use crate::{
     docx::styles::{definition, is_on},
     model::Result,
@@ -17,6 +14,7 @@ use crate::{
         dom::{Dom, Node},
         package::Package,
     },
+    view::page::Part,
 };
 
 const SPACE: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -327,12 +325,16 @@ impl Counts {
 /// Signs of the fonts Symbol and Wingdings, which lists use as bullets.
 pub fn sign(char: char) -> char {
     match char {
-        '\u{f0b7}' => '•',
+        '\u{f0b7}' | '\u{f06c}' => '•',
         '\u{f0a7}' | '\u{f06e}' => '▪',
         '\u{f0fc}' => '✓',
+        '\u{f0fb}' => '✗',
         '\u{f0d8}' => '➢',
         '\u{f076}' => '❖',
-        '\u{f0e0}' => '→',
+        '\u{f071}' => '❑',
+        '\u{f075}' | '\u{f077}' => '◆',
+        '\u{f0e0}' | '\u{f0e8}' => '→',
+        '\u{f0f0}' => '⇨',
         '\u{f0fe}' => '☒',
         '\u{f0a8}' | '\u{f06f}' => '☐',
         '\u{f02d}' => '–',
@@ -342,7 +344,8 @@ pub fn sign(char: char) -> char {
     }
 }
 
-fn numeral(number: u32, kind: &str) -> String {
+/// A number in one of the ways that Word knows, such as `lowerRoman`.
+pub fn numeral(number: u32, kind: &str) -> String {
     const ROMAN: [(u32, &str); 13] = [
         (1000, "m"),
         (900, "cm"),

@@ -1,7 +1,21 @@
 import { language, LANGUAGES, speak, t } from "./i18n";
 import logo from "../src-tauri/icons/logo.svg";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { Component, createContext, isValidElement, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Component,
+  createContext,
+  isValidElement,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { createPortal, flushSync } from "react-dom";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -34,6 +48,7 @@ import {
   Database,
   Download,
   Ellipsis,
+  ExternalLink,
   EyeOff,
   File,
   DraftingCompass,
@@ -175,7 +190,8 @@ import {
   SquareSplitHorizontal,
   Grid2x2,
 } from "lucide-react";
-import { Diagram, DIAGRAMS, Drawable } from "./Diagram";
+import { Diagram, Drawable } from "./Diagram";
+import { DIAGRAMS } from "./diagrams";
 import { api } from "./api";
 import { isDrawable, tableIn } from "./charts";
 import { REVEAL } from "./find";
@@ -221,6 +237,67 @@ export class Safe extends Component<{ children: ReactNode }, { error: unknown }>
       </main>
     );
   }
+}
+
+type SheetTab = { name: ReactNode; title?: string; style?: CSSProperties };
+
+/** How much of the next name can be seen beside the chosen one, in pixels. */
+const NEXT = 32;
+
+/** The names of the sheets of a workbook. A row that is too long moves with the wheel and two buttons, and the chosen one is always in sight. */
+export function SheetTabs({ tabs, chosen, onChoose }: { tabs: SheetTab[]; chosen: number; onChoose: (at: number) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  /** Whether there is more on each side. */
+  const [more, setMore] = useState([false, false]);
+  useEffect(() => {
+    const row = box.current!;
+    const look = () => setMore([row.scrollLeft > 1, row.scrollLeft < row.scrollWidth - row.clientWidth - 1]);
+    const turn = (event: WheelEvent) => {
+      if (event.deltaX || row.scrollWidth <= row.clientWidth) return;
+      event.preventDefault();
+      row.scrollLeft += event.deltaY;
+    };
+    const size = new ResizeObserver(look);
+    size.observe(row);
+    row.addEventListener("scroll", look, { passive: true });
+    row.addEventListener("wheel", turn, { passive: false });
+    return () => {
+      size.disconnect();
+      row.removeEventListener("scroll", look);
+      row.removeEventListener("wheel", turn);
+    };
+  }, [tabs.length]);
+  const isLong = more.some(Boolean);
+  useLayoutEffect(() => {
+    const row = box.current!;
+    const [frame, tab] = [row, row.children[chosen]].map((one) => one?.getBoundingClientRect());
+    if (!frame || !tab) return;
+    row.scrollLeft += Math.min(0, tab.left - NEXT - frame.left) + Math.max(0, tab.right + NEXT - frame.right);
+  }, [chosen, isLong]);
+  const go = (side: 0 | 1, label: string) => (
+    <button
+      className="icon"
+      aria-label={label}
+      title={label}
+      disabled={!more[side]}
+      onClick={() => box.current!.scrollBy({ left: (side ? 0.8 : -0.8) * box.current!.clientWidth, behavior: "smooth" })}
+    >
+      <Icon name={side ? "forward" : "back"} />
+    </button>
+  );
+  return (
+    <div className="sheets">
+      {isLong && go(0, t("Các sheet trước"))}
+      {isLong && go(1, t("Các sheet sau"))}
+      <div role="tablist" aria-label="Sheet" ref={box}>
+        {tabs.map(({ name, title, style }, at) => (
+          <button key={at} className="quiet" role="tab" aria-selected={at === chosen} title={title} style={style} onClick={() => onChoose(at)}>
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function Spinner() {
@@ -354,6 +431,7 @@ const ICONS = {
   picture: Image,
   forward: ChevronRight,
   open: FolderOpen,
+  launch: ExternalLink,
   panel: PanelLeft,
   preview: PanelRight,
   professional: Award,

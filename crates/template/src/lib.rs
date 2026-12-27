@@ -17,6 +17,9 @@ mod segments;
 mod slides;
 mod tags;
 mod template;
+#[cfg(test)]
+mod testing;
+pub mod view;
 mod xlsx;
 
 pub use check::{CheckResult, Kept, Success, check_labels};

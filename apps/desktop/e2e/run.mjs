@@ -271,7 +271,8 @@ try {
   await page.clickOn('//button[@aria-pressed][contains(., "Chuyên nghiệp")]');
   await page.type(message, "Viết quy trình đặt lịch");
   await page.clickOn(send);
-  await page.see("Đã viết Quy trình.pdf.");
+  // The first PDF on a computer takes much longer than all others.
+  await page.see("Đã viết Quy trình.pdf.", 120_000);
   const talk = JSON.stringify(model.requests.at(-1));
   assert(talk.includes("professional mode") && talk.includes("Dòng 5: Dấu { ở dòng này"), "the agent is told how to write LaTeX and what is wrong");
   const words = (text) => `//aside//*[@class="textLayer"]//*[contains(., "${text}")]`;
@@ -1660,6 +1661,69 @@ try {
   await page.find('//aside//*[contains(@class, "screen")]');
   await until('return getComputedStyle(document.querySelector("aside .screen")).backgroundColor === "rgb(15, 118, 110)";');
 
+  step("look at files as Word, Excel and PowerPoint show them");
+  for (const [name, fixture] of [
+    ["Yêu cầu.docx", "srs-use-case.docx"],
+    ["Kết quả test.xlsx", "testcase-modules.xlsx"],
+    ["Kho.pdf", "srs-plain.pdf"],
+  ])
+    put(`Khách gửi/${name}`, readFileSync(new URL(`../../../fixtures/${fixture}`, import.meta.url)));
+  await page.command("export_document", { folder: project, name: "SRS.pptx", version: null, sources: false, file: join(project, "Khách gửi", "Trình duyệt.pptx") });
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//*[@role="radio"][contains(., "File của dự án")]');
+  await page.clickOn('//main//button[@title="Khách gửi/Yêu cầu.docx"]');
+  const leaf = (text) => page.find(`//aside//*[contains(@class, "leaf")]//*[contains(text(), "${text}")]`);
+  await leaf("TÀI LIỆU ĐẶC TẢ YÊU CẦU PHẦN MỀM");
+  await page.find('//aside//*[@class="pager"][contains(., "Trang 1/")]');
+  await picture("file-word");
+  // The text of each page stays on it.
+  const spilled = await page.script(`
+    const pages = [...document.querySelectorAll("aside .page-sheet")];
+    const bottom = (page) => Math.max(...[...page.querySelectorAll("p, td")].map((one) => one.getBoundingClientRect().bottom));
+    return { count: pages.length, spilled: pages.filter((page) => bottom(page) > page.getBoundingClientRect().bottom + 1).length };
+  `);
+  assert(spilled.count >= 5 && spilled.spilled === 0, JSON.stringify(spilled));
+  await page.clickOn('//main//button[@title="Khách gửi/Kết quả test.xlsx"]');
+  await page.find('//aside//*[@role="tab"][text()="Báo cáo"]');
+  // The names of the sheets do not fit below them.
+  const isBeyond = `
+    const row = document.querySelector('aside [role="tablist"]');
+    const tab = [...row.children].find((one) => one.textContent.includes("Đặt lịch khám"));
+    return tab.getBoundingClientRect().right > row.getBoundingClientRect().right;`;
+  for (let tries = 0; tries < 5 && (await page.script(isBeyond)); tries++) {
+    await page.clickOn('//aside//button[@aria-label="Các sheet sau"]');
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  await page.clickOn('//aside//*[@role="tab"][contains(., "Đặt lịch khám")]');
+  await page.find('//aside//*[contains(@class, "cell")][contains(., "Giờ đã có người đặt")]');
+  await picture("file-excel");
+  await page.clickOn('//main//button[@title="Khách gửi/Trình duyệt.pptx"]');
+  await leaf("Trình duyệt SRS cho Ban giám đốc");
+  await page.find('//aside//*[@class="pager"][contains(., "Slide 1/4")]');
+  await picture("file-powerpoint");
+  await page.clickOn('//main//button[@title="Khách gửi/Kho.pdf"]');
+  await page.find(words("PHẦN MỀM QUẢN LÝ KHO"));
+  await picture("file-pdf");
+  // What the AI quotes is marked where it stands.
+  await page.clickOn('//nav//button[contains(., "Cuộc trò chuyện mới")]');
+  await page.type(message, "Đối chiếu file khách gửi");
+  await page.clickOn(send);
+  await page.find('(//main//button[contains(@class, "cite")])[4]');
+  for (const [name, place] of [
+    ["Yêu cầu.docx", '*[contains(@class, "chosen")][contains(., "Khóa tài khoản sau 5 lần")]'],
+    ["Kết quả test.xlsx", 'b[@aria-current][text()="10"]'],
+    ["Kho.pdf", '*[contains(@class, "page-sheet")]/*[contains(@class, "chosen")]'],
+    ["Trình duyệt.pptx", 'section[contains(@class, "chosen")][contains(., "Chỉ giữ ca còn trống")]'],
+  ]) {
+    await page.clickOn(`//main//button[contains(@class, "cite")][contains(., "${name}")]`);
+    await page.find(`//aside//${place}`);
+    await until(`
+      const frame = document.querySelector("aside .body").getBoundingClientRect();
+      const { top, bottom } = document.querySelector("aside .body .chosen").getBoundingClientRect();
+      return bottom > frame.top && top < frame.bottom;`);
+    await picture(`cited-${name.split(".").at(-1)}`);
+  }
+
   step("make a chart from a table without the AI");
   await page.click("Cuộc trò chuyện mới");
   await page.type(message, "Viết báo cáo test");
@@ -2004,7 +2068,7 @@ try {
     page.script(`
       const vietnamese = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
       const found = new Set();
-      const add = (at, text) => vietnamese.test(text) && !at.closest(".rich, .changes, .bubble, textarea, svg, .paper, .sight, .page-sheet, .past > .link") && at.getClientRects().length > 0 && found.add(text.trim());
+      const add = (at, text) => vietnamese.test(text) && !at.closest(".rich, .changes, .bubble, textarea, svg, .paper, .sight, .page-sheet, .paged > section, .cells-area, .book [role=tab], .past > .link") && at.getClientRects().length > 0 && found.add(text.trim());
       const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       while (texts.nextNode()) add(texts.currentNode.parentElement, texts.currentNode.data);
       for (const at of document.querySelectorAll("[title], [aria-label], [placeholder]"))

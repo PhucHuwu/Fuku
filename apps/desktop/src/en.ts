@@ -1358,6 +1358,15 @@ export const EN = {
   "Lưu nhận xét": "Save comment",
   "Tìm trong file": "Find in the file",
   "Tìm trong file (Ctrl + F)": "Find in the file (Ctrl + F)",
+  // screens/FileView.tsx, WordView.tsx, SlidesView.tsx, BookView.tsx
+  "Mở bằng phần mềm trên máy": "Open with a program on this computer",
+  "Đang mở file…": "Opening the file…",
+  "Đối tượng nhúng": "Embedded object",
+  Hình: "Picture",
+  "Slide ẩn, không hiện khi trình chiếu.": "Hidden slide, not shown when presenting.",
+  "Slide {0}/{1}": "Slide {0}/{1}",
+  "Còn {0} dòng nữa chưa hiện ở đây.": "{0} more row{0|s} that {0|is|are} not shown here.",
+  "Sheet này bị ẩn trong Excel": "This sheet is hidden in Excel",
   // screens/Projects.tsx
   "Thả thư mục để mở dự án": "Drop a folder to open the project",
   "Mở thư mục có sẵn tài liệu liên quan và mã nguồn của dự án, rồi trò chuyện với AI để viết SRS, test case và các tài liệu khác.":
@@ -1976,6 +1985,8 @@ export const EN = {
   "Tìm đúng yêu cầu cho từng chỗ rồi sửa lại. Chỗ nào không thuộc yêu cầu nào thì đừng đoán, cho tôi biết.":
     "Find the right requirement for each place and fix it. If something belongs to no requirement, do not guess, tell me.",
   // ui.tsx
+  "Các sheet trước": "Earlier sheets",
+  "Các sheet sau": "Later sheets",
   "Fuku gặp lỗi khi hiện trang này. Tài liệu và cuộc trò chuyện của bạn vẫn còn. {0}":
     "Fuku could not show this page. Your documents and conversations are still there. {0}",
   "Mở lại": "Reopen",

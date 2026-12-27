@@ -18,8 +18,8 @@ use fuku_workspace::{
     Answered, Baseline, Change, Comment, Confirmed, Conversation, Deck, Deleted, Diagram, Document,
     Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message,
     Misused, NewComment, NewFront, Outdated, Picked, Places, Point, Posed, Program, Quality,
-    Questions, Reading, Replies, Returned, Shift, Shown, Skill, Stage, Template, Term, Tracing,
-    Wanted, Wishes, whole, write_sample,
+    Questions, Reading, Replies, Returned, Shift, Shown, Sight, Skill, Stage, Template, Term,
+    Tracing, Wanted, Wishes, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -511,6 +511,51 @@ pub async fn files(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Found>> {
 pub async fn read_file(desk: OnDesk<'_>, folder: PathBuf, path: String) -> Answer<Reading> {
     let project = desk.project(folder)?;
     blocking(move || project.files.read(&path).map(|reading| (*reading).clone())).await
+}
+
+/// Pictures as addresses that the web view can show.
+type Addresses = BTreeMap<String, String>;
+
+fn addresses(pictures: BTreeMap<String, Vec<u8>>) -> Addresses {
+    let address = |(name, data): (String, Vec<u8>)| {
+        let kind = match name.rsplit('.').next().unwrap_or_default() {
+            "jpg" | "jpeg" => "jpeg",
+            "svg" => "svg+xml",
+            kind => kind,
+        };
+        let data = BASE64_STANDARD.encode(data);
+        let address = format!("data:image/{kind};base64,{data}");
+        (name, address)
+    };
+    pictures.into_iter().map(address).collect()
+}
+
+#[derive(Serialize)]
+pub struct SightView {
+    #[serde(flatten)]
+    sight: Sight,
+    pictures: Addresses,
+    /// Of a PDF, in Base64.
+    data: Option<String>,
+}
+
+/// A file as it looks in the program that it was made with.
+#[tauri::command]
+pub async fn view_file(desk: OnDesk<'_>, folder: PathBuf, path: String) -> Answer<SightView> {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let mut sight = project.files.view(&path)?;
+        let data = match &sight {
+            Sight::Pdf { data } => Some(BASE64_STANDARD.encode(data)),
+            _ => None,
+        };
+        Ok(SightView {
+            pictures: addresses(sight.take_pictures()),
+            sight,
+            data,
+        })
+    })
+    .await
 }
 
 /// Returns the path of the file in the project.
@@ -1054,8 +1099,7 @@ pub async fn front(desk: OnDesk<'_>, folder: PathBuf, name: String) -> Answer<Fr
 pub struct ShownView {
     #[serde(flatten)]
     shown: Shown,
-    /// As addresses that the web view can show.
-    pictures: BTreeMap<String, String>,
+    pictures: Addresses,
     /// In Base64.
     pdf: Option<String>,
 }
@@ -1071,17 +1115,7 @@ pub async fn show_front(
     let project = desk.project(folder)?;
     blocking(move || {
         let mut shown = project.show_front(&name, &front)?;
-        let pictures = std::mem::take(&mut shown.front.pictures);
-        let pictures = pictures.into_iter().map(|(part, data)| {
-            let kind = match part.rsplit('.').next().unwrap_or_default() {
-                "jpg" | "jpeg" => "jpeg",
-                "svg" => "svg+xml",
-                kind => kind,
-            };
-            let data = BASE64_STANDARD.encode(data);
-            (part.clone(), format!("data:image/{kind};base64,{data}"))
-        });
-        let pictures = pictures.collect();
+        let pictures = addresses(std::mem::take(&mut shown.front.pictures));
         let pdf = shown.pdf.take().map(|pdf| BASE64_STANDARD.encode(pdf));
         Ok(ShownView {
             shown,
@@ -1574,7 +1608,7 @@ pub fn open_file(app: AppHandle, file: PathBuf) -> Answer {
     let allowed = file.extension().is_some_and(|end| {
         ["docx", "xlsx", "pptx", "pdf", "html"]
             .iter()
-            .any(|known| end == *known)
+            .any(|known| end.eq_ignore_ascii_case(known))
     });
     if !allowed || !file.is_file() {
         return Err("Không tìm thấy file.".into());
@@ -1582,6 +1616,19 @@ pub fn open_file(app: AppHandle, file: PathBuf) -> Answer {
     app.opener()
         .open_path(file.to_string_lossy(), None::<&str>)
         .map_err(|error| format!("Không mở được file: {error}"))
+}
+
+/// The same for a file of the project.
+#[tauri::command]
+pub async fn open_source(
+    app: AppHandle,
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    path: String,
+) -> Answer {
+    let project = desk.project(folder)?;
+    let file = blocking(move || project.files.place(&path)).await?;
+    open_file(app, file)
 }
 
 /// Shows an exported file in the file manager.

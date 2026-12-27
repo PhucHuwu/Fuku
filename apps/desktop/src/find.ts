@@ -63,8 +63,8 @@ export type Sight = { nodes: Text[]; index: Index };
 
 /** These do not end a line. */
 const INLINE = new Set(["A", "B", "BUTTON", "CODE", "DEL", "EM", "I", "INS", "MARK", "Q", "S", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "U"]);
-/** Buttons over the text, and what the user is typing. */
-const SKIPPED = ".pager, .ask, .over, textarea";
+/** Buttons over the text, what the user is typing, and what is only drawn to measure it or a second time. */
+const SKIPPED = ".pager, .ask, .over, .again, .measure, textarea";
 
 function lineOf(node: Node): Element {
   let line = node.parentElement!;

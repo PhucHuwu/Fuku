@@ -447,9 +447,9 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .grid .rich .numbered { width: 100%; }
 .grid .numbered td { max-width: none; white-space: normal; }
 .grid td p { padding: 0; }
-.pdf-pages { display: flex; flex-direction: column; align-items: safe center; gap: 14px; min-height: 100%; margin: 0 20px; padding: 20px 0 12px; }
-.pdf-pages > .notice { width: 100%; align-items: flex-start; }
-.pdf-pages .notice ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.paged { display: flex; flex-direction: column; align-items: safe center; gap: 14px; min-height: 100%; margin: 0 20px; padding: 20px 0 12px; }
+.paged > .notice { width: 100%; align-items: flex-start; }
+.paged .notice ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .making { display: flex; align-items: center; gap: 9px; margin-top: 26vh; }
 /* Slides as they stand in the PowerPoint file. Lengths are parts of their width, so that they look the same in any size. */
 .deck { display: flex; flex-direction: column; gap: 22px; width: min(100% - 40px, 960px); min-height: 100%; margin: 0 auto; padding: 20px 0 12px; }
@@ -519,6 +519,7 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .controls [aria-pressed="true"] { color: #ffffff; background: #ffffff26; }
 .page-sheet { position: relative; flex: none; color-scheme: light; background: #ffffff; box-shadow: 0 1px 3px #0000001f, 0 4px 18px #00000012; }
 .page-sheet canvas { display: block; width: 100%; height: 100%; }
+.page-sheet > .chosen { position: absolute; border-radius: 2px; background: #ffd85c73; pointer-events: none; }
 .page-sheet .link { position: absolute; z-index: 2; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; }
 .page-sheet .link:hover { background: #2459c91f; }
 .pager { position: sticky; bottom: 12px; z-index: 3; margin-top: auto; display: flex; align-items: center; gap: 4px; padding: 3px 5px 3px 13px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); box-shadow: var(--shadow); font-size: 13px; white-space: nowrap; }
@@ -533,9 +534,13 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .textLayer ::selection { color: transparent; background: #2459c94d; }
 .textLayer .endOfContent { position: absolute; inset: 100% 0 0; z-index: 0; user-select: none; cursor: default; }
 .textLayer .endOfContent.active { top: 0; user-select: text; }
-.sheets { flex: none; display: flex; gap: 2px; overflow-x: auto; padding: 5px 8px; border-top: 1px solid var(--line); background: var(--paper); }
-.sheets [role="tab"] { font-size: 13px; padding: 2px 11px; }
-.sheets [aria-selected="true"] { color: var(--green); background: var(--green-pale); font-weight: 550; }
+.sheets { flex: none; display: flex; align-items: center; border-top: 1px solid var(--line); background: var(--paper); }
+.sheets > .icon { flex: none; width: 24px; min-height: 28px; padding: 0; }
+.sheets > .icon:first-child { margin-left: 6px; }
+.sheets > [role="tablist"] { flex: 1; min-width: 0; display: flex; gap: 2px; padding: 5px 8px; overflow-x: auto; scrollbar-width: none; }
+.sheets > [role="tablist"]::-webkit-scrollbar { display: none; }
+.sheets [role="tab"] { flex: none; font-size: 13px; padding: 2px 11px; border-radius: calc(6px * var(--round)); }
+.sheets [role="tab"][aria-selected="true"]:not(:disabled) { color: var(--green); background: var(--green-pale); font-weight: 550; }
 .source { padding: 14px 0; background: var(--paper); min-height: 100%; }
 .source li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; padding: 3px 18px 3px 0; }
 .source small { text-align: right; color: var(--soft); font-size: 12.5px; user-select: none; }
@@ -1035,7 +1040,8 @@ progress::-webkit-progress-value { background: var(--blue); }
 .question .list li .muted { flex: initial; }
 .question .notice { font-size: 13.5px; }
 .question .end { margin-left: auto; }
-.question .loading { display: flex; align-items: center; gap: 10px; }
+:is(.question, .body) > .loading, .question .loading { display: flex; align-items: center; gap: 10px; }
+.body > .loading { justify-content: center; height: 100%; margin: 0; color: var(--soft); }
 .question form input { flex: 1; min-width: 0; }
 .news { max-height: 50vh; margin-right: -16px; padding-right: 16px; overflow: auto; }
 .news ul { display: block; }
@@ -1293,29 +1299,72 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 .basis li .option { width: 100%; padding: 5px 6px; border-radius: calc(7px * var(--round)); }
 .basis li .option:hover { background: var(--hover); }
 .basis li .option small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Pages of Word. They are paper in every theme. */
+/* Pages of Word, Excel and PowerPoint. They are paper in every theme. */
 .leaves { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 14px; }
 .leaves > div { background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.1), 0 4px 16px rgb(0 0 0 / 0.1); }
-.leaf { position: relative; display: flex; flex-direction: column; color: #000; font-variant-ligatures: none; text-rendering: geometricPrecision; white-space: pre-wrap; overflow-wrap: anywhere; }
-.leaf[data-last] { overflow: hidden; }
-.leaf[data-last] > section { min-height: 0; overflow: hidden; mask-image: linear-gradient(#000 82%, transparent); }
-.leaf > :is(header, section, footer) { position: relative; box-sizing: border-box; }
+.leaf { position: relative; isolation: isolate; display: flex; flex-direction: column; color-scheme: light; color: #000; font-variant-ligatures: none; text-rendering: geometricPrecision; white-space: pre-wrap; overflow-wrap: anywhere; }
+.leaf:is([data-last], [data-fixed]) { overflow: hidden; }
+.leaf:is([data-last], [data-fixed]) > section { min-height: 0; }
+.leaf[data-last] > section { overflow: hidden; mask-image: linear-gradient(#000 82%, transparent); }
+.leaf > :is(header, section, aside, footer) { position: relative; box-sizing: border-box; }
 .leaf > section { flex: 1; }
 .leaf > footer { display: flex; flex-direction: column; justify-content: flex-end; }
+.leaf > aside > hr { width: 144pt; margin: 5pt 0 3pt; border: 0; border-top: 0.75pt solid #000; }
 .leaf .line, .leaf .line > div { position: relative; }
 .leaf .label { display: inline-block; text-indent: 0; }
 .leaf .spread { display: flex; flex-wrap: wrap; }
 .leaf .spread > span { flex: 0 1 0; min-width: fit-content; text-align: start; }
 .leaf .spread > [data-align="right"] { text-align: end; }
 .leaf .dots { flex: 1; min-width: 12pt; margin: 0 2pt 0.3em; border-bottom: 1px dotted #000; }
-.leaf table { border-collapse: collapse; table-layout: fixed; }
+.leaf table { flex: none; border-collapse: collapse; table-layout: fixed; }
 .leaf td { text-align: start; }
 .leaf .thing { position: relative; text-indent: 0; text-align: start; }
-.leaf .thing > img { width: 100%; height: 100%; object-fit: fill; }
-.leaf .boxed { position: absolute; inset: 0; overflow: hidden; }
+.leaf :is(.shape, .filled, .boxed, .unseen, .art) { position: absolute; inset: 0; box-sizing: border-box; }
+.leaf .filled { overflow: hidden; }
+.leaf .filled > img { position: absolute; max-width: none; object-fit: fill; }
+.leaf .shape > svg { position: absolute; top: 0; left: 0; overflow: visible; }
+.leaf .art { width: 100%; height: 100%; overflow: visible; }
+.leaf .boxed { display: flex; flex-direction: column; overflow: hidden; }
+.leaf .boxed > * { flex: none; }
+.leaf .unseen { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 4px; overflow: hidden; border: 1px dashed #b5b9c0; font: 12px/1.3 var(--font); color: #5b6068; background: #f6f7f8; }
 .leaf .frame { position: absolute; pointer-events: none; }
 .leaf .behind { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
 .leaf .behind text { fill: #c0c0c0; opacity: 0.5; text-anchor: middle; dominant-baseline: central; }
+.leaf .line.chosen > div, .leaf tr.chosen > td { box-shadow: inset 0 0 0 200vmax #ffd85c59; }
+/* Out of sight, to find out how large everything is. */
+.measure { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+/* Slides and sheets show text that does not fit into its box. */
+:is(.board, .lying) .boxed { overflow: visible; }
+.paged > section { display: grid; gap: 10px; scroll-margin-top: 14px; }
+.paged > section.chosen > .page-sheet { outline: 3px solid #f0b429; outline-offset: 2px; }
+.remark { display: flex; align-items: center; gap: 6px; }
+.body:has(> .book) { overflow: hidden; }
+.book { height: 100%; display: flex; flex-direction: column; }
+.book > p { flex: none; margin: 0; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 13px; background: var(--paper); }
+.book > .foot { flex: none; display: flex; align-items: center; gap: 2px; padding-right: 6px; border-top: 1px solid var(--line); background: var(--paper); }
+.book .sheets { flex: 1; min-width: 0; border: 0; }
+.book .foot > button { flex: none; min-height: 28px; padding: 2px 4px; }
+.pane { flex: 1; min-height: 0; overflow: auto; color-scheme: light; color: #000; background: #fff; }
+.pane:focus-visible { outline-offset: -2px; }
+.ground { display: grid; }
+.layer { grid-area: 1 / 1; place-self: start; position: relative; }
+.layer:is(.beside, .above) { position: sticky; z-index: 1; overflow: hidden; background: #fff; }
+.layer.beside { left: 0; }
+.layer.above { top: 0; }
+.layer.beside.above { z-index: 2; }
+.layer > b { position: absolute; display: grid; place-items: center; box-sizing: border-box; overflow: hidden; border: 0 solid #cfd2d7; border-width: 0 1px 1px 0; font: 500 11.5px/1 var(--font); color: #5b6068; background: #f3f4f6; user-select: none; }
+.layer > b[data-side="0"] { top: 0; height: 23px; }
+.layer > b[data-side="1"] { left: 0; width: 46px; }
+.layer > b[aria-current] { color: #7a4b00; background: #ffe9a8; }
+.cells-area { position: absolute; left: 46px; top: 23px; }
+.cells-area > hr { position: absolute; margin: 0; border: 0; background: #e2e4e8; }
+.cells-area > :is(.fill, .chosen, .lying), .cell { position: absolute; }
+.cells-area > .chosen { background: #ffd85c59; }
+.cell { display: flex; box-sizing: border-box; overflow: hidden; overflow-wrap: break-word; font-variant-ligatures: none; text-rendering: geometricPrecision; }
+.cell > span { flex: 1; min-width: 0; }
+.cell > span > i { color: #0000006b; }
+.cell > u { position: absolute; top: 0; right: 0; border: 4px solid #d0342c; border-bottom-color: transparent; border-left-color: transparent; }
+.lying { width: 0; height: 0; transform-origin: 0 0; }
 .leaf .slot, .leaf .slot:hover:not(:disabled) { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 1px; background: none; font: inherit; line-height: inherit; text-align: inherit; white-space: inherit; color: inherit; cursor: pointer; }
 .leaf .slot[data-state="known"] { box-shadow: 0 var(--hair) 0 rgb(37 99 235 / 0.35); }
 .leaf .slot[data-state="missing"] { background: rgb(245 158 11 / 0.28); box-shadow: 0 0 0 var(--hair) rgb(245 158 11 / 0.28); }
@@ -1365,7 +1414,7 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 .logbook > .quiet { flex: none; align-self: flex-start; }
 .sight { min-width: 0; overflow: auto; padding: 16px 12px; border-radius: calc(11px * var(--round)); background: light-dark(#e8e9ec, #17181a); }
 .sight > .loading { justify-content: center; height: 100%; }
-.sight > .pdf-pages { margin: 0; padding: 0; }
+.sight > .paged { margin: 0; padding: 0; }
 .sight:has(> .cells) { padding: 0; overflow: hidden; }
 .cells { height: 100%; display: flex; flex-direction: column; }
 .cells > div:first-child { flex: 1; min-height: 0; overflow: auto; color: #1c1d20; background: #fff; }

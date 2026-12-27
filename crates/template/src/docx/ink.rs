@@ -9,6 +9,7 @@ use crate::{
         dom::{Dom, Node},
         package::Package,
     },
+    view::shape::Theme,
 };
 
 /// Styles may be based on each other in circles in broken files.
@@ -26,8 +27,6 @@ pub struct Sheet {
     paragraph_defaults: Option<Node>,
     /// Of headings and of text, for files that name fonts by their purpose.
     fonts: [Option<String>; 2],
-    /// Those of the theme, by their names.
-    colors: HashMap<String, String>,
 }
 
 impl Sheet {
@@ -35,22 +34,7 @@ impl Sheet {
         let mut sheet = Self::default();
         if let Some(theme) = package.related(main, "theme") {
             let root = package.root(&theme)?;
-            let dom = &package.dom;
-            sheet.fonts = ["majorFont", "minorFont"].map(|kind| {
-                let font = dom.find(root, &[kind]).first().copied()?;
-                let name = dom.attr(dom.child(font, "latin")?, "typeface")?;
-                (!name.is_empty()).then(|| name.to_string())
-            });
-            let colors = dom.find(root, &["clrScheme"]).first().copied();
-            for color in colors.map_or(Vec::new(), |colors| dom.children(colors)) {
-                let own = dom.children(color).first().copied();
-                let value = own.and_then(|own| dom.attr(own, "lastClr").or(dom.attr(own, "val")));
-                if let Some(value) = value {
-                    sheet
-                        .colors
-                        .insert(dom.name(color).into(), format!("#{value}"));
-                }
-            }
+            sheet.fonts = Theme::read(&package.dom, root).fonts;
         }
         let Some(part) = package.related(main, "styles") else {
             return Ok(sheet);
@@ -105,18 +89,6 @@ impl Sheet {
         let first = id.and_then(|id| self.style(id));
         let next = |&style: &Node| self.style(dom.value(style, &["basedOn"])?);
         std::iter::successors(first, next).take(DEEPEST).collect()
-    }
-
-    /// A colour of the theme, as the web writes it.
-    pub fn color(&self, name: &str) -> Option<String> {
-        let name = match name {
-            "tx1" => "dk1",
-            "tx2" => "dk2",
-            "bg1" => "lt1",
-            "bg2" => "lt2",
-            _ => name,
-        };
-        self.colors.get(name).cloned()
     }
 
     /// The styles of a paragraph, the strongest first.

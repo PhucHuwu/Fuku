@@ -44,6 +44,8 @@ pub struct Passage {
     pub place: Option<String>,
     /// Row in the sheet, as Excel shows it.
     pub row: Option<u32>,
+    /// What the paragraph or the row of a table is called where the pages of a Word file are shown.
+    pub at: Option<String>,
     /// Whether it holds the names of the columns of a table.
     #[serde(skip)]
     pub head: bool,
@@ -230,6 +232,7 @@ fn office(outline: &Outline) -> Vec<Draft> {
                 Passage {
                     level: paragraph.heading.unwrap_or(0),
                     mark: mark(paragraph),
+                    at: Some(paragraph.id.clone()),
                     ..Passage::default()
                 },
             )),
@@ -265,6 +268,7 @@ fn add_table(table: &Table, drafts: &mut Vec<Draft>) {
             shown,
             passage: Passage {
                 head: head == Some(at),
+                at: Some(row.id.clone()),
                 ..Passage::default()
             },
         });
@@ -538,7 +542,7 @@ fn workbook(data: &[u8]) -> Option<Vec<Draft>> {
     Some(drafts)
 }
 
-fn shown_as(cell: &Data) -> String {
+pub(crate) fn shown_as(cell: &Data) -> String {
     match cell {
         Data::DateTime(date) if date.is_datetime() => {
             let (year, month, day, hour, minute, ..) = date.to_ymd_hms_milli();
@@ -577,7 +581,7 @@ fn pdf(data: &[u8]) -> Result<Vec<Draft>, ReadingError> {
     Ok(drafts)
 }
 
-fn decode(data: &[u8]) -> Option<String> {
+pub(crate) fn decode(data: &[u8]) -> Option<String> {
     let wide = |read: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = data[2..]
             .chunks_exact(2)

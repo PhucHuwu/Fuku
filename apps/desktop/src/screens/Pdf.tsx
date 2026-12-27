@@ -4,9 +4,12 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import worker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { memo, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { type Preview } from "../api";
-import { citedPlace, type Citation } from "../logic";
+import { rangesWith } from "../find";
+import { citedPlace, type Citation, type Cited } from "../logic";
 import { Icon, Spinner, type Item } from "../ui";
 import { Finding } from "./Find";
+import { Pager, usePages } from "./Pager";
+import { SCROLLER, useNear } from "./Pages";
 
 const load = async () => {
   // The legacy build also works in older web views.
@@ -30,11 +33,6 @@ async function open(made: Promise<Made>): Promise<Loaded | string[]> {
   return { pdf, sizes, sources, notices };
 }
 
-const WIDEST = 860;
-const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
-/** What scrolls around the pages. */
-const SCROLLER = ".body, .sight";
-
 /** A PDF in Base64. The rest is about documents that Fuku makes. */
 export type Made = Pick<Preview, "pdf"> & Partial<Preview>;
 
@@ -45,16 +43,16 @@ type Props = {
   onHeadings?: (headings: Item[]) => void;
   /** Missing for what nobody corrects, such as old versions. */
   onRepair?: (problems: string[]) => void;
+  /** What the user is brought to. It has to stay the same as long as it says the same. */
+  cited?: Cited;
 };
 
-export function Pdf({ source, onCite, onHeadings, onRepair }: Props) {
+export function Pdf({ source, onCite, onHeadings, onRepair, cited }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(true);
-  const [room, setRoom] = useState(0);
-  const [zoom, setZoom] = useState(1);
-  const [current, setCurrent] = useState(1);
   const box = useRef<HTMLDivElement>(null);
+  const { width, zoom, setZoom, current } = usePages(box, loaded);
   const latest = useRef({ onCite, onHeadings });
   latest.current = { onCite, onHeadings };
 
@@ -74,11 +72,6 @@ export function Pdf({ source, onCite, onHeadings, onRepair }: Props) {
   }, [source]);
   useEffect(() => () => void loaded?.pdf.loadingTask.destroy(), [loaded]);
 
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setRoom(entry!.contentRect.width));
-    observer.observe(box.current!);
-    return () => observer.disconnect();
-  }, []);
   useSteadySelection();
 
   const scroller = () => box.current!.closest(SCROLLER)!;
@@ -104,17 +97,10 @@ export function Pdf({ source, onCite, onHeadings, onRepair }: Props) {
     return () => void (wanted = false);
   }, [loaded, goTo]);
 
+  const wanted = cited?.page ?? null;
   useEffect(() => {
-    if (!loaded) return;
-    const body = scroller();
-    const look = () => {
-      const middle = body.scrollTop + body.clientHeight / 2;
-      setCurrent(Math.max(1, pages().filter((page) => page.offsetTop <= middle).length));
-    };
-    look();
-    body.addEventListener("scroll", look, { passive: true });
-    return () => body.removeEventListener("scroll", look);
-  }, [loaded, room, zoom]);
+    if (loaded && wanted && width > 0) pages()[wanted - 1]?.scrollIntoView({ block: "start" });
+  }, [loaded, cited, wanted, width > 0]);
 
   const follow = useCallback(
     (target: unknown) => {
@@ -125,11 +111,9 @@ export function Pdf({ source, onCite, onHeadings, onRepair }: Props) {
     },
     [loaded, goTo],
   );
-  const step = (by: number) => setZoom((zoom) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(zoom) + by))]!);
-  const width = Math.round(Math.min(room, WIDEST) * zoom);
 
   return (
-    <div className="pdf-pages" ref={box}>
+    <div className="paged" ref={box}>
       {problems.length > 0 && (
         <div className="notice problem" role="alert">
           <Icon name="warning" />
@@ -155,39 +139,38 @@ export function Pdf({ source, onCite, onHeadings, onRepair }: Props) {
           <Spinner /> {t("Đang dựng PDF…")}
         </p>
       )}
-      {loaded && room > 0 && loaded.sizes.map((size, index) => <Page key={index} pdf={loaded.pdf} number={index + 1} size={size} width={width} onFollow={follow} />)}
+      {loaded &&
+        width > 0 &&
+        loaded.sizes.map((size, index) => (
+          <Page key={index} pdf={loaded.pdf} number={index + 1} size={size} width={width} marked={wanted === index + 1 ? cited!.texts : null} onFollow={follow} />
+        ))}
       {loaded && (
-        <div className="pager">
+        <Pager zoom={zoom} onZoom={setZoom}>
           {busy && <Spinner />}
           <span>{t("Trang {0}/{1}", Math.min(current, loaded.sizes.length), loaded.sizes.length)}</span>
-          <button className="icon" aria-label={t("Thu nhỏ")} title={t("Thu nhỏ")} disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}>
-            <Icon name="smaller" />
-          </button>
-          <button className="quiet" title={t("Vừa khung")} onClick={() => setZoom(1)}>
-            {zoom * 100}%
-          </button>
-          <button className="icon" aria-label={t("Phóng to")} title={t("Phóng to")} disabled={zoom === ZOOMS.at(-1)} onClick={() => step(1)}>
-            <Icon name="attach" />
-          </button>
-        </div>
+        </Pager>
       )}
     </div>
   );
 }
 
-type PageProps = { pdf: PDFDocumentProxy; number: number; size: Size; width: number; onFollow: (target: unknown) => void };
+type PageProps = {
+  pdf: PDFDocumentProxy;
+  number: number;
+  size: Size;
+  width: number;
+  /** Texts that the user is brought to. */
+  marked: string[] | null;
+  onFollow: (target: unknown) => void;
+};
 
 /** Drawn when it comes near, and again when its size changes. The text comes earlier when the user looks for something. */
-const Page = memo(function Page({ pdf, number, size, width, onFollow }: PageProps) {
+const Page = memo(function Page({ pdf, number, size, width, marked, onFollow }: PageProps) {
   const sheet = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setNear(entry!.isIntersecting), { root: sheet.current!.closest(SCROLLER), rootMargin: "800px 0px" });
-    observer.observe(sheet.current!);
-    return () => observer.disconnect();
-  }, []);
+  const near = useNear(sheet);
   const needed = useContext(Finding) || near;
   const drawn = useRef<PDFDocumentProxy | null>(null);
+  const brought = useRef<string[] | null>(null);
   const read = useRef<PDFDocumentProxy | null>(null);
   useEffect(() => {
     if (!needed || (!near && read.current === pdf)) return;
@@ -197,6 +180,11 @@ const Page = memo(function Page({ pdf, number, size, width, onFollow }: PageProp
       const parts = await paint(page, near ? width / size.width : null, onFollow, (cancel) => (stop = cancel));
       if (!parts) return;
       sheet.current?.replaceChildren(...parts);
+      if (marked && sheet.current) {
+        mark(sheet.current, marked);
+        if (brought.current !== marked) sheet.current.querySelector(".chosen")?.scrollIntoView({ block: "center" });
+        brought.current = marked;
+      }
       read.current = pdf;
       if (near) drawn.current = pdf;
     };
@@ -206,10 +194,28 @@ const Page = memo(function Page({ pdf, number, size, width, onFollow }: PageProp
       clearTimeout(timer);
       stop();
     };
-  }, [near, needed, pdf, number, size.width, width, onFollow]);
+  }, [near, needed, pdf, number, size.width, width, marked, onFollow]);
   const scale = { "--total-scale-factor": width / size.width, "--scale-round-x": "1px", "--scale-round-y": "1px" } as React.CSSProperties;
   return <div className="page-sheet" ref={sheet} style={{ width, height: (width * size.height) / size.width, ...scale }} />;
 });
+
+/** Marks some of the text on a page. */
+function mark(sheet: HTMLElement, texts: string[]) {
+  const frame = sheet.getBoundingClientRect();
+  const places = new Map<string, HTMLElement>();
+  for (const range of rangesWith(sheet.querySelector(".textLayer")!, texts, true)) {
+    for (const { left, top, width, height } of range?.getClientRects() ?? []) {
+      const place = [(left - frame.left) / frame.width, (top - frame.top) / frame.height, width / frame.width, height / frame.height];
+      const [x, y, wide, high] = place.map((share) => `${(share * 100).toFixed(2)}%`) as [string, string, string, string];
+      const one = document.createElement("div");
+      one.className = "chosen";
+      Object.assign(one.style, { left: x, top: y, width: wide, height: high });
+      // A word and its letters have the same place.
+      places.set(`${x} ${y} ${wide}`, one);
+    }
+  }
+  sheet.append(...places.values());
+}
 
 /** The picture, the text that can be selected above it, and the links. Without a scale, only the text. Nothing when it was cancelled. */
 async function paint(

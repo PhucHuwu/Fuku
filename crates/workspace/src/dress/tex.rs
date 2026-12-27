@@ -7,7 +7,7 @@ use std::{
 };
 
 use fuku_latex::{File, escape};
-use fuku_template::house::pages::{
+use fuku_template::view::page::{
     Block, Flow, Frame, Grid, GridCell, Line, Page, Piece, Text, Thing, Varies,
 };
 use image::ImageFormat;
@@ -447,7 +447,7 @@ impl<'a> Writer<'a> {
             bp(heights.below),
             self.pieces(line)
         );
-        lines.extend(edge(line.rules[1].as_ref()));
+        lines.extend(edge(line.rules[2].as_ref()));
         match &line.fill {
             Some(fill) => {
                 let _ = writeln!(written, "\\sampleshade{{{}}}{{{lines}}}%", hex(fill));
@@ -490,22 +490,22 @@ impl<'a> Writer<'a> {
             );
         }
         if !thing.blocks.is_empty() {
-            let room = (thing.width - 2.0 * thing.inset[0]).max(1.0);
+            let [above, right, _, left] = thing.inset;
+            let room = (thing.width - left - right).max(1.0);
             let _ = writeln!(
                 content,
                 "\\samplebeside{{{}}}{{{}}}{{\\vtop{{\\hsize{}\\linewidth\\hsize\\kern0pt\n{}}}}}%",
-                bp(thing.inset[0]),
-                bp(thing.inset[1]),
+                bp(left),
+                bp(above),
                 bp(room),
                 self.blocks(&thing.blocks, room)
             );
         }
-        let color =
-            |color: &Option<String>| color.as_deref().map(hex).unwrap_or_default().to_string();
+        let line = thing.line.as_deref().filter(|line| line.starts_with('#'));
         format!(
             "\\sampleframe{{{width}}}{{{height}}}{{{}}}{{{}}}{{{content}}}",
-            color(&thing.fill),
-            color(&thing.line)
+            thing.flat().unwrap_or_default(),
+            line.map(hex).unwrap_or_default()
         )
     }
 

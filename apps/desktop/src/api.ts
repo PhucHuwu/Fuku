@@ -245,20 +245,56 @@ export type WordText = {
   caps: boolean;
   /** Small letters are written as capitals of their height. */
   smallCaps: boolean;
+  raise: "super" | "sub" | null;
+  /** More space between the letters. */
+  spread: number;
+  /** The number of a note at the end of the page, from 0. */
+  note: number | null;
   spot: WordSpot | null;
+  varies: WordVaries | null;
 };
-/** A picture, a box with text, or several of them. */
+/** What only finished pages know: their number, how many there are, or the heading of a level. */
+export type WordVaries = "page" | "pages" | { heading: number };
+/** Top, right, bottom and left. */
+type Sides<Side> = [Side, Side, Side, Side];
+/** A picture, a shape, a box with text, or several of them. */
 export type WordThing = {
   width: number;
   height: number;
   x: number;
   y: number;
   flow: "inline" | "over" | "block" | "left" | "right";
+  /** Of the blocks on the page, the one that it goes along with. Nothing for what is on every page. */
+  beside: number | null;
+  /** Whether the text stands on top of it. */
+  behind: boolean;
+  /** Clockwise, in degrees. */
+  turn: number;
+  /** From left to right, and from top to bottom. */
+  flip: [boolean, boolean];
   picture: string | null;
+  /** How much of the picture is cut off, as parts of its size. */
+  crop: Sides<number>;
+  unseen: { kind: "chart" | "object" | "picture"; name: string } | null;
+  /** Words that fill all of the room. */
+  art: { text: string; color: string } | null;
   fill: string | null;
   line: string | null;
-  /** Between the edge and the text: to the left, and above. */
-  inset: [number, number];
+  thick: number;
+  dashes: number[];
+  /** The outline. Rectangles have none. */
+  path: string | null;
+  /** More lines inside of the shape. */
+  inner: string | null;
+  /** Arrow heads. */
+  tips: string | null;
+  /** Between the edge and the text. */
+  inset: Sides<number>;
+  stands: "" | "top" | "center" | "bottom";
+  /** For text that stands on its side. */
+  turned: "up" | "down" | null;
+  /** Whether the lines of its text go on past its sides. */
+  wide: boolean;
   blocks: WordBlock[];
   inside: WordThing[];
 };
@@ -267,7 +303,7 @@ export type WordPiece =
   | { kind: "tab"; stop: number | null; align: "left" | "center" | "right"; leader: boolean }
   | ({ kind: "thing" } & WordThing);
 export type WordLine = {
-  /** Of those that can be the first line of the content. */
+  /** What the paragraph is called where the text of the file is read. In samples, only those that the content can begin with have one. */
   id: string | null;
   align: "left" | "center" | "right" | "justify";
   before: number;
@@ -282,10 +318,20 @@ export type WordLine = {
   first: number;
   label: WordText | null;
   fill: string | null;
-  rules: [string | null, string | null];
+  rules: Sides<string | null>;
+  /** Whether the paragraph above and the one below stand in the same box. */
+  joined: [boolean, boolean];
   size: number;
   font: string | null;
   pieces: WordPiece[];
+  /** The depth of a heading, from 1. */
+  heading: number | null;
+  /** Whether it stands on the same page as what follows, and whether all of it stands on one page. */
+  keep: [boolean, boolean];
+  /** Whether it was the first on its page when the file was written. */
+  turned: boolean;
+  /** Whether the paragraph goes on on the next page. */
+  goesOn?: boolean;
 };
 export type WordCell = {
   columns: number;
@@ -294,31 +340,113 @@ export type WordCell = {
   /** Top, right, bottom and left. */
   lines: (string | null)[];
   align: "top" | "middle" | "bottom";
+  /** To the left and to the right. */
   padding: [number, number];
+  /** Above and below. */
+  room: [number, number];
+  turned: "up" | "down" | null;
   blocks: WordBlock[];
 };
-export type WordTable = { widths: number[]; align: "left" | "center" | "right"; indent: number; rows: { height: number; cells: WordCell[] }[] };
+export type WordRow = {
+  id: string | null;
+  height: number;
+  /** Whether it stands on every page that the table goes on on. */
+  head: boolean;
+  whole: boolean;
+  turned: boolean;
+  cells: WordCell[];
+};
+export type WordTable = { widths: number[]; align: "left" | "center" | "right"; indent: number; rows: WordRow[] };
 export type WordBlock = ({ kind: "line" } & WordLine) | ({ kind: "table" } & WordTable);
 /** Lines around a page: how far from its edges they are, and the four of them. Both begin at the top and go on to the right. */
-export type WordFrame = { sides: [number, number, number, number]; lines: [string | null, string | null, string | null, string | null] };
-export type WordPage = {
+export type WordFrame = { sides: Sides<number>; lines: Sides<string | null> };
+/** What stands around the text. */
+export type WordAround = { header: WordBlock[]; footer: WordBlock[]; loose: WordThing[] };
+export type WordPage = WordAround & {
   width: number;
   height: number;
-  /** Top, right, bottom and left. */
-  margins: [number, number, number, number];
+  margins: Sides<number>;
   edges: [number, number];
-  header: WordBlock[];
+  /** Behind everything. */
+  fill: string | null;
   body: WordBlock[];
-  footer: WordBlock[];
-  loose: WordThing[];
   frame: WordFrame | null;
+  /** The same for the pages that the text goes on on, if it is something else there. */
+  next: WordAround | null;
+  /** Where the text stands on a page that it does not fill. */
+  stands: "" | "top" | "center" | "bottom";
+  /** The number of the page, if the pages are counted anew from here. */
+  starts: number | null;
+  /** How Word names the way in which they are counted. */
+  count: string;
 };
+
+/** How cells look. Lengths are in points. */
+export type CellLook = {
+  number: boolean;
+  font: string | null;
+  size: number;
+  color: string | null;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  fill: string | null;
+  lines: Sides<string | null>;
+  align: "left" | "center" | "right" | "justify" | "fill";
+  stands: "top" | "middle" | "bottom";
+  wraps: boolean;
+  indent: number;
+  /** Against the clock, in degrees. 255 is for letters that stand on top of each other. */
+  turn: number;
+};
+/** The column, the number of the look, and the text. Nothing stands for a formula whose result is not known. Text with
+ * several looks is there once more in its parts. */
+export type BookCell = [column: number, look: number, text: string | null, parts?: WordText[]];
+/** Rows about whose height nothing is said are as high as their text. */
+export type BookRow = { row: number; height: number | null; cells: BookCell[] };
+export type BookSheet = {
+  name: string;
+  hidden: boolean;
+  /** Of its tab. */
+  color: string | null;
+  /** Whether thin lines stand between the cells. */
+  ruled: boolean;
+  /** How many columns and rows stay in their places. */
+  frozen: [number, number];
+  /** Hidden ones have none. */
+  widths: number[];
+  usual: number;
+  rows: BookRow[];
+  /** Cells that are one: the column and the row of the first, and how many there are across and down. */
+  joined: [column: number, row: number, across: number, down: number][];
+  things: { column: number; row: number; thing: WordThing }[];
+  notes: [column: number, row: number, text: string][];
+  /** Rows that are not shown. */
+  more: number;
+};
+export type Book = { sheets: BookSheet[]; looks: CellLook[] };
+export type WordPaper = { pages: WordPage[]; notes: WordBlock[][] };
+export type Slideshow = { slides: { page: WordPage; hidden: boolean; notes: string }[] };
+type WithPictures = { pictures: Record<string, string> };
+/** A file as it looks in the program that it was made with. */
+export type Sight =
+  | ({ kind: "word" } & WordPaper & WithPictures)
+  | ({ kind: "book" } & Book & WithPictures)
+  | ({ kind: "slides" } & Slideshow & WithPictures)
+  /** In Base64. */
+  | { kind: "pdf"; data: string }
+  | { kind: "markdown"; text: string }
+  /** Nothing but its text can be shown. */
+  | { kind: "text" };
 
 /** `color` is that of the cover and of titles, `tint` that of cards. */
 export type Deck = { slides: Slide[]; font: string; color: string; tint: string; footer: string; numbers: boolean };
 
 /** `level` is the depth of a heading or of a group of rows, `mark` a number or bullet in front of the text. */
-export type Reading = { lines: boolean; passages: { text: string; level: number; mark: string; place: string | null }[] };
+export type Passage = { text: string; level: number; mark: string; place: string | null; row: number | null; at: string | null };
+/** `place` is a page, a sheet or a slide, `row` that of a sheet, and `at` what the paragraph is called on the pages of a Word file. */
+export type Reading = { lines: boolean; passages: Passage[] };
 
 /** `origin` is about this version, and missing when nobody knows. */
 export type Document = { name: string; text: string; version: number; latest: number; standing: Standing | null; origin: Origin | null };
@@ -594,6 +722,9 @@ export const api = {
     invoke<string>("send", { folder, conversation, rewind, message }),
   files: (folder: string) => invoke<Found[]>("files", { folder }),
   readFile: (folder: string, path: string) => invoke<Reading>("read_file", { folder, path }),
+  viewFile: (folder: string, path: string) => invoke<Sight>("view_file", { folder, path }),
+  /** Opens a file of the project in the program that the computer has for it. */
+  openSource: (folder: string, path: string) => invoke<void>("open_source", { folder, path }),
   attach: (folder: string, file: string) => invoke<string>("attach", { folder, file }),
   /** The address of a picture of the project. */
   picture: (folder: string, path: string) => invoke<string>("picture", { folder, path }),
