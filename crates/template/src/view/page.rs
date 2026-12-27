@@ -337,12 +337,14 @@ impl Thing {
 }
 
 /// Words that are stretched to the size of a thing.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WordArt {
     pub text: String,
     /// As the web writes it.
     pub color: String,
+    /// Between 0 and 1.
+    pub opacity: f32,
 }
 
 /// What stands in the place of something that cannot be shown.

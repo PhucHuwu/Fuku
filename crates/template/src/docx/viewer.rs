@@ -1043,6 +1043,8 @@ impl<'f> Viewer<'f> {
         let [top, right, bottom, left] = self.margins();
         let [wide, high] = self.paper();
         let fill = dom.attr(shape, "fillcolor").unwrap_or("silver");
+        let opacity = dom.child(shape, "fill");
+        let opacity = opacity.and_then(|fill| dom.attr(fill, "opacity"));
         let turn = style.get("rotation").and_then(|turn| turn.parse().ok());
         let middle = |from: f32, room: f32, own: f32| from + (room - own) / 2.0;
         self.loose.push(Thing {
@@ -1056,6 +1058,7 @@ impl<'f> Viewer<'f> {
             art: Some(WordArt {
                 text: text.into(),
                 color: fill.split_whitespace().next().unwrap_or("silver").into(),
+                opacity: opacity.and_then(share).unwrap_or(1.0),
             }),
             ..Thing::default()
         });
@@ -1424,6 +1427,17 @@ impl Reader {
 }
 
 /// Of a line in a table of contents, by the name of its style, such as `toc 2`.
+/// Part of a whole, as in `.5`, `50%` or `32768f`.
+fn share(value: &str) -> Option<f32> {
+    let number = |digits: &str| digits.trim().parse::<f32>().ok();
+    let share = match (value.strip_suffix('%'), value.strip_suffix('f')) {
+        (Some(percent), _) => number(percent)? / 100.0,
+        (_, Some(parts)) => number(parts)? / 65536.0,
+        _ => number(value)?,
+    };
+    Some(share.clamp(0.0, 1.0))
+}
+
 /// The names that a paragraph has for other places of the text.
 fn named(dom: &Dom, paragraph: Node) -> Vec<String> {
     let names = dom.find(paragraph, &["bookmarkStart"]).into_iter();
@@ -1631,4 +1645,15 @@ fn css_length(value: &str) -> Option<f32> {
         "px" => number * 0.75,
         _ => number,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opacity_is_written_in_several_ways() {
+        let read = [".5", "50%", "32768f", "2", "x"].map(share);
+        assert_eq!(read, [Some(0.5), Some(0.5), Some(0.5), Some(1.0), None]);
+    }
 }
