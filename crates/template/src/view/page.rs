@@ -66,6 +66,11 @@ pub enum Block {
 pub struct Line {
     /// What the paragraph is called where the text of the file is read.
     pub id: Option<String>,
+    /// The first and the last line of the document that it was made from, as `3-5`. Only in what Fuku writes to be shown.
+    pub lines: Option<String>,
+    /// Names by which other places of the text find it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<String>,
     pub align: &'static str,
     pub before: f32,
     pub after: f32,
@@ -216,13 +221,15 @@ pub struct Text {
 }
 
 /// What only the finished pages know.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Varies {
     Page,
     Pages,
     /// The text of the heading that the page is about, with its level.
     Heading(usize),
+    /// The page of the paragraph with that name.
+    PageOf(String),
 }
 
 /// A text of the front that is different in every document.
@@ -253,6 +260,8 @@ pub struct Thing {
     pub flip: [bool; 2],
     /// The name of a picture.
     pub picture: Option<String>,
+    /// What it shows, in words.
+    pub words: Option<String>,
     /// How much of the picture is cut off on each side, as parts of its size: top, right, bottom and left.
     pub crop: [f32; 4],
     /// What cannot be shown here.
@@ -382,6 +391,8 @@ pub struct Grid {
 pub struct GridRow {
     /// What the row is called where the text of the file is read.
     pub id: Option<String>,
+    /// See `Line::lines`.
+    pub lines: Option<String>,
     pub height: f32,
     /// Whether it stands on every page that the table goes on on.
     pub head: bool,

@@ -58,7 +58,7 @@ function divideLine(tall: Tall, line: WordLine, room: number, forced: boolean): 
   return [
     { ...tall, block: { ...line, kind: "line", pieces: above, after: 0, goesOn: true }, height: end.bottom, lines: () => ends.slice(0, count) },
     {
-      block: { ...line, kind: "line", pieces: below, before: 0, first: 0, label: null, turned: false },
+      block: { ...line, kind: "line", pieces: below, lines: null, before: 0, first: 0, label: null, turned: false },
       height: tall.height - end.bottom,
       lines: () => rest,
     },

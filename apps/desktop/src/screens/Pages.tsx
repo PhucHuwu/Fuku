@@ -1,8 +1,12 @@
 // Pages as Word, Excel and PowerPoint would show them. They are close enough to recognise, not the same.
 import { t } from "../i18n";
-import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { ShownFront, WordAround, WordBlock, WordCell, WordFrame, WordLine, WordPage, WordPiece, WordSpot, WordTable, WordText, WordThing, WordVaries } from "../api";
+import { tableIn, isDrawable } from "../charts";
+import { Broken, Drawable, OnPaper } from "../Diagram";
+import type { Citation } from "../logic";
+import { depthOf, diagramAt } from "../paper";
 import { Icon } from "../ui";
 import { Finding } from "./Find";
 
@@ -24,7 +28,11 @@ export type Look = {
   marked?: ReadonlySet<string>;
   /** What only finished pages know. Without it, the text stays as it is in the file. */
   known?: (varies: WordVaries) => string | null;
+  /** For a document of Fuku. Without it, nothing on the page leads anywhere. */
+  trace?: Trace;
 };
+/** The lines of a document, and what is done with them. */
+export type Trace = { source: string[]; onCite: (citation: Citation) => void };
 
 export const pt = (length: number) => `${length}pt`;
 /** Pixels for a point. */
@@ -74,8 +82,25 @@ type WordsProps = { text: WordText; line: string | null; look: Look; piece?: num
 
 /** `piece` is its number in the paragraph. Who divides the paragraph finds it by that. */
 function Words({ text, line, look, piece }: WordsProps) {
-  const { spot, varies } = text;
-  const { spots } = look;
+  const { spot, varies, cite } = text;
+  const { spots, trace } = look;
+  if (cite && trace) {
+    const go = () => trace.onCite(cite);
+    return (
+      <span
+        role="link"
+        tabIndex={0}
+        className="origin"
+        data-piece={piece}
+        title={t("Xem nguồn: {0}", cite.path)}
+        style={ink(text)}
+        onClick={go}
+        onKeyDown={(event) => event.key === "Enter" && go()}
+      >
+        {text.text}
+      </span>
+    );
+  }
   if (!spot || !spots) {
     return (
       <span data-piece={piece} style={ink(text)}>
@@ -166,7 +191,7 @@ export function Thing({ thing, look, piece }: ThingProps) {
         <span className="shape" style={{ transform: flip.some(Boolean) ? `scale(${flip.map((on) => (on ? -1 : 1)).join()})` : undefined }}>
           {(thing.fill || picture) && (
             <span className="filled" style={{ background: thing.fill ?? undefined, clipPath: path ? `path("${inPixels(path)}")` : undefined }}>
-              {picture && <img src={picture} alt="" draggable={false} style={cropped(thing.crop)} />}
+              {picture && <img src={picture} alt={thing.words ?? ""} draggable={false} style={cropped(thing.crop)} />}
             </span>
           )}
           {thing.line && <Edge thing={thing} />}
@@ -224,11 +249,24 @@ function spread(parts: Stretch[], left: number): { width: string; shares: number
 }
 
 function Line({ line, look }: { line: WordLine; look: Look }) {
+  const source = look.trace?.source;
+  const depth = source ? depthOf(source, line.lines) : null;
+  const Tag = depth ? (`h${depth}` as "h1") : "div";
+  const diagram = source ? diagramAt(source, line.lines) : null;
+  const drawn = line.pieces.some((piece) => piece.kind === "thing");
   const parts = stretches(line.pieces);
   const shown = ({ pieces, from }: Stretch) =>
     pieces.map((piece, index) => {
       if (piece.kind === "text") return <Words key={index} text={piece} line={line.id} look={look} piece={from + index} />;
-      return piece.kind === "thing" && <Thing key={index} thing={piece} look={look} piece={from + index} />;
+      if (piece.kind !== "thing") return null;
+      const thing = <Thing key={index} thing={piece} look={look} piece={from + index} />;
+      return diagram ? (
+        <OnPaper key={index} {...diagram} lines={line.lines!}>
+          {thing}
+        </OnPaper>
+      ) : (
+        thing
+      );
     });
   const dotted = parts.some(({ tab }) => tab?.leader);
   const ends = dotted ? null : spread(parts, line.left);
@@ -280,7 +318,9 @@ function Line({ line, look }: { line: WordLine; look: Look }) {
   };
   const outer = { paddingBlockStart: above ? undefined : pt(line.before), paddingBlockEnd: below ? undefined : pt(line.after) };
   return (
-    <div className={line.id && look.marked?.has(line.id) ? "line chosen" : "line"} style={outer}>
+    // A diagram has its lines itself.
+    <Tag className={line.id && look.marked?.has(line.id) ? "line chosen" : "line"} data-lines={(source && !(diagram && drawn) && line.lines) || undefined} style={outer}>
+      {diagram && !drawn && <Broken {...diagram} />}
       <div className={ends ? "spread" : undefined} data-whole={dotted || ends ? true : undefined} style={inner}>
         {line.label && (
           <span className="label" style={{ ...ink(line.label), minWidth: line.first < 0 ? pt(-line.first) : undefined }}>
@@ -291,7 +331,7 @@ function Line({ line, look }: { line: WordLine; look: Look }) {
         {ends && ends.shares.length > parts.length && <span style={{ flexGrow: ends.shares.at(-1) }} />}
         {line.pieces.length === 0 && !line.label && <br />}
       </div>
-    </div>
+    </Tag>
   );
 }
 
@@ -322,7 +362,11 @@ function Table({ table, look }: { table: WordTable; look: Look }) {
   const { widths, align, indent, rows } = table;
   const width = widths.reduce((sum, one) => sum + one, 0);
   const side = align === "left" ? { marginLeft: pt(indent) } : { marginLeft: "auto", marginRight: align === "center" ? "auto" : 0 };
-  return (
+  const source = look.trace?.source;
+  const { onTable } = useContext(Drawable);
+  const { lines } = table;
+  const able = useMemo(() => Boolean(source && onTable && lines) && isDrawable(tableIn(source!.join("\n"), ...lines!)), [source, Boolean(onTable), lines]);
+  const shown = (
     <table style={{ width: width ? pt(width) : "100%", ...side }}>
       <colgroup>
         {widths.map((one, index) => (
@@ -331,7 +375,12 @@ function Table({ table, look }: { table: WordTable; look: Look }) {
       </colgroup>
       <tbody>
         {rows.map((row, index) => (
-          <tr key={index} className={row.id && look.marked?.has(row.id) ? "chosen" : undefined} style={{ height: pt(row.height) }}>
+          <tr
+            key={index}
+            data-lines={(source && row.lines) || undefined}
+            className={row.id && look.marked?.has(row.id) ? "chosen" : undefined}
+            style={{ height: pt(row.height) }}
+          >
             {row.cells.map((cell, at) => (
               <Cell key={at} cell={cell} height={row.height} look={look} />
             ))}
@@ -339,6 +388,17 @@ function Table({ table, look }: { table: WordTable; look: Look }) {
         ))}
       </tbody>
     </table>
+  );
+  if (!able) return shown;
+  return (
+    <div className="tabled">
+      <div className="over">
+        <button title={t("Vẽ biểu đồ từ bảng này, không cần AI")} onClick={() => onTable!(lines!)}>
+          <Icon name="chart" /> <span>{t("Vẽ biểu đồ")}</span>
+        </button>
+      </div>
+      {shown}
+    </div>
   );
 }
 
@@ -484,11 +544,25 @@ type SheetProps = { width: number; height: number; by: number; open?: boolean; l
 export function Sheet({ width, height, by, open = false, label, children }: SheetProps) {
   const box = useRef<HTMLDivElement>(null);
   const near = useNear(box);
-  const drawn = useContext(Finding) || near || open;
+  const finding = useContext(Finding);
+  // The page that the user is brought to only gets near a moment after it was found.
+  const [found, setFound] = useState(false);
+  useEffect(() => {
+    if (finding) return setFound(true);
+    const wait = setTimeout(() => setFound(false), 1000);
+    return () => clearTimeout(wait);
+  }, [finding]);
+  const drawn = finding || found || near || open;
   return (
     <div ref={box} className="page-sheet" aria-label={label} style={{ width: pt(width * by), height: pt(height * by) }}>
       {/* Shapes may lie half beside the page. */}
-      {drawn && <div style={{ width: pt(width), height: pt(height), overflow: "hidden", transform: `scale(${by})`, transformOrigin: "0 0" }}>{children()}</div>}
+      {drawn && (
+        <div
+          style={{ width: pt(width), height: pt(height), overflow: "hidden", transform: `scale(${by})`, transformOrigin: "0 0", ...({ "--by": by } as CSSProperties) }}
+        >
+          {children()}
+        </div>
+      )}
     </div>
   );
 }

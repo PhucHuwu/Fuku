@@ -220,10 +220,11 @@ impl<'a> Writer<'a> {
 
     fn text(&mut self, text: &Text) -> String {
         let varying = |command: &str| format!("{command}{{}}");
-        let written = match text.varies {
+        let written = match &text.varies {
             Some(Varies::Page) => varying("\\thepage"),
             Some(Varies::Pages) => varying("\\samplepages"),
             Some(Varies::Heading(level)) => format!("\\sampleheading{{{level}}}"),
+            Some(Varies::PageOf(name)) => format!("\\pageref{{{name}}}"),
             None if self.raw.contains_key(&text.text) => {
                 let raw = &self.raw[&text.text];
                 let words = match (text.caps, text.small_caps) {

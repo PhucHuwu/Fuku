@@ -64,7 +64,7 @@ export type Sight = { nodes: Text[]; index: Index };
 /** These do not end a line. */
 const INLINE = new Set(["A", "B", "BUTTON", "CODE", "DEL", "EM", "I", "INS", "MARK", "Q", "S", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "U"]);
 /** Buttons over the text, what the user is typing, and what is only drawn to measure it or a second time. */
-const SKIPPED = ".pager, .ask, .over, .again, .measure, textarea";
+const SKIPPED = ".pager, .ask, .over, .again, .measure, textarea, .origin, [data-lines] .label";
 
 function lineOf(node: Node): Element {
   let line = node.parentElement!;
@@ -162,11 +162,17 @@ export function reveal(spot: Spot) {
   if (place.top < frame.top || place.bottom > frame.bottom) box.scrollBy({ top: place.top - frame.top - frame.height / 2 });
 }
 
+/** What a heading says. In Word, its number stands before it. */
+const titleOf = (heading: Element) => {
+  const number = heading.querySelector(".label")?.textContent ?? "";
+  return heading.textContent.slice(number.length).trim();
+};
+
 /** The first place in a chapter with these words, or with as many of them as stand there without something in between. */
 export function seek(root: Element, chapter: string, words: string): Range | null {
   const sight = read(root);
   const [title, all] = [fold(chapter), words.split(/\s+/).filter(Boolean)];
-  const heading = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((one) => title && fold(one.textContent).startsWith(title));
+  const heading = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")].find((one) => title && fold(titleOf(one)).startsWith(title));
   const below = (range: Range) => !heading || Boolean(heading.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING);
   for (let count = all.length; count > 0; count = Math.min(count - 1, Math.floor(count * 0.8))) {
     const found = rangesOf(sight, all.slice(0, count).join(" "));
@@ -184,7 +190,7 @@ export function isAbout(line: string, id: string): boolean {
 /** The chapter or the row of a table that is about an id. What has none is a chapter with that name. */
 export function spotAbout(root: Element, { id, name }: { id: string; name: string }): Spot | null {
   const headings = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")];
-  if (!id) return headings.find((one) => one.textContent.trim().startsWith(name)) ?? null;
+  if (!id) return headings.find((one) => titleOf(one).startsWith(name)) ?? null;
   const spot = [...headings, ...root.querySelectorAll("tr")].find((one) => isAbout(one.textContent, id));
   // The pages of a PDF have neither.
   return spot ?? rangesWith(root, [id + name])[0] ?? rangesWith(root, [id])[0]!;
@@ -193,7 +199,7 @@ export function spotAbout(root: Element, { id, name }: { id: string; name: strin
 /** Shows for a moment where the user has been brought. */
 export function flash(spot: Spot) {
   const at = elementAt(spot);
-  const line = at.closest("tr, li, p, h1, h2, h3, h4, h5, h6") ?? at;
+  const line = at.closest("tr") ?? at.closest("li, p, .line, h1, h2, h3, h4, h5, h6") ?? at;
   line.animate([{ backgroundColor: "#ffd85c99" }, { backgroundColor: "#ffd85c00" }], { duration: 2500, easing: "ease-in" });
 }
 

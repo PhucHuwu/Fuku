@@ -1358,6 +1358,7 @@ export const EN = {
   "Đây là bản cũ. AI luôn sửa trên bản mới nhất.": "This is an old version. The AI always edits the latest one.",
   "Dùng lại bản này": "Use this version again",
   "Sửa các lỗi khiến {0} chưa dựng được PDF:\n{1}": "Fix the errors that keep {0} from becoming a PDF:\n{1}",
+  "Chưa dựng được các trang như trong Word. {0}": "The pages could not be laid out as in Word. {0}",
   "*(Mục lục được tạo khi xuất Word)*": "*(The table of contents is made when you export to Word)*",
   "AI vừa sửa ở đây": "The AI just changed this",
   "Việc với đoạn đã chọn": "Actions for the selected passage",

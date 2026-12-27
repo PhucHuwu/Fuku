@@ -1,8 +1,10 @@
 //! Reads the Markdown of a document into blocks that can be written to Word or Excel.
 
-use std::{borrow::Cow, sync::LazyLock};
+use std::{borrow::Cow, collections::BTreeMap, sync::LazyLock};
 
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    CodeBlockKind, Event, HeadingLevel, OffsetIter, Options, Parser, Tag, TagEnd,
+};
 use regex::Regex;
 
 use crate::{Citation, Files, documents::CITATION, files::whereabouts};
@@ -50,16 +52,35 @@ pub struct Span {
     pub italic: bool,
     pub strike: bool,
     pub code: bool,
+    /// The first and the last line that it was read from, if somebody wants to know.
+    pub lines: Option<Lines>,
 }
+
+/// The first and the last one, from 1.
+pub type Lines = (usize, usize);
 
 pub struct Parsed {
     pub blocks: Vec<Block>,
     /// Cited files. The first one is number 1 in the text.
     pub sources: Vec<String>,
+    /// What stands in the text for each citation.
+    pub labels: BTreeMap<String, Citation>,
+    /// Where diagrams, pictures and code stand, in their order.
+    pub places: Vec<Lines>,
 }
 
 pub fn parse(text: &str, files: &Files) -> Parsed {
+    read(text, files, false)
+}
+
+/// The same, but every span knows its lines.
+pub fn traced(text: &str, files: &Files) -> Parsed {
+    read(text, files, true)
+}
+
+fn read(text: &str, files: &Files, traced: bool) -> Parsed {
     let mut sources: Vec<String> = Vec::new();
+    let mut labels = BTreeMap::new();
     let text = CITATION.replace_all(text, |found: &regex::Captures| {
         let Citation { path, first, last } = Citation::from(found);
         let index = sources
@@ -70,14 +91,19 @@ pub fn parse(text: &str, files: &Files) -> Parsed {
                 sources.len() - 1
             });
         let place = whereabouts(files.read(&path).ok().as_deref(), first, last);
+        let number = index + 1;
+        let citation = Citation { path, first, last };
+        labels.insert(format!("[{number}, {place}]"), citation);
         // Escaped, or it could be taken for a link. The name of a sheet must not end a cell either.
-        format!("\\[{}, {}\\]", index + 1, place.replace('|', "\\|"))
+        format!("\\[{number}, {}\\]", place.replace('|', "\\|"))
     });
     let text = linked(&text);
-    let mut events = Parser::new_ext(&text, options());
+    let mut events = Events::of(&text, traced);
     Parsed {
         blocks: blocks(&mut events),
         sources,
+        labels,
+        places: events.places,
     }
 }
 
@@ -222,12 +248,57 @@ pub fn figures(text: &str) -> Figures {
     }
     let text = linked(text);
     let mut found = Figures::default();
-    collect(blocks(&mut Parser::new_ext(&text, options())), &mut found);
+    collect(blocks(&mut Events::of(&text, false)), &mut found);
     found
 }
 
+/// Markdown bit by bit, and where it stands.
+struct Events<'a> {
+    parser: OffsetIter<'a>,
+    /// Where the lines begin. Empty when nobody wants to know.
+    starts: Vec<usize>,
+    /// Of what came last.
+    lines: Option<Lines>,
+    places: Vec<Lines>,
+}
+
+impl<'a> Events<'a> {
+    fn of(text: &'a str, traced: bool) -> Self {
+        let mut starts = Vec::new();
+        if traced {
+            starts.push(0);
+            starts.extend(text.match_indices('\n').map(|(at, _)| at + 1));
+        }
+        Self {
+            parser: Parser::new_ext(text, options()).into_offset_iter(),
+            starts,
+            lines: None,
+            places: Vec::new(),
+        }
+    }
+
+    /// Remembers where a drawing or something like it stands.
+    fn mark(&mut self) {
+        self.places.extend(self.lines);
+    }
+}
+
+impl<'a> Iterator for Events<'a> {
+    type Item = Event<'a>;
+
+    fn next(&mut self) -> Option<Event<'a>> {
+        let (event, place) = self.parser.next()?;
+        if !self.starts.is_empty() {
+            let first = self.starts.partition_point(|start| *start <= place.start);
+            let last = self.starts.partition_point(|start| *start < place.end);
+            self.lines = Some((first, last.max(first)));
+        }
+        Some(event)
+    }
+}
+
 /// Reads until the end of the element that surrounds the blocks.
-fn blocks(events: &mut Parser) -> Vec<Block> {
+fn blocks(events: &mut Events) -> Vec<Block> {
     let mut found = Vec::new();
     // Text of short list items comes without a paragraph around it.
     let mut loose = Writer::default();
@@ -259,7 +330,7 @@ fn blocks(events: &mut Parser) -> Vec<Block> {
             }
             Event::End(_) => break,
             event => {
-                loose.write(event);
+                loose.write(event, events.lines);
                 continue;
             }
         };
@@ -298,7 +369,7 @@ fn with_steps(blocks: Vec<Block>) -> Vec<Block> {
 }
 
 /// Text and pictures in the order they come in.
-fn paragraph(events: &mut Parser) -> Vec<Block> {
+fn paragraph(events: &mut Events) -> Vec<Block> {
     let mut found = Vec::new();
     let mut writer = Writer::default();
     let text = |writer: &mut Writer| {
@@ -325,14 +396,15 @@ fn paragraph(events: &mut Parser) -> Vec<Block> {
             Event::Start(tag) => writer.start(&tag),
             Event::End(TagEnd::Paragraph) => break,
             Event::End(_) => writer.end(&event),
-            event => writer.write(event),
+            event => writer.write(event, events.lines),
         }
     }
     found.extend(text(&mut writer));
     found
 }
 
-fn picture(events: &mut Parser, path: &str) -> Block {
+fn picture(events: &mut Events, path: &str) -> Block {
+    events.mark();
     let text = plain(&spans(events));
     let path = path.into();
     Block::Picture { path, text }
@@ -342,7 +414,7 @@ fn depth(level: HeadingLevel) -> usize {
     level as usize
 }
 
-fn list(events: &mut Parser, start: Option<u64>) -> Block {
+fn list(events: &mut Events, start: Option<u64>) -> Block {
     let mut items = Vec::new();
     while let Some(event) = events.next() {
         match event {
@@ -354,7 +426,7 @@ fn list(events: &mut Parser, start: Option<u64>) -> Block {
     Block::List { start, items }
 }
 
-fn table(events: &mut Parser) -> Block {
+fn table(events: &mut Events) -> Block {
     let mut rows = Vec::new();
     while let Some(event) = events.next() {
         match event {
@@ -372,7 +444,8 @@ fn table(events: &mut Parser) -> Block {
     Block::Table(rows)
 }
 
-fn code(events: &mut Parser, kind: &CodeBlockKind) -> Block {
+fn code(events: &mut Events, kind: &CodeBlockKind) -> Block {
+    events.mark();
     let mut text = String::new();
     for event in events {
         match event {
@@ -396,11 +469,11 @@ fn code(events: &mut Parser, kind: &CodeBlockKind) -> Block {
     }
 }
 
-fn spans(events: &mut Parser) -> Vec<Span> {
+fn spans(events: &mut Events) -> Vec<Span> {
     let mut writer = Writer::default();
     // Pictures between words are only their description.
     let mut inside = 0;
-    for event in events {
+    while let Some(event) = events.next() {
         match event {
             Event::Start(Tag::Image { .. }) => inside += 1,
             Event::Start(tag) => writer.start(&tag),
@@ -409,7 +482,7 @@ fn spans(events: &mut Parser) -> Vec<Span> {
             ) => writer.end(&event),
             Event::End(TagEnd::Image) if inside > 0 => inside -= 1,
             Event::End(_) => break,
-            event => writer.write(event),
+            event => writer.write(event, events.lines),
         }
     }
     writer.spans
@@ -441,7 +514,8 @@ impl Writer {
         }
     }
 
-    fn write(&mut self, event: Event) {
+    fn write(&mut self, event: Event, lines: Option<Lines>) {
+        self.style.lines = lines;
         match event {
             Event::Text(text) => self.push(&text, false),
             Event::Code(text) => self.push(&text, true),
@@ -463,10 +537,12 @@ impl Writer {
             Some(last)
                 if Span {
                     text: String::new(),
+                    lines: style.lines,
                     ..last.clone()
                 } == style =>
             {
-                last.text.push_str(text)
+                last.text.push_str(text);
+                last.lines = around([last.lines, style.lines]);
             }
             _ => self.spans.push(Span {
                 text: text.into(),
@@ -474,6 +550,12 @@ impl Writer {
             }),
         }
     }
+}
+
+/// From the first of these lines to the last one.
+pub(crate) fn around(all: impl IntoIterator<Item = Option<Lines>>) -> Option<Lines> {
+    let all = all.into_iter().flatten();
+    all.reduce(|one, other| (one.0.min(other.0), one.1.max(other.1)))
 }
 
 pub fn plain(spans: &[Span]) -> String {
@@ -519,7 +601,9 @@ mod tests {
         std::fs::write(folder.path().join("a.ts"), "x\n").unwrap();
         let files = Files::open(folder.path()).unwrap();
         let text = "# Tên\n\n[TOC]\n\nMột **đậm** và `mã` [[a.ts:1]] [[b.docx:2-3]] [[a.ts:1]].\n\n1. Bước\n   - con\n2. Hai\n\n| A | B |\n|---|---|\n| 1<br>2 | *x* |\n\n---\n\n```\ncode\n```\n";
-        let Parsed { blocks, sources } = parse(text, &files);
+        let Parsed {
+            blocks, sources, ..
+        } = parse(text, &files);
         assert_eq!(sources, ["a.ts", "b.docx"]);
         let span = |text: &str| Span {
             text: text.into(),

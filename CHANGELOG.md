@@ -14,6 +14,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ### Changed
 
+- Word documents that the AI writes are shown as they look in Word, like the other Word files of the project: pages with margins, headers and footers, cover, the template of the company, table of contents and numbered headings. Sources, comments, marks of changes, diagrams and charts work on these pages as before
+- The table of contents of exported Word files shows its lines with leaders before Word fills in the page numbers
 - Fuku looks for a newer version each time it starts and every few hours, not once a day, and shows a message about it at the top of the window
 
 ## [0.1.6] - 2026-12-27
