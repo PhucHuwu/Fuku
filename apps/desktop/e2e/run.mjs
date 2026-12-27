@@ -2003,8 +2003,15 @@ try {
   await page.clickOn(`//${dialog}//*[@role="radio"][contains(., "Lập test plan")]`);
   assert.equal(await suggested(), "Test plan");
   await page.type(`//${dialog}//input[@placeholder="Cả dự án"]`, "đặt lịch khám");
-  await page.clickOn(`//${dialog}//li//label[contains(., "SRS.docx")]`);
-  await page.clickOn(`//${dialog}//li//label[contains(., "Biên bản họp.txt")]`);
+  // The list is longer than a small window.
+  const choose = async (name) => {
+    const label = `//${dialog}//li//label[contains(., "${name}")]`;
+    await page.find(label);
+    await page.script(`document.evaluate(${JSON.stringify(label)}, document, null, 9).singleNodeValue.scrollIntoView({ block: "center" })`);
+    await page.clickOn(label);
+  };
+  await choose("SRS.docx");
+  await choose("Biên bản họp.txt");
   await page.clickOn(`//${dialog}//*[@role="radio"][text()="Gọn"]`);
   await picture("order");
   await page.clickOn(`//${dialog}//button[text()="Bắt đầu"]`);
