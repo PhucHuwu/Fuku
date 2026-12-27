@@ -4,7 +4,7 @@ An engine is the command line program that runs the AI. Fuku does not talk to mo
 
 | Engine | How Fuku talks to it | Used in the app for | Where it comes from |
 |---|---|---|---|
-| OpenCode | [ACP](https://agentclientprotocol.com), JSON-RPC over standard input and output | ChatGPT plans, API keys, custom providers, local servers, free models | Comes with the app |
+| OpenCode | [ACP](https://agentclientprotocol.com), JSON-RPC over standard input and output | ChatGPT plans, API keys, custom providers, local servers | Comes with the app |
 | Claude Code | Its scripting mode with `stream-json` | Claude plans | The user's own installation. Fuku can start the official installer |
 | Codex | Its scripting mode, one process for each request | Not yet. Command line program and tests only | Pinned in `engines/codex` |
 
@@ -15,7 +15,7 @@ The API formats that each one speaks are in `Engine::protocols` (`crates/engine/
 These programs are made for programmers. On their own they run commands and change files. Fuku switches that off, and leaves only the tools of Fuku:
 
 - **Claude Code** starts without built-in tools, settings, hooks, slash commands and other MCP servers. Whatever is not a tool of Fuku is denied without asking.
-- **OpenCode** gets a configuration of its own, ignores the one in the project, and keeps its conversations in memory only.
+- **OpenCode** is only used as a harness. The models that it gives away work in OpenCode itself and nowhere else, so Fuku switches them off. It gets a configuration of its own, ignores the one in the project, and keeps its conversations in memory only.
 - **Codex** gets a home folder of its own and a read-only sandbox, and the features that could act outside of Fuku are off.
 - All of them get the environment of the user without variables that hold secrets or change how an engine behaves (`environment.rs`).
 

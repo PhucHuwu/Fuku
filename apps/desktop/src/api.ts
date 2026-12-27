@@ -16,7 +16,6 @@ export type Connection =
   | { kind: "claude"; model: string | null }
   | { kind: "chatgpt"; model: string | null; limits: Limits }
   /** Models that OpenCode gives away. */
-  | { kind: "free"; model: string | null; limits: Limits }
   | { kind: "server"; api: Api; url: string; model: string; limits: Limits };
 
 export type Model = Limits & { id: string; name: string; suggested: boolean };

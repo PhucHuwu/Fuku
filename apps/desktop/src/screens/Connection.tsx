@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, type Api, type Connection, type Detected, type Service } from "../api";
-import { accountName, isSameAccount, modelName, serviceOf, UNKNOWN, withModel } from "../logic";
+import { accountName, GIFTS, givenModel, isSameAccount, modelName, type Gift, serviceOf, UNKNOWN, withModel } from "../logic";
 import { forgetModels, modelItems } from "../models";
 import { Brand } from "../brands";
 import { Delete, Icon, Logo, Menu, Problem, Speech, Spinner } from "../ui";
@@ -9,7 +9,6 @@ import { Delete, Icon, Logo, Menu, Problem, Speech, Spinner } from "../ui";
 const OTHER = "Custom provider";
 const CLAUDE: Connection = { kind: "claude", model: null };
 const CHATGPT: Connection = { kind: "chatgpt", model: null, limits: UNKNOWN };
-const FREE: Connection = { kind: "free", model: null, limits: UNKNOWN };
 const POLL = 2500;
 
 type Props = {
@@ -29,6 +28,8 @@ export function ConnectionScreen({ connections, services, first, onChange, onDon
   const [good, setGood] = useState<Connection | null>(null);
   /** Whether the user is signing in in the window of Claude Code. */
   const [signing, setSigning] = useState(false);
+  /** Whose free key the user wants to get. */
+  const [gift, setGift] = useState<Gift | null>(null);
   const known = (connection: Connection) => connections.find((one) => isSameAccount(one, connection));
 
   useEffect(() => {
@@ -222,15 +223,18 @@ export function ConnectionScreen({ connections, services, first, onChange, onDon
               t("Cần gói Plus hoặc Pro, tài khoản miễn phí không dùng được. Đăng nhập trên trang của OpenAI, Fuku không thấy mật khẩu."),
               <button onClick={() => void signInToChatGpt()}>{t("Đăng nhập")}</button>,
             )}
-          {!known(FREE) &&
-            way(
-              t("OpenCode miễn phí"),
-              t("Model miễn phí của OpenCode"),
-              t(
-                "Không cần tài khoản hay API key. Mỗi ngày có giới hạn lượt dùng. Provider có thể lưu nội dung bạn gửi để cải thiện model, nên đừng dùng cho tài liệu mật.",
-              ),
-              <button onClick={() => void attempt("", () => connect(FREE))}>{t("Dùng thử")}</button>,
-            )}
+          {GIFTS.map((name) => {
+            const url = services.find((one) => one.name === name)?.url;
+            if (connections.some((one) => one.kind === "server" && one.url === url)) return null;
+            return way(
+              name,
+              t("{0} miễn phí", name),
+              name === "OpenRouter"
+                ? t("Dùng các model miễn phí, khoảng 50 lượt gọi AI mỗi ngày. Viết một tài liệu dài có thể hết lượt.")
+                : t("Dùng model Flash, chỉ cần tài khoản Google. Mỗi ngày có giới hạn lượt dùng."),
+              <button onClick={() => setGift(name)}>{t("Hướng dẫn")}</button>,
+            );
+          })}
           {found?.servers.map((server) => {
             const local: Connection = { kind: "server", api: "openai-chat", url: server.url, model: "", limits: UNKNOWN };
             const model = server.models.find((model) => model.suggested) ?? server.models[0]!;
@@ -243,7 +247,7 @@ export function ConnectionScreen({ connections, services, first, onChange, onDon
             );
           })}
         </ul>
-        <KeyForm key={connections.length} services={services} onWork={setWork} onAttempt={attempt} onConnect={connect} />
+        <KeyForm key={`${connections.length} ${gift}`} gift={gift} services={services} onWork={setWork} onAttempt={attempt} onConnect={connect} />
       </fieldset>
       {onDone && !good && (
         <div className="actions">
@@ -255,6 +259,8 @@ export function ConnectionScreen({ connections, services, first, onChange, onDon
 }
 
 type FormProps = {
+  /** Whose free key the user is getting. */
+  gift: Gift | null;
   services: Service[];
   onWork: (name: string) => void;
   onAttempt: (name: string, act: () => Promise<unknown>) => Promise<void>;
@@ -262,10 +268,10 @@ type FormProps = {
 };
 
 /** A key is all that is needed. Fuku finds out whose it is and which models there are. */
-function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
+function KeyForm({ gift, services, onWork, onAttempt, onConnect }: FormProps) {
   const [key, setKey] = useState("");
   /** What the user has chosen. Until then the key tells. */
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(gift);
   const [server, setServer] = useState<{ url: string; api: Api }>({ url: "", api: "openai-chat" });
   const [model, setModel] = useState("");
   const [context, setContext] = useState("");
@@ -275,24 +281,33 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
   const service = services.find((one) => one.name === name);
   const other = name === OTHER;
 
+  /** Only as long as the user stays with that service. */
+  const given = gift === name ? gift : null;
+  const box = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (gift) box.current?.scrollIntoView({ block: "start" });
+  }, [gift]);
+
   const connect = () =>
     onAttempt(t("Đang tải danh sách model…"), async () => {
       const { api: kind, url } = service ?? server;
       const base: Connection = { kind: "server", api: kind, url: url.trim(), model: "", limits: UNKNOWN };
       const typed = model.trim();
-      const given = key.trim() || null;
-      const models = await api.models(base, given).catch((error: unknown) => {
+      const own = key.trim() || null;
+      const models = await api.models(base, own).catch((error: unknown) => {
         if (typed) return [];
         throw error;
       });
-      const found = models.find((one) => (typed ? one.id === typed : one.suggested)) ?? (typed ? { ...UNKNOWN, id: typed, name: typed, suggested: false } : null);
+      const free = given && !typed ? givenModel(given, models) : undefined;
+      if (given && !typed && models.length > 0 && !free) throw t("{0} hiện không có model miễn phí nào dùng được. Hãy thử lại sau hoặc chọn cách kết nối khác.", given);
+      const found = free ?? models.find((one) => (typed ? one.id === typed : one.suggested)) ?? (typed ? { ...UNKNOWN, id: typed, name: typed, suggested: false } : null);
       if (!found) {
         setNaming(true);
         throw t("Provider này không cho biết có model nào. Hãy nhập tên model ở dưới rồi thử lại.");
       }
       onWork(t("Đang hỏi thử AI một câu ngắn…"));
       const size = Number(context.replace(/\D/g, "")) || null;
-      if (await onConnect(withModel(base, { ...found, context: found.context ?? size }), given)) {
+      if (await onConnect(withModel(base, { ...found, context: found.context ?? size }), own)) {
         setKey("");
         setModel("");
       }
@@ -300,12 +315,27 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
 
   return (
     <form
+      ref={box}
       className="card form"
       onSubmit={(event) => {
         event.preventDefault();
         void connect();
       }}
     >
+      {given && (
+        <div className="gift">
+          <h3>{t("Lấy API key {0} miễn phí", given)}</h3>
+          <ol className="steps">
+            <li>{t("Mở trang của {0}, đăng nhập hoặc tạo tài khoản. Không cần thẻ ngân hàng.", given)}</li>
+            <li>{t("Bấm {0}, đặt tên tùy ý, rồi chép API key vừa hiện ra.", given === "OpenRouter" ? "Create Key" : "Create API key")}</li>
+            <li>{t("Dán vào ô API key ở dưới rồi bấm Kết nối. Fuku tự chọn model miễn phí.")}</li>
+          </ol>
+          <p className="muted">{t("Khi dùng miễn phí, nội dung bạn gửi có thể được lưu lại để cải thiện AI. Đừng dùng cho tài liệu mật.")}</p>
+          <button type="button" onClick={() => void onAttempt("", () => api.openPage(given))}>
+            {t("Mở trang của {0}", given)}
+          </button>
+        </div>
+      )}
       <label>
         API key
         <input type="password" autoComplete="off" value={key} placeholder={t("Dán API key vào đây")} onChange={(event) => setKey(event.target.value)} />
@@ -355,7 +385,7 @@ function KeyForm({ services, onWork, onAttempt, onConnect }: FormProps) {
         <button className="primary" disabled={!name || (other ? !server.url : !key.trim())}>
           {t("Kết nối")}
         </button>
-        {service && (
+        {service && !given && (
           <button type="button" className="quiet" onClick={() => void onAttempt("", () => api.openPage(service.name))}>
             <Brand name={service.name} /> {t("Lấy API key {0}", service.name)}
           </button>

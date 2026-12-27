@@ -576,7 +576,7 @@ const SCRIPTS = [
   ["Đọc rất nhiều", "Đã đọc rất nhiều."],
   ["Quy định về thanh toán", "Không có file nào nói về thanh toán."],
   // Long enough to do something else meanwhile.
-  ["Kể chuyện ngắn", "Ngày xưa có một bản mẫu. ".repeat(120)],
+  ["Kể chuyện ngắn", "Ngày xưa có một bản mẫu. ".repeat(250)],
   ["Việc kế tiếp", "Đã làm việc kế tiếp."],
   [
     "Lưu mẫu",

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Connection, ConversationView, Entry, Event, Extension, Point, Service, Skill, Step } from "./api";
 import {
+  givenModel,
   accountName,
   addEvent,
   ago,
@@ -555,4 +556,13 @@ test("everything in a call can be read", () => {
     ["steps 1 · text", "Mở"],
   ]);
   expect(detailsOf(null)).toEqual([]);
+});
+
+test("a free key gets a model that costs nothing", () => {
+  const model = (id: string, context: number | null, suggested = false) => ({ id, name: id, context, output: null, efforts: null, suggested });
+  const offered = [model("anthropic/claude-sonnet-5.6", 1_000_000, true), model("x/small:free", 32_000), model("x/large:free", 200_000)];
+  expect(givenModel("OpenRouter", offered)?.id).toBe("x/large:free");
+  expect(givenModel("OpenRouter", offered.slice(0, 2))?.id).toBe("x/small:free");
+  expect(givenModel("OpenRouter", offered.slice(0, 1))).toBeUndefined();
+  expect(givenModel("Google Gemini", [model("gemini-3-pro", null), model("gemini-3-flash", null, true)])?.id).toBe("gemini-3-flash");
 });

@@ -105,9 +105,28 @@ try {
   };
   const LINE = '//aside//*[contains(@class, "paged")]//*[contains(concat(" ", @class, " "), " line ")]';
 
+  /** Opens a document from the list, on whatever page it stands. */
+  const openListed = async (name) => {
+    const entry = `//main//button[contains(@class, "open")][contains(., "${name}")]`;
+    await page.find('//main//button[contains(@class, "open")]');
+    for (let turns = 0; turns < 5; turns++) {
+      const found = await page.find(entry, 1500).catch(() => null);
+      if (found) break;
+      await page.clickOn('//main//button[@aria-label="Trang sau"][not(@disabled)]');
+    }
+    await page.clickOn(entry);
+  };
+
   step("connect an account");
   await page.see("Kết nối AI");
   await picture("connection");
+  await page.clickOn('//li[contains(., "Google Gemini miễn phí")]//button');
+  await page.find('//form//*[contains(., "Lấy API key Google Gemini miễn phí")]');
+  await page.find('//form//button[contains(., "Mở trang của Google Gemini")]');
+  await page.find('//*[@role="radio"][@aria-checked="true"][contains(., "Google Gemini")]');
+  await picture("free-key");
+  await page.clickOn('//*[@role="radio"][contains(., "Anthropic")]');
+  await page.gone("Lấy API key Google Gemini miễn phí");
   await page.type("API key", "sk-ant-wrong-key");
   await page.find('//button[contains(., "Lấy API key Anthropic")]');
   await picture("key-recognised");
@@ -407,7 +426,7 @@ try {
   const right = await page.command("document", { folder: project, name: "Quy trình.pdf", version: null });
   await page.command("save_document", { folder: project, name: "Quy trình.pdf", version: right.version, text: `${right.text}\nXem \\input{khac}.` });
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
-  await page.clickOn('//main//button[contains(@class, "open")][contains(., "Quy trình.pdf")]');
+  await openListed("Quy trình.pdf");
   // The pages of the version before stay, and only the agent has to read what is wrong.
   await page.see("Bản mới còn lỗi");
   await page.clickOn('//aside//summary[contains(., "Chi tiết kỹ thuật")]');
@@ -1633,7 +1652,7 @@ try {
 
   step("follow a changed requirement into its tests");
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
-  await page.clickOn('//main//button[contains(@class, "open")][contains(., "SRS.docx")]');
+  await openListed("SRS.docx");
   await inPages('//aside//h3[contains(., "UC02")]');
   await page.clickOn(document);
   await item("Tự sửa");
@@ -1761,7 +1780,7 @@ try {
 
   step("bring documents to other programs");
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
-  await page.clickOn('//main//button[contains(@class, "open")][contains(., "Test case.xlsx")]');
+  await openListed("Test case.xlsx");
   await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
   await item("Đưa sang công cụ khác");
   await page.see("Chưa điền Area Path");
@@ -1802,7 +1821,7 @@ try {
 
   step("make slides from a document");
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
-  await page.clickOn('//main//button[contains(@class, "open")][contains(., "SRS.docx")]');
+  await openListed("SRS.docx");
   await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
   await item("Slide PowerPoint");
   await page.clickOn(send);
@@ -2035,7 +2054,7 @@ try {
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.gone("Hoàn tác");
   await page.type('//input[@aria-label="Tìm file"]', "SRS.docx");
-  await page.clickOn('//main//button[contains(@class, "open")][contains(., "SRS.docx")]');
+  await openListed("SRS.docx");
   const dress = async () => {
     await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
     await item("Bìa và mẫu Word");
@@ -2133,7 +2152,7 @@ try {
   await picture("solution");
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.type('//input[@aria-label="Tìm file"]', "Kịch bản tra cứu");
-  await page.clickOn('//main//button[contains(@class, "open")][contains(., "Kịch bản tra cứu.xlsx")]');
+  await openListed("Kịch bản tra cứu.xlsx");
   await page.see("Textbox Số điện thoại");
   await page.see("Ngay dưới mức nhỏ nhất: 9 chữ số");
   await picture("screen-tests");

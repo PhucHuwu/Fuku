@@ -224,6 +224,8 @@ details.sketch .number { padding-top: 1px; }
 .actions { scroll-margin: 24px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .card, .list, .choices { background: var(--raised); border: 1px solid var(--line); border-radius: calc(11px * var(--round)); }
 .form { display: grid; gap: 16px; padding: 20px; }
+.gift { display: grid; gap: 11px; justify-items: start; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.gift > * { margin: 0; }
 .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .group > h2 { font-size: 14px; font-weight: 600; }
 .list:empty { display: none; }
