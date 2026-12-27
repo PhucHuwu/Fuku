@@ -105,6 +105,12 @@ try {
   };
   const LINE = '//aside//*[contains(@class, "paged")]//*[contains(concat(" ", @class, " "), " line ")]';
 
+  /** At the edge of a list, something else may lie above it. */
+  const clickInMiddle = async (xpath) => {
+    await page.find(xpath);
+    await page.script(`document.evaluate(${JSON.stringify(xpath)}, document, null, 9).singleNodeValue.scrollIntoView({ block: "center" })`);
+    await page.clickOn(xpath);
+  };
   /** Opens a document from the list, on whatever page it stands. */
   const openListed = async (name) => {
     const entry = `//main//button[contains(@class, "open")][contains(., "${name}")]`;
@@ -1416,7 +1422,7 @@ try {
   assert.equal(service.calls.length, 1, "nothing happens before the user agrees");
   assert(JSON.stringify(model.requests.at(-1)).includes("NOT done yet"), "the AI knows that it has to wait");
   await picture("service-asks");
-  await page.clickOn(`${wish}//button[text()="Đồng ý"][not(@disabled)]`);
+  await clickInMiddle(`${wish}//button[text()="Đồng ý"][not(@disabled)]`);
   await page.see("Đã tạo AT-12.");
   assert.deepEqual(service.calls.slice(1), [{ name: "create_issue", arguments: { text: "Gửi email nhắc lịch" } }]);
   assert(JSON.stringify(model.requests.at(-1)).includes("done: create_issue: AT-12"), "the AI knows what has come out of it");
@@ -1425,7 +1431,7 @@ try {
   await picture("service-allowed");
   await page.type(message, "Tạo việc cho đội");
   await page.clickOn(send);
-  await page.clickOn(`${wish}//button[text()="Từ chối"][not(@disabled)]`);
+  await clickInMiddle(`${wish}//button[text()="Từ chối"][not(@disabled)]`);
   await page.see("Tôi không tạo nữa.");
   assert.equal(service.calls.length, 2, "nothing happens when the user refuses");
   await page.command("switch_extension", { key: "service/viec-cua-doi", folder: project, on: false });
@@ -1487,7 +1493,7 @@ try {
   assert(kept.version === 2 && kept.text.includes("thứ Tư") && kept.text.includes("Phòng 201"), kept.text);
   await page.type(message, "Thêm người dự");
   await page.clickOn(send);
-  await page.clickOn(`${proposal}//button[text()="Từ chối"][not(@disabled)]`);
+  await clickInMiddle(`${proposal}//button[text()="Từ chối"][not(@disabled)]`);
   await page.see("Đã từ chối đề xuất cho Ghi chú.docx");
   await page.see("Bản 2/2");
   await page.gone("Không có tài liệu");
@@ -1495,7 +1501,7 @@ try {
   await picture("proposed-rejected");
   await page.click("Hoàn tác");
   await page.see("AI đề xuất sửa 1 chỗ");
-  await page.clickOn(`${proposal}//button[text()="Từ chối"][not(@disabled)]`);
+  await clickInMiddle(`${proposal}//button[text()="Từ chối"][not(@disabled)]`);
   await page.see("Đã từ chối đề xuất cho Ghi chú.docx");
   assert(!(await noted()).text.includes("Lan"), "nothing is left of what the user did not want");
   await allow("Toàn quyền");
@@ -2003,13 +2009,7 @@ try {
   await page.clickOn(`//${dialog}//*[@role="radio"][contains(., "Lập test plan")]`);
   assert.equal(await suggested(), "Test plan");
   await page.type(`//${dialog}//input[@placeholder="Cả dự án"]`, "đặt lịch khám");
-  // The list is longer than a small window.
-  const choose = async (name) => {
-    const label = `//${dialog}//li//label[contains(., "${name}")]`;
-    await page.find(label);
-    await page.script(`document.evaluate(${JSON.stringify(label)}, document, null, 9).singleNodeValue.scrollIntoView({ block: "center" })`);
-    await page.clickOn(label);
-  };
+  const choose = (name) => clickInMiddle(`//${dialog}//li//label[contains(., "${name}")]`);
   await choose("SRS.docx");
   await choose("Biên bản họp.txt");
   await page.clickOn(`//${dialog}//*[@role="radio"][text()="Gọn"]`);
