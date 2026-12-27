@@ -187,8 +187,13 @@ impl Project {
     }
 
     /// A document in LaTeX as the reader sees it. The first time takes a few seconds.
-    pub fn preview(&self, name: &str, version: Option<u32>) -> Result<Preview, Vec<Problem>> {
-        let printed = self.printed(name, version, true)?;
+    pub fn preview(
+        &self,
+        name: &str,
+        version: Option<u32>,
+        sources: bool,
+    ) -> Result<Preview, Vec<Problem>> {
+        let printed = self.printed(name, version, sources)?;
         Ok(Preview {
             pdf: printed.pdf.data.clone(),
             notices: printed.notices(),
@@ -199,7 +204,7 @@ impl Project {
     /// What the agent should correct in a document that it has just saved, found by making the PDF or the slides.
     pub fn proofread(&self, name: &str) -> Vec<String> {
         if name.ends_with(SLIDES) {
-            let deck = self.documents.deck(name, None, &self.files);
+            let deck = self.documents.deck(name, None, &self.files, true);
             return deck.map_or(Vec::new(), |deck| deck.remarks());
         }
         if !name.ends_with(PDF) {
@@ -403,7 +408,7 @@ mod tests {
                     ..Change::default()
                 }]);
             });
-            let preview = desk.project.preview("SRS.pdf", None);
+            let preview = desk.project.preview("SRS.pdf", None, true);
             let preview = preview.unwrap_or_else(|problems| panic!("{look}: {problems:#?}"));
             assert_eq!(preview.notices, [""; 0], "{look}");
             assert_eq!(desk.project.proofread("SRS.pdf"), [""; 0], "{look}");

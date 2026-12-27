@@ -491,6 +491,9 @@ mod tests {
             without_sources(text),
             "Mỗi ca 20 phút, tối đa 3 ca.\n\n| Mã | Quy tắc \\| ý |\n| --- | :-: |\n| 1 | Hủy |\n| 2 |  |\n\nHết"
         );
+        // The app finds what the user points at by its line.
+        let lines = |text: &str| text.split('\n').count();
+        assert_eq!(lines(&without_sources(text)), lines(text));
         // Columns that are empty for another reason stay, and so do those with other words.
         let table = "| A | Ghi chú | Nguồn |\n|---|---|---|\n| 1 | | Họp [[a.txt:1]] |";
         assert_eq!(

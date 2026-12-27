@@ -673,7 +673,7 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .find .icon { width: 28px; padding: 0; }
 .find .roles { border-radius: calc(9px * var(--round)); padding: 2px; }
 .find .roles button { min-height: 26px; padding: 1px 10px; font-size: 13px; }
-.notice.asks { padding-block: 5px; background: var(--blue-pale); font-size: 13.5px; }
+.notice:is(.asks, .sources) { padding-block: 5px; background: var(--blue-pale); font-size: 13.5px; }
 .asks > .glyph { color: var(--blue); }
 .notice.edits { gap: 7px; background: var(--green-pale); }
 .edits > .glyph { color: var(--green); }

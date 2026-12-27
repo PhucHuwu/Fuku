@@ -46,6 +46,8 @@ export type Settings = Look & {
   steps: boolean;
   /** Writes the documents of new projects in LaTeX. */
   professional: boolean;
+  /** Shows in the preview where each point comes from. */
+  showSources: boolean;
   /** Exports documents with their sources. Until 0.1.2 this was called `sources` and on without being asked for. */
   withSources: boolean;
   /** Opens a document after it was exported. */
@@ -92,6 +94,7 @@ export const USUAL: Settings = {
   showEdits: true,
   steps: false,
   professional: false,
+  showSources: true,
   withSources: false,
   openAfter: false,
   exports: "",
