@@ -6,7 +6,7 @@ use std::{
     fmt::Write as _,
     fs,
     path::PathBuf,
-    sync::{LazyLock, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -26,13 +26,16 @@ use crate::{
     word::{self, Look},
 };
 
+#[derive(Clone)]
 pub struct Documents {
     folder: PathBuf,
-    turn: Mutex<Turn>,
-    printer: Printer,
-    look: Mutex<Look>,
+    turn: Arc<Mutex<Turn>>,
+    printer: Arc<Printer>,
+    look: Arc<Mutex<Look>>,
     /// Held while comments change, as the user and the agent may both write some.
-    noting: Mutex<()>,
+    noting: Arc<Mutex<()>>,
+    /// Whether these are the documents as the agent proposes them. What is saved here waits for the user.
+    proposing: bool,
 }
 
 /// Everything since the user's last message.
@@ -71,6 +74,10 @@ const COMMENTS: &str = "comments.json";
 const STANDING: &str = "standing.json";
 const ORIGINS: &str = "origins.json";
 const LINKS: &str = "links.json";
+/// Holds the number of the version that waits for the user. It lies next to the others, but counts as none of them.
+const PROPOSAL: &str = "proposal.json";
+/// End of the file with a proposal that the user did not want.
+const REJECTED: &str = "rejected";
 /// Characters of a message that are kept with a version.
 const LONGEST_MESSAGE: usize = 160;
 const LONGEST_TITLE: usize = 80;
@@ -89,6 +96,8 @@ pub struct Document {
     pub standing: Option<Standing>,
     /// Where this version comes from, if that is known.
     pub origin: Option<Origin>,
+    /// The version that the agent proposes, if the user has not decided about one yet.
+    pub proposal: Option<u32>,
 }
 
 impl Document {
@@ -142,6 +151,7 @@ pub struct Listed {
 }
 
 const CHAPTERS: usize = 8;
+const NO_PROPOSAL: &str = "Đề xuất này không còn nữa.";
 
 /// The title of the document itself is left out.
 fn chapters(text: &str, latex: bool) -> Vec<String> {
@@ -269,10 +279,19 @@ impl Documents {
     pub(crate) fn new(folder: PathBuf, printer: Printer) -> Self {
         Self {
             folder,
-            printer,
-            turn: Mutex::default(),
-            look: Mutex::default(),
-            noting: Mutex::default(),
+            printer: Arc::new(printer),
+            turn: Arc::default(),
+            look: Arc::default(),
+            noting: Arc::default(),
+            proposing: false,
+        }
+    }
+
+    /// The same documents as the agent proposes them.
+    pub(crate) fn proposing(&self) -> Self {
+        Self {
+            proposing: true,
+            ..self.clone()
         }
     }
 
@@ -286,7 +305,18 @@ impl Documents {
         names
     }
 
+    /// What only the agent proposes is no version yet.
     fn versions(&self, name: &str) -> Vec<u32> {
+        let mut versions = self.all_versions(name);
+        if !self.proposing
+            && let Some(proposal) = self.proposal(name)
+        {
+            versions.retain(|version| *version != proposal);
+        }
+        versions
+    }
+
+    fn all_versions(&self, name: &str) -> Vec<u32> {
         let entries = fs::read_dir(self.folder.join(name))
             .into_iter()
             .flatten()
@@ -370,7 +400,11 @@ impl Documents {
     /// The newest version, unless another one is asked for.
     pub fn load(&self, name: &str, version: Option<u32>) -> Result<Document> {
         check_name(name)?;
-        let latest = self.versions(name).last().copied();
+        let proposal = self.proposal(name);
+        let latest = match version {
+            Some(version) if Some(version) == proposal => proposal,
+            _ => self.versions(name).last().copied(),
+        };
         let missing = || format!("Không có tài liệu \"{name}\".");
         let latest = latest.ok_or_else(missing)?;
         let version = version.unwrap_or(latest);
@@ -382,7 +416,109 @@ impl Documents {
             latest,
             standing: self.standing(name, latest),
             origin: self.origins(name).remove(&version),
+            proposal,
         })
+    }
+
+    /// The version that waits for the user, if there is one.
+    pub fn proposal(&self, name: &str) -> Option<u32> {
+        let data = fs::read(self.folder.join(name).join(PROPOSAL)).ok()?;
+        serde_json::from_slice(&data).ok()
+    }
+
+    fn set_proposal(&self, name: &str, version: Option<u32>) -> Result<()> {
+        let file = self.folder.join(name).join(PROPOSAL);
+        match version {
+            Some(version) => fs::create_dir_all(self.folder.join(name))
+                .and_then(|()| fs::write(file, version.to_string())),
+            None => fs::remove_file(file),
+        }
+        .map_err(|error| format!("Không lưu được tài liệu: {error}"))
+    }
+
+    /// Nobody writes a version while another one waits. Its number would be the same.
+    pub(crate) fn decided(&self, name: &str) -> Result<()> {
+        match self.proposal(name) {
+            Some(_) => Err(format!(
+                "AI đang đề xuất sửa {name}. Hãy đồng ý hoặc từ chối đề xuất đó trước."
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// Makes a proposal the newest version, perhaps with the `text` that the user has left of it.
+    pub fn accept(
+        &self,
+        name: &str,
+        version: u32,
+        text: Option<&str>,
+        files: &Files,
+    ) -> Result<()> {
+        check_name(name)?;
+        if self.proposal(name) != Some(version) {
+            return Err(NO_PROPOSAL.into());
+        }
+        self.set_proposal(name, None)?;
+        if let Some(text) = text {
+            // It stays the same version.
+            *self.lock() = Turn {
+                changed: vec![name.into()],
+                origin: None,
+            };
+            self.save(name, text, files)?;
+        }
+        self.next_turn();
+        Ok(())
+    }
+
+    pub fn reject(&self, name: &str, version: u32) -> Result<()> {
+        check_name(name)?;
+        if self.proposal(name) != Some(version) {
+            return Err(NO_PROPOSAL.into());
+        }
+        let file = self.file(name, version);
+        fs::rename(&file, file.with_extension(REJECTED))
+            .map_err(|error| format!("Không lưu được tài liệu: {error}"))?;
+        self.set_proposal(name, None)
+    }
+
+    /// The user wants to think about a proposal again, whatever they have said about it.
+    pub fn propose_again(&self, name: &str, version: u32) -> Result<()> {
+        check_name(name)?;
+        let latest = self.all_versions(name).last().copied().unwrap_or(0);
+        if self.proposal(name).is_some() || latest > version {
+            return Err(NO_PROPOSAL.into());
+        }
+        let file = self.file(name, version);
+        if latest < version {
+            // Not before it is marked. It would be a version for a moment.
+            let rejected = file.with_extension(REJECTED);
+            if !rejected.exists() {
+                return Err(NO_PROPOSAL.into());
+            }
+            self.set_proposal(name, Some(version))?;
+            return fs::rename(rejected, file)
+                .map_err(|error| format!("Không lưu được tài liệu: {error}"));
+        }
+        self.set_proposal(name, Some(version))
+    }
+
+    /// Takes the proposals of a conversation back that is gone, or only those for some documents.
+    pub(crate) fn withdraw(&self, conversation: &str, only: Option<&[&str]>) {
+        let entries = fs::read_dir(&self.folder).into_iter().flatten().flatten();
+        for entry in entries {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let Some(version) = self.proposal(&name) else {
+                continue;
+            };
+            let own = matches!(
+                self.origins(&name).get(&version),
+                Some(Origin::Agent { conversation: from, .. }) if from == conversation
+            );
+            if own && only.is_none_or(|only| only.contains(&&name[..])) {
+                let _ = self.reject(&name, version);
+            }
+        }
     }
 
     /// All versions, with the oldest one first.
@@ -474,9 +610,15 @@ impl Documents {
     }
 
     /// Without it only the history tells less.
-    fn save_origin(&self, name: &str, version: u32, origin: &Origin) {
+    fn save_origin(&self, name: &str, version: u32, origin: Option<&Origin>) {
         let mut origins = self.origins(name);
-        origins.insert(version, origin.clone());
+        // A proposal that nobody wanted may have had the same number.
+        let before = origins.remove(&version);
+        if let Some(origin) = origin {
+            origins.insert(version, origin.clone());
+        } else if before.is_none() {
+            return;
+        }
         if let Ok(data) = serde_json::to_vec(&origins) {
             let _ = fs::write(self.folder.join(name).join(ORIGINS), data);
         }
@@ -507,7 +649,16 @@ impl Documents {
         };
         let mut turn = self.lock();
         let latest = self.versions(name).last().copied().unwrap_or(0);
-        let same_turn = turn.changed.iter().any(|known| known == name);
+        let waiting = self.proposal(name).is_some();
+        if !self.proposing {
+            self.decided(name)?;
+        }
+        // A proposal grows until the user has decided.
+        let same_turn = if self.proposing {
+            waiting
+        } else {
+            turn.changed.iter().any(|known| known == name)
+        };
         let version = if same_turn { latest } else { latest + 1 };
         let (from, base) = base.unwrap_or((name, latest));
         let before = self.load(from, Some(base)).ok();
@@ -516,6 +667,10 @@ impl Documents {
             .map(|before| (&before.text[..], self.sources(from, base)));
         let before = known.as_ref().map(|(text, sources)| (*text, &sources[..]));
         let sources = sources::record(text, files, before);
+        if self.proposing && !waiting {
+            // Not after it is written. It would be a version for a moment.
+            self.set_proposal(name, Some(version))?;
+        }
         let file = self.file(name, version);
         let folder = file
             .parent()
@@ -528,11 +683,11 @@ impl Documents {
             })
             .map_err(|error| format!("Không lưu được tài liệu: {error}"))?;
         self.save_sources(name, version, &sources);
-        if !same_turn {
+        if self.proposing || !same_turn {
+            self.save_origin(name, version, turn.origin.as_ref());
+        }
+        if !self.proposing && !same_turn {
             turn.changed.push(name.into());
-            if let Some(origin) = &turn.origin {
-                self.save_origin(name, version, origin);
-            }
         }
         let mut problems = Vec::new();
         for found in CITATION.captures_iter(text) {
@@ -682,7 +837,10 @@ impl Documents {
         name: &str,
         change: impl FnOnce(&mut Vec<Comment>) -> T,
     ) -> Result<T> {
-        self.load(name, None)?;
+        check_name(name)?;
+        if self.all_versions(name).is_empty() {
+            return Err(format!("Không có tài liệu \"{name}\"."));
+        }
         let _turn = self.noting.lock().unwrap_or_else(PoisonError::into_inner);
         let mut comments = self.comments(name);
         let result = change(&mut comments);
@@ -895,6 +1053,60 @@ mod tests {
     }
 
     #[test]
+    fn what_the_agent_proposes_counts_when_the_user_agrees() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = Files::open(folder.path()).unwrap();
+        let documents = open(&folder);
+        let agent = documents.proposing();
+        let name = "a.docx";
+        let newest = || Some(documents.load(name, None).ok()?.text);
+        documents.next_message("c1", "Viết");
+        agent.save(name, "một", &files).unwrap();
+        assert!(documents.list().is_empty() && newest().is_none());
+        assert_eq!(documents.load(name, Some(1)).unwrap().text, "một");
+        documents.accept(name, 1, None, &files).unwrap();
+        assert_eq!(newest().unwrap(), "một");
+
+        // It grows over several messages, and nobody else can write meanwhile.
+        documents.next_message("c1", "Sửa");
+        agent.edit(name, &[("một", "hai")], &files).unwrap();
+        documents.next_message("c1", "Sửa nữa");
+        agent.save(name, "hai\nba", &files).unwrap();
+        assert_eq!(agent.load(name, None).unwrap().version, 2);
+        let now = documents.load(name, None).unwrap();
+        assert_eq!(
+            (&now.text[..], now.latest, now.proposal),
+            ("một", 1, Some(2))
+        );
+        assert_eq!(documents.history(name).len(), 1);
+        assert!(documents.save(name, "bốn", &files).is_err());
+        assert!(documents.rewrite(name, 1, "bốn", &files).is_err());
+        assert!(documents.restore(name, 1, &files).is_err());
+
+        documents.reject(name, 2).unwrap();
+        assert!(documents.reject(name, 2).is_err());
+        assert_eq!(newest().unwrap(), "một");
+        documents.propose_again(name, 2).unwrap();
+        documents.accept(name, 2, Some("hai"), &files).unwrap();
+        let now = documents.load(name, None).unwrap();
+        assert_eq!((&now.text[..], now.version, now.proposal), ("hai", 2, None));
+        assert!(matches!(now.origin, Some(Origin::Agent { message, .. }) if message == "Sửa nữa"));
+        documents.propose_again(name, 2).unwrap();
+        assert_eq!(newest().unwrap(), "một");
+
+        documents.withdraw("c2", None);
+        documents.withdraw("c1", Some(&["b.docx"]));
+        assert_eq!(documents.proposal(name), Some(2));
+        documents.withdraw("c1", None);
+        assert_eq!(documents.proposal(name), None);
+        // The next version with this number is not from the agent.
+        documents.next_turn();
+        documents.save(name, "của tôi", &files).unwrap();
+        assert_eq!(documents.load(name, None).unwrap().origin, None);
+        assert!(documents.propose_again(name, 1).is_err());
+    }
+
+    #[test]
     fn versions_follow_the_conversation() {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("a.txt"), "một\nhai\n").unwrap();
@@ -1093,6 +1305,7 @@ mod tests {
                 version: 1,
                 latest: 1,
                 standing: None,
+                proposal: None,
                 origin: None,
                 text: text.into(),
             };

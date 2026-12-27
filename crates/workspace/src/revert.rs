@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::{Conversation, Entry, Project, Result, Undone};
+use crate::{Conversation, Entry, Project, Result, Undone, Verdict};
 
 /// What going back does to a document.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -53,6 +53,10 @@ impl Project {
         if !matches!(conversation.entries.get(index), Some(Entry::User { .. })) {
             return Err("Không tìm thấy tin nhắn này.".into());
         }
+        if messages {
+            // Before documents go back, as they cannot while something waits.
+            self.withdraw_since(conversation, index);
+        }
         let mut changes = self.changes_since(conversation, index);
         changes.retain(|change| documents.contains(&change.name));
         let mut reverted = conversation.reverted.take().unwrap_or_default();
@@ -83,6 +87,21 @@ impl Project {
         }
         conversation.reverted = Some(reverted);
         Ok(())
+    }
+
+    /// What the agent has proposed from the entry at `index` on, and the user has not accepted, does not count any more.
+    pub fn withdraw_since(&self, conversation: &Conversation, index: usize) {
+        let entries = conversation.entries.iter().skip(index);
+        let names = entries.filter_map(|entry| match entry {
+            Entry::Proposal {
+                document,
+                state: Verdict::Waiting,
+                ..
+            } => Some(&document[..]),
+            _ => None,
+        });
+        let names: Vec<&str> = names.collect();
+        self.documents.withdraw(&conversation.id, Some(&names));
     }
 
     /// Brings back what was taken back.
@@ -168,6 +187,31 @@ mod tests {
     fn text(project: &Project, name: &str) -> Option<String> {
         let text = project.documents.load(name, None).ok()?.text;
         Some(text.lines().last()?.into())
+    }
+
+    #[test]
+    fn going_back_takes_proposals_along() {
+        let folder = tempfile::tempdir().unwrap();
+        let project = Project::open(folder.path(), None).unwrap();
+        let mut conversation = Conversation::default();
+        project.conversations.save(&mut conversation).unwrap();
+        turn(&project, &mut conversation, "một", &["a.docx"]);
+        turn(&project, &mut conversation, "hai", &[]);
+        let agent = project.proposing();
+        for name in ["a.docx", "b.docx"] {
+            project.documents.next_message(&conversation.id, "hai");
+            agent.documents.save(name, "ba", &project.files).unwrap();
+            conversation.entries.push(Entry::Proposal {
+                document: name.into(),
+                version: project.documents.proposal(name).unwrap(),
+                state: Verdict::Waiting,
+                told: false,
+            });
+        }
+        let all = ["a.docx".to_string()];
+        project.revert(&mut conversation, 0, true, &all).unwrap();
+        assert_eq!(project.documents.proposal("b.docx"), None);
+        assert_eq!(text(&project, "a.docx"), None);
     }
 
     #[test]

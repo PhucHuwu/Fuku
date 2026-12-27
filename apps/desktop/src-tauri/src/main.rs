@@ -84,6 +84,7 @@ fn main() {
             commands::instructions,
             commands::save_instructions,
             commands::send,
+            commands::decide,
             commands::files,
             commands::read_file,
             commands::view_file,

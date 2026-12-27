@@ -2,6 +2,7 @@ import { LOCALE, t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, sourceFiles, type Memory, type Part, type Skill, type Spent, type Usage } from "../api";
+import { LEVELS } from "../access";
 import { DIAGRAMS, quotedDrawing } from "../diagrams";
 import { accountName, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens, withSkill } from "../logic";
 import { EFFORT_NAMES, modelItems } from "../models";
@@ -41,6 +42,8 @@ export function Composer(props: ComposerProps) {
     connections,
     services,
     professional,
+    access,
+    onAccess,
     effort,
     context,
     limits,
@@ -59,6 +62,7 @@ export function Composer(props: ComposerProps) {
     onProblem,
     onSend,
   } = props;
+  const level = LEVELS.find((one) => one.level === access)!;
   const input = useRef<HTMLTextAreaElement>(null);
   const connection = connections[0]!;
   const model = modelName(connection);
@@ -326,6 +330,21 @@ export function Composer(props: ComposerProps) {
         >
           <Icon name="professional" /> <span>{t("Chuyên nghiệp")}</span>
         </button>
+        <Menu
+          label={t("Quyền của AI")}
+          title={t("Quyền của AI: {0}. Áp dụng từ tin nhắn sau.", level.name)}
+          className={access === "full" ? "quiet access full" : "quiet access"}
+          items={LEVELS.map(({ level, name, note, icon }) => ({
+            icon,
+            group: t("Quyền của AI"),
+            text: name,
+            note,
+            chosen: level === access,
+            act: () => onAccess(level),
+          }))}
+        >
+          <Icon name={level.icon} /> <span>{level.name}</span>
+        </Menu>
         <span className="gap" />
         {context && <InMind context={context} limits={limits} spent={spent} busy={running} onCompact={onCompact} onUsage={onUsage} />}
         {efforts.length > 0 && (

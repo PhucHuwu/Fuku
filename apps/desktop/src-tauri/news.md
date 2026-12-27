@@ -1,27 +1,19 @@
 ## Có gì mới
 
-- **Tự sửa tài liệu như trong Word, Excel, PowerPoint.** Sửa ngay trên tài liệu, có kiểu chữ, danh sách, bảng, sheet và slide. Không còn thấy Markdown hay LaTeX.
-- **Dán từ nơi khác.** Chữ, bảng và ảnh từ Word, Excel, trang web hay chatbot tự nhận kiểu của tài liệu.
-- **So sánh hai bản ngay trong tài liệu.** Chỗ thêm, chỗ bỏ được tô màu. Không ưng chỗ nào thì bấm Bỏ ở chỗ đó.
-- **Xem file như trong chương trình gốc.** File Word, Excel, PowerPoint, PDF của dự án hiện đủ trang, màu, ảnh và biểu đồ. Bấm vào nguồn thì mở đúng chỗ trên trang.
-- **PDF chuyên nghiệp theo file mẫu.** Đưa một file Word, PDF lấy theo bìa, header, footer, font, cách đánh số, bảng và mục lục của file đó.
-- **AI tự làm theo mẫu.** Chỉ cần nhắn, ví dụ, "trình bày theo mẫu của file này".
-- **Prompt có nhãn.** Chỗ thay đổi mỗi lần dùng là một nhãn có tên và lựa chọn, không phải gõ ký hiệu.
-- **Quy ước dự án là một danh sách.** Thêm được nhóm riêng và dán nhiều quy ước một lúc.
-- **Chọn file AI không được xem.** Thêm từng file, thư mục hoặc tên, hiện ra bằng lời.
-- **Hình chưa vẽ được thì nhờ AI sửa.** Chỉ một cú bấm.
-- **Sửa lỗi.** Nhận xét không còn bị mất khi thêm hai cái liền nhau, tài liệu mở lại luôn hiện bản mới nhất, icon trong Marketplace nằm đúng chỗ.
+- **Chọn quyền cho AI.** Bốn mức ngay ở ô nhập tin nhắn: Chỉ đề xuất, Hỏi trước khi sửa, Tự động, Toàn quyền. Mỗi dự án nhớ mức riêng.
+- **Xem rồi mới đồng ý.** Ở mức Hỏi trước khi sửa, phần AI viết là một đề xuất, chỗ thay đổi được tô màu. Bạn đồng ý, từ chối, hoặc chỉ lấy vài chỗ.
+- **Hỏi trước khi ghi ra dịch vụ ngoài.** Trước khi AI tạo hay sửa gì ở Jira, Notion và các dịch vụ khác, bạn thấy đủ nội dung sẽ gửi đi. Mức Toàn quyền thì không hỏi.
+- **Tài liệu AI viết hiện như trong Word.** Đủ trang, lề, header, footer, bìa, mục lục và số của đề mục.
+- **Ẩn nguồn khi xem.** Tài liệu hiện đúng như file sẽ xuất. Khung xem cũng nói rõ file xuất ra không kèm nguồn, trừ khi bạn muốn.
+- **Báo bản mới rõ hơn.** Fuku kiểm tra mỗi lần mở và vài giờ một lần, có bản mới thì báo ở đầu cửa sổ.
+- **Sửa lỗi.** Khi OpenCode không cho Fuku dùng model miễn phí, Fuku nói đúng như vậy thay vì báo hết lượt. Mục lục trong file Word có dòng chấm dẫn tới số trang.
 
 ## What's new
 
-- **Edit documents as in Word, Excel and PowerPoint.** Change the document as it looks, with styles, lists, tables, sheets and slides. No more Markdown or LaTeX.
-- **Paste from elsewhere.** Text, tables and pictures from Word, Excel, web pages and chatbots take the look of the document.
-- **Compare versions in the document itself.** Added and removed parts are coloured, and each change can be taken back with a click.
-- **See files as in their own programs.** Word, Excel, PowerPoint and PDF files of the project come with pages, colours, pictures and charts. Sources open at the right place on the page.
-- **Professional PDFs that look like your Word file.** They take over its cover, headers, footers, fonts, numbering, tables and table of contents.
-- **The AI follows a sample by itself.** Just ask, for example, "lay it out like this file".
-- **Prompts with labels.** What changes each time is a label with a name and choices, with no signs to type.
-- **Project conventions as a list.** Add groups of your own, and paste several conventions at once.
-- **Choose files that the AI must not see.** Add files, folders or names one by one, shown in plain words.
-- **Drawings that fail can be repaired by the AI.** With one click.
-- **Fixes.** Comments no longer get lost when two are added in a row, documents that are opened again show the newest version, and icons in the marketplace are in place.
+- **Choose what the AI may do.** Four levels right in the message box: suggest only, ask before editing, automatic, full access. Each project remembers its own.
+- **Look first, then accept.** With "Ask before editing", what the AI writes is a proposal with its changes in colour. Accept it, reject it, or take only some of the changes.
+- **Asked before anything goes to an outside service.** Before the AI creates or changes something in Jira, Notion or another service, you see everything that would be sent. Full access does not ask.
+- **Documents by the AI look as in Word.** With pages, margins, headers, footers, cover, table of contents and numbered headings.
+- **Hide sources while reading.** The document then looks like the exported file. The preview also says that exported files have no sources unless you want them.
+- **Clearer notice of new versions.** Fuku looks each time it starts and every few hours, and tells you at the top of the window.
+- **Fixes.** When OpenCode does not let Fuku use its free models, Fuku says so instead of telling you that they are used up. The table of contents in Word files has leaders up to the page numbers.

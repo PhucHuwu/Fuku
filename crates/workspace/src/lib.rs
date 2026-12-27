@@ -1,5 +1,6 @@
 //! A project folder the user chats about: its files, the documents written from them, and the conversations.
 
+mod access;
 mod agent;
 mod baseline;
 mod casebook;
@@ -52,12 +53,13 @@ mod word;
 
 use std::{io, path::Path, sync::Arc};
 
+pub use access::{Access, Call};
 pub use agent::{Chat, Message, Services, User};
 pub use baseline::{Baseline, Fate, Kept, Shift};
 pub use comments::{Comment, Correction, NewComment};
 pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
-    Step, Undone,
+    Step, Undone, Verdict,
 };
 pub use documents::{Citation, Document, Documents, Listed, Origin, Stage, Standing, Version};
 pub use files::{Files, Found, whole};
@@ -101,13 +103,13 @@ const LONGEST_INSTRUCTIONS: usize = 10_000;
 pub type Result<T, E = String> = std::result::Result<T, E>;
 
 pub struct Project {
-    pub files: Files,
+    pub files: Arc<Files>,
     pub documents: Documents,
-    pub conversations: Conversations,
-    pub trash: Trash,
+    pub conversations: Arc<Conversations>,
+    pub trash: Arc<Trash>,
     /// What versions of documents say about their ids.
-    seen: trace::Seen,
-    fronts: Fronts,
+    seen: Arc<trace::Seen>,
+    fronts: Arc<Fronts>,
 }
 
 impl Project {
@@ -126,12 +128,24 @@ impl Project {
                 own.join("documents"),
                 Printer::new(latex, own.join("cache")),
             ),
-            conversations: Conversations::new(own.join("conversations")),
-            trash: Trash::open(own.join("trash")),
-            seen: trace::Seen::default(),
-            fronts: Fronts::new(own),
-            files,
+            conversations: Arc::new(Conversations::new(own.join("conversations"))),
+            trash: Arc::new(Trash::open(own.join("trash"))),
+            seen: Arc::default(),
+            fronts: Arc::new(Fronts::new(own)),
+            files: Arc::new(files),
         }))
+    }
+
+    /// The same project with the documents as the agent proposes them.
+    pub(crate) fn proposing(&self) -> Arc<Self> {
+        Arc::new(Self {
+            files: Arc::clone(&self.files),
+            documents: self.documents.proposing(),
+            conversations: Arc::clone(&self.conversations),
+            trash: Arc::clone(&self.trash),
+            seen: Arc::clone(&self.seen),
+            fronts: Arc::clone(&self.fronts),
+        })
     }
 
     /// Follows what the user has chosen for all projects: how Word files look, files the agent must not see, and the
@@ -154,6 +168,7 @@ impl Project {
 
     /// Returns the id to bring it back with.
     pub fn delete_conversation(&self, id: &str) -> Result<String> {
+        self.documents.withdraw(id, None);
         self.conversations.delete(id, &self.trash)
     }
 

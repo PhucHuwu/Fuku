@@ -3,7 +3,19 @@ import * as kept from "../kept";
 import { askWhere, changeSettings, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { api, type Comment, type Deck, type Document, type DocumentPaper, type Heading, type Message, type NewComment, type Point, type Stage } from "../api";
+import {
+  api,
+  type Comment,
+  type Deck,
+  type Document,
+  type DocumentPaper,
+  type Heading,
+  type Message,
+  type Verdict,
+  type NewComment,
+  type Point,
+  type Stage,
+} from "../api";
 import { Ask, Drawable, Repair } from "../Diagram";
 import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
 import { Editor } from "../doc/Editor";
@@ -18,7 +30,7 @@ import { AskReview, REVIEW } from "./AskReview";
 import { ChartLook, TableChart } from "./Charting";
 import { Cover } from "./Cover";
 import { HandOver } from "./HandOver";
-import { EditedNotice, useEdited } from "./Edited";
+import { EditedNotice, ProposedNotice, useEdited } from "./Edited";
 import { Facts, stages } from "./Facts";
 import { FileView } from "./FileView";
 import { Finding } from "./Find";
@@ -58,6 +70,7 @@ type Props = {
   onFind: () => void;
   /** Puts a request to the AI in the message box, and changes whether documents are written in LaTeX. */
   onAsk: (text: string, professional?: boolean) => void;
+  onDecide: (name: string, version: number, verdict: Verdict, text?: string) => Promise<void>;
   /** Sends a request to the AI right away. */
   onSend: (text: string, more?: Partial<Message>) => Promise<void>;
   /** Looks for words in the whole project. */
@@ -159,6 +172,7 @@ function DocumentView({
   onUndo,
   expanded,
   onExpand,
+  onDecide,
 }: ViewProps & { shown: Extract<Shown, { kind: "document" }> }) {
   const { name, version, about, point } = shown;
   const finding = useContext(Finding);
@@ -193,8 +207,8 @@ function DocumentView({
   /** The pages of the Word file, once they are there. An error leaves the text without pages. */
   const [paged, setPaged] = useState<DocumentPaper | null>(null);
   const [unpaged, setUnpaged] = useState("");
-  /** The version that the pages are about. */
-  const [pagedOf, setPagedOf] = useState(0);
+  /** The version and the text that the pages were made from. For a moment, the document is newer than its pages. */
+  const [pagedOf, setPagedOf] = useState({ version: 0, text: "" });
   const shownVersion = document?.version;
   useEffect(() => {
     if (!word || shownVersion === undefined) return;
@@ -204,15 +218,15 @@ function DocumentView({
         if (!current) return;
         setUnpaged("");
         setPaged(orOld(withWays(paper)));
-        setPagedOf(shownVersion);
+        setPagedOf({ version: shownVersion, text });
       },
       (error) => current && setUnpaged(String(error)),
     );
     return () => void (current = false);
-  }, [folder, name, version, word, shownVersion, change, again, showSources]);
+  }, [folder, name, version, word, shownVersion, text, change, again, showSources]);
   const cite = useRef<(cited: Citation) => void>(() => undefined);
   cite.current = (cited) => onShow({ kind: "file", ...cited, from: shown });
-  const trace = useMemo(() => ({ source: text.split("\n"), onCite: (cited: Citation) => cite.current(cited) }), [text]);
+  const trace = useMemo(() => ({ source: pagedOf.text.split("\n"), onCite: (cited: Citation) => cite.current(cited) }), [pagedOf]);
   const chapters = useMemo(() => (paged ? chaptersOf(paged, trace.source) : []), [paged, trace]);
   useEffect(() => {
     if (!word) return;
@@ -316,8 +330,11 @@ function DocumentView({
   }, [folder, shown, name, version, change, again, slides && showSources]);
 
   const old = document && document.version < document.latest;
+  /** This is what the agent proposes. It cannot be worked with before the user has decided. */
+  const proposed = document !== null && document.proposal === document.version;
+  const still = old || proposed;
   useEffect(() => {
-    if (!document || old) return setPoints([]);
+    if (!document || still) return setPoints([]);
     let current = true;
     api.openPoints(folder, name).then(
       (points) => current && setPoints(points),
@@ -325,13 +342,13 @@ function DocumentView({
       () => undefined,
     );
     return () => void (current = false);
-  }, [folder, name, document, old]);
+  }, [folder, name, document, still]);
   useEffect(() => {
     const box = body.current;
     if (!sought || mode !== "read" || !document || !box) return;
     const look = () => {
       // The pages of a PDF are read one after the other.
-      if (word && !unpaged && pagedOf !== document.version) return;
+      if (word && !unpaged && pagedOf.version !== document.version) return;
       const pages = [...box.querySelectorAll(".page-sheet")];
       if ((pdf || (word && !unpaged)) && (pages.length === 0 || pages.some((page) => !page.firstChild))) return;
       setSought(null);
@@ -409,6 +426,11 @@ function DocumentView({
     }
     turn("edit");
   };
+  const decide = (verdict: Verdict, text?: string) =>
+    attempt(async () => {
+      await onDecide(name, document!.version, verdict, text);
+      setMode("read");
+    });
   const compare = (since: number | null) => {
     setSince(since);
     turn("compare");
@@ -445,10 +467,10 @@ function DocumentView({
   const drawable = useMemo(
     () => ({
       // A slide has no room for another picture.
-      onTable: old || pdf || slides ? null : (lines: [number, number]) => setCharting({ table: true, lines }),
-      onChart: old || pdf ? null : (lines: [number, number]) => setCharting({ table: false, lines }),
+      onTable: still || pdf || slides ? null : (lines: [number, number]) => setCharting({ table: true, lines }),
+      onChart: still || pdf ? null : (lines: [number, number]) => setCharting({ table: false, lines }),
     }),
-    [old, pdf, slides],
+    [still, pdf, slides],
   );
   /** Writes what somebody has corrected into the document, without the agent. */
   const correct = (chosen: Comment[]) =>
@@ -499,16 +521,16 @@ function DocumentView({
   };
   const listed = points.filter((point) => !point.remark).length;
   const item = (when: unknown, item: Item): Item[] => (when ? [item] : []);
-  const items: Item[] = [
-    ...item(document && !old && mode !== "edit", { text: t("Tự sửa"), icon: "write", act: edit }),
+  const all: Item[] = [
+    ...item(document && !still && mode !== "edit", { text: t("Tự sửa"), icon: "write", act: edit }),
     ...item(mode === "read" || mode === "edit", { text: t("Tìm trong tài liệu"), icon: "search", act: onFind }),
     ...item(mode === "read" && !pdf && !slides, {
       text: excel ? t("Chép cả sheet") : t("Chép cả tài liệu"),
       icon: "copy",
       act: () => (word ? setCopying(true) : void copyRich(body.current!.querySelector(".rich:not([hidden])")!)),
     }),
-    ...item(document && !old, { group: t("Xem lại"), text: t("Nhờ AI review"), icon: "review", act: () => setReviewing(true) }),
-    ...item(document && !old, { group: t("Xem lại"), text: t("Nhập góp ý từ file"), icon: "receive", act: () => setBringing(true) }),
+    ...item(document && !still, { group: t("Xem lại"), text: t("Nhờ AI review"), icon: "review", act: () => setReviewing(true) }),
+    ...item(document && !still, { group: t("Xem lại"), text: t("Nhập góp ý từ file"), icon: "receive", act: () => setBringing(true) }),
     ...item(points.length > 0, { group: t("Xem lại"), text: t("Điểm cần xác nhận ({0})", points.length), icon: "question", act: () => turn("points") }),
     { group: t("Xem lại"), text: t("Kiểm tra tài liệu"), icon: "inspect", act: () => turn("check") },
     ...item(document, { group: t("Xem lại"), text: t("Lịch sử phiên bản"), icon: "history", act: () => setPast(true) }),
@@ -527,11 +549,12 @@ function DocumentView({
     },
     ...item(document, { group: "File", text: t("Thông tin"), icon: "info", act: () => setAsked(true) }),
   ];
+  const items = proposed ? all.filter(({ icon }) => icon === "search" || icon === "copy") : all;
   const exports: Item[] = [
     // Customers do not have the files of the project.
     { text: withSources ? t("Xuất không kèm nguồn") : t("Xuất kèm nguồn"), icon: "export", act: () => void exportIt(!withSources) },
     ...item(pdf, { text: t("Xuất mã LaTeX"), icon: "code", act: () => void exportCode() }),
-    ...item(!slides && document && !old, {
+    ...item(!slides && document && !still, {
       text: excel ? t("Mẫu Excel của công ty") : pdf ? t("Bìa và mẫu trình bày") : t("Bìa và mẫu Word"),
       note: excel ? t("Điền test case vào file kịch bản kiểm thử của công ty") : t("Bìa, file mẫu của công ty, lịch sử thay đổi, watermark"),
       icon: "cover",
@@ -574,7 +597,8 @@ function DocumentView({
       <header className="wide">
         <FileIcon path={name} />
         {naming ? <NameInput value={stem} onDone={rename} /> : <strong title={name}>{name}</strong>}
-        {document?.standing && (
+        {proposed && <span className="tag warn">{t("Đề xuất")}</span>}
+        {document?.standing && !proposed && (
           <Menu
             label={t("Trạng thái")}
             className={`tag ${document.standing.stage === "approved" ? (document.standing.version === document.latest ? "approved" : "late") : "warn"}`}
@@ -590,7 +614,7 @@ function DocumentView({
             {stageName(document.standing, document.latest)}
           </Menu>
         )}
-        {document && document.latest > 1 && mode === "read" && (
+        {document && document.latest > 1 && !proposed && mode === "read" && (
           <span className="versions">
             <button className="icon" aria-label={t("Bản trước")} disabled={document.version === 1} onClick={() => show(document.version - 1)}>
               <Icon name="back" />
@@ -622,19 +646,21 @@ function DocumentView({
         <Menu label={t("Thêm việc với tài liệu")} items={items}>
           <Icon name="more" />
         </Menu>
-        <span className="split">
-          <button
-            className="primary"
-            disabled={!document}
-            title={withSources ? t("File xuất ra có kèm nguồn.") : t("File xuất ra không kèm nguồn.")}
-            onClick={() => void exportIt(withSources)}
-          >
-            {t("Xuất")} {KINDS[end]}
-          </button>
-          <Menu label={t("Cách xuất khác")} className="primary" items={exports}>
-            <Icon name="down" />
-          </Menu>
-        </span>
+        {!proposed && (
+          <span className="split">
+            <button
+              className="primary"
+              disabled={!document}
+              title={withSources ? t("File xuất ra có kèm nguồn.") : t("File xuất ra không kèm nguồn.")}
+              onClick={() => void exportIt(withSources)}
+            >
+              {t("Xuất")} {KINDS[end]}
+            </button>
+            <Menu label={t("Cách xuất khác")} className="primary" items={exports}>
+              <Icon name="down" />
+            </Menu>
+          </span>
+        )}
         <Corner expanded={expanded} onExpand={onExpand} onShow={onShow} />
       </header>
       {copying && <Copied text={text} onDone={() => setCopying(false)} />}
@@ -748,7 +774,7 @@ function DocumentView({
           folder={folder}
           document={document}
           since={since}
-          onSave={(text, version) => void save(text, version)}
+          onSave={(text, version) => void (proposed ? decide("accepted", text) : save(text, version))}
           onClose={() => {
             edited?.onSeen();
             setMode("read");
@@ -768,7 +794,24 @@ function DocumentView({
           </button>
         </div>
       )}
-      {document && mode === "read" && edited && (
+      {proposed && mode === "read" && (
+        <ProposedNotice
+          key={document.version}
+          units={edited?.units ?? null}
+          first={document.version === 1}
+          onGo={findEdit}
+          onOpen={() => compare(document.version - 1)}
+          onDecide={(accepted) => void decide(accepted ? "accepted" : "rejected")}
+        />
+      )}
+      {document && document.proposal !== null && !still && mode === "read" && (
+        <div className="notice asks">
+          <Icon name="ask" />
+          <div>{t("AI đề xuất sửa tài liệu này và đang chờ bạn.")}</div>
+          <button onClick={() => onShow({ kind: "document", name, version: document.proposal })}>{t("Xem đề xuất")}</button>
+        </div>
+      )}
+      {document && !proposed && mode === "read" && edited && (
         <EditedNotice key={document.version} units={edited.units} onGo={findEdit} onOpen={() => compare(document.version - 1)} onClose={edited.onSeen} />
       )}
       {document && mode === "read" && points.length > 0 && !putOff.has(`${place}\n${document.version}`) && (
@@ -782,7 +825,7 @@ function DocumentView({
           }}
         />
       )}
-      {document && !old && mode === "read" && (
+      {document && !still && mode === "read" && (
         <Sources
           folder={folder}
           name={name}
@@ -797,14 +840,14 @@ function DocumentView({
           onConfirm={onChange}
         />
       )}
-      {document && !old && mode === "read" && <Stale folder={folder} name={name} change={document} onOpen={onStale} />}
+      {document && !still && mode === "read" && <Stale folder={folder} name={name} change={document} onOpen={onStale} />}
       {document && mode === "read" && (
         <Comments
           name={name}
           comments={comments}
           onChange={note}
           onFind={(quote) => setSought({ find: (box) => rangesWith(box, [quote])[0]! })}
-          onTake={old ? undefined : correct}
+          onTake={still ? undefined : correct}
           onSend={send}
         />
       )}

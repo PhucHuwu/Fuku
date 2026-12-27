@@ -3,6 +3,7 @@ import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } fr
 import { flushSync } from "react-dom";
 import {
   api,
+  type Access,
   type Change,
   type Connection,
   type ConversationView,
@@ -16,6 +17,7 @@ import {
   type Spent,
   type ToolEntry,
   type Usage,
+  type Verdict,
   type Offered,
 } from "../api";
 import { Repair, Sketch } from "../Diagram";
@@ -30,6 +32,7 @@ import { loadSettings } from "../settings";
 import { outlinePlace } from "../unfinished";
 import { copy, copyRich, FileIcon, Icon, Menu, Picture, Problem, ProjectFolder, Rich, selected, SkillIcon, useContextMenu, type IconName, type Item } from "../ui";
 import { Offer, Plan, Questions } from "./Cards";
+import { Approval, Proposal, type Asked as Wish } from "./Approval";
 import { OutlineCard, PastOutline } from "./Outline";
 import { Composer } from "./Composer";
 import { GoBack } from "./GoBack";
@@ -65,6 +68,13 @@ export type Props = {
   services: Service[];
   /** Whether new documents are written in LaTeX and become PDF files. */
   professional: boolean;
+  /** How far the AI may go. */
+  access: Access;
+  onAccess: (access: Access) => void;
+  /** The user says what they think of a proposal. */
+  onDecide: (name: string, version: number, verdict: Verdict) => Promise<void>;
+  /** Counts the decisions about proposals. */
+  decided: number;
   /** How long the AI may think. */
   effort: Effort | null;
   waiting: Waiting[];
@@ -87,7 +97,7 @@ export type Props = {
   /** Puts what usually comes next into the field. */
   onNext: (next: Next) => void;
   /** `rewind` is the entry of an earlier message to replace. While the AI is busy the message waits. */
-  onSend: (message: Sent, rewind: number | null) => Promise<void>;
+  onSend: (message: Sent, rewind: number | null, approved: number[]) => Promise<void>;
   /** Takes a message out of the queue, to send it now, to change it or to drop it. */
   onWaiting: (waiting: Waiting, act: "send" | "edit" | "drop") => void;
   /** Goes on after an entry in a new conversation, with something to begin with. */
@@ -101,7 +111,7 @@ export type Props = {
 };
 
 export function Chat(props: Props) {
-  const { folder, id, draft, skills, document, answering, professional, waiting, sent, onDraft, onSend, onWaiting, onFork, onReverted, onKeep, onShow } = props;
+  const { folder, id, draft, skills, document, answering, professional, decided, waiting, sent, onDraft, onSend, onWaiting, onFork, onReverted, onKeep, onShow } = props;
   const [view, setView] = useState<ConversationView | null>(null);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
@@ -151,6 +161,17 @@ export function Chat(props: Props) {
       void stop.then((stop) => stop());
     };
   }, [folder, id, turn]);
+
+  // Decisions can be made beside the document, too. The place of the messages stays.
+  useEffect(() => {
+    if (!id || decided === 0) return;
+    let current = true;
+    api.conversation(folder, id).then(
+      (found) => current && setView((view) => (view && !view.running ? found : view)),
+      (error) => current && setProblem(String(error)),
+    );
+    return () => void (current = false);
+  }, [folder, id, decided]);
 
   const measure = () => {
     const { scrollTop: top, scrollHeight: whole, clientHeight: seen } = scroll.current!;
@@ -206,18 +227,19 @@ export function Chat(props: Props) {
     if (!running) api.usage().then(setUsage, () => undefined);
   }, [running]);
   const near = usage && (warning(usage.limits) ?? overBudget(usage));
-  const send = async (message: Draft, rewind: number | null = null) => {
+  const send = async (message: Draft, rewind: number | null = null, approved: number[] = []) => {
     if (!message.text.trim() || sending || (running && rewind !== null)) return;
     setSending(true);
     setProblem("");
     atEnd.current = true;
     try {
-      await onSend({ ...message, document, professional }, rewind);
+      await onSend({ ...message, document, professional }, rewind, approved);
       if (message === draft) {
         keepTyped(folder, draft.text);
         onDraft(() => EMPTY);
       }
-      if (rewind !== null) setTurn((turn) => turn + 1);
+      // What the user has allowed looks different now.
+      if (rewind !== null || approved.length > 0) setTurn((turn) => turn + 1);
     } catch (error) {
       setProblem(String(error));
     } finally {
@@ -285,6 +307,8 @@ export function Chat(props: Props) {
                 onShow={onShow}
                 onAgain={(entry, index, text = entry.text) => void send({ ...draftOf(entry), text }, index)}
                 onAnswer={(text, quote) => void send({ ...EMPTY, text, quote: quote ?? null })}
+                onApprove={(text, approved) => void send({ ...EMPTY, text }, null, approved)}
+                onDecide={(name, version, verdict) => void attempt(() => props.onDecide(name, version, verdict))}
                 onRevert={(index, refill) => void revert(index, refill)}
                 onFork={(index, entry) => onFork(index, entry && draftOf(entry))}
                 onQuote={(quote) => onDraft((draft) => ({ ...draft, quote }))}
@@ -470,6 +494,9 @@ type MessagesProps = Pick<Props, "onShow" | "onKeep"> & {
   /** Sends a message again, perhaps with another text. */
   onAgain: (entry: Asking, index: number, text?: string) => void;
   onAnswer: (text: string, quote?: string) => void;
+  /** Sends a message, and with it the places of what the user allows. */
+  onApprove: (text: string, approved: number[]) => void;
+  onDecide: (name: string, version: number, verdict: Verdict) => void;
   /** Goes back to the moment before a message. `refill` puts it back into the field. */
   onRevert: (index: number, refill: boolean) => void;
   /** With a message, the branch ends before it and begins with its text. */
@@ -478,7 +505,7 @@ type MessagesProps = Pick<Props, "onShow" | "onKeep"> & {
   onConnect: (offered: Offered) => void;
 };
 
-function Messages({ view, onConnect, onShow, onAgain, onAnswer, onRevert, onFork, onQuote, onKeep }: MessagesProps) {
+function Messages({ view, onConnect, onShow, onAgain, onAnswer, onApprove, onDecide, onRevert, onFork, onQuote, onKeep }: MessagesProps) {
   const { entries } = view.conversation;
   const all = blocks(entries);
   const last = all.at(-1);
@@ -486,6 +513,8 @@ function Messages({ view, onConnect, onShow, onAgain, onAnswer, onRevert, onFork
   const free = !view.running;
   const lastAsked = asked.at(-1)?.index ?? 0;
   const proposed = entries.findLastIndex(({ kind }) => kind === "outline");
+  /** What the agent may not do yet. A message that says nothing about it means no. */
+  const wishes = all.flatMap((block) => (block.kind === "approval" && block.state === "waiting" && block.at > lastAsked ? [block] : []));
   const folder = useContext(ProjectFolder);
   return (
     <div className="thread">
@@ -497,6 +526,31 @@ function Messages({ view, onConnect, onShow, onAgain, onAnswer, onRevert, onFork
           // Another one may take its place when the user sends a message again.
           const key = `${at} ${JSON.stringify(sections)}`;
           return <OutlineCard key={key} document={document} sections={sections} place={outlinePlace(folder, view.conversation.id, at)} onAnswer={onAnswer} />;
+        }
+        if (block.kind === "proposal") {
+          const { document, version, state } = block;
+          return (
+            <Proposal
+              key={index}
+              proposal={block}
+              busy={view.running}
+              onShow={() => onShow({ kind: "document", name: document, version: state === "waiting" ? version : null })}
+              onDecide={(verdict) => onDecide(document, version, verdict)}
+            />
+          );
+        }
+        if (block.kind === "approval") {
+          if (!wishes.some(({ at }) => at === block.at)) return <Approval key={index} asked={[block]} busy={view.running} />;
+          // One card for all of them, at the last one.
+          if (block.at !== wishes.at(-1)!.at) return null;
+          const answer = (allowed: Wish[]) => {
+            const names = allowed.map(({ target, tool }) => target || tool).join(", ");
+            onApprove(
+              allowed.length > 0 ? t("Đồng ý: {0}", names) : t("Không, đừng làm việc này."),
+              allowed.map(({ at }) => at),
+            );
+          };
+          return <Approval key={index} asked={wishes} busy={view.running} onAnswer={answer} />;
         }
         if (block.kind === "offer") return <Offer key={index} offer={block} onConnect={() => onConnect(block)} />;
         if (block.kind === "plan") return <Plan key={index} steps={block.steps} busy={view.running && block.at > lastAsked} />;
@@ -851,6 +905,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
   reread: [t("Đọc lại"), "read"],
   write: [t("Viết"), "write"],
   edit: [t("Sửa"), "write"],
+  propose: [t("Đề xuất cho"), "write"],
   comment: [t("Ghi nhận xét vào"), "comment"],
   feedback: [t("Đọc góp ý trong"), "comment"],
   questions: [t("Xem các câu hỏi của"), "question"],
@@ -867,6 +922,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
   skill: [t("Dùng skill"), "skill"],
   learn: [t("Lưu skill"), "skill"],
   service: [t("Tra cứu"), "connect"],
+  change: [t("Ghi ra"), "connect"],
 };
 
 /** What the agent did, in one line that opens, and the documents that came out of it. */

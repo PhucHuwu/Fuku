@@ -1,7 +1,7 @@
 //! What the user interface can ask for. Errors are messages for the user.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -15,11 +15,11 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
-    Answered, Baseline, Change, Citation, Comment, Confirmed, Conversation, Deck, Deleted, Diagram,
-    Document, Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed, Mention,
-    Message, Misused, NewComment, NewFront, Outdated, Picked, Places, Point, Posed, Program,
-    Quality, Questions, Reading, Replies, Returned, Shift, Shown, Sight, Skill, Stage, Template,
-    Term, Told, Tracing, Wanted, Wishes, Written, whole, write_sample,
+    Access, Answered, Baseline, Change, Citation, Comment, Confirmed, Conversation, Deck, Deleted,
+    Diagram, Document, Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed,
+    Mention, Message, Misused, NewComment, NewFront, Origin, Outdated, Picked, Places, Point,
+    Posed, Program, Quality, Questions, Reading, Replies, Returned, Shift, Shown, Sight, Skill,
+    Stage, Template, Term, Told, Tracing, Verdict, Wanted, Wishes, Written, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -467,6 +467,10 @@ pub struct Sent {
     quote: Option<String>,
     skill: Option<String>,
     professional: bool,
+    access: Access,
+    /// Places of the entries that wait for permission and get it.
+    #[serde(default)]
+    approved: Vec<usize>,
 }
 
 /// Starts an answer, which arrives as `chat` events. Returns the id of the conversation.
@@ -486,6 +490,8 @@ pub async fn send(
         quote,
         skill,
         professional,
+        access,
+        approved,
     } = message;
     if text.trim().is_empty() {
         return Err("Hãy nhập tin nhắn.".into());
@@ -497,8 +503,52 @@ pub async fn send(
         quote,
         skill,
         professional,
+        access,
+        ..Message::default()
     };
-    desk.send(app, folder, conversation, rewind, message)
+    desk.send(app, folder, conversation, rewind, message, &approved)
+}
+
+/// The user decides about what the agent proposes for a document. `text` is what they have left of it. Waiting means
+/// that they want to think again. `conversation` is where they have clicked, if it was in one.
+#[tauri::command]
+pub fn decide(
+    desk: OnDesk,
+    folder: PathBuf,
+    name: String,
+    version: u32,
+    verdict: Verdict,
+    text: Option<String>,
+    conversation: Option<String>,
+) -> Answer {
+    let project = desk.project(folder)?;
+    desk.idle()?;
+    let documents = &project.documents;
+    let from = documents.load(&name, Some(version)).ok();
+    let from = match from.and_then(|document| document.origin) {
+        Some(Origin::Agent { conversation, .. }) => Some(conversation),
+        _ => None,
+    };
+    let done = match verdict {
+        Verdict::Accepted => documents.accept(&name, version, text.as_deref(), &project.files),
+        Verdict::Rejected => documents.reject(&name, version),
+        Verdict::Waiting => documents.propose_again(&name, version),
+        Verdict::Gone => Ok(()),
+    };
+    // A rejected version cannot be loaded, so it tells where it is from only when it is back.
+    let from = from.or_else(
+        || match documents.load(&name, Some(version)).ok()?.origin? {
+            Origin::Agent { conversation, .. } => Some(conversation),
+            _ => None,
+        },
+    );
+    let verdict = if done.is_ok() { verdict } else { Verdict::Gone };
+    let places: BTreeSet<String> = from.into_iter().chain(conversation).collect();
+    for id in places {
+        // The conversation may be gone.
+        let _ = desk.change_conversation(&project, &id, |one| one.decide(&name, version, verdict));
+    }
+    done
 }
 
 #[tauri::command]

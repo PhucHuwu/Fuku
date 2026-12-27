@@ -236,7 +236,8 @@ impl Desk {
         folder: String,
         conversation: Option<String>,
         rewind: Option<usize>,
-        message: Message,
+        mut message: Message,
+        approved: &[usize],
     ) -> Result<String, String> {
         if self.busy() {
             return Err(BUSY.into());
@@ -261,6 +262,7 @@ impl Desk {
                         let unnamed = matches!(first, Some(Entry::User { text, .. }) if title(text) == conversation.title);
                         project.let_go(&mut conversation)?;
                         if let Some(index) = rewind {
+                            project.withdraw_since(&conversation, index);
                             conversation.rewind(index)?;
                         }
                         if conversation.entries.is_empty() && unnamed {
@@ -277,6 +279,9 @@ impl Desk {
                 (Arc::new(record), None)
             }
         };
+        // Entries have other numbers when a message is replaced.
+        let approved = if rewind.is_none() { approved } else { &[] };
+        (message.approved, message.news) = lock(&record.conversation).settle(approved);
         let earlier = record.snapshot().0.entries;
         let asked = Entry::User {
             text: message.text.clone(),
@@ -324,8 +329,9 @@ impl Desk {
     async fn connect(&self, record: &Arc<Record>) -> Services {
         let record = Arc::clone(record);
         let folder = record.folder.clone();
-        let tell = move |target: &str, ok| {
-            let (action, target) = ("service".into(), target.into());
+        let tell = move |target: &str, reads, ok| {
+            let action = if reads { "service" } else { "change" };
+            let (action, target) = (action.into(), target.into());
             record.add(Event::Entry {
                 entry: Entry::Tool { action, target, ok },
             });

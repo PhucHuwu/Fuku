@@ -429,6 +429,8 @@ export const CORE: Record<string, string> = {
   "Có hơn {0} chỗ. Hãy nhập cụm từ cụ thể hơn.": "There are more than {0} places. Please enter something more specific.",
   "Từ mới dài tối đa {0} chữ, trên một dòng, không có dấu |, ` hoặc [[.": "The new word can have at most {0} characters on one line, without |, ` or [[.",
   '"{0}" vừa có bản mới. Hãy tìm lại.': 'There is a new version of "{0}". Please search again.',
+  "AI đang đề xuất sửa {0}. Hãy đồng ý hoặc từ chối đề xuất đó trước.": "The AI proposes changes to {0}. Please accept or reject them first.",
+  "Đề xuất này không còn nữa.": "This proposal is gone.",
   "Mỗi dự án có tối đa {0} thuật ngữ.": "A project can have at most {0} terms.",
   "Mỗi từ dài tối đa {0} chữ.": "A word can have at most {0} characters.",
   'Nghĩa của "{0}" dài quá {1} chữ.': 'The meaning of "{0}" has more than {1} characters.',

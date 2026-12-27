@@ -247,12 +247,12 @@ impl Project {
         );
         documents.set_look(self.documents.look());
         Ok(Arc::new(Self {
-            files: self.files.again(),
+            files: self.files.again().into(),
             documents,
-            conversations: crate::Conversations::new(own.join("conversations")),
-            trash: crate::Trash::open(own.join("trash")),
-            seen: crate::trace::Seen::default(),
-            fronts: self.fronts.at(own),
+            conversations: crate::Conversations::new(own.join("conversations")).into(),
+            trash: crate::Trash::open(own.join("trash")).into(),
+            seen: crate::trace::Seen::default().into(),
+            fronts: self.fronts.at(own).into(),
         }))
     }
 

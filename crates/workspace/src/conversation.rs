@@ -14,9 +14,10 @@ use fuku_diagram::KINDS;
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
-    Deleted, Kind, Memory, Outline, Result, Trash,
+    Call, Deleted, Kind, Memory, Outline, Result, Trash,
     markdown::seen,
     pictures::is_picture,
     search::{Words, search},
@@ -109,12 +110,40 @@ pub enum Entry {
     Plan {
         steps: Vec<Step>,
     },
+    /// A version of a document that only counts when the user agrees.
+    Proposal {
+        document: String,
+        version: u32,
+        state: Verdict,
+        /// The agent knows what the user has decided.
+        #[serde(default)]
+        told: bool,
+    },
+    /// Something that the agent may only do when the user agrees.
+    Approval {
+        tool: String,
+        action: String,
+        target: String,
+        input: Value,
+        state: Verdict,
+    },
     Error {
         text: String,
     },
     Stopped,
     /// What the answer before it has taken.
     Usage(Spent),
+}
+
+/// What the user has said about something that the agent wants to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verdict {
+    Waiting,
+    Accepted,
+    Rejected,
+    /// Something else has taken its place.
+    Gone,
 }
 
 /// What one answer has taken, in tokens.
@@ -225,6 +254,16 @@ impl Conversation {
             },
             Event::Entry { entry } => {
                 self.archived &= !matches!(entry, Entry::User { .. });
+                if let Entry::Proposal { document, .. } = entry {
+                    // One card for a document, at the end.
+                    self.entries.retain(|one| {
+                        !matches!(one, Entry::Proposal { document: known, state: Verdict::Waiting, .. } if known == document)
+                    });
+                }
+                if matches!(entry, Entry::Approval { .. }) && self.answer().any(|one| one == entry)
+                {
+                    return;
+                }
                 match self.plan().filter(|_| matches!(entry, Entry::Plan { .. })) {
                     Some(plan) => *plan = entry.clone(),
                     None => self.entries.push(entry.clone()),
@@ -239,6 +278,72 @@ impl Conversation {
         {
             self.context = None;
         }
+    }
+
+    /// What has come since the last message of the user, with the newest first.
+    fn answer(&self) -> impl Iterator<Item = &Entry> {
+        let answer = self.entries.iter().rev();
+        answer.take_while(|entry| !matches!(entry, Entry::User { .. }))
+    }
+
+    /// The user has decided about a proposal, or wants to think again.
+    pub fn decide(&mut self, name: &str, number: u32, verdict: Verdict) {
+        // Another proposal can have had the same number before.
+        for entry in self.entries.iter_mut().rev() {
+            if let Entry::Proposal {
+                document,
+                version,
+                state,
+                told,
+            } = entry
+                && (&document[..], *version) == (name, number)
+            {
+                (*state, *told) = (verdict, false);
+                return;
+            }
+        }
+    }
+
+    /// The user sends a message. What still waits for permission is only done when its entry is among the `approved`.
+    /// Returns that, and what the agent has to know about the decisions of the user.
+    pub fn settle(&mut self, approved: &[usize]) -> (Vec<Call>, String) {
+        let (mut calls, mut news) = (Vec::new(), String::new());
+        for (at, entry) in self.entries.iter_mut().enumerate() {
+            match entry {
+                Entry::Approval {
+                    tool,
+                    target,
+                    input,
+                    state,
+                    ..
+                } if *state == Verdict::Waiting => {
+                    if approved.contains(&at) {
+                        *state = Verdict::Accepted;
+                        calls.push(Call {
+                            tool: tool.clone(),
+                            input: input.clone(),
+                        });
+                    } else {
+                        *state = Verdict::Rejected;
+                        let _ = writeln!(
+                            news,
+                            "(The user has not allowed {tool} {target}. It was not done.)"
+                        );
+                    }
+                }
+                Entry::Proposal {
+                    document,
+                    state,
+                    told,
+                    ..
+                } if !*told => {
+                    *told = *state != Verdict::Waiting;
+                    let _ = writeln!(news, "({})", decision(document, *state));
+                }
+                _ => {}
+            }
+        }
+        (calls, news)
     }
 
     /// The list of steps in the answer to the last message. It is brought up to date where it is.
@@ -322,6 +427,13 @@ impl Conversation {
                 } if action == "write" || action == "edit" => {
                     let _ = writeln!(text, "\n*Đã sửa tài liệu {}*", literal(target));
                 }
+                Entry::Proposal {
+                    document,
+                    state: Verdict::Accepted,
+                    ..
+                } => {
+                    let _ = writeln!(text, "\n*Đã sửa tài liệu {}*", literal(document));
+                }
                 _ => {}
             }
         }
@@ -352,15 +464,21 @@ impl Conversation {
     pub(crate) fn written(&self, index: usize) -> Vec<&str> {
         let mut names = Vec::new();
         for entry in self.entries.iter().skip(index) {
-            if let Entry::Tool {
-                action,
-                target,
-                ok: true,
-            } = entry
-                && (action == "write" || action == "edit")
-                && !names.contains(&&target[..])
-            {
-                names.push(&target[..]);
+            let name = match entry {
+                Entry::Tool {
+                    action,
+                    target,
+                    ok: true,
+                } if action == "write" || action == "edit" => &target[..],
+                Entry::Proposal {
+                    document,
+                    state: Verdict::Accepted,
+                    ..
+                } => document,
+                _ => continue,
+            };
+            if !names.contains(&name) {
+                names.push(name);
             }
         }
         names
@@ -380,6 +498,22 @@ impl Conversation {
             Some(line) => Some(Some(words.excerpt(&line))),
             None => words.are_in(&self.title).then_some(None),
         }
+    }
+}
+
+/// What the agent has to know about a proposal.
+pub(crate) fn decision(document: &str, state: Verdict) -> String {
+    match state {
+        Verdict::Waiting => {
+            format!("The user has not decided about your proposal for {document} yet.")
+        }
+        Verdict::Accepted => format!(
+            "The user has accepted your proposal for {document}, perhaps without some of the changes. Read the document again before you change it."
+        ),
+        Verdict::Rejected => format!(
+            "The user has rejected your proposal for {document}. The document is as it was before."
+        ),
+        Verdict::Gone => format!("Your proposal for {document} is gone."),
     }
 }
 
@@ -553,6 +687,46 @@ mod tests {
 
     fn agent(text: &str) -> Entry {
         Entry::Agent { text: text.into() }
+    }
+
+    #[test]
+    fn the_user_decides_about_what_waits() {
+        let proposal = |version| Entry::Proposal {
+            document: "a.docx".into(),
+            version,
+            state: Verdict::Waiting,
+            told: false,
+        };
+        let approval = |text: &str| Entry::Approval {
+            tool: "service_create".into(),
+            action: "change".into(),
+            target: "Jira".into(),
+            input: serde_json::json!({ "text": text }),
+            state: Verdict::Waiting,
+        };
+        let mut talk = Conversation::default();
+        for entry in [
+            proposal(2),
+            approval("a"),
+            approval("b"),
+            approval("a"),
+            proposal(2),
+        ] {
+            talk.apply(&Event::Entry { entry });
+        }
+        assert_eq!(talk.entries, [approval("a"), approval("b"), proposal(2)]);
+        talk.decide("a.docx", 2, Verdict::Rejected);
+        let (calls, news) = talk.settle(&[1, 2]);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].input["text"], "b");
+        assert!(news.contains("not allowed service_create") && news.contains("rejected"));
+        // Nothing is done or told twice.
+        assert_eq!(talk.settle(&[0, 1, 2]), (vec![], String::new()));
+        talk.apply(&Event::Entry { entry: proposal(2) });
+        assert_eq!(talk.entries.len(), 4);
+        talk.decide("a.docx", 2, Verdict::Accepted);
+        assert_eq!(talk.written(0), ["a.docx"]);
+        assert!(talk.settle(&[]).1.contains("accepted"));
     }
 
     #[test]

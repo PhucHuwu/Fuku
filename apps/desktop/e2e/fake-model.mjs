@@ -432,6 +432,17 @@ const SCRIPTS = [
     ["suggest_service", { address: "https://mcp.notion.com/mcp", title: "Ghi chú", reason: "Để đọc ghi chú họp của đội." }],
     "Bạn bấm Kết nối ở trên nhé.",
   ],
+  ["Tạo việc cho đội", ["service_viec_cua_doi_create_issue", { text: "Gửi email nhắc lịch" }], "Bạn bấm Đồng ý để tôi tạo việc nhé."],
+  ["Đồng ý: Việc của đội", "Đã tạo AT-12."],
+  ["Không, đừng làm việc này", "Tôi không tạo nữa."],
+  ["Soạn ghi chú", ["write_document", { name: "Ghi chú.docx", content: "# Ghi chú\n\nHọp thứ Hai.\n\nPhòng 201.\n" }], "Bạn xem ghi chú tôi đề xuất nhé."],
+  [
+    "Dời buổi họp",
+    ["edit_document", { name: "Ghi chú.docx", old: "Họp thứ Hai.", new: "Họp thứ Tư." }],
+    ["edit_document", { name: "Ghi chú.docx", old: "Phòng 201.", new: "Phòng 305." }],
+    "Tôi đề xuất dời sang thứ Tư, phòng 305.",
+  ],
+  ["Thêm người dự", ["edit_document", { name: "Ghi chú.docx", old: "Phòng 201.", new: "Phòng 201.\n\nCó bác sĩ Lan." }], "Tôi đã thử thêm bác sĩ Lan."],
   ["Tra việc của đội", ["service_viec_cua_doi_search_issues", { text: "đặt lịch" }], "Theo Việc của đội, AT-12 đang mở."],
   [
     "Tra quy định chung",

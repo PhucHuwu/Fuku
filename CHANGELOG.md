@@ -4,16 +4,21 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-27
+
 ### Added
 
+- Four levels of permission for the AI, chosen next to the message box and kept for each project: suggest only, ask before editing, automatic, full access. When it has to ask, changes of a document wait as a proposal that can be accepted or rejected, as a whole or change by change
 - Sources can be hidden while reading a document, which then looks as it will be exported. The preview says that exported files have no sources unless they are asked for
 
 ### Fixed
 
 - When OpenCode refuses its free models to Fuku, the message says so instead of telling people that they have used them up
+- The outline of a document no longer names wrong lines for a moment after a new version was written
 
 ### Changed
 
+- Each change in an outside service waits for permission, with everything that would be sent. Before, the AI itself was told to ask. Full access turns this off
 - Word documents that the AI writes are shown as they look in Word, like the other Word files of the project: pages with margins, headers and footers, cover, the template of the company, table of contents and numbered headings. Sources, comments, marks of changes, diagrams and charts work on these pages as before
 - The table of contents of exported Word files shows its lines with leaders before Word fills in the page numbers
 - Fuku looks for a newer version each time it starts and every few hours, not once a day, and shows a message about it at the top of the window
@@ -97,7 +102,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
 
-[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.6...main
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.7...main
+[0.1.7]: https://github.com/PhucHuwu/Fuku/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/PhucHuwu/Fuku/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...v0.1.5
 [0.1.2]: https://github.com/PhucHuwu/Fuku/compare/v0.1.0...v0.1.2

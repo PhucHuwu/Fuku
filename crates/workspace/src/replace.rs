@@ -267,6 +267,7 @@ impl Project {
             places,
         } in picked.iter().filter(|one| !one.places.is_empty())
         {
+            self.documents.decided(document)?;
             let known = self.documents.load(document, None)?;
             if known.version != *version {
                 return Err(format!("\"{document}\" vừa có bản mới. Hãy tìm lại."));

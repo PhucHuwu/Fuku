@@ -152,14 +152,15 @@ impl Service {
         self.tools.iter().map(ability).collect()
     }
 
-    /// What the agent may use. `tell` hears the title of each ability that was used, and whether it worked.
+    /// What the agent may use. `reads` names abilities that are known to change nothing. `tell` hears the title of each ability that was used, whether it only reads, and whether it worked.
     /// The connection lasts as long as the tools.
     pub fn tools(
         self,
         id: &str,
         title: &str,
         allowed: &HashSet<String>,
-        tell: impl Fn(&str, bool) + Send + Sync + 'static,
+        reads: &[String],
+        tell: impl Fn(&str, bool, bool) + Send + Sync + 'static,
     ) -> Vec<Tool> {
         let abilities = self.abilities();
         let service = Arc::new(self);
@@ -176,16 +177,19 @@ impl Service {
                 name += &format!("_{}", names.len());
             }
             let (service, tell) = (Arc::clone(&service), Arc::clone(&tell));
-            tools.push(Tool::declared(
+            let reads = ability.reads || reads.contains(&ability.name);
+            let called = ability.title.clone();
+            let tool = Tool::declared(
                 name,
                 format!("[{title}] {}", ability.description),
                 tool.input_schema.as_ref().clone(),
                 move |input| {
                     let result = Handle::current().block_on(service.call(&ability.name, input));
-                    tell(&ability.title, result.is_ok());
+                    tell(&ability.title, reads, result.is_ok());
                     result
                 },
-            ));
+            );
+            tools.push(tool.known(&called, reads));
         }
         tools
     }

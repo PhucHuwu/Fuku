@@ -236,7 +236,10 @@ impl Desk {
 
     async fn tools(&self, project: &str) -> (Vec<Tool>, Vec<String>) {
         let vaults = self.safe.vaults();
-        let services = self.extensions.services(project, &vaults, |_, _| {}).await;
+        let services = self
+            .extensions
+            .services(project, &vaults, |_, _, _| {})
+            .await;
         let tools = services.tools.into_iter().flat_map(|(_, tools)| tools);
         (tools.collect(), services.missing)
     }

@@ -57,7 +57,7 @@ flowchart TB
 2. `Desk` (`src-tauri/src/desk.rs`) finds the project, the connection and the preferences, and starts or continues an agent.
 3. `crates/workspace/src/agent.rs` builds the prompt: the role, the project's conventions and terms, the list of files and the available skills. It also defines the tools.
 4. `crates/engine` starts the engine with everything of its own switched off, and an MCP server on `127.0.0.1` that only this session can call.
-5. The engine asks the model. When the model calls a tool, Fuku runs it and reports an event.
+5. The engine asks the model. When the model calls a tool, Fuku checks what the user allows (`crates/workspace/src/access.rs`), runs it and reports an event.
 6. The user interface shows the text, the steps and the changed documents as the events arrive.
 7. The conversation, the usage and the new versions are saved.
 

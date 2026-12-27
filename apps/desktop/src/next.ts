@@ -125,7 +125,10 @@ export function nextSteps(entries: Entry[], skills: Skill[]): Next[] {
   };
   const turn = entries.slice(entries.findLastIndex(({ kind }) => kind === "user"));
   if (turn.at(0)?.kind !== "user" || turn.some(({ kind }) => ["question", "outline", "offer", "error", "stopped"].includes(kind))) return [];
-  const made = written(turn.filter((entry) => entry.kind === "tool")).at(-1);
+  // Something waits for the user first.
+  if (turn.some((entry) => (entry.kind === "proposal" || entry.kind === "approval") && entry.state === "waiting")) return [];
+  const accepted = turn.flatMap((entry) => (entry.kind === "proposal" && entry.state === "accepted" ? [entry.document] : []));
+  const made = [...written(turn.filter((entry) => entry.kind === "tool")), ...accepted].at(-1);
   // A document that is changed later is still of the same kind.
   const skill = (made ? entries : turn).flatMap(known).at(-1);
   const steps = skill ? NEXT[skill]! : [];

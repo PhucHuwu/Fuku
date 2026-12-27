@@ -18,10 +18,14 @@ export function useEdited(folder: string, document: Document | null): Edited | n
   const [found, setFound] = useState<Found | null>(null);
   const [seen, setSeen] = useState<Document | null>(null);
   const place = document && placeOf(folder, document.name);
+  const proposed = document !== null && document.proposal === document.version;
   const wanted =
-    document && place && document !== seen && document.version > 1 && document.version === document.latest && document.origin?.by === "agent" && unseen.has(place);
+    document &&
+    place &&
+    document.version > 1 &&
+    (proposed || (document !== seen && document.version === document.latest && document.origin?.by === "agent" && unseen.has(place)));
   useEffect(() => {
-    if (!document || !wanted || !loadSettings().showEdits) return;
+    if (!document || !wanted || !(proposed || loadSettings().showEdits)) return;
     let current = true;
     api.document(folder, document.name, document.version - 1).then(
       (before) => current && setFound({ document, comparison: compare(before.text, document.text, languageOf(document.name)) }),
@@ -29,7 +33,7 @@ export function useEdited(folder: string, document: Document | null): Edited | n
       () => undefined,
     );
     return () => void (current = false);
-  }, [folder, document, wanted]);
+  }, [folder, document, wanted, proposed]);
   return useMemo(() => {
     // The next text may be on the screen before its changes are known.
     if (!found || !wanted || !place || found.document !== document || found.comparison.units === 0) return null;
@@ -71,6 +75,43 @@ export function EditedNotice({ units, onGo, onOpen, onClose }: Props) {
       <button className="icon" aria-label={t("Đã xem các chỗ sửa")} title={t("Đã xem")} onClick={onClose}>
         <Icon name="close" />
       </button>
+    </div>
+  );
+}
+
+type ProposedProps = {
+  /** Nothing when there is nothing to compare with. */
+  units: number | null;
+  first: boolean;
+  onGo: (unit: number) => void;
+  onOpen: () => void;
+  onDecide: (accepted: boolean) => void;
+};
+
+/** Asks the user about what the agent proposes, while they look at it. */
+export function ProposedNotice({ units, first, onGo, onOpen, onDecide }: ProposedProps) {
+  const [at, setAt] = useState<number | null>(null);
+  const go = (next: number) => {
+    setAt(next);
+    onGo(next);
+  };
+  const said = first ? t("AI đề xuất viết tài liệu này") : units === null ? t("AI đề xuất sửa tài liệu này") : t("AI đề xuất sửa {0} chỗ", units);
+  return (
+    <div className="notice asks proposed" role="status">
+      <Icon name="ask" />
+      <div>{at === null || units === null ? said : t("Chỗ sửa {0}/{1}", at + 1, units)}</div>
+      {units !== null && <Arrows at={at} count={units} onGo={go} />}
+      <span className="choices">
+        {!first && (
+          <button title={t("Xem trước và sau khi sửa, bỏ chỗ không ưng")} onClick={onOpen}>
+            {t("Chọn từng chỗ")}
+          </button>
+        )}
+        <button onClick={() => onDecide(false)}>{t("Từ chối")}</button>
+        <button className="primary" onClick={() => onDecide(true)}>
+          {t("Đồng ý")}
+        </button>
+      </span>
     </div>
   );
 }
