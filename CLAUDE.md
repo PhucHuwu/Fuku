@@ -12,12 +12,8 @@ Desktop app in which BAs and testers chat with an AI about a project folder to p
 
 ## Commits
 
-For agents that work for the owner: the owner is the author of every commit, so that GitHub counts it for them. Agents only stand in `Co-Authored-By`. Before the first commit in a fresh clone:
-
-```bash
-git config user.name "PhucHuwu"
-git config user.email "$(git log -1 --author="PhucHuwu" --format=%ae)"
-```
+- Write them as `CONTRIBUTING.md` says: in English, in the imperative, one thing each.
+- The person you work for is the author, with their own name and email from `git config`. You only stand in `Co-Authored-By`. If git has no identity, or that of an agent, ask them for theirs before the first commit, and set it for this clone only.
 
 ## Safety
 
