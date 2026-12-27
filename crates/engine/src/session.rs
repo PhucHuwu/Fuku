@@ -44,8 +44,6 @@ pub struct Options {
     pub effort: Option<Effort>,
     /// When missing, the account signed in to the engine is used.
     pub provider: Option<Provider>,
-    /// Use the models that OpenCode gives away without an account, whose providers may keep what they are sent.
-    pub free: bool,
 }
 
 impl Options {
@@ -88,10 +86,6 @@ impl Options {
     fn clarify(&self, error: EngineError) -> EngineError {
         if self.provider.is_some() && matches!(error, EngineError::NotSignedIn(_)) {
             EngineError::Rejected
-        } else if self.free && error == EngineError::LimitReached {
-            // The gateway calls it a limit, but it turns away every program except OpenCode itself.
-            // See https://opencode.ai/docs/zen: "Free-tier chat models require OpenCode".
-            EngineError::FreeRefused
         } else {
             error
         }

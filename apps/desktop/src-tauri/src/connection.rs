@@ -8,6 +8,7 @@ use fuku_engine::{
 };
 use fuku_extensions::Vault;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, from_value};
 
 const FILE: &str = "connection.json";
 const SERVICE: &str = "Fuku";
@@ -34,12 +35,6 @@ pub enum Connection {
     ChatGpt {
         /// Nothing leaves the choice to OpenCode.
         #[serde(default)]
-        model: Option<String>,
-        #[serde(default)]
-        limits: ModelLimits,
-    },
-    /// Models that OpenCode gives away without an account. Their providers may keep what they are sent.
-    Free {
         model: Option<String>,
         #[serde(default)]
         limits: ModelLimits,
@@ -118,7 +113,7 @@ pub const SERVICES: [Service; 8] = [
         name: "Google Gemini",
         api: Api::OpenaiChat,
         url: "https://generativelanguage.googleapis.com/v1beta/openai",
-        key: "^AIza",
+        key: r"^(AIza|AQ\.)",
         page: "https://aistudio.google.com/apikey",
     },
     Service {
@@ -151,11 +146,14 @@ pub fn load(folder: &Path) -> Result<Vec<Connection>, String> {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(format!("Không đọc được cài đặt: {error}")),
     };
-    // There used to be only one.
-    let one = || serde_json::from_slice(&data).map(|one| vec![one]);
-    Ok(serde_json::from_slice(&data)
-        .or_else(|_| one())
-        .unwrap_or_default())
+    let kept = match serde_json::from_slice(&data).unwrap_or_default() {
+        Value::Array(all) => all,
+        // There used to be only one.
+        one => vec![one],
+    };
+    // Fuku no longer knows some that it once offered.
+    let known = kept.into_iter().filter_map(|one| from_value(one).ok());
+    Ok(known.collect())
 }
 
 fn save(folder: &Path, connections: &[Connection]) -> Result<(), String> {
@@ -188,8 +186,7 @@ impl Connection {
         match (self, other) {
             (Self::Server { url, .. }, Self::Server { url: other, .. }) => url == other,
             (Self::Claude { .. }, Self::Claude { .. })
-            | (Self::ChatGpt { .. }, Self::ChatGpt { .. })
-            | (Self::Free { .. }, Self::Free { .. }) => true,
+            | (Self::ChatGpt { .. }, Self::ChatGpt { .. }) => true,
             _ => false,
         }
     }
@@ -215,7 +212,7 @@ impl Connection {
     fn engine(&self) -> Engine {
         match self {
             Self::Claude { .. } => Engine::Claude,
-            Self::ChatGpt { .. } | Self::Free { .. } | Self::Server { .. } => Engine::OpenCode,
+            Self::ChatGpt { .. } | Self::Server { .. } => Engine::OpenCode,
         }
     }
 
@@ -232,9 +229,7 @@ impl Connection {
             _ => "Thiếu thành phần đi kèm của Fuku. Hãy cài lại Fuku.",
         })?;
         let (model, provider) = match self {
-            Self::Claude { model } | Self::ChatGpt { model, .. } | Self::Free { model, .. } => {
-                (model.clone(), None)
-            }
+            Self::Claude { model } | Self::ChatGpt { model, .. } => (model.clone(), None),
             Self::Server {
                 api,
                 url,
@@ -259,7 +254,6 @@ impl Connection {
             model,
             effort: None,
             provider,
-            free: matches!(self, Self::Free { .. }),
         })
     }
 
@@ -277,11 +271,6 @@ impl Connection {
                 ChatGpt::models(&options)
                     .await
                     .map_err(|error| error.to_string())
-            }
-            Self::Free { .. } => {
-                let options = self.options(data, engines, None)?;
-                let models = fuku_engine::free_models(&options);
-                models.await.map_err(|error| error.to_string())
             }
             Self::Server { api, url, .. } => {
                 check_address(url)?;
@@ -449,21 +438,14 @@ mod tests {
     }
 
     #[test]
-    fn free_models_are_an_account_of_their_own() {
+    fn a_kind_that_is_gone_takes_nothing_else_with_it() {
         let folder = tempfile::tempdir().unwrap();
-        let folder = folder.path();
-        let free = |model: Option<&str>| Connection::Free {
-            model: model.map(Into::into),
-            limits: ModelLimits::default(),
-        };
-        take(folder, free(None)).unwrap();
-        take(folder, server("https://ai.example.com/v1")).unwrap();
-        take(folder, free(Some("big-pickle"))).unwrap();
-        let kept = load(folder).unwrap();
-        assert_eq!(kept.len(), 2);
-        assert_eq!(kept[0], free(Some("big-pickle")));
-        let written = fs::read_to_string(folder.join(FILE)).unwrap();
-        assert!(written.contains(r#""free""#));
+        let old = r#"[{"kind":"free","model":null},{"kind":"claude","model":"opus"}]"#;
+        fs::write(folder.path().join(FILE), old).unwrap();
+        let model = Some("opus".into());
+        assert_eq!(load(folder.path()).unwrap(), [Connection::Claude { model }]);
+        fs::write(folder.path().join(FILE), r#"{"kind":"free"}"#).unwrap();
+        assert_eq!(load(folder.path()).unwrap(), []);
     }
 
     #[test]

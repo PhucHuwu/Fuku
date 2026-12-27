@@ -97,11 +97,21 @@ export function withModel(connection: Connection, model: Model | null): Connecti
 /** Programs that run models on the user's computer, by their port. */
 const LOCAL: Record<string, string> = { "11434": "Ollama", "1234": "LM Studio" };
 
+/** Services that give away a key and some use of it, and what users should know about that. */
+export const GIFTS = ["Google Gemini", "OpenRouter"] as const;
+export type Gift = (typeof GIFTS)[number];
+
+/** The model that a free key works with. OpenRouter names those that cost nothing, and asks for money for all others. */
+export function givenModel(gift: Gift, models: Model[]): Model | undefined {
+  if (gift !== "OpenRouter") return models.find((one) => one.suggested);
+  const given = models.filter(({ id }) => id.endsWith(":free"));
+  return given.find(({ context }) => (context ?? 0) >= 100_000) ?? given[0];
+}
+
 /** Whose AI it is, unless it is a server that Fuku does not know. */
 function knownName(connection: Connection, services: Service[]): string | undefined {
   if (connection.kind === "claude") return "Claude";
   if (connection.kind === "chatgpt") return "ChatGPT";
-  if (connection.kind === "free") return t("OpenCode miễn phí");
   const url = URL.parse(connection.url);
   const own = url && ["localhost", "127.0.0.1"].includes(url.hostname) ? LOCAL[url.port] : undefined;
   return services.find((service) => service.url === connection.url)?.name ?? own;

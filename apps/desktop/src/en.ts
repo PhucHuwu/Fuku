@@ -56,7 +56,6 @@ export const EN = {
   "Bỏ§done": "Removed",
   "Sửa§done": "Changed",
   // logic.ts
-  "OpenCode miễn phí": "OpenCode free",
   "Bạn tự chọn": "Chosen by you",
   " ({0} nhận xét)": " ({0} comment{0|s})",
   "Đoạn “{0}”": "The passage “{0}”",
@@ -195,7 +194,6 @@ export const EN = {
   "Lâu nhất và tốn nhất": "Slowest and most expensive",
   "nhớ {0} token": "remembers {0} tokens",
   "Tự chọn": "Automatic",
-  "OpenCode chọn model hợp nhất đang miễn phí": "OpenCode picks the best model that is free right now",
   "Theo gói của bạn": "According to your plan",
   // next.ts
   "Làm rõ yêu cầu": "Clarify requirements",
@@ -719,10 +717,20 @@ export const EN = {
   "Gói ChatGPT": "ChatGPT plan",
   "Cần gói Plus hoặc Pro, tài khoản miễn phí không dùng được. Đăng nhập trên trang của OpenAI, Fuku không thấy mật khẩu.":
     "Needs Plus or Pro, a free account does not work. You sign in on OpenAI's page, and Fuku never sees your password.",
-  "Model miễn phí của OpenCode": "Free models by OpenCode",
-  "Không cần tài khoản hay API key. Mỗi ngày có giới hạn lượt dùng. Provider có thể lưu nội dung bạn gửi để cải thiện model, nên đừng dùng cho tài liệu mật.":
-    "No account or API key needed. The number of uses a day is limited. Providers may keep what you send to improve their models, so do not use this for confidential documents.",
-  "Dùng thử": "Try it",
+  "{0} miễn phí": "{0} for free",
+  "Dùng model Flash, chỉ cần tài khoản Google. Mỗi ngày có giới hạn lượt dùng.": "Flash models, all you need is a Google account. The number of uses a day is limited.",
+  "Dùng các model miễn phí, khoảng 50 lượt gọi AI mỗi ngày. Viết một tài liệu dài có thể hết lượt.":
+    "Free models, about 50 calls to the AI a day. One long document can use them up.",
+  "Hướng dẫn": "Show me how",
+  "Lấy API key {0} miễn phí": "Get a free {0} API key",
+  "Mở trang của {0}, đăng nhập hoặc tạo tài khoản. Không cần thẻ ngân hàng.": "Open the page of {0} and sign in or create an account. No bank card is needed.",
+  "Bấm {0}, đặt tên tùy ý, rồi chép API key vừa hiện ra.": "Click {0}, give it any name, and copy the API key that appears.",
+  "Dán vào ô API key ở dưới rồi bấm Kết nối. Fuku tự chọn model miễn phí.": "Paste it into the API key field below and click Connect. Fuku picks a free model.",
+  "Khi dùng miễn phí, nội dung bạn gửi có thể được lưu lại để cải thiện AI. Đừng dùng cho tài liệu mật.":
+    "With free use, what you send may be kept to improve the AI. Do not use it for confidential documents.",
+  "Mở trang của {0}": "Open the page of {0}",
+  "{0} hiện không có model miễn phí nào dùng được. Hãy thử lại sau hoặc chọn cách kết nối khác.":
+    "{0} has no free model that works right now. Try again later or connect in another way.",
   "{0} trên máy này": "{0} on this computer",
   "Có {0} model. Tài liệu không ra khỏi máy, nhưng model nhỏ viết kém hơn.":
     "{0} model{0|s} available. Documents stay on this computer, but small models write less well.",

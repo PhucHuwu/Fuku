@@ -14,8 +14,6 @@ const ENGINE: Engine = Engine::OpenCode;
 const PROVIDER: &str = "fuku-custom";
 /// OpenCode's name for the models of a ChatGPT account.
 pub(crate) const CHATGPT: &str = "openai";
-/// And for its own, some of which are free.
-pub(crate) const OWN: &str = "opencode";
 const DELETE_TIMEOUT: Duration = Duration::from_secs(5);
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -43,10 +41,8 @@ impl OpenCode {
         command
             .env("OPENCODE_CONFIG_PROJECT_DISABLE", "1")
             .env("OPENCODE_DISABLE_CLAUDE_CODE", "1");
-        // Their providers may keep what they are sent, so the user has to choose them. Never fall back to them.
-        if !options.free {
-            command.env("OPENCODE_DISABLE_FREE_MODELS", "1");
-        }
+        // They only work in OpenCode itself, and their providers may keep what they are sent. Never fall back to them.
+        command.env("OPENCODE_DISABLE_FREE_MODELS", "1");
         if let Some(provider) = &options.provider {
             // There is no account to remember, so conversations need not touch the disk either.
             command.env("OPENCODE_DB", ":memory:");
@@ -93,18 +89,11 @@ impl OpenCode {
             .await
             .map_err(|_| options.failed("quá thời gian chờ khởi động"))??;
         // Should a later version read the configuration differently, documents must still not go to anyone else.
-        let only = match &options.provider {
-            Some(_) => Some(PROVIDER),
-            None => options.free.then_some(OWN),
-        };
-        let mut offered = choices(&session, "model").peekable();
-        if let Some(only) = only {
-            if options.free && offered.peek().is_none() {
-                return Err(EngineError::NoFreeModels);
-            }
-            if !offered.all(|model| model.starts_with(&format!("{only}/"))) {
-                return Err(options.failed("có model ngoài provider đã chọn"));
-            }
+        let own = format!("{PROVIDER}/");
+        if options.provider.is_some()
+            && !choices(&session, "model").all(|model| model.starts_with(&own))
+        {
+            return Err(options.failed("có model ngoài provider đã chọn"));
         }
         opencode.session = session["sessionId"].as_str().unwrap_or_default().into();
         let offered = choices(&session, "effort").filter_map(Effort::find);
@@ -250,11 +239,7 @@ fn config(options: &Options, tools: &ToolServer) -> Value {
     let unused = json!({ "title": { "disabled": true }, "summary": { "disabled": true } });
     let mut config = json!({ "update": "disable", "snapshots": false, "permissions": permissions, "agents": unused });
     if let Some(model) = &options.model {
-        let owner = if options.free { OWN } else { CHATGPT };
-        config["model"] = json!(format!("{owner}/{model}"));
-    }
-    if options.free {
-        config["policies"] = only(OWN);
+        config["model"] = json!(format!("{CHATGPT}/{model}"));
     }
     if let Some(provider) = &options.provider {
         let package = match provider.protocol {

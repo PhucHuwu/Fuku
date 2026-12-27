@@ -147,21 +147,11 @@ struct Model {
     /// Chuẩn API của provider riêng
     #[arg(long, value_enum, requires = "url")]
     api: Option<Api>,
-    /// Dùng model miễn phí của OpenCode, không cần tài khoản. Ghi tên model, hoặc để trống để OpenCode chọn
-    #[arg(long, conflicts_with = "url", conflicts_with = "engine", num_args = 0..=1)]
-    free: Option<Option<String>>,
 }
 
 impl Model {
     fn options(&self, engines: &Path) -> Outcome<Options> {
-        let Some(model) = &self.free else {
-            return options(self.engine.into(), self.provider()?, engines);
-        };
-        Ok(Options {
-            model: model.clone(),
-            free: true,
-            ..options(Engine::OpenCode, None, engines)?
-        })
+        options(self.engine.into(), self.provider()?, engines)
     }
 
     fn provider(&self) -> Outcome<Option<Provider>> {
@@ -306,7 +296,6 @@ fn options(engine: Engine, provider: Option<Provider>, engines: &Path) -> Outcom
         work_dir: folder.join("work"),
         state_dir: folder.join("engines"),
         provider,
-        free: false,
     })
 }
 

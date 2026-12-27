@@ -31,7 +31,6 @@ export const CORE: Record<string, string> = {
   "Hãy kết nối tài khoản AI trước.": "Please connect an AI account first.",
   "AI đang làm việc. Hãy chờ hoặc dừng trước khi tự sửa tài liệu.": "The AI is working. Wait or stop it before you edit the document yourself.",
   "Chưa có gì mới để thu gọn.": "There is nothing new to compact.",
-  "OpenCode miễn phí": "OpenCode free",
   "AI chưa tóm tắt được cuộc trò chuyện. Hãy thử lại.": "The AI could not summarise the conversation. Please try again.",
   "Fuku gặp lỗi bên trong. Phần đã lưu vẫn còn.": "Something went wrong inside Fuku. What was saved is still there.",
   "AI đang trả lời ở một cuộc trò chuyện khác. Hãy chờ hoặc dừng việc đó trước.": "The AI is answering in another conversation. Wait or stop it first.",
@@ -63,10 +62,6 @@ export const CORE: Record<string, string> = {
     "{0} could not be installed. Check your connection and try again, a company network may block the download page. Details: {1}",
   "Chưa cài được {0} vì file cài đang bị một chương trình khác giữ, thường là một lần cài khác chưa xong hoặc phần mềm diệt virus đang quét. Hãy đóng các cửa sổ PowerShell đang cài {1}, đợi vài phút rồi thử lại. Vẫn không được thì khởi động lại máy. Chi tiết: {2}":
     "{0} could not be installed because another program is holding the installer, usually another installation that has not finished or an antivirus scan. Close all PowerShell windows that are installing {1}, wait a few minutes and try again. If that does not help, restart the computer. Details: {2}",
-  "OpenCode hiện không có model miễn phí nào, hoặc mạng này chặn opencode.ai. Hãy thử lại sau hoặc dùng cách kết nối khác.":
-    "OpenCode has no free models right now, or this network blocks opencode.ai. Try again later or connect in another way.",
-  "OpenCode từ chối yêu cầu này. Model miễn phí của họ nay chỉ dùng được trong chính ứng dụng OpenCode, nên đổi model hay đợi thêm cũng không giúp được. Hãy nối AI khác trong Kết nối AI.":
-    "OpenCode has refused this request. Its free models now only work in OpenCode itself, so another model or more time will not help. Connect another AI under Connect an AI.",
   "{0} gặp lỗi: {1}": "{0} has a problem: {1}",
   "không rõ nguyên nhân": "unknown cause",
   "quá thời gian chờ khởi động": "it took too long to start",

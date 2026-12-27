@@ -361,9 +361,8 @@ impl Desk {
         let server = options.provider.as_ref();
         let model = server.map(|server| server.model.clone()).or(model);
         let model = model.unwrap_or_else(|| {
-            let name = match (options.engine, options.free) {
-                (Engine::Claude, _) => "Claude",
-                (_, true) => "OpenCode miễn phí",
+            let name = match options.engine {
+                Engine::Claude => "Claude",
                 _ => "ChatGPT",
             };
             name.into()

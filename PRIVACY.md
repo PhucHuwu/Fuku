@@ -14,7 +14,7 @@ This program will not transfer any information to other networked systems unless
 | You let Fuku install Claude Code | A download request | Anthropic |
 | The installer finds no Microsoft Edge WebView2 | A download request | Microsoft |
 
-These services have their own privacy policies. Free models of OpenCode may keep what they are sent; Fuku says so and only uses them if you choose them.
+These services have their own privacy policies. Free plans of AI services may keep what they are sent to improve their products; Fuku says so where it explains how to get a free API key.
 
 Everything else stays on your computer: projects, documents, conversations and settings. API keys and sign-ins to services are kept in the credential store of the operating system. Command line programs such as Claude Code keep their own sign-in.
 

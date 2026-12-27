@@ -63,7 +63,7 @@ export async function modelItems(connection: Connection, onPick: (connection: Co
     items.unshift({
       group: "Model",
       text: t("Tự chọn"),
-      note: connection.kind === "free" ? t("OpenCode chọn model hợp nhất đang miễn phí") : t("Theo gói của bạn"),
+      note: t("Theo gói của bạn"),
       chosen: connection.model === null,
       act: () => onPick(withModel(connection, null)),
     });

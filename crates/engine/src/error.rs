@@ -49,14 +49,6 @@ pub enum EngineError {
         "Chưa cài được {engine} vì file cài đang bị một chương trình khác giữ, thường là một lần cài khác chưa xong hoặc phần mềm diệt virus đang quét. Hãy đóng các cửa sổ PowerShell đang cài {engine}, đợi vài phút rồi thử lại. Vẫn không được thì khởi động lại máy. Chi tiết: {detail}"
     )]
     InstallerHeld { engine: Engine, detail: String },
-    #[error(
-        "OpenCode hiện không có model miễn phí nào, hoặc mạng này chặn opencode.ai. Hãy thử lại sau hoặc dùng cách kết nối khác."
-    )]
-    NoFreeModels,
-    #[error(
-        "OpenCode từ chối yêu cầu này. Model miễn phí của họ nay chỉ dùng được trong chính ứng dụng OpenCode, nên đổi model hay đợi thêm cũng không giúp được. Hãy nối AI khác trong Kết nối AI."
-    )]
-    FreeRefused,
     #[error("{engine} gặp lỗi: {detail}")]
     Failed { engine: Engine, detail: String },
 }

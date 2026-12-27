@@ -25,7 +25,7 @@ Fuku does trust the computer it runs on, the user, and the AI provider that the 
 | A service changes something without being asked | Abilities that are not known to only read are off until the user allows them. Even then each such call waits for the user, unless they have chosen full access | `crates/extensions/tests/services.rs`, tests in `crates/workspace/src/access.rs`, end-to-end test |
 | The AI goes further than the user wants | The user chooses one of [four levels](#what-the-ai-may-do-without-asking). The core holds back every call that goes further, whatever the model says | Tests in `crates/workspace/src/access.rs` and `documents.rs`, end-to-end test |
 | A project switches something on by itself | What is switched on is kept with the app, not in the project | Tests in `crates/extensions` |
-| Data goes to an AI that the user did not choose | Free models are off unless chosen. Fuku has no server and no telemetry. See [PRIVACY.md](../PRIVACY.md) | Tests of the engine crate |
+| Data goes to an AI that the user did not choose | The models that OpenCode gives away are always off. Fuku has no server and no telemetry. See [PRIVACY.md](../PRIVACY.md) | Tests of the engine crate |
 
 ## What the AI may do without asking
 

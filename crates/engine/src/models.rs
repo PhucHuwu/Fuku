@@ -90,7 +90,7 @@ async fn fetch(request: RequestBuilder) -> Result<Vec<Model>> {
     match status {
         StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => return Ok(Vec::new()),
         // Gemini says it this way.
-        StatusCode::BAD_REQUEST if text.to_lowercase().contains("api key") => {
+        StatusCode::BAD_REQUEST if about_the_key(&text) => {
             return Err(EngineError::Rejected);
         }
         _ if status.is_success() => {}
@@ -100,6 +100,12 @@ async fn fetch(request: RequestBuilder) -> Result<Vec<Model>> {
         }
     }
     Ok(read(&serde_json::from_str(&text).unwrap_or_default()))
+}
+
+/// Keys of Gemini come in two kinds, and so do its complaints.
+fn about_the_key(text: &str) -> bool {
+    let text = text.to_lowercase();
+    text.contains("api key") || text.contains("auth key")
 }
 
 /// Servers agree on little more than the id.
@@ -316,6 +322,13 @@ mod tests {
             suggested: true,
         };
         assert_eq!(models, [expected]);
+    }
+
+    #[test]
+    fn a_wrong_key_is_told_from_other_mistakes() {
+        assert!(about_the_key("Please pass a valid API key"));
+        assert!(about_the_key("Invalid Auth key."));
+        assert!(!about_the_key("Unknown name"));
     }
 
     #[test]
