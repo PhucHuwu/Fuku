@@ -672,6 +672,7 @@ const said = (entry: Entry): Entry => {
   return entry;
 };
 const added = (one: Added): Added => ({ ...one, titles: one.titles.map(named), left_out: one.left_out.map(core) });
+const remarked = (deck: Deck): Deck => ({ ...deck, slides: deck.slides.map((slide) => ({ ...slide, remarks: slide.remarks.map(core) })) });
 const headed = <T extends { title: string }>(one: T): T => ({ ...one, title: titled(one.title) });
 
 export const api = {
@@ -736,11 +737,9 @@ export const api = {
   pastePicture: (folder: string, name: string, data: string) => invoke<string>("paste_picture", { folder, name, data }),
   pasteText: (folder: string, text: string) => invoke<string>("paste_text", { folder, text }),
   document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
-  slides: (folder: string, name: string, version: number | null) =>
-    invoke<Deck>("slides", { folder, name, version }).then((deck) => ({
-      ...deck,
-      slides: deck.slides.map((slide) => ({ ...slide, remarks: slide.remarks.map(core) })),
-    })),
+  slides: (folder: string, name: string, version: number | null) => invoke<Deck>("slides", { folder, name, version }).then(remarked),
+  /** The slides of a text that is not saved yet. */
+  drawSlides: (folder: string, text: string) => invoke<Deck>("draw_slides", { folder, text }).then(remarked),
   previewDocument: (folder: string, name: string, version: number | null) =>
     invoke<Preview>("preview_document", { folder, name, version }).then((found) => ({
       ...found,

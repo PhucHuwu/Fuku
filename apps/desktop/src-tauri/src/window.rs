@@ -13,8 +13,10 @@ pub fn open(app: &App, data: &Path) -> Result<()> {
     let plugin = plugin.with_filename(file.to_string_lossy()).build();
     app.handle().plugin(plugin)?;
     let config = &app.config().app.windows[0];
-    // Nobody should see it jump to its place.
+    // Nobody should see it jump to its place. Whoever changes a document pastes from a menu too, and is not asked then
+    // whether Fuku may do that.
     let window = WebviewWindowBuilder::from_config(app.handle(), config)?
+        .enable_clipboard_access()
         .visible(false)
         .build()?;
     if !fits(&window).unwrap_or(true) {

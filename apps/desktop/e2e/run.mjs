@@ -223,12 +223,47 @@ try {
   await page.gone("Đây là bản cũ");
   await page.clickOn(document);
   await item("Tự sửa");
-  const editor = '//textarea[@aria-label="Nội dung tài liệu"]';
-  await page.find(editor);
-  // Drivers do not agree where typing starts in a field that has the focus already.
-  await page.script("const field = document.activeElement; field.setSelectionRange(field.value.length, field.value.length);");
-  await page.type(editor, "\uE007\uE007Ban giám đốc đã duyệt.");
+  const editor = '//*[@role="textbox"][@aria-label="Nội dung tài liệu"]';
+  /** Puts the caret behind the first place with some words in the document that is being changed, or marks them. */
+  const caret = async (words, marked = false) => {
+    await page.find(editor);
+    const script = `
+      const walker = document.createTreeWalker(document.querySelector('aside [role="textbox"]'), NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const { currentNode: text } = walker;
+        const at = text.data.indexOf(${JSON.stringify(words)});
+        if (at < 0 || !text.parentElement.offsetParent) continue;
+        const end = at + ${words.length};
+        getSelection().setBaseAndExtent(text, ${marked} ? at : end, text, end);
+        return true;
+      }`;
+    await until(script);
+  };
+  await caret("Giới thiệu");
+  await page.press("\uE007Ban giám đốc đã duyệt.");
+  await caret("Ban giám đốc", true);
+  await page.press("b", "\uE009");
+  await page.find('//aside//*[@role="textbox"]//strong[text()="Ban giám đốc"]');
+  // The key for the next cell makes a new row after the last one, which has its number already.
+  await caret("Hủy lịch khám");
+  await page.press("\uE004\uE004Đổi lịch khám\uE004Lễ tân");
+  await page.find('//aside//*[@role="textbox"]//tr[td[1][text()="UC03"]][td[2][text()="Đổi lịch khám"]][td[3][text()="Lễ tân"]]');
   await picture("editor");
+  await page.clickOn('//aside//button[@aria-label="Bảng"]');
+  await picture("editor-table");
+  await item("Xóa dòng");
+  await page.gone("Đổi lịch khám");
+  await caret("đã duyệt.");
+  await page.clickOn('//aside//button[@aria-label="Chèn bảng"]');
+  await page.clickOn('//*[@role="dialog"]//button[@aria-label="Bảng 3 cột, 2 dòng"]');
+  await page.press("Việc\uE004Ai làm");
+  await page.find('//aside//*[@role="textbox"]//th[contains(., "Ai làm")]');
+  // Each click takes back one thing, until the new table is gone.
+  const tables = () => page.script('return document.querySelectorAll("aside [role=textbox] table").length');
+  for (let clicks = 0; (await tables()) > 2; clicks++) {
+    assert(clicks < 10, "everything can be taken back");
+    await page.clickOn('//aside//button[@aria-label="Hoàn tác"]');
+  }
   await page.click("Lưu bản mới");
   await page.see("Bản 3/3");
   await page.clickOn(document);
@@ -261,6 +296,24 @@ try {
   await page.see("Ngay trên mức lớn nhất: 11 chữ số");
   await picture("test-cases");
   assert(JSON.stringify(model.requests.at(-1)).includes("## Cách gọi tên\\n- Gọi bệnh nhân là khách hàng"), "the agent knows the rules of the project");
+  // Without the AI, people change them as in Excel.
+  await page.clickOn(document);
+  await item("Tự sửa");
+  await page.clickOn('//aside//*[@role="tab"][contains(., "Đặt lịch")]');
+  await caret("Ca không chọn được");
+  await page.press("\uE004\uE004UC01\uE004Đặt ca hôm qua");
+  await page.find('//aside//*[@role="textbox"]//tr[4]//td[text()="TC_DL_003"]');
+  await picture("editor-sheet");
+  await page.clickOn('//aside//button[@aria-label="Thêm sheet"]');
+  await page.press("TC_ĐL_001");
+  await page.clickOn('//aside//button[@aria-label="Việc với sheet"]');
+  await item("Đổi tên");
+  await page.press("Đổi lịch\uE007");
+  await page.find('//aside//*[@role="tab"][@aria-selected="true"][contains(., "Đổi lịch")]');
+  await picture("editor-new-sheet");
+  await page.click("Bỏ thay đổi");
+  await page.click("Bỏ hẳn?");
+  await page.gone("TC_DL_003");
   await page.clickOn(document);
   await item("Kiểm tra tài liệu");
   await page.see("Yêu cầu chưa có test (0): không có");
@@ -297,12 +350,19 @@ try {
   await page.clickOn('//div[@class="attached"]//button');
 
   step("make a mistake in a professional document");
+  // People only see the document, so signs that mean something in LaTeX are letters like all others.
   await page.clickOn(document);
   await item("Tự sửa");
-  await page.find(editor);
-  await page.script("const field = document.activeElement; field.setSelectionRange(field.value.length, field.value.length);");
-  await page.type(editor, "\uE007Xem \\input{khac}.");
+  await caret("20 phút");
+  await page.press(" (10% & a_1)");
+  await picture("editor-pdf");
   await page.click("Lưu bản mới");
+  await page.find(words("(10% & a_1)"));
+  // Only what comes from somewhere else can be wrong.
+  const right = await page.command("document", { folder: project, name: "Quy trình.pdf", version: null });
+  await page.command("save_document", { folder: project, name: "Quy trình.pdf", version: right.version, text: `${right.text}\nXem \\input{khac}.` });
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//main//button[contains(@class, "open")][contains(., "Quy trình.pdf")]');
   await page.see("chưa dựng được PDF");
   await page.see("\\input");
   await picture("pdf-mistake");
@@ -589,7 +649,8 @@ try {
   await show("Hướng dẫn.docx");
   await page.clickOn(document);
   await item("Tự sửa");
-  await page.type(editor, "Ghi chú chưa lưu. ");
+  await page.find(editor);
+  await page.press("Ghi chú chưa lưu. ");
   await page.clickOn(unsent);
   await page.type('//*[@role="separator"]', "\uE012\uE012\uE012");
   const share = () => page.script('return document.querySelector("aside.preview").clientWidth / document.querySelector(".stage").clientWidth');
@@ -599,7 +660,7 @@ try {
   await page.find('//main//*[@class="bar"]//strong[contains(., "(nhánh)")]');
   assert.equal(await typed(), "Còn phần thanh toán thì sao?");
   await page.find(editor);
-  assert((await page.script('return document.querySelector("aside textarea").value')).includes("Ghi chú chưa lưu. "), "what was written in the document is still there");
+  await page.find('//aside//*[@role="textbox"][contains(., "Ghi chú chưa lưu.")]');
   assert(Math.abs((await share()) - before) < 0.01, "the window is divided as before");
   await picture("drafts-again");
   await page.click("Bỏ thay đổi");
@@ -851,10 +912,10 @@ try {
   await page.clickOn(document);
   await item("Tự sửa");
   await page.find(editor);
-  const place = await page.script("const field = document.activeElement; return field.value.slice(field.selectionStart, field.selectionStart + 9);");
+  const place = await page.script("const { anchorNode: text, anchorOffset: at } = getSelection(); return text.data?.slice(at, at + 9);");
   assert.equal(place, "Mỗi lịch ");
-  await page.type(editor, "Hai bên đồng ý. ");
-  await page.type(editor, "\uE009s\uE000");
+  await page.press("Hai bên đồng ý. ");
+  await page.press("s", "\uE009");
   await page.see("Bản 3/3");
   await page.clickOn(standing("Đã sửa sau khi duyệt"));
   await item("Xem phần đã sửa từ khi duyệt");
@@ -1439,10 +1500,10 @@ try {
   await item("Tự sửa");
   await page.find(editor);
   await page.script(`
-    const field = document.activeElement;
-    const at = field.value.indexOf("24 giờ [[src/booking.ts:2]]");
-    field.setSelectionRange(at, at + 2);`);
-  await page.type(editor, "12");
+    const source = [...document.querySelectorAll('aside [role="textbox"] .cite')].find((one) => one.textContent.includes("booking.ts") && one.previousSibling.data?.endsWith("24 giờ "));
+    const text = source.previousSibling;
+    getSelection().setBaseAndExtent(text, text.length - 7, text, text.length - 5);`);
+  await page.press("12");
   await page.click("Lưu bản mới");
   await page.see("Yêu cầu đã đổi, 1 chỗ ở Test case.xlsx cần xem lại");
   await picture("requirement-changed");
@@ -1642,6 +1703,20 @@ try {
   await page.click("Kết thúc");
   await until('return !document.querySelector("dialog[open]") && document.querySelector("aside .body").scrollTop < 20;');
   await page.clickOn('//aside//button[@aria-label="Thu khung xem lại"]');
+  // Without the AI, people change the text, and the slide with the caret is drawn above it.
+  await page.clickOn(document);
+  await item("Tự sửa");
+  await caret("Email xác nhận gửi ngay");
+  await page.press("\uE007Gọi lại khi cần đổi ca");
+  await page.find('//aside//*[@class="live"]//li[contains(., "Gọi lại khi cần đổi ca")]');
+  await page.clickOn('//aside//button[@aria-label="Slide"]');
+  await item("Slide mới");
+  await page.press("Kế hoạch triển khai");
+  await page.find('//aside//*[@class="live"]//h2[contains(., "Kế hoạch triển khai")]');
+  await picture("editor-slides");
+  await page.click("Bỏ thay đổi");
+  await page.click("Bỏ hẳn?");
+  await page.gone("Kế hoạch triển khai");
   // What is marked on a slide stands in the document, too.
   const heading = `[...document.querySelectorAll("aside .spot h2")].find((one) => one.textContent.includes("chỉ giữ ca"))`;
   await page.script(`const at = ${heading}; at.scrollIntoView({ block: "center" }); getSelection().selectAllChildren(at);`);

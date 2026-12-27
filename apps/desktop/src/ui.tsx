@@ -189,6 +189,24 @@ import {
   SpellCheck,
   SquareSplitHorizontal,
   Grid2x2,
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowLeftToLine,
+  ArrowRight,
+  ArrowRightToLine,
+  ArrowUpToLine,
+  Bold,
+  ClipboardPaste,
+  Italic,
+  ListOrdered,
+  Redo2,
+  Scissors,
+  SeparatorHorizontal,
+  StickyNote,
+  Strikethrough,
+  TableCellsMerge,
+  TableCellsSplit,
 } from "lucide-react";
 import { Diagram, Drawable } from "./Diagram";
 import { DIAGRAMS } from "./diagrams";
@@ -244,8 +262,10 @@ type SheetTab = { name: ReactNode; title?: string; style?: CSSProperties };
 /** How much of the next name can be seen beside the chosen one, in pixels. */
 const NEXT = 32;
 
+type SheetTabsProps = { tabs: SheetTab[]; chosen: number; onChoose: (at: number) => void; children?: ReactNode };
+
 /** The names of the sheets of a workbook. A row that is too long moves with the wheel and two buttons, and the chosen one is always in sight. */
-export function SheetTabs({ tabs, chosen, onChoose }: { tabs: SheetTab[]; chosen: number; onChoose: (at: number) => void }) {
+export function SheetTabs({ tabs, chosen, onChoose, children }: SheetTabsProps) {
   const box = useRef<HTMLDivElement>(null);
   /** Whether there is more on each side. */
   const [more, setMore] = useState([false, false]);
@@ -296,6 +316,7 @@ export function SheetTabs({ tabs, chosen, onChoose }: { tabs: SheetTab[]; chosen
           </button>
         ))}
       </div>
+      {children}
     </div>
   );
 }
@@ -458,6 +479,26 @@ const ICONS = {
   question: MessageCircleQuestionMark,
   quote: TextQuote,
   undo: Undo2,
+  redo: Redo2,
+  bold: Bold,
+  italic: Italic,
+  struck: Strikethrough,
+  numbers: ListOrdered,
+  text: Type,
+  lower: ArrowDown,
+  toLeft: ArrowLeft,
+  toRight: ArrowRight,
+  rowAbove: ArrowUpToLine,
+  rowBelow: ArrowDownToLine,
+  columnLeft: ArrowLeftToLine,
+  columnRight: ArrowRightToLine,
+  join: TableCellsMerge,
+  divide: TableCellsSplit,
+  group: ListTree,
+  card: StickyNote,
+  pageBreak: SeparatorHorizontal,
+  cut: Scissors,
+  paste: ClipboardPaste,
   history: HistoryIcon,
   flag: Flag,
   book: BookA,
@@ -777,6 +818,18 @@ function Popup({ label, role, className, place, steady, onClose, children }: Pop
       // What was done here may have put it somewhere else.
       if (role === "dialog" && document.activeElement === document.body && before instanceof HTMLElement) before.focus();
     };
+  }, []);
+  // It can be wider than the room beside its place.
+  useLayoutEffect(() => {
+    const popup = box.current!;
+    const observer = new ResizeObserver(() => {
+      popup.style.translate = "";
+      const { left, right } = popup.getBoundingClientRect();
+      const by = Math.max(12 - left, Math.min(0, innerWidth - 12 - right));
+      if (by !== 0) popup.style.translate = `${by}px`;
+    });
+    observer.observe(popup);
+    return () => observer.disconnect();
   }, []);
   const press = (event: React.KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];

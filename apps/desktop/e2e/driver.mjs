@@ -88,6 +88,12 @@ export async function openApp(app, driver, env) {
     },
     /** Fields can be disabled until their content is loaded. */
     type: async (field, text) => call("POST", `${await find(`${field.startsWith("//") ? field : label(field)}[not(@disabled)]`)}/value`, { text }),
+    /** Types where the caret is, while some key is held. */
+    press: async (text, held = "") => {
+      const [down, up] = ["keyDown", "keyUp"].map((type) => (value) => ({ type, value }));
+      const actions = [...[...held].map(down), ...[...text].flatMap((key) => [down(key), up(key)]), ...[...held].map(up)];
+      await call("POST", `${path}/actions`, { actions: [{ type: "key", id: "keyboard", actions }] });
+    },
     /** Runs a command of the app. For what lies behind the file dialogs of the system. */
     command: async (name, input) => {
       const script =

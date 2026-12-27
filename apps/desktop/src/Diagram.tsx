@@ -21,17 +21,11 @@ export const Drawable = createContext<{ onTable: ((lines: [number, number]) => v
 const drawings = new Map<string, Drawing>();
 const MOST = 100;
 
-/** The app draws a diagram from its text, the same as in the exported file. `lines` tells where that stands in a document. */
-export function Diagram({ kind, text, lines }: { kind: string; text: string; lines?: string }) {
-  const ask = useContext(Ask);
-  const { onChart } = useContext(Drawable);
-  const box = useRef<HTMLDivElement>(null);
+/** What the app has drawn from the text of a diagram, and why it could not. */
+function useDrawing(kind: string, text: string): [Drawing | null, string] {
   const key = `${kind}\n${text}`;
   const [drawing, setDrawing] = useState(drawings.get(key) ?? null);
   const [problem, setProblem] = useState("");
-  const [failed, setFailed] = useState("");
-  const [large, setLarge] = useState(false);
-
   useEffect(() => {
     let current = true;
     setProblem("");
@@ -47,6 +41,26 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
     );
     return () => void (current = false);
   }, [kind, key, text]);
+  return [drawing, problem];
+}
+
+const Face = ({ drawing: { svg, description } }: { drawing: Drawing }) => <img src={`data:image/svg+xml,${encodeURIComponent(svg)}`} alt={description} />;
+
+/** Only the picture of a diagram, for places with buttons of their own. */
+export function Sketch({ kind, text }: { kind: string; text: string }) {
+  const [drawing, problem] = useDrawing(kind, text);
+  if (problem) return <p className="automatic">{t("Chưa vẽ được hình này: {0}", problem)}</p>;
+  return <div className="diagram">{drawing && <Face drawing={drawing} />}</div>;
+}
+
+/** The app draws a diagram from its text, the same as in the exported file. `lines` tells where that stands in a document. */
+export function Diagram({ kind, text, lines }: { kind: string; text: string; lines?: string }) {
+  const ask = useContext(Ask);
+  const { onChart } = useContext(Drawable);
+  const box = useRef<HTMLDivElement>(null);
+  const [drawing, problem] = useDrawing(kind, text);
+  const [failed, setFailed] = useState("");
+  const [large, setLarge] = useState(false);
 
   const saveIt = async () => {
     setFailed("");
@@ -68,7 +82,7 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
     );
   }
   if (!drawing) return <div className="diagram" data-lines={lines} />;
-  const picture = <img src={`data:image/svg+xml,${encodeURIComponent(drawing.svg)}`} alt={drawing.description} />;
+  const picture = <Face drawing={drawing} />;
   return (
     <div className="diagram" data-lines={lines} ref={box}>
       <button className="picture" title={t("Phóng to")} onClick={() => setLarge(true)}>

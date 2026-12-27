@@ -2,8 +2,9 @@ import { LOCALE, t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, sourceFiles, type Memory, type Part, type Skill, type Spent, type Usage } from "../api";
-import { accountName, clock, day, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens, withSkill } from "../logic";
+import { accountName, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens, withSkill } from "../logic";
 import { EFFORT_NAMES, modelItems } from "../models";
+import { keepPicture } from "../pictures";
 import { loadTyped } from "../place";
 import { loadPrompts, outlined, readyPrompts, type Prompt } from "../prompts";
 import { loadSettings } from "../settings";
@@ -142,11 +143,9 @@ export function Composer(props: ComposerProps) {
     }
   };
   const paste = async (pictures: File[]) => {
-    const now = Date.now() / 1000;
-    const name = t("Ảnh {0} {1}", day(now).replaceAll("/", "-"), clock(now).replace(":", "."));
     for (const picture of pictures) {
       try {
-        add(await api.pastePicture(folder, name, await inBase64(picture)));
+        add(await keepPicture(folder, picture));
       } catch (error) {
         onProblem(String(error));
       }
@@ -363,16 +362,6 @@ export function Composer(props: ComposerProps) {
       </div>
     </div>
   );
-}
-
-function inBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    // What comes before the comma says what it is.
-    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(new Error(t("Không đọc được ảnh vừa dán.")));
-    reader.readAsDataURL(file);
-  });
 }
 
 function Chip({ text, onRemove }: { text: string; onRemove: () => void }) {

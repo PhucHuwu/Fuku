@@ -637,6 +637,13 @@ pub async fn slides(
     blocking(move || project.documents.deck(&name, version, &project.files)).await
 }
 
+/// The slides that a text would become, while the user is still changing it.
+#[tauri::command]
+pub async fn draw_slides(desk: OnDesk<'_>, folder: PathBuf, text: String) -> Answer<Deck> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.documents.draw(&text, &project.files))).await
+}
+
 /// Either the PDF or what has to be corrected before there can be one.
 #[derive(Default, Serialize)]
 pub struct PreviewView {

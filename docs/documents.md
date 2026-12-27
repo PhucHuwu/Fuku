@@ -2,7 +2,7 @@
 
 ## Text first
 
-The agent writes text and never a Word or Excel file. Code builds the file, so the format cannot break, and versions can be compared word by word. Users compare them as documents and not as text, see [architecture](architecture.md#how-the-text-of-a-document-is-shown).
+The agent writes text and never a Word or Excel file. Code builds the file, so the format cannot break, and versions can be compared word by word. Users never see this text. They compare and change documents as they look, see [architecture](architecture.md#how-the-text-of-a-document-is-shown-and-changed).
 
 | Name ends with | Written as | Notes |
 |---|---|---|

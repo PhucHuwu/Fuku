@@ -11,17 +11,24 @@ export type Counting = "latex" | "slides" | null;
 
 export const countingOf = (name: string): Counting => (name.endsWith(".pdf") ? "latex" : name.endsWith(".pptx") ? "slides" : null);
 
+/** Whether a part starts a slide. */
+const begins = ({ type, attrs }: Node) => type === nodes.heading && attrs.level <= 2;
+
 export function numbersOf(doc: Node, counting: Counting): { node: Node; at: number; text: string }[] {
   const found: { node: Node; at: number; text: string }[] = [];
   if (!counting) return found;
   const counted = [0, 0, 0];
-  let [tables, figures, slides, letters] = [0, 0, 0, false];
+  let [tables, figures, letters] = [0, 0, false];
+  const isGone = ({ attrs }: Node) => (attrs.change as Change | null)?.mark === "removed";
+  // What stands above the first title is a slide without one.
+  const isUntitled = (node: Node) => !isGone(node) && node.type !== nodes.unseen && (node.type !== nodes.paragraph || node.content.size > 0);
+  let slides = doc.children.slice(0, Math.max(0, doc.children.findIndex(begins))).some(isUntitled) ? 1 : 0;
   doc.descendants((node, at) => {
     // What is gone has no number any more.
-    if ((node.attrs.change as Change | null)?.mark === "removed") return false;
+    if (isGone(node)) return false;
     const put = (text: string) => void found.push({ node, at, text });
     if (counting === "slides") {
-      if (node.type === nodes.heading && node.attrs.level <= 2) put(t("Slide {0}", (slides += 1)));
+      if (begins(node)) put(t("Slide {0}", (slides += 1)));
       return false;
     }
     if (node.type === nodes.other && /^\\appendix\b/.test(node.attrs.source as string)) {

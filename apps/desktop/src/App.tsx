@@ -311,13 +311,16 @@ export function App() {
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
+      // Whoever changes a document needs some keys for that, such as Ctrl with B.
+      const writing = event.target instanceof Element && event.target.closest(".editor");
+      if (writing && event.defaultPrevented) return;
       const { keys, zoom } = loadSettings();
       const pressed = keysOf(event);
       const act = (Object.keys(keys) as Act[]).find((act) => keys[act] === pressed);
       const size = act ? null : zoomed(zoom, event);
       if (!act && size === null) {
         // Fields and what lies above the page have their own use for keys. A field may be gone by now, as Esc closes some.
-        const field = event.target instanceof Element ? event.target.closest("input, textarea, select") : null;
+        const field = writing || (event.target instanceof Element ? event.target.closest("input, textarea, select") : null);
         if (event.defaultPrevented || (field && !field.closest(".composer")) || document.querySelector(".veil, dialog[open]")) return;
         if (event.key === "Escape") escape.current();
         // Whatever the user begins to type is meant for the AI.
@@ -550,7 +553,7 @@ export function App() {
           className="shell"
           onContextMenu={(event) => {
             // What was clicked has its own list. The one of the web view would only offer to load the page again.
-            if (event.defaultPrevented || (event.target as Element).closest("input, textarea")) return;
+            if (event.defaultPrevented || (event.target as Element).closest('input, textarea, [contenteditable="true"]')) return;
             if (getSelection()?.toString().trim()) openMenu(event);
             else event.preventDefault();
           }}

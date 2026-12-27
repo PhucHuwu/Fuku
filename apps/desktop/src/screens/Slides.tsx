@@ -3,7 +3,8 @@ import { t } from "../i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import type { Area, Deck, Slide, SlidePart } from "../api";
+import { api, type Area, type Deck, type Slide, type SlidePart } from "../api";
+import { load, save } from "../kept";
 import type { Citation } from "../logic";
 import { Icon, Rich } from "../ui";
 
@@ -85,11 +86,7 @@ export function Slides({ deck, paper, onCite }: Props) {
           <div className="spoken">
             <b>{index + 1}</b>
             <div>
-              {slide.remarks.map((remark) => (
-                <p key={remark} className="remark">
-                  <Icon name="warning" /> {remark[0]!.toUpperCase() + remark.slice(1)}.
-                </p>
-              ))}
+              <Remarks slide={slide} />
               <Spoken slide={slide} onCite={onCite} />
             </div>
           </div>
@@ -112,6 +109,43 @@ export function Slides({ deck, paper, onCite }: Props) {
         />
       )}
     </div>
+  );
+}
+
+const Remarks = ({ slide }: { slide: Slide }) =>
+  slide.remarks.map((remark) => (
+    <p key={remark} className="remark">
+      <Icon name="warning" /> {remark[0]!.toUpperCase() + remark.slice(1)}.
+    </p>
+  ));
+
+const LIVE = "live-slide";
+
+/** The slide that the user is changing, as it will look. `at` is its place, from 0. */
+export function LiveSlide({ folder, text, at }: { folder: string; text: string; at: number }) {
+  const [deck, setDeck] = useState<Deck | null>(null);
+  const [open, setOpen] = useState(() => load(LIVE, true));
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    api.drawSlides(folder, text).then((deck) => current && setDeck(deck), console.warn);
+    return () => void (current = false);
+  }, [folder, text, open]);
+  const number = Math.min(Math.max(at, 0), (deck?.slides.length ?? 0) - 1);
+  const slide = open && deck?.slides[number];
+  const word = open ? t("Ẩn hình slide") : t("Hiện hình slide");
+  const turn = () => {
+    save(LIVE, !open);
+    setOpen(!open);
+  };
+  return (
+    <section className="live" aria-label={t("Slide đang sửa")}>
+      {open && (!deck || slide) && <div className="wall">{slide && <Face deck={deck!} slide={slide} number={number + 1} onCite={() => undefined} />}</div>}
+      {slide && <Remarks slide={slide} />}
+      <button className={open ? "icon" : "quiet"} aria-label={word} title={word} aria-expanded={open} onClick={turn}>
+        <Icon name={open ? "up" : "down"} /> {!open && word}
+      </button>
+    </section>
   );
 }
 

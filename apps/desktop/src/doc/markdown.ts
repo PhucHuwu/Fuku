@@ -9,7 +9,7 @@ import { gfmStrikethrough } from "micromark-extension-gfm-strikethrough";
 import { gfmTable } from "micromark-extension-gfm-table";
 import { DIAGRAMS } from "../diagrams";
 import { CITATION } from "../logic";
-import { newOrigin, rawOf, schema, sourceOf, type Paper, type Source, type Sources } from "./schema";
+import { gapOf, newOrigin, rawOf, schema, sourceOf, withBreaks, type Paper, type Source, type Sources } from "./schema";
 
 const { nodes, marks } = schema;
 
@@ -121,7 +121,7 @@ function blockOf(reader: Reader, from: RootContent, column: number, whole: boole
     case "table":
       return tableOf(reader, from, column, whole);
     default:
-      return own((origin) => nodes.other!.create({ origin, source: written() }));
+      return own((origin) => nodes.unseen!.create({ origin, source: written() }));
   }
 }
 
@@ -146,7 +146,10 @@ function listOf(reader: Reader, from: List, column: number, whole: boolean): Nod
 
 /** What makes a row the name of a group, as in `grid.ts`. */
 const SIGNS = /^\s*(#{1,6})\s+(?=\S)/;
-const isBlank = (content: Node[]) => content.every((node) => node.isText && !node.text!.trim());
+const isBreak = ({ type }: Node) => type === nodes.line_break || type === nodes.soft_break;
+const isBlank = (content: readonly Node[]) => content.every((node) => isBreak(node) || (node.isText && !node.text!.trim()));
+/** Stands where a row would mean something else without it. Nobody sees it. */
+const HOLD = "\u200b";
 
 function tableOf(reader: Reader, from: Table, column: number, whole: boolean): Node {
   const align = from.align ?? [];
@@ -169,7 +172,7 @@ function tableOf(reader: Reader, from: Table, column: number, whole: boolean): N
     return own((origin) =>
       nodes.row!.create(
         { origin },
-        cells.map((cell, place) => type.create({ align: align[place] === "left" ? null : (align[place] ?? null) }, cell)),
+        cells.map((cell, place) => type.create({ align: align[place] === "left" ? null : (align[place] ?? null) }, textOf(cell) === HOLD ? [] : cell)),
       ),
     );
   });
@@ -228,7 +231,7 @@ function inlineOf(reader: Reader, from: PhrasingContent[], own: readonly Mark[] 
         if (/^<br\s*\/?>$/i.test(one.value)) return [nodes.line_break!.create(null, null, own)];
       // Nobody sees any other HTML.
       default:
-        return [nodes.sign!.create({ source: reader.text.slice(...offsets(one)) }, null, own)];
+        return [nodes.unseen_sign!.create({ source: reader.text.slice(...offsets(one)) }, null, own)];
     }
   });
   return Fragment.fromArray(found).content as Node[];
@@ -256,48 +259,60 @@ function textNodes(reader: Reader, text: string, own: readonly Mark[]): Node[] {
   });
 }
 
-type Writer = { sources: Sources; known: WeakMap<Node, string> };
+/** `slides` is for a document in which a heading says more than its words: where a slide or a card begins. */
+type Writer = { sources: Sources; known: WeakMap<Node, string>; slides: boolean };
 
 /** The text of a document. All parts that nobody has changed come out as they were. */
-export function write(doc: Node, { sources, lead }: Paper): string {
-  const text = blocks({ sources, known: new WeakMap() }, doc.children);
+export function write(doc: Node, { sources, lead }: Paper, slides = false): string {
+  const text = blocks({ sources, known: new WeakMap(), slides }, doc.children);
   return lead + (text.endsWith("\n") ? text : `${text}\n`);
 }
 
-/** Two lists of one kind that follow each other would become one. */
-const isAlike = (one: Node | undefined, other: Node) => one?.type === other.type && (one.type === nodes.bullets || one.type === nodes.numbers);
+const isList = ({ type }: Node) => type === nodes.bullets || type === nodes.numbers;
+
+/** What stands in front of the items of a list, for numbers without them. */
+function signOf({ sources }: Writer, list: Node): string {
+  const isCounted = list.type === nodes.numbers;
+  const known = list.children.map((item) => sourceOf(item, sources)?.around?.marker ?? "").find((marker) => (isCounted ? /^\d+[.)]$/ : /^[-*+]$/).test(marker));
+  return known?.at(-1) ?? (isCounted ? "." : "-");
+}
+const OTHER_SIGN: Record<string, string> = { ".": ")", ")": ".", "-": "*", "*": "-", "+": "-" };
 
 /** Parts below each other. `close` is for those of an item, where a list follows the text without an empty line. */
 function blocks(writer: Writer, content: readonly Node[], close = false): string {
   // An empty paragraph means nothing in Markdown.
-  const all = content.filter((node) => !isNothing(node) || rawOf(node, writer.sources));
+  const all = content.filter((node) => !isNothing(node) || rawOf(node, writer.sources) || (writer.slides && node.type === nodes.heading));
   let text = "";
-  let other = false;
+  let last = "";
   all.forEach((node, at) => {
     const raw = rawOf(node, writer.sources);
-    other = isAlike(all[at - 1], node) && !other;
-    text += raw !== null && !other ? raw : block(writer, node, other);
+    const own = isList(node) ? signOf(writer, node) : "";
+    // Two lists with the same sign that follow each other would become one.
+    const sign = own && own === last ? OTHER_SIGN[own]! : own;
+    last = sign;
+    text += raw !== null && sign === own ? raw : block(writer, node, sign);
     const next = all[at + 1];
-    const source = sourceOf(node, writer.sources);
-    const known = source && source.next === (next?.attrs.origin ?? null);
-    if (known) text += source.gap;
-    else if (next) text += close && at === 0 && (next.type === nodes.bullets || next.type === nodes.numbers) ? "\n" : "\n\n";
+    // Markdown takes some lists for a part of the text above them when no empty line stands between.
+    const isApart = next && isList(next) && node.type !== nodes.heading && (isNothing(next.firstChild!.firstChild!) || (next.attrs.start ?? 1) !== 1);
+    const gap = gapOf(node, next, writer.sources);
+    if (gap !== null && !(isApart && !gap.includes("\n\n"))) text += gap;
+    else if (next) text += close && at === 0 && isList(next) && !isApart ? "\n" : "\n\n";
   });
   return text;
 }
 
-const isNothing = (node: Node) => (node.type === nodes.paragraph || node.type === nodes.heading || node.type === nodes.caption) && isBlank([...node.children]);
+const isNothing = (node: Node) => (node.type === nodes.paragraph || node.type === nodes.heading || node.type === nodes.caption) && isBlank(node.children);
 
 const indented = (text: string, column: number) => text.replace(/\n(?!\n|$)/g, `\n${" ".repeat(column)}`);
 
-/** `other` asks for other signs than the usual ones in front of the items of a list. */
-function block(writer: Writer, node: Node, other = false): string {
+/** `sign` is for the items of a list. */
+function block(writer: Writer, node: Node, sign: string): string {
   switch (node.type) {
     case nodes.heading:
-      return `${"#".repeat(node.attrs.level as number)} ${inline(writer, node, "heading")}`;
+      return `${"#".repeat(node.attrs.level as number)} ${inline(writer, node, "heading")}`.trimEnd();
     case nodes.bullets:
     case nodes.numbers:
-      return list(writer, node, other);
+      return list(writer, node, sign);
     case nodes.frame:
       return blocks(writer, node.children)
         .trimEnd()
@@ -313,6 +328,7 @@ function block(writer: Writer, node: Node, other = false): string {
     case nodes.page_break:
       return "---";
     case nodes.other:
+    case nodes.unseen:
       return node.attrs.source as string;
     case nodes.table:
       return table(writer, node);
@@ -327,11 +343,7 @@ function fenced(language: string, text: string): string {
   return `${fence}${language}\n${text}\n${fence}`;
 }
 
-function list(writer: Writer, node: Node, other: boolean): string {
-  const markerOf = (item: Node) => sourceOf(item, writer.sources)?.around?.marker ?? "";
-  const known = node.children.map(markerOf).find((marker) => (node.type === nodes.numbers ? /^\d+[.)]$/ : /^[-*+]$/).test(marker));
-  const usual = node.type === nodes.numbers ? "." : "-";
-  const sign = other ? { ".": ")", ")": ".", "-": "*", "*": "-", "+": "-" }[known?.at(-1) ?? usual]! : (known?.at(-1) ?? usual);
+function list(writer: Writer, node: Node, sign: string): string {
   let gap = "\n";
   return node.children
     .map((item, at) => {
@@ -356,8 +368,12 @@ const cellsOf = (row: Node) => row.children;
 const isHead = (row: Node) => row.childCount > 0 && row.children.some((cell) => cell.type === nodes.head);
 
 function table(writer: Writer, node: Node): string {
-  const rows = node.children;
-  const width = Math.max(...rows.map((row) => cellsOf(row).reduce((sum, cell) => sum + (cell.attrs.colspan as number), 0)));
+  const width = Math.max(...node.children.map((row) => cellsOf(row).reduce((sum, cell) => sum + (cell.attrs.colspan as number), 0)));
+  // A name in which nobody sees anything is none.
+  const isEmpty = (cell: Node) => isBlank(cell.children.filter(({ type }) => type !== nodes.unseen_sign));
+  const isSpare = (row: Node) => (row.attrs.group > 0 || (width > 1 && row.childCount === 1)) && isEmpty(row.firstChild!) && !rawOf(row, writer.sources);
+  const some = node.children.filter((row) => !isSpare(row));
+  const rows = some.length > 0 ? some : [nodes.row!.create(null, nodes.cell!.create())];
   const columns: (string | null)[] = Array.from({ length: width }, () => null);
   // The first row that has a cell for each column tells on which side its text stands.
   const full = rows.find((row) => row.childCount === width);
@@ -371,7 +387,10 @@ function table(writer: Writer, node: Node): string {
   const lines = rows.map((row, at) => {
     const raw = rawOf(row, writer.sources);
     const fits = raw !== null && (row.childCount === width || row.childCount === 1);
-    return fits && (at > 0 || !row.attrs.group) ? raw : line(writer, row, width, at === 0);
+    if (fits && (at > 0 || !row.attrs.group)) return raw;
+    // Below the name of the table, only bold letters tell that these are the names of its columns.
+    const isBold = at === 1 && isHead(row) && first.childCount === 1 && width > 1;
+    return line(writer, isBold ? inBold(row) : row, width, at === 0);
   });
   // Without a row of names, the first one stays empty.
   if (!isHead(first) && !first.attrs.group) lines.unshift(`|${"  |".repeat(width)}`);
@@ -379,10 +398,19 @@ function table(writer: Writer, node: Node): string {
   return lines.join("\n");
 }
 
+const inBold = (node: Node): Node => (node.isInline ? node.mark(marks.strong!.create().addToSet(node.marks)) : node.copy(Fragment.fromArray(node.children.map(inBold))));
+
 function line(writer: Writer, row: Node, width: number, first: boolean): string {
-  if (row.attrs.group) return `| ${"#".repeat(row.attrs.group as number)} ${inline(writer, row.child(0), "cell")} |${first ? "  |".repeat(width - 1) : ""}`;
+  if (row.attrs.group && width > 1) return `| ${"#".repeat(row.attrs.group as number)} ${inline(writer, row.child(0), "cell")} |${first ? "  |".repeat(width - 1) : ""}`;
   const cells = cellsOf(row).flatMap((cell) => [inline(writer, cell, "cell"), ...Array.from({ length: (cell.attrs.colspan as number) - 1 }, () => "")]);
   while (cells.length < width) cells.push("");
+  const filled = cells.filter((text) => text.trim());
+  if (width > 1 && filled.length === 1) {
+    // Words that stand alone in their row could become the name of a group or of the table.
+    const at = cells.indexOf(filled[0]!);
+    cells[at] = cells[at]!.replace(/^(?:\*\*|[*_\\]|~~)*#{1,6}(?=\s)/, `$&${HOLD}`);
+    if (first && at === 0 && row.childCount > 1) cells[1] = HOLD;
+  }
   return `| ${cells.join(" | ")} |`;
 }
 
@@ -400,7 +428,7 @@ const WAYS: Way[] = [
 function inline({ known }: Writer, node: Node, place: Place): string {
   const before = known.get(node);
   if (before !== undefined) return before;
-  const wanted = trimmed([...node.children]);
+  const wanted = trimmed(withBreaks(node.children));
   const tried: { text: string; read: Node[] }[] = [];
   let text: string | null = null;
   for (const way of WAYS) {
@@ -420,7 +448,7 @@ function inline({ known }: Writer, node: Node, place: Place): string {
 
 /** Whoever reads the text sees nothing of spaces at its ends. */
 function trimmed(content: Node[]): Node[] {
-  const isSpace = (node: Node | undefined) => node && (node.type === nodes.soft_break || node.type === nodes.line_break || (node.isText && !node.text!.trim()));
+  const isSpace = (node: Node | undefined) => node && isBlank([node]);
   let all = content;
   while (isSpace(all[0])) all = all.slice(1);
   while (isSpace(all.at(-1))) all = all.slice(0, -1);
@@ -431,7 +459,7 @@ function trimmed(content: Node[]): Node[] {
   return all;
 }
 
-const plainOf = (content: Node[]) => content.map((node) => node.mark(node.marks.filter(({ type }) => type === marks.code)));
+const plainOf = (content: Node[]) => [...Fragment.fromArray(content.map((node) => node.mark(node.marks.filter(({ type }) => type === marks.code)))).content];
 
 function readBack(text: string, place: Place): Node[] {
   const { doc } = read(place === "cell" ? `| ${text} |\n|---|` : place === "heading" ? `# ${text}` : text);
@@ -513,6 +541,7 @@ function leaf(node: Node, { escape }: Way, place: Place, first: boolean): string
     case nodes.image:
       return `![${(attrs.text as string).replace(/[[\]\n]/g, " ")}](${PLAIN_PATH.test(attrs.path as string) ? attrs.path : `<${attrs.path}>`})`;
     case nodes.sign:
+    case nodes.unseen_sign:
       return attrs.source as string;
   }
   const text = node.text!;
@@ -529,7 +558,10 @@ function leaf(node: Node, { escape }: Way, place: Place, first: boolean): string
 /** A path that `withPictures` and the core find as it is. */
 const PLAIN_PATH = /^[^<>\n]+\.(?:png|jpe?g|gif|webp|bmp)$/i;
 
+/** `first` is whether it stands at the beginning, where Markdown has more signs. */
 function escaped(text: string, first: boolean): string {
   const all = text.replace(/[\\`*_[\]<>~]/g, "\\$&").replace(/&(?=#?\w+;)/g, "\\&");
-  return first ? all.replace(/^(\s*)([#+=-])/, "$1\\$2").replace(/^(\s*\d+)([.)])/, "$1\\$2") : all;
+  // Signs at the end of a heading do not belong to it either.
+  const ended = all.replace(/(^|\s)(#+)$/, "$1\\$2");
+  return first ? ended.replace(/^(\s*)([#+=-])/, "$1\\$2").replace(/^(\s*\d+)([.)])/, "$1\\$2") : ended;
 }
