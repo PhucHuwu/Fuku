@@ -74,16 +74,19 @@ function Undrawn({ kind, text, lines, problem }: { kind: string; text: string; l
   );
 }
 
-/** The app draws a diagram from its text, the same as in the exported file. `lines` tells where that stands in a document. */
-export function Diagram({ kind, text, lines }: { kind: string; text: string; lines?: string }) {
+const Whole = ({ kind, text }: { kind: string; text: string }) => {
+  const [drawing] = useDrawing(kind, text);
+  return drawing && <Face drawing={drawing} />;
+};
+
+type ToolsProps = { kind: string; text: string; lines?: string; large: boolean; onLarge: (large: boolean) => void };
+
+/** What can be done with a diagram. */
+function Tools({ kind, text, lines, large, onLarge }: ToolsProps) {
   const ask = useContext(Ask);
-  const coming = useContext(Repair) === "coming";
   const { onChart } = useContext(Drawable);
   const box = useRef<HTMLDivElement>(null);
-  const [drawing, problem] = useDrawing(kind, text);
   const [failed, setFailed] = useState("");
-  const [large, setLarge] = useState(false);
-
   const saveIt = async () => {
     setFailed("");
     try {
@@ -93,19 +96,11 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
       setFailed(String(error));
     }
   };
-
-  // While the text is on its way, what could be drawn of it stays.
-  if (problem && !(coming && drawing)) return <Undrawn kind={kind} text={text} lines={lines} problem={problem} />;
-  if (!drawing) return <div className="diagram" data-lines={lines} />;
-  const picture = <Face drawing={drawing} />;
   return (
-    <div className="diagram" data-lines={lines} ref={box}>
-      <button className="picture" title={t("Phóng to")} onClick={() => setLarge(true)}>
-        {picture}
-      </button>
-      <div className="over">
+    <>
+      <div className="over" ref={box}>
         {onChart && kind === "chart" && lines && (
-          <button title={t("Đổi kiểu, đơn vị, làm nổi một dòng")} onClick={() => onChart(linesOf(box.current!))}>
+          <button title={t("Đổi kiểu, đơn vị, làm nổi một dòng")} onClick={() => onChart(linesOf(box.current!.closest<HTMLElement>("[data-lines]")!))}>
             <Icon name="adjust" /> <span>{t("Chỉnh")}</span>
           </button>
         )}
@@ -120,10 +115,58 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
       </div>
       {failed && <Problem onClose={() => setFailed("")}>{failed}</Problem>}
       {large && (
-        <Large title={DIAGRAMS[kind]!} onClose={() => setLarge(false)} onSave={() => void saveIt()}>
-          {picture}
+        <Large title={DIAGRAMS[kind]!} onClose={() => onLarge(false)} onSave={() => void saveIt()}>
+          <Whole kind={kind} text={text} />
         </Large>
       )}
+    </>
+  );
+}
+
+type OnPaperProps = { kind: string; text: string; lines: string; children: React.ReactNode };
+
+/** The picture of a diagram on a page of Word, with the same buttons. */
+export function OnPaper({ children, ...drawn }: OnPaperProps) {
+  const [large, setLarge] = useState(false);
+  return (
+    <span className="diagram on-paper" data-lines={drawn.lines}>
+      <button className="picture" title={t("Phóng to")} onClick={() => setLarge(true)}>
+        {children}
+      </button>
+      <Tools {...drawn} large={large} onLarge={setLarge} />
+    </span>
+  );
+}
+
+/** Stands above the text of a diagram that could not be drawn, which Word shows in its place. */
+export function Broken({ kind, text }: { kind: string; text: string }) {
+  const repair = useContext(Repair);
+  const [, problem] = useDrawing(kind, text);
+  if (!problem || !repair || repair === "coming") return null;
+  return (
+    <span className="over always">
+      <button title={problem} onClick={() => repair(t("Hình này chưa vẽ được, hãy sửa lại: {0}", problem), quoteOf(kind, text))}>
+        {t("Chưa vẽ được hình này ({0}).", DIAGRAMS[kind]!)} {t("Nhờ AI sửa")}
+      </button>
+    </span>
+  );
+}
+
+/** The app draws a diagram from its text, the same as in the exported file. `lines` tells where that stands in a document. */
+export function Diagram({ kind, text, lines }: { kind: string; text: string; lines?: string }) {
+  const coming = useContext(Repair) === "coming";
+  const [drawing, problem] = useDrawing(kind, text);
+  const [large, setLarge] = useState(false);
+
+  // While the text is on its way, what could be drawn of it stays.
+  if (problem && !(coming && drawing)) return <Undrawn kind={kind} text={text} lines={lines} problem={problem} />;
+  if (!drawing) return <div className="diagram" data-lines={lines} />;
+  return (
+    <div className="diagram" data-lines={lines}>
+      <button className="picture" title={t("Phóng to")} onClick={() => setLarge(true)}>
+        <Face drawing={drawing} />
+      </button>
+      <Tools kind={kind} text={text} lines={lines} large={large} onLarge={setLarge} />
     </div>
   );
 }

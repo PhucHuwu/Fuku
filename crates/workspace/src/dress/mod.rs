@@ -86,7 +86,7 @@ impl Model<'_> {
         let shape: Shape = house.shape();
         let shown = !house.needs().roles.contains(&Role::Title);
         let room = fits.then(|| house.room());
-        let content = word::content(PROBE, files, look, room.as_ref(), usize::MAX)?;
+        let content = word::content(PROBE, files, look, room.as_ref(), usize::MAX, None)?;
         let probe = house.show(&content, facts).map_err(failed)?;
         let own = house::show(data).map_err(failed)?;
         let value = |role: Role| {

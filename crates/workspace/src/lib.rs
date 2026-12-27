@@ -61,9 +61,10 @@ pub use conversation::{
 };
 pub use documents::{Citation, Document, Documents, Listed, Origin, Stage, Standing, Version};
 pub use files::{Files, Found, whole};
-pub use front::{Behind, Chosen, Front, NewFront, Preview, Shown, Words};
+pub use front::{Behind, Chosen, Front, NewFront, Preview, Shown, Words, Written};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
+pub use fuku_template::view::Paper;
 pub use handover::{Handed, Holds, Kinds, Process, Program, Wishes};
 pub use mind::{Memory, Mind, Part, Portion};
 pub use open::{Facts, Point};

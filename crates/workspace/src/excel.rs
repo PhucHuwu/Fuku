@@ -31,7 +31,9 @@ const BLANK: f64 = 32.0;
 const CHOICES: &str = "Phương án";
 
 pub fn write(text: &str, files: &Files) -> Result<Vec<u8>> {
-    let Parsed { blocks, sources } = parse(text, files);
+    let Parsed {
+        blocks, sources, ..
+    } = parse(text, files);
     let mut sheets: Vec<(String, Vec<Block>)> = Vec::new();
     for block in blocks {
         match block {

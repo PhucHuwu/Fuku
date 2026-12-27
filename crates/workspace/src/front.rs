@@ -16,12 +16,13 @@ use fuku_template::{
     casebook::{self, Casebook, Column, SheetShown},
     house::{self, Change, Choices, Day, Facts, Field, House, Kind, Needs, Role},
     mark,
+    view::{self, Paper},
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
-    Document, Files, Project, Result, Stage,
+    Citation, Document, Files, Project, Result, Stage,
     casebook::{Tests, tests_in},
     conversation::now,
     cover::{Cover, Design},
@@ -32,7 +33,7 @@ use crate::{
     preface::{Opening, opening},
     templates::{Template, Templates, is_template, is_workbook},
     trace::Altered,
-    word,
+    word::{self, Trace},
 };
 
 pub use print::Preview;
@@ -236,6 +237,30 @@ fn without(text: &str, sources: bool) -> String {
     } else {
         without_sources(text)
     }
+}
+
+/// A document as its Word file shows it.
+pub struct Written {
+    pub paper: Paper,
+    /// What stands in the text for each citation.
+    pub labels: BTreeMap<String, Citation>,
+}
+
+/// Where the lines of a text come from that is another one without some of its lines, from 1.
+fn lines_in(left: &str, whole: &str) -> Vec<Option<usize>> {
+    let whole: Vec<&str> = whole.split('\n').collect();
+    let mut end = whole.len();
+    // Lines are only left out near the start, so the others are found from the end.
+    let mut lines: Vec<Option<usize>> = left
+        .rsplit('\n')
+        .map(|line| {
+            let at = whole[..end].iter().rposition(|one| *one == line)?;
+            end = at;
+            Some(at + 1)
+        })
+        .collect();
+    lines.reverse();
+    lines
 }
 
 /// The tests of a document in the file of a company.
@@ -745,7 +770,7 @@ impl Project {
         if name.ends_with(PDF) && new.chosen.design.is_empty() {
             return self.show_print(&known, &new.chosen);
         }
-        let parts = self.parts(&known, &new.chosen, choices, false, PREVIEWED)?;
+        let parts = self.parts(&known, &new.chosen, choices, false, PREVIEWED, None)?;
         parts.show(new.chosen.words(known.stage), new.chosen.hides_words())
     }
 
@@ -815,9 +840,28 @@ impl Project {
         if !name.ends_with(".docx") {
             return self.documents.export(name, version, &self.files, sources);
         }
+        self.word_file(&self.known(name, version)?, sources, None)
+    }
+
+    /// The pages of the Word file that the user would get. They know which lines of the document they were made from.
+    pub fn paper(&self, name: &str, version: Option<u32>, sources: bool) -> Result<Written> {
         let known = self.known(name, version)?;
+        let mut trace = Trace::default();
+        let data = self.word_file(&known, sources, Some(&mut trace))?;
+        Ok(Written {
+            paper: view::word(&data).map_err(|error| error.to_string())?,
+            labels: trace.labels,
+        })
+    }
+
+    fn word_file(
+        &self,
+        known: &Known,
+        sources: bool,
+        trace: Option<&mut Trace>,
+    ) -> Result<Vec<u8>> {
         let chosen = known.chosen();
-        let parts = self.parts(&known, &chosen, None, sources, usize::MAX)?;
+        let parts = self.parts(known, &chosen, None, sources, usize::MAX, trace)?;
         let data = parts.write()?;
         match chosen.words(known.stage) {
             Some(words) => {
@@ -909,14 +953,18 @@ impl Project {
         choices: Option<Choices>,
         sources: bool,
         most: usize,
+        mut trace: Option<&mut Trace>,
     ) -> Result<Parts> {
         let look = self.documents.look();
         let text = without(&known.document.text, sources);
         let first = opening(&known.document.name, &text);
         let Some(host) = self.host(known, chosen, choices, &*first)? else {
+            if let Some(trace) = trace.as_mut() {
+                trace.lines = (1..=text.lines().count()).map(Some).collect();
+            }
             return Ok(Parts {
                 house: None,
-                content: word::content(&text, &self.files, &look, None, most)?,
+                content: word::content(&text, &self.files, &look, None, most, trace)?,
                 facts: known.facts(),
                 needs: Needs::default(),
                 contents: first.has_contents(),
@@ -926,9 +974,12 @@ impl Project {
         if known.document.latex() {
             left = latex::rough(&left);
         }
+        if let Some(trace) = trace.as_mut() {
+            trace.lines = lines_in(&left, &text);
+        }
         let room = chosen.cover().is_none().then(|| host.house.room());
         Ok(Parts {
-            content: word::content(&left, &self.files, &look, room.as_ref(), most)?,
+            content: word::content(&left, &self.files, &look, room.as_ref(), most, trace)?,
             house: Some(host.house),
             facts: host.facts,
             needs: host.needs,
@@ -1120,6 +1171,79 @@ mod tests {
         fn exported(&self, name: &str) -> Vec<String> {
             lines(&self.project.export(name, None, false).unwrap())
         }
+    }
+
+    #[test]
+    fn pages_know_the_lines_they_were_made_from() {
+        fn collect(blocks: &[view::page::Block], found: &mut Vec<(String, String)>) {
+            for block in blocks {
+                match block {
+                    view::page::Block::Line(line) => {
+                        let lines = line.lines.clone().unwrap_or_default();
+                        let label = line.label.as_ref().map(|label| label.text.clone());
+                        let words = label.unwrap_or_default() + &line.words();
+                        found.push((lines, words));
+                    }
+                    view::page::Block::Table(grid) => {
+                        for row in &grid.rows {
+                            let cells = row.cells.iter().map(|cell| &cell.blocks);
+                            let mut inside = Vec::new();
+                            cells.for_each(|blocks| collect(blocks, &mut inside));
+                            let words: Vec<_> = inside.into_iter().map(|(_, text)| text).collect();
+                            found.push((row.lines.clone().unwrap_or_default(), words.join("|")));
+                        }
+                    }
+                }
+            }
+        }
+        let text = format!(
+            "{SRS}\n- Một [[a b.txt:2]]\n  dòng nữa\n\n```code\nx\n```\n\n```usecase\nA -> UC01\nUC01: Mượn\n```\n"
+        );
+        let desk = desk(&[("SRS.docx", &text)]);
+        let pages = |desk: &Desk| {
+            let written = desk.project.paper("SRS.docx", None, true).unwrap();
+            let mut found = Vec::new();
+            for page in &written.paper.pages {
+                collect(&page.body, &mut found);
+            }
+            (found, written.labels)
+        };
+        let is = |found: &[(String, String)], line: &str, words: &str| {
+            let one = found.iter().find(|(own, _)| own == line);
+            assert_eq!(one.map(|(_, words)| &words[..]), Some(words), "{found:?}");
+        };
+        let same = |found: &[(String, String)]| {
+            is(found, "11-11", "1.Giới thiệu");
+            is(found, "17-17", "2.1.UC01 – Mượn sách");
+            is(found, "21-22", "•Một [1, đoạn 2] dòng nữa");
+            is(found, "24-26", "x");
+            is(found, "28-31", "");
+            // The table of contents says what Word will say.
+            let listed = |(own, words): &(String, String)| {
+                own.is_empty() && words.starts_with("2.1. UC01 – Mượn sách\t")
+            };
+            assert!(found.iter().any(listed), "{found:?}");
+        };
+        let (found, labels) = pages(&desk);
+        is(&found, "1-1", "Đặc tả yêu cầu phần mềm – Thư viện");
+        is(&found, "5-5", "Dự án|Thư viện");
+        same(&found);
+        let citation = &labels["[1, đoạn 2]"];
+        assert_eq!((&citation.path[..], citation.first), ("a b.txt", 2));
+        // With a cover, some of the lines stand there instead.
+        desk.change("SRS.docx", |new| new.chosen.design = "plain".into());
+        let (found, _) = pages(&desk);
+        same(&found);
+        assert!(found.iter().all(|(line, _)| line != "1-1"), "{found:?}");
+        // What the user gets knows nothing of that.
+        let data = desk.project.export("SRS.docx", None, true).unwrap();
+        let shown = view::word(&data).unwrap();
+        let mut found = Vec::new();
+        shown
+            .pages
+            .iter()
+            .for_each(|page| collect(&page.body, &mut found));
+        assert!(found.iter().all(|(line, _)| line.is_empty()));
     }
 
     /// The text of a Word file, with one line for every paragraph and every row.

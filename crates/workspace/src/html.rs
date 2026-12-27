@@ -34,7 +34,9 @@ struct Writer<'a> {
 /// The whole document in one file, without scripts and without anything from the internet. `name` is used when it
 /// has no title. Sheets of an Excel file get no numbers.
 pub(crate) fn page(name: &str, text: &str, files: &Files, sheets: bool, font: &str) -> String {
-    let Parsed { blocks, sources } = parse(text, files);
+    let Parsed {
+        blocks, sources, ..
+    } = parse(text, files);
     let frame = Frame::of(&blocks);
     let named = match blocks.get(frame.above) {
         Some(Block::Heading(_, spans)) if frame.titled => plain(spans),

@@ -15,11 +15,11 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
-    Answered, Baseline, Change, Comment, Confirmed, Conversation, Deck, Deleted, Diagram, Document,
-    Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed, Mention, Message,
-    Misused, NewComment, NewFront, Outdated, Picked, Places, Point, Posed, Program, Quality,
-    Questions, Reading, Replies, Returned, Shift, Shown, Sight, Skill, Stage, Template, Term, Told,
-    Tracing, Wanted, Wishes, whole, write_sample,
+    Answered, Baseline, Change, Citation, Comment, Confirmed, Conversation, Deck, Deleted, Diagram,
+    Document, Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed, Mention,
+    Message, Misused, NewComment, NewFront, Outdated, Picked, Places, Point, Posed, Program,
+    Quality, Questions, Reading, Replies, Returned, Shift, Shown, Sight, Skill, Stage, Template,
+    Term, Told, Tracing, Wanted, Wishes, Written, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -553,6 +553,36 @@ pub async fn view_file(desk: OnDesk<'_>, folder: PathBuf, path: String) -> Answe
             pictures: addresses(sight.take_pictures()),
             sight,
             data,
+        })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct PaperView {
+    #[serde(flatten)]
+    paper: fuku_workspace::Paper,
+    pictures: Addresses,
+    /// What stands in the text for each citation.
+    labels: BTreeMap<String, Citation>,
+}
+
+/// A document as the Word file looks that the user would get.
+#[tauri::command]
+pub async fn view_document(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    version: Option<u32>,
+    sources: bool,
+) -> Answer<PaperView> {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        let Written { mut paper, labels } = project.paper(&name, version, sources)?;
+        Ok(PaperView {
+            pictures: addresses(std::mem::take(&mut paper.pictures)),
+            paper,
+            labels,
         })
     })
     .await

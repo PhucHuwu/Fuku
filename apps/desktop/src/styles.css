@@ -1479,6 +1479,19 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 .leaf > footer { display: flex; flex-direction: column; justify-content: flex-end; }
 .leaf > aside > hr { width: 144pt; margin: 5pt 0 3pt; border: 0; border-top: 0.75pt solid #000; }
 .leaf .line, .leaf .line > div { position: relative; }
+.leaf .line { margin: 0; line-height: inherit; letter-spacing: normal; }
+.leaf .origin { cursor: pointer; border-radius: 2px; background: #2459c914; box-shadow: 0 0 0 1.5px #2459c914; }
+.leaf .origin:hover, .leaf .origin:focus-visible { background: #2459c93d; box-shadow: 0 0 0 1.5px #2459c93d; }
+.on-paper { display: inline-block; min-height: 0; vertical-align: bottom; line-height: 0; text-indent: 0; }
+.on-paper > .picture { background: none; border-radius: 0; font: inherit; line-height: 0; color: inherit; }
+/* Buttons stay as large as elsewhere, however small the page is. */
+.leaf .over { z-index: 3; line-height: 1.4; text-indent: 0; white-space: nowrap; transform: scale(calc(1 / var(--by, 1))); transform-origin: 100% 0; }
+.leaf .over.always { opacity: 1; }
+.leaf .tabled > .over { position: absolute; top: 0; height: 0; }
+.leaf .tabled > .over button { transform-origin: 100% 100%; }
+.aside-copy { position: fixed; left: -5000px; top: 0; width: 800px; }
+/* Word counts these, so they are not in the text that the agent gets. */
+.leaf [data-lines] .label { -webkit-user-select: none; user-select: none; }
 .leaf .label { display: inline-block; text-indent: 0; }
 .leaf .spread { display: flex; flex-wrap: wrap; }
 .leaf .spread > span { flex: 0 1 0; min-width: fit-content; text-align: start; }

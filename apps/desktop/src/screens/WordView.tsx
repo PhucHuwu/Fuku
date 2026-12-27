@@ -5,9 +5,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Sight, WordAround, WordBlock, WordCell, WordLine, WordPage, WordPaper, WordRow, WordThing, WordVaries } from "../api";
 import { pageNumber, sheetsOf, type Ending, type Stretch, type Tall, type TallCell, type TallRow } from "../cut";
 import { Pager, usePages } from "./Pager";
-import { Foot, Head, Leaf, Notes, pt, PX, Sheet, Text, type Look } from "./Pages";
+import { Foot, Head, Leaf, Notes, pt, PX, Sheet, Text, type Look, type Trace } from "./Pages";
 
-type File = Extract<Sight, { kind: "word" }>;
+type File = Pick<Extract<Sight, { kind: "word" }>, "pages" | "notes" | "pictures">;
 
 /** Finds something out when it is needed, but only once. */
 function once<Value>(find: () => Value): () => Value {
@@ -136,6 +136,8 @@ function laidOut(box: HTMLElement, { pages, notes }: WordPaper): Omit<Laid, "loo
   const begin = sheets.map(({ stretch }) => sheets.findIndex((one) => one.stretch === stretch));
   /** The last heading of each level. */
   const last = new Map<number, string>();
+  /** The numbers of the pages with places that others lead to. */
+  const numbers = new Map<string, string>();
   let number = 0;
   const known: ((varies: WordVaries) => string | null)[] = [];
   const laid = sheets.map(({ stretch, first, blocks, notes: named }, index) => {
@@ -149,8 +151,13 @@ function laidOut(box: HTMLElement, { pages, notes }: WordPaper): Omit<Laid, "loo
     const headings = body.flatMap((block): [number, string][] => (block.kind === "line" && block.heading ? [[block.heading, wordsOf(block)]] : []));
     // The first one on the page counts, or else the last one before it.
     const current = new Map([...last, ...headings.slice().reverse()]);
+    body.forEach((block) => block.kind === "line" && block.marks?.forEach((mark) => numbers.has(mark) || numbers.set(mark, shown)));
     headings.forEach(([level, words]) => last.set(level, words));
-    known.push((varies) => (varies === "page" ? shown : varies === "pages" ? String(sheets.length) : (current.get(varies.heading) ?? null)));
+    known.push((varies) => {
+      if (varies === "page") return shown;
+      if (varies === "pages") return String(sheets.length);
+      return ("pageOf" in varies ? numbers.get(varies.pageOf) : current.get(varies.heading)) ?? null;
+    });
     return { page, body, around: { header, footer, loose: [...loose, ...own] }, notes: named.flatMap((note) => notes[note] ?? []) };
   });
   return Object.assign(laid, { known });
@@ -177,22 +184,41 @@ function Measure({ file, onDone }: { file: File; onDone: (laid: ReturnType<typeo
   );
 }
 
-/** `cited` are the names of the paragraphs and rows that the user is brought to. It has to stay the same as long as they do. */
-export function WordView({ file, cited }: { file: File; cited: ReadonlySet<string> }) {
+const NONE: ReadonlySet<string> = new Set();
+
+type Props = {
+  file: File;
+  /** The names of the paragraphs and rows that the user is brought to. It has to stay the same as long as they do. */
+  cited?: ReadonlySet<string>;
+  /** See `Look`. It has to stay the same as well. */
+  trace?: Trace;
+};
+
+export function WordView({ file, cited = NONE, trace }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [laid, setLaid] = useState<ReturnType<typeof laidOut> | null>(null);
+  // The pages stay until there are new ones, so nothing jumps while the agent is writing.
+  const [done, setDone] = useState<{ file: File; trace: Trace | undefined; laid: ReturnType<typeof laidOut> } | null>(null);
+  const laid = done?.laid ?? null;
   const { width, zoom, setZoom, current } = usePages(box, laid);
   const pages = useMemo(
-    () => laid?.map((one, index): Laid => ({ ...one, look: { pictures: file.pictures, marked: cited, known: laid.known[index] } })) ?? [],
-    [laid, file, cited],
+    () =>
+      done?.laid.map(
+        (one, index): Laid => ({
+          ...one,
+          look: { pictures: done.file.pictures, marked: cited, known: done.laid.known[index], trace: done.file === file ? trace : done.trace },
+        }),
+      ) ?? [],
+    [done, file, trace, cited],
   );
   const wanted = useMemo(() => pages.findIndex(({ body, around }) => isAbout(body, cited) || holds(around.loose, cited)), [pages, cited]);
   useEffect(() => {
-    box.current!.querySelector(".chosen")?.scrollIntoView({ block: "center" });
+    if (cited.size > 0) box.current!.querySelector(".chosen")?.scrollIntoView({ block: "center" });
   }, [wanted, cited, width > 0]);
+  const count = useRef(0);
+  const turn = useMemo(() => (count.current += 1), [file]);
   return (
     <div className="paged" ref={box}>
-      {!laid && <Measure file={file} onDone={setLaid} />}
+      {done?.file !== file && <Measure key={turn} file={file} onDone={(laid) => setDone({ file, trace, laid })} />}
       {width > 0 &&
         pages.map(({ page, ...rest }, index) => (
           <Sheet key={index} width={page.width} height={page.height} by={width / page.width / PX} open={index === wanted} label={t("Trang {0}", index + 1)}>

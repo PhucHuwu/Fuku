@@ -30,6 +30,8 @@ use crate::{
 
 /// Between the text and the sides of a cell, in points.
 const PADDING: f32 = 5.4;
+/// Where Fuku writes which lines of a document something was made from.
+const LINES: &str = "fukuLines";
 /// Between the text and the edges of a box: top, right, bottom and left.
 const INSET: [f32; 4] = [3.6, 7.2, 3.6, 7.2];
 
@@ -201,6 +203,7 @@ impl<'f> Viewer<'f> {
                     .extend(loose.map(|thing| Thing { beside, ..thing }));
             }
         }
+        number_contents(&mut pages);
         pages
     }
 
@@ -491,6 +494,8 @@ impl<'f> Viewer<'f> {
         let spaces = ["before", "after"].map(|side| value("spacing", side).unwrap_or(0.0));
         let empty = Line {
             id: self.ids.get(&paragraph).cloned(),
+            lines: dom.attr(paragraph, LINES).map(Into::into),
+            marks: named(dom, paragraph),
             align: match first(dom, &places, "jc", "val") {
                 Some("center") => "center",
                 Some("right" | "end") => "right",
@@ -810,6 +815,9 @@ impl<'f> Viewer<'f> {
         let data = dom.path(holder, &["graphic", "graphicData"])?;
         let mut thing = self.shape(dom.children(data).into_iter().next()?, [width, height]);
         (thing.width, thing.height) = (width, height);
+        let own = dom.child(holder, "docPr");
+        let words = own.and_then(|own| dom.attr(own, "descr"));
+        thing.words = words.filter(|words| !words.is_empty()).map(Into::into);
         if let Some(unseen) = &mut thing.unseen {
             let name = dom
                 .child(holder, "docPr")
@@ -1224,6 +1232,7 @@ impl<'f> Viewer<'f> {
             let first = dom.find(row, &["p"]).first().copied();
             grid.rows.push(GridRow {
                 id: self.ids.get(&row).cloned(),
+                lines: dom.attr(row, LINES).map(Into::into),
                 height: points(height.and_then(|height| dom.attr(height, "val"))).unwrap_or(0.0),
                 head: heads,
                 whole: is("cantSplit"),
@@ -1369,6 +1378,11 @@ impl Reader {
                 Some(level) => (old, Varies::Heading(level)),
                 None => return (old, None),
             },
+            // What Word has written there is right.
+            Some("PAGEREF") if old.trim().is_empty() => {
+                let name = field.code.split_whitespace().nth(1);
+                (old, Varies::PageOf(name.unwrap_or_default().into()))
+            }
             _ => return (old, None),
         };
         let first = !std::mem::replace(&mut field.written, true);
@@ -1410,6 +1424,46 @@ impl Reader {
 }
 
 /// Of a line in a table of contents, by the name of its style, such as `toc 2`.
+/// The names that a paragraph has for other places of the text.
+fn named(dom: &Dom, paragraph: Node) -> Vec<String> {
+    let names = dom.find(paragraph, &["bookmarkStart"]).into_iter();
+    let names = names.filter_map(|mark| dom.attr(mark, "name"));
+    names
+        .filter(|name| name.starts_with("_Toc"))
+        .map(Into::into)
+        .collect()
+}
+
+/// Word fills in a table of contents when it opens the file. Until then the lines that Fuku has written have neither the
+/// numbers of the headings nor those of the pages.
+fn number_contents(pages: &mut [Page]) {
+    let lines = |page: &Page| {
+        let lines = page.body.iter().filter_map(|block| match block {
+            Block::Line(line) => line.label.as_ref().map(|label| (line, label)),
+            Block::Table(_) => None,
+        });
+        let named = lines.flat_map(|(line, label)| {
+            let names = line.marks.iter();
+            names.map(|name| (name.clone(), label.text.clone()))
+        });
+        named.collect::<Vec<_>>()
+    };
+    let labels: HashMap<String, String> = pages.iter().flat_map(lines).collect();
+    for block in pages.iter_mut().flat_map(|page| &mut page.body) {
+        let Block::Line(line) = block else { continue };
+        let leads = line.pieces.iter().find_map(|piece| match piece {
+            Piece::Text(Text {
+                varies: Some(Varies::PageOf(name)),
+                ..
+            }) => labels.get(name),
+            _ => None,
+        });
+        if let (Some(label), Some(Piece::Text(text))) = (leads, line.pieces.first_mut()) {
+            text.text.insert_str(0, &format!("{label} "));
+        }
+    }
+}
+
 fn listed_level(dom: &Dom, style: Node) -> usize {
     let name = dom.value(style, &["name"]).unwrap_or_default();
     let level = name.to_lowercase();

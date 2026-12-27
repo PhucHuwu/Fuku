@@ -1,17 +1,17 @@
 //! Writes a document as a Word file.
 
-use std::fmt::Write as _;
+use std::{collections::BTreeMap, fmt::Write as _};
 
 use fuku_diagram::Diagram;
 use fuku_template::house::Room;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Files, Result,
+    Citation, Files, Result,
     columns::{Column, share},
     grid::{Cell, Grid, Row},
     layout::{Frame, is_caption, is_numbered_caption, is_signature, signed},
-    markdown::{Block, Parsed, Span, parse, plain},
+    markdown::{self, Block, Lines, Parsed, Span, parse, plain},
     packed::packed,
     pictures,
 };
@@ -176,7 +176,16 @@ struct Space {
 
 pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
     let look = look.checked();
-    compose(text, files, &look, look.space())
+    compose(text, files, &look, look.space(), None)
+}
+
+/// Lets the reader of a Word file find the text that it was made from. Such a file is only shown, and nobody gets it.
+#[derive(Default)]
+pub(crate) struct Trace {
+    /// For each line of the text, which one it is in the document, from 1.
+    pub lines: Vec<Option<usize>>,
+    /// What stands in the file for each citation.
+    pub labels: BTreeMap<String, Citation>,
 }
 
 /// The same for the pages of another file. Only the first ones are needed to show how it looks.
@@ -186,6 +195,7 @@ pub(crate) fn content(
     look: &Look,
     room: Option<&Room>,
     most: usize,
+    trace: Option<&mut Trace>,
 ) -> Result<Vec<u8>> {
     let look = look.checked();
     let space = match room {
@@ -200,14 +210,31 @@ pub(crate) fn content(
             ..look.space()
         },
     };
-    compose(text, files, &look, space)
+    compose(text, files, &look, space, trace)
 }
 
-fn compose(text: &str, files: &Files, look: &Look, space: Space) -> Result<Vec<u8>> {
+fn compose(
+    text: &str,
+    files: &Files,
+    look: &Look,
+    space: Space,
+    trace: Option<&mut Trace>,
+) -> Result<Vec<u8>> {
     let Parsed {
         mut blocks,
         sources,
-    } = parse(text, files);
+        labels,
+        places,
+    } = if trace.is_some() {
+        markdown::traced(text, files)
+    } else {
+        parse(text, files)
+    };
+    let mut lines = Vec::new();
+    if let Some(trace) = trace {
+        trace.labels = labels;
+        lines.clone_from(&trace.lines);
+    }
     let Frame {
         above,
         shift,
@@ -240,6 +267,8 @@ fn compose(text: &str, files: &Files, look: &Look, space: Space) -> Result<Vec<u
         files,
         space,
         cell: false,
+        lines,
+        places: places.into_iter(),
         xml: String::new(),
     };
     writer.headings = blocks
@@ -374,6 +403,10 @@ struct Writer<'a> {
     space: Space,
     /// Whether this is the text of a cell, which is smaller than that of a page.
     cell: bool,
+    /// See `Trace`.
+    lines: Vec<Option<usize>>,
+    /// Where the next diagrams, pictures and pieces of code stand.
+    places: std::vec::IntoIter<Lines>,
     xml: String,
 }
 
@@ -381,6 +414,15 @@ struct Writer<'a> {
 const IN_CELL: &str = r#"<w:pStyle w:val="TableText"/>"#;
 
 impl Writer<'_> {
+    /// The attribute of an element that tells which lines of the document it was made from.
+    fn trace(&self, lines: Option<Lines>) -> String {
+        let own = |line: usize| self.lines.get(line - 1).copied().flatten();
+        match lines.and_then(|(first, last)| Some((own(first)?, own(last)?))) {
+            Some((first, last)) => format!(r#" fukuLines="{first}-{last}""#),
+            None => String::new(),
+        }
+    }
+
     fn blocks(&mut self, blocks: &[Block], indent: usize) {
         for (index, block) in blocks.iter().enumerate() {
             let caption = blocks.get(index + 1).is_some_and(is_caption);
@@ -417,45 +459,55 @@ impl Writer<'_> {
 
     /// A drawing in the size of a page at most. Text that cannot be drawn stays text.
     fn diagram(&mut self, kind: &str, text: &str, caption: bool) {
+        let lines = self.places.next();
         let drawn = Diagram::parse(kind, text).and_then(|diagram| {
             let picture = diagram.draw();
             Ok((picture.png(SHARPNESS)?, picture, diagram.describe()))
         });
         let Ok((data, picture, words)) = drawn else {
-            return self.block(&Block::Code(text.into()), 0);
+            return self.code(text, lines);
         };
         let size = (picture.width, picture.height);
-        self.insert("png", data, size, self.space.tallest, &words, caption);
+        self.insert(
+            ("png", data),
+            size,
+            self.space.tallest,
+            &words,
+            caption,
+            lines,
+        );
     }
 
     /// A picture of the project. One that is missing leaves its description.
     fn picture(&mut self, path: &str, words: &str, caption: bool) {
+        let lines = self.places.next();
         let found = self.files.picture(path).ok();
         let found = found.and_then(|(kind, data)| Some((pictures::size(&data)?, kind, data)));
         let Some(((width, height), kind, data)) = found else {
             let text = format!("[Thiếu ảnh {path}]");
             let span = Span {
                 text,
+                lines,
                 ..Span::default()
             };
             return self.paragraph(r#"<w:jc w:val="center"/>"#, &[span]);
         };
         let size = (width as f32, height as f32);
         let tallest = self.space.tallest.min(TALLEST_PICTURE);
-        self.insert(kind, data, size, tallest, words, caption);
+        self.insert((kind, data), size, tallest, words, caption, lines);
     }
 
     /// `size` has 96 units to the inch, and `tallest` is in points.
     fn insert(
         &mut self,
-        kind: &'static str,
-        data: Vec<u8>,
+        picture: (&'static str, Vec<u8>),
         size: (f32, f32),
         tallest: f32,
         words: &str,
         caption: bool,
+        lines: Option<Lines>,
     ) {
-        self.pictures.push((kind, data));
+        self.pictures.push(picture);
         let number = self.pictures.len();
         let (width, height) = (size.0 * 0.75, size.1 * 0.75);
         let scale = (self.space.width as f32 / 20.0 / width)
@@ -464,7 +516,8 @@ impl Writer<'_> {
         let next = if caption { "<w:keepNext/>" } else { "" };
         let _ = write!(
             self.xml,
-            r#"<w:p><w:pPr>{next}<w:jc w:val="center"/></w:pPr>{}</w:p>"#,
+            r#"<w:p{}><w:pPr>{next}<w:jc w:val="center"/></w:pPr>{}</w:p>"#,
+            self.trace(lines),
             drawing(number, (width * scale, height * scale), words)
         );
     }
@@ -495,7 +548,8 @@ impl Writer<'_> {
                 };
                 let _ = write!(
                     self.xml,
-                    r#"<w:p><w:pPr><w:pStyle w:val="Heading{level}"/>{number}</w:pPr><w:bookmarkStart w:id="{mark}" w:name="_Toc{mark}"/>{}<w:bookmarkEnd w:id="{mark}"/></w:p>"#,
+                    r#"<w:p{}><w:pPr><w:pStyle w:val="Heading{level}"/>{number}</w:pPr><w:bookmarkStart w:id="{mark}" w:name="_Toc{mark}"/>{}<w:bookmarkEnd w:id="{mark}"/></w:p>"#,
+                    self.trace(lines_of(spans)),
                     runs(spans)
                 );
             }
@@ -517,11 +571,8 @@ impl Writer<'_> {
             Block::Table(rows) => self.table(rows),
             Block::Steps { head, start, items } => self.steps(head, *start, items),
             Block::Code(text) => {
-                let span = Span {
-                    text: text.clone(),
-                    ..Span::default()
-                };
-                self.paragraph(r#"<w:pStyle w:val="Code"/>"#, &[span]);
+                let lines = self.places.next();
+                self.code(text, lines);
             }
             Block::Diagram((kind, text)) => self.diagram(kind, text, false),
             Block::Picture { path, text } => self.picture(path, text, false),
@@ -531,6 +582,15 @@ impl Writer<'_> {
                 .xml
                 .push_str(r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#),
         }
+    }
+
+    fn code(&mut self, text: &str, lines: Option<Lines>) {
+        let span = Span {
+            text: text.into(),
+            lines,
+            ..Span::default()
+        };
+        self.paragraph(r#"<w:pStyle w:val="Code"/>"#, &[span]);
     }
 
     fn item(&mut self, blocks: &[Block], list: usize, indent: usize) {
@@ -556,7 +616,8 @@ impl Writer<'_> {
     fn paragraph(&mut self, properties: &str, spans: &[Span]) {
         let _ = write!(
             self.xml,
-            "<w:p><w:pPr>{properties}</w:pPr>{}</w:p>",
+            "<w:p{}><w:pPr>{properties}</w:pPr>{}</w:p>",
+            self.trace(lines_of(spans)),
             runs(spans)
         );
     }
@@ -636,7 +697,17 @@ impl Writer<'_> {
     /// `next` keeps the row on the page of the one below.
     fn row(&mut self, row: &Row, widths: &[usize], next: bool) {
         let top = if row.on_top() { "<w:tblHeader/>" } else { "" };
-        let _ = write!(self.xml, "<w:tr><w:trPr><w:cantSplit/>{top}</w:trPr>");
+        let lines = match row {
+            Row::Title(name) | Row::Group(_, name) => lines_of(name),
+            Row::Head(cells) | Row::Cells(cells) => {
+                markdown::around(cells.iter().map(|cell| lines_of(cell)))
+            }
+        };
+        let _ = write!(
+            self.xml,
+            "<w:tr{}><w:trPr><w:cantSplit/>{top}</w:trPr>",
+            self.trace(lines)
+        );
         let next = if next { "<w:keepNext/>" } else { "" };
         let shade = row.shade().map_or(String::new(), |color| {
             format!(r#"<w:shd w:val="clear" w:color="auto" w:fill="{color:06X}"/>"#)
@@ -732,7 +803,7 @@ impl Writer<'_> {
             }
             let _ = write!(
                 xml,
-                r#"<w:hyperlink w:anchor="_Toc{mark}" w:history="1"><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:hyperlink>"#,
+                r#"<w:hyperlink w:anchor="_Toc{mark}" w:history="1"><w:r><w:t xml:space="preserve">{}</w:t></w:r><w:r><w:tab/></w:r><w:fldSimple w:instr=" PAGEREF _Toc{mark} \h "><w:r><w:t xml:space="preserve"> </w:t></w:r></w:fldSimple></w:hyperlink>"#,
                 escape(text)
             );
             if position == last {
@@ -742,6 +813,10 @@ impl Writer<'_> {
         }
         self.xml.push_str(&xml);
     }
+}
+
+fn lines_of(spans: &[Span]) -> Option<Lines> {
+    markdown::around(spans.iter().map(|span| span.lines))
 }
 
 /// One of the pictures of a file in a line of text. Its size is in points.

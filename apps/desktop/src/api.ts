@@ -2,6 +2,7 @@
 import { invoke as call } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Language } from "./i18n";
+import type { Citation } from "./logic";
 import { core, named, noted, titled } from "./core";
 
 export type Api = "openai-chat" | "openai-responses" | "anthropic";
@@ -252,9 +253,11 @@ export type WordText = {
   note: number | null;
   spot: WordSpot | null;
   varies: WordVaries | null;
+  /** Where a citation leads to. */
+  cite?: Citation;
 };
 /** What only finished pages know: their number, how many there are, or the heading of a level. */
-export type WordVaries = "page" | "pages" | { heading: number };
+export type WordVaries = "page" | "pages" | { heading: number } | { pageOf: string };
 /** Top, right, bottom and left. */
 type Sides<Side> = [Side, Side, Side, Side];
 /** A picture, a shape, a box with text, or several of them. */
@@ -273,6 +276,8 @@ export type WordThing = {
   /** From left to right, and from top to bottom. */
   flip: [boolean, boolean];
   picture: string | null;
+  /** What it shows, in words. */
+  words: string | null;
   /** How much of the picture is cut off, as parts of its size. */
   crop: Sides<number>;
   unseen: { kind: "chart" | "object" | "picture"; name: string } | null;
@@ -303,6 +308,10 @@ export type WordPiece =
   | { kind: "tab"; stop: number | null; align: "left" | "center" | "right"; leader: boolean }
   | ({ kind: "thing" } & WordThing);
 export type WordLine = {
+  /** The lines of the document that it was made from, as `3-5`. Only where Fuku shows one of its own. */
+  lines: string | null;
+  /** Names by which other places of the text find it. */
+  marks?: string[];
   /** What the paragraph is called where the text of the file is read. In samples, only those that the content can begin with have one. */
   id: string | null;
   align: "left" | "center" | "right" | "justify";
@@ -348,6 +357,8 @@ export type WordCell = {
   blocks: WordBlock[];
 };
 export type WordRow = {
+  /** See `WordLine`. */
+  lines: string | null;
   id: string | null;
   height: number;
   /** Whether it stands on every page that the table goes on on. */
@@ -356,7 +367,7 @@ export type WordRow = {
   turned: boolean;
   cells: WordCell[];
 };
-export type WordTable = { widths: number[]; align: "left" | "center" | "right"; indent: number; rows: WordRow[] };
+export type WordTable = { widths: number[]; align: "left" | "center" | "right"; indent: number; rows: WordRow[]; lines?: [number, number] };
 export type WordBlock = ({ kind: "line" } & WordLine) | ({ kind: "table" } & WordTable);
 /** Lines around a page: how far from its edges they are, and the four of them. Both begin at the top and go on to the right. */
 export type WordFrame = { sides: Sides<number>; lines: Sides<string | null> };
@@ -429,6 +440,8 @@ export type Book = { sheets: BookSheet[]; looks: CellLook[] };
 export type WordPaper = { pages: WordPage[]; notes: WordBlock[][] };
 export type Slideshow = { slides: { page: WordPage; hidden: boolean; notes: string }[] };
 type WithPictures = { pictures: Record<string, string> };
+/** A document as its Word file shows it. `labels` are what stands in the text for each citation. */
+export type DocumentPaper = WordPaper & WithPictures & { labels: Record<string, Citation> };
 /** A file as it looks in the program that it was made with. */
 export type Sight =
   | ({ kind: "word" } & WordPaper & WithPictures)
@@ -746,6 +759,8 @@ export const api = {
       problems: found.problems.map(core),
       notices: found.notices.map(core),
     })),
+  /** The pages of the Word file that the user would get. */
+  viewDocument: (folder: string, name: string, version: number | null, sources: boolean) => invoke<DocumentPaper>("view_document", { folder, name, version, sources }),
   restoreDocument: (folder: string, name: string, version: number) => invoke<void>("restore_document", { folder, name, version }),
   deleteDocument: (folder: string, name: string) => invoke<string>("delete_document", { folder, name }),
   saveDocument: (folder: string, name: string, version: number, text: string) => invoke<void>("save_document", { folder, name, version, text }),

@@ -89,6 +89,22 @@ try {
       return !cards.some((card, at) => cards.slice(at + 1).some((other) => meet(card, other)));`);
     assert(apart, "no card lies over another one");
   };
+  // Pages of a document are only drawn when they are near, so this turns them until something is there.
+  const inPages = async (xpath) => {
+    for (let round = 0; round < 60; round++) {
+      const found = await page.script(`
+        const one = document.evaluate(${JSON.stringify(xpath)}, document, null, 9, null).singleNodeValue;
+        if (one) return one.scrollIntoView({ block: "center" }), true;
+        const sheets = [...document.querySelectorAll("aside .page-sheet")];
+        sheets[${round} % Math.max(sheets.length, 1)]?.scrollIntoView({ block: "center" });
+        return false;`);
+      if (found) return page.find(xpath);
+      await new Promise((done) => setTimeout(done, 250));
+    }
+    return page.find(xpath);
+  };
+  const LINE = '//aside//*[contains(@class, "paged")]//*[contains(concat(" ", @class, " "), " line ")]';
+
   step("connect an account");
   await page.see("Kết nối AI");
   await picture("connection");
@@ -180,8 +196,7 @@ try {
   assert(asked.includes("CANCEL_BEFORE_HOURS") && !asked.includes("PASSWORD"), "the agent sees the project but no passwords");
 
   step("look at a diagram");
-  await page.find('//aside//img[contains(@alt, "Bệnh nhân: UC01 Đặt lịch khám, UC02 Hủy lịch khám. Dịch vụ email: UC01")]');
-  await page.script('document.querySelector("aside .diagram").scrollIntoView({ block: "center" });');
+  await inPages('//aside//img[contains(@alt, "Bệnh nhân: UC01 Đặt lịch khám, UC02 Hủy lịch khám. Dịch vụ email: UC01")]');
   await page.shown("aside .diagram img");
   await picture("diagram");
   await page.clickOn('//aside//button[@title="Phóng to"]');
@@ -191,39 +206,37 @@ try {
   await page.clickOn('//aside//button[@title="Yêu cầu sửa sơ đồ này"]');
   await page.see("Hình đã chọn: Use case diagram");
   await page.clickOn('//div[@class="attached"]//button');
-  await page.find('//aside//img[contains(@alt, "Hệ thống: B2 Ca còn trống? → Không thì B1, Có thì B3")]');
-  await page.script('[...document.querySelectorAll("aside .diagram")].at(1).scrollIntoView({ block: "center" });');
+  await inPages('//aside//img[contains(@alt, "Hệ thống: B2 Ca còn trống? → Không thì B1, Có thì B3")]');
   await picture("flowchart");
-  await page.find('//aside//img[contains(@alt, "Đã đặt → Đã hủy khi Bệnh nhân hủy [trước 24 giờ]")]');
-  await page.script('[...document.querySelectorAll("aside .diagram")].at(2).scrollIntoView({ block: "center" });');
+  await inPages('//aside//img[contains(@alt, "Đã đặt → Đã hủy khi Bệnh nhân hủy [trước 24 giờ]")]');
   await picture("states");
-  await page.find('//aside//img[contains(@alt, "Nếu ca còn trống. Máy chủ → Trang web: Mã lịch khám")]');
-  await page.script('[...document.querySelectorAll("aside .diagram")].at(3).scrollIntoView({ block: "center" });');
+  await inPages('//aside//img[contains(@alt, "Nếu ca còn trống. Máy chủ → Trang web: Mã lịch khám")]');
   await picture("sequence");
-  await page.find('//aside//img[contains(@alt, "Wireframe Đặt lịch khám. 1 Họ tên *")]');
-  await page.script('[...document.querySelectorAll("aside .diagram")].at(-1).scrollIntoView({ block: "center" });');
+  await inPages('//aside//img[contains(@alt, "Wireframe Đặt lịch khám. 1 Họ tên *")]');
   await picture("wireframe");
 
   step("hide the sources in the preview");
   await page.see("File xuất ra không kèm nguồn.");
   await picture("sources-shown");
   await page.clickOn('//aside//*[contains(@class, "sources")]//button[text()="Ẩn nguồn"]');
-  await until('return !document.querySelector("aside .cite") && !document.querySelector("aside .sources");');
-  await page.find('//aside//p[contains(., "không cần gọi điện.")]');
+  await until('return !document.querySelector("aside .origin") && !document.querySelector("aside .sources");');
+  await inPages(`${LINE}[contains(., "không cần gọi điện.")]`);
   await picture("sources-hidden");
   await page.clickOn('//aside//header//button[@aria-label="Hiện nguồn"]');
   await page.find('//aside//header//button[@aria-label="Ẩn nguồn"]');
 
   step("look at a source");
-  await page.clickOn('//aside//button[contains(@class, "cite")][contains(., "booking.ts")]');
+  const origin = '//aside//*[@class="origin"][contains(@title, "booking.ts")]';
+  await inPages(origin);
+  await page.clickOn(origin);
   await page.find('//li[@class="chosen"][contains(., "CANCEL_BEFORE_HOURS")]');
   await picture("source");
   await page.clickOn('//aside//header//button[contains(., "Tài liệu")]');
 
   step("change a selected part");
-  await page.find('//aside//li[contains(., "chọn ca và xác nhận")]');
+  await inPages(`${LINE}[contains(., "chọn ca và xác nhận")]`);
   await page.script(
-    'const item = [...document.querySelectorAll("aside li")].find((one) => one.textContent.includes("chọn ca và xác nhận")); getSelection().selectAllChildren(item);',
+    'const item = [...document.querySelectorAll("aside .paged .line")].find((one) => one.textContent.includes("chọn ca và xác nhận")); getSelection().selectAllChildren(item);',
   );
   await page.clickOn('//*[@class="ask"]//button[contains(., "Yêu cầu sửa")]');
   await page.see("Đoạn đã chọn");
@@ -477,8 +490,8 @@ try {
     await page.drag({ x: box.left + 4, y: box.top + 4 }, { x: box.left + Math.min(box.width, 200), y: box.top + Math.min(box.height, 90) });
   };
   await page.clickOn('//main//button[contains(@class, "made")][contains(., "Hướng dẫn.docx")]');
-  await page.find('//aside//*[contains(@class, "paper")]//h1');
-  await draw("aside .paper h1");
+  await page.find('//aside//*[contains(@class, "paged")]//h1');
+  await draw("aside .paged h1");
   await page.type('//textarea[@aria-label="Yêu cầu cho vùng này"]', "Ảnh ở vùng này");
   await picture("region");
   await page.click("Gửi cho AI");
@@ -507,10 +520,10 @@ try {
   await page.clickOn('//main//button[contains(@class, "made")][contains(., "Hướng dẫn.docx")]');
   const mark = (words) =>
     page.script(
-      `const item = [...document.querySelectorAll("aside .paper li, aside .paper h1")].find((one) => one.textContent.includes("${words}")); getSelection().selectAllChildren(item);`,
+      `const item = [...document.querySelectorAll("aside .paged .line")].find((one) => one.textContent.includes("${words}")); getSelection().selectAllChildren(item);`,
     );
   const comment = async (words, text) => {
-    await page.find(`//aside//*[contains(@class, "paper")]//*[contains(., "${words}")]`);
+    await inPages(`${LINE}[contains(., "${words}")]`);
     await mark(words);
     await page.click("Nhận xét");
     await page.type('//textarea[@aria-label="Nhận xét"]', text);
@@ -544,7 +557,7 @@ try {
   await page.click("Quay lại tất cả");
   await page.see("Đã quay lại, bỏ 1 tin nhắn và đổi 1 tài liệu");
   await page.gone("Đã sửa theo nhận xét.");
-  await page.find('//aside//*[contains(@class, "paper")]//li[normalize-space(.)="Chọn ca khám."]');
+  await inPages(`${LINE}[contains(., "Chọn ca khám.")]`);
   await picture("went-back");
   await page.click("Hoàn tác");
   await page.see("Đã sửa theo nhận xét.");
@@ -559,7 +572,7 @@ try {
   await page.click("Quay lại phần đã chọn");
   await page.see("Đã đưa 1 tài liệu trở lại, tin nhắn giữ nguyên.");
   await page.see("Đã sửa theo nhận xét.");
-  await page.find('//aside//*[contains(@class, "paper")]//li[normalize-space(.)="Chọn ca khám."]');
+  await inPages(`${LINE}[contains(., "Chọn ca khám.")]`);
   await page.clickOn(document);
   await item("Lịch sử phiên bản");
   await page.find(`${versionOf(2)}[contains(., "AI viết")][contains(., "Sửa Hướng dẫn.docx theo các nhận xét")]`);
@@ -1455,15 +1468,15 @@ try {
   await page.clickOn('//nav//button[contains(., "Cuộc trò chuyện mới")]');
   await page.type(message, "Viết quy tắc hủy lịch");
   await page.clickOn(send);
-  await page.find('//aside//*[contains(@class, "paper")]//p[contains(., "Khách hàng nên hủy")]');
+  await inPages(`${LINE}[contains(., "Khách hàng nên hủy")]`);
   await page.see("Đã viết quy tắc.");
   await page.find(send);
   const select = (selector, words) =>
     page.script(`
-      const one = [...document.querySelectorAll("aside .paper ${selector}")].find((one) => one.textContent.includes("${words}"));
+      const one = [...document.querySelectorAll("aside .paged ${selector}")].find((one) => one.textContent.includes("${words}"));
       getSelection().selectAllChildren(one);`);
-  const paragraph = '//aside//*[contains(@class, "paper")]//p[contains(., "Khách hàng nên hủy")]';
-  await select("p", "Khách hàng nên hủy");
+  const paragraph = `${LINE}[contains(., "Khách hàng nên hủy")]`;
+  await select(".line", "Khách hàng nên hủy");
   await page.find('//*[@class="ask"]');
   await rightClick(paragraph);
   await page.find('//*[@role="menu"][@aria-label="Việc với đoạn đã chọn"]//*[@role="menuitem"][contains(., "Thành bảng")]');
@@ -1476,7 +1489,7 @@ try {
   await item("Ngắn gọn hơn");
   await page.see("AI vừa sửa 2 chỗ");
   assert(JSON.stringify(model.requests.at(-1)).includes("Khách hàng nên hủy lịch sớm nhất có thể"), "the agent knows which part");
-  await page.find('//aside//p[contains(@class, "edited")][contains(., "Hủy càng sớm càng tốt.")]');
+  await inPages(`${LINE}[contains(@class, "edited")][contains(., "Hủy càng sớm càng tốt.")]`);
   await page.find('//aside//tr[contains(@class, "edited")][contains(., "BR02")]');
   await page.find(send);
   await picture("edited");
@@ -1490,7 +1503,7 @@ try {
   await picture("take-back");
   await page.click("Lưu bản mới");
   await page.see("Bản 3/3");
-  await page.find('//aside//p[contains(., "Hủy càng sớm càng tốt.")]');
+  await inPages(`${LINE}[contains(., "Hủy càng sớm càng tốt.")]`);
   await page.find('//aside//tr[contains(., "BR02")][contains(., "Hủy muộn mất cọc")]');
   await page.gone("AI vừa sửa");
 
@@ -1532,7 +1545,7 @@ try {
   step("follow a changed requirement into its tests");
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.clickOn('//main//button[contains(@class, "open")][contains(., "SRS.docx")]');
-  await page.find('//aside//h3[contains(., "UC02")]');
+  await inPages('//aside//h3[contains(., "UC02")]');
   await page.clickOn(document);
   await item("Tự sửa");
   await page.find(editor);
@@ -1841,9 +1854,10 @@ try {
   await page.type(message, "Viết báo cáo test");
   await page.clickOn(send);
   await page.see("Đã viết báo cáo.");
-  await page.find('//aside//img[starts-with(@alt, "Gantt chart")]');
+  await inPages('//aside//img[starts-with(@alt, "Gantt chart")]');
   const soFar = model.requests.length;
-  const chart = (kind, where = "aside") => page.find(`//${where}//img[starts-with(@alt, "Biểu đồ ${kind}. Đặt lịch: Pass 54, Fail 4, Blocked 2; Hủy lịch: Pass 39")]`);
+  const chart = (kind, where = "aside") =>
+    (where === "aside" ? inPages : page.find)(`//${where}//img[starts-with(@alt, "Biểu đồ ${kind}. Đặt lịch: Pass 54, Fail 4, Blocked 2; Hủy lịch: Pass 39")]`);
   const dialog = '*[@role="dialog"]';
   // These buttons only show below the mouse.
   const above = (box, name) => page.script(`[...document.querySelectorAll("aside ${box} > .over button")].find((one) => one.textContent.includes("${name}")).click();`);
@@ -1856,7 +1870,7 @@ try {
   await chart("thanh chồng");
   await page.see("Đã thêm biểu đồ vào Báo cáo test.docx");
   // The picture that was there is the second one now.
-  await page.find('//aside//em[text()="Hình 2. Kế hoạch vòng 4"]');
+  await inPages(`${LINE}[contains(., "Hình 2. Kế hoạch vòng 4")]`);
   await picture("chart-added");
   await above(".diagram", "Chỉnh");
   await page.clickOn(`//${dialog}//*[@role="radio"][normalize-space(.)="Cột"]`);
@@ -1925,7 +1939,7 @@ try {
   ];
   assert(JSON.stringify(model.requests.at(-1)).includes(JSON.stringify(plan.join("\n")).slice(1, -1)), "the AI gets the changed outline");
   await page.find('//summary[contains(., "Dàn ý của Test plan.docx")]');
-  await page.find('//aside//h2[contains(., "Chiến lược test")]');
+  await inPages('//aside//h2[contains(., "Chiến lược test")]');
   await picture("outline-written");
 
   step("give a document a cover, then the file of a company");
@@ -1957,7 +1971,7 @@ try {
   await page.find(onPaper("Tạo mới"));
   await choice("Trình bày");
   await choice("BẢN NHÁP");
-  await until('return document.querySelector(".leaf .behind text")?.textContent === "BẢN NHÁP";');
+  await until('return document.querySelector("[role=dialog] .leaf .behind text")?.textContent === "BẢN NHÁP";');
   await picture("cover");
   await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
   await until('return !document.querySelector(".veil")');
@@ -1987,9 +2001,10 @@ try {
   assert((await exported("company.docx")).includes("word/header1.xml"), "the header of the company is there");
   await dress();
   await choice("Không có bìa");
-  await page.gone("PHÒNG KHÁM SAO MAI");
+  // The document behind the dialog still has it.
+  await until('const one = document.querySelector("[role=dialog] .sight"); return one?.querySelector(".leaf") && !one.textContent.includes("PHÒNG KHÁM SAO MAI");');
   await page.clickOn(`//${dialog}//*[@role="radio"][normalize-space(.)="Không"]`);
-  await until('return !document.querySelector(".leaf .behind")');
+  await until('return !document.querySelector("[role=dialog] .leaf .behind")');
   await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
   await until('return !document.querySelector(".veil")');
   await page.command("delete_template", { folder: project, name: "srs-use-case.docx" });
@@ -2023,9 +2038,9 @@ try {
   await page.type(message, "Lập kịch bản cho màn hình Tra cứu lịch");
   await page.clickOn(send);
   await page.see("Đã lập kịch bản cho màn hình Tra cứu lịch.");
-  await page.find('//table[@class="numbered"]//li[contains(., "Sai độ dài")]');
-  await page.find('//table[@class="numbered"]//code[contains(., "SELECT id")]');
-  await page.find('//tr[@data-row="title"][contains(., "Dữ liệu vào")]');
+  await inPages(`${LINE}[contains(., "Sai độ dài")]`);
+  await inPages(`${LINE}[contains(., "SELECT id")]`);
+  await inPages('//aside//tr[contains(., "Dữ liệu vào")]');
   await picture("solution");
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.type('//input[@aria-label="Tìm file"]', "Kịch bản tra cứu");

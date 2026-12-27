@@ -3,15 +3,16 @@ import * as kept from "../kept";
 import { askWhere, changeSettings, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { api, type Comment, type Deck, type Document, type Heading, type Message, type NewComment, type Point, type Stage } from "../api";
+import { api, type Comment, type Deck, type Document, type DocumentPaper, type Heading, type Message, type NewComment, type Point, type Stage } from "../api";
 import { Ask, Drawable, Repair } from "../Diagram";
 import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
 import { Editor } from "../doc/Editor";
 import type { Start } from "../doc/editing";
-import { clock, exportName, fileName, inOrder, orOld, sheets, splitName, stageName, when } from "../logic";
+import { clock, exportName, fileName, inOrder, orOld, sheets, splitName, stageName, when, type Citation } from "../logic";
 import { spotsOf, useMarks, type Edits } from "../marks";
+import { chaptersOf, withWays, type Chapter } from "../paper";
 import { QUICK } from "../quick";
-import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Problem, Rich, selected, SheetTabs, useContextMenu, type Item } from "../ui";
+import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Problem, Rich, selected, SheetTabs, Spinner, useContextMenu, type Item } from "../ui";
 import { edits, moveUnfinished, placeOf } from "../unfinished";
 import { AskReview, REVIEW } from "./AskReview";
 import { ChartLook, TableChart } from "./Charting";
@@ -29,6 +30,7 @@ import { OpenPoints, Points } from "./Points";
 import { Region } from "./Region";
 import { Returned, wayBack } from "./Returned";
 import { Check } from "./Review";
+import { WordView } from "./WordView";
 import { Slides } from "./Slides";
 
 export type Shown =
@@ -129,9 +131,13 @@ const putOff = new Set<string>();
 /** The text at the top of what is in sight, and how far down that is, with 1 for the end. */
 function lineInSight(body: HTMLElement): [string, number] {
   const top = body.getBoundingClientRect().top;
-  const lines = body.querySelectorAll<HTMLElement>("p, li, tr, h1, h2, h3, h4, h5, h6, .textLayer span");
-  const line = [...lines].find((one) => one.getBoundingClientRect().top >= top && one.textContent);
-  return [line?.textContent ?? "", body.scrollTop / body.scrollHeight];
+  const lines = body.querySelectorAll<HTMLElement>("p, li, tr, .line:not(td .line), h1, h2, h3, h4, h5, h6, .textLayer span");
+  // On pages of Word, headers and the table of contents are not in the text.
+  const own = (one: HTMLElement) => !one.closest(".paged") || Boolean(one.dataset.lines);
+  const line = [...lines].find((one) => own(one) && one.getBoundingClientRect().top >= top && one.textContent);
+  // The number of a heading is no part of its text.
+  const number = line?.querySelector(".label")?.textContent ?? "";
+  return [line?.textContent.slice(number.length).trim() ?? "", body.scrollTop / body.scrollHeight];
 }
 
 function DocumentView({
@@ -169,6 +175,7 @@ function DocumentView({
   const excel = end === ".xlsx";
   const pdf = end === ".pdf";
   const slides = end === ".pptx";
+  const word = !excel && !pdf && !slides;
   const [outline, setOutline] = useState<Item[]>([]);
   const place = placeOf(folder, name);
   const [mode, setMode] = useState<Mode>(edits.of(place) ? "edit" : "read");
@@ -183,6 +190,35 @@ function DocumentView({
   const pages = useCallback(() => api.previewDocument(folder, name, version, showSources), [folder, name, version, document?.version, change, again, showSources]);
   /** What the user reads. */
   const text = (showSources ? null : document?.bare) ?? document?.text ?? "";
+  /** The pages of the Word file, once they are there. An error leaves the text without pages. */
+  const [paged, setPaged] = useState<DocumentPaper | null>(null);
+  const [unpaged, setUnpaged] = useState("");
+  /** The version that the pages are about. */
+  const [pagedOf, setPagedOf] = useState(0);
+  const shownVersion = document?.version;
+  useEffect(() => {
+    if (!word || shownVersion === undefined) return;
+    let current = true;
+    api.viewDocument(folder, name, version, showSources).then(
+      (paper) => {
+        if (!current) return;
+        setUnpaged("");
+        setPaged(orOld(withWays(paper)));
+        setPagedOf(shownVersion);
+      },
+      (error) => current && setUnpaged(String(error)),
+    );
+    return () => void (current = false);
+  }, [folder, name, version, word, shownVersion, change, again, showSources]);
+  const cite = useRef<(cited: Citation) => void>(() => undefined);
+  cite.current = (cited) => onShow({ kind: "file", ...cited, from: shown });
+  const trace = useMemo(() => ({ source: text.split("\n"), onCite: (cited: Citation) => cite.current(cited) }), [text]);
+  const chapters = useMemo(() => (paged ? chaptersOf(paged, trace.source) : []), [paged, trace]);
+  useEffect(() => {
+    if (!word) return;
+    const find = (lines: string) => (box: HTMLElement) => box.querySelector(`[data-lines="${lines}"]`);
+    setOutline(chapters.map(({ lines, ...chapter }: Chapter) => ({ ...chapter, act: () => setSought({ find: find(lines) }) })));
+  }, [word, chapters]);
   /** Whether the user knows that the sources they see stay in Fuku. */
   const [told, setTold] = useState(() => kept.load(TOLD, false));
   const tellNoMore = () => {
@@ -216,6 +252,8 @@ function DocumentView({
     if (point) findPoint(point);
   }, [point]);
   const [asked, setAsked] = useState(false);
+  /** The text is drawn once more without pages, as other programs want it. */
+  const [copying, setCopying] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   /** The user takes over what somebody has noted in a file. */
   const [bringing, setBringing] = useState(false);
@@ -236,10 +274,22 @@ function DocumentView({
     setMode(next);
   };
   useLayoutEffect(() => {
-    if (mode === "read" && body.current) body.current.scrollTop = read.current;
-  }, [mode]);
+    const box = body.current;
+    if (mode !== "read" || !box) return;
+    const back = () => (box.scrollTop = read.current);
+    back();
+    if (read.current === 0 || !word) return;
+    // Pages come a moment later.
+    const observer = new MutationObserver(() => {
+      if (!box.querySelector(".page-sheet")) return;
+      observer.disconnect();
+      back();
+    });
+    observer.observe(box, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [mode, word]);
   const edited = useEdited(folder, document);
-  useMarks(body, comments, edited?.edits ?? null, excel || pdf, mode === "read" && document && (slides || pdf ? document : text));
+  useMarks(body, comments, edited?.edits ?? null, excel || pdf || word, mode === "read" && document && (slides || pdf ? document : (paged ?? text)));
   const [follow] = useState(() => inOrder(setComments));
   useEffect(() => {
     follow(api.comments(folder, name)).catch(() => undefined);
@@ -281,8 +331,9 @@ function DocumentView({
     if (!sought || mode !== "read" || !document || !box) return;
     const look = () => {
       // The pages of a PDF are read one after the other.
+      if (word && !unpaged && pagedOf !== document.version) return;
       const pages = [...box.querySelectorAll(".page-sheet")];
-      if (pdf && (pages.length === 0 || pages.some((page) => !page.firstChild))) return;
+      if ((pdf || (word && !unpaged)) && (pages.length === 0 || pages.some((page) => !page.firstChild))) return;
       setSought(null);
       const spot = sought.find(box);
       if (!spot) return;
@@ -297,7 +348,7 @@ function DocumentView({
       clearTimeout(wait);
       observer.disconnect();
     };
-  }, [sought, mode, pdf, document]);
+  }, [sought, mode, pdf, word, unpaged, pagedOf, document]);
 
   /** Returns whether it went well. */
   const attempt = async (work: () => Promise<unknown>) => {
@@ -330,7 +381,11 @@ function DocumentView({
   /** Asks the agent about the document right away. Returns whether that went well. */
   const send = (text: string, more?: Partial<Message>) => attempt(() => onSend(text, more));
   /** The words as they stand in the text. Lines of a PDF end where the paper does. */
-  const joined = (text: string) => (pdf ? text.replace(/\s+/g, " ") : text);
+  const joined = (text: string) => {
+    if (pdf) return text.replace(/\s+/g, " ");
+    // Labels of sources are not in the text.
+    return word && paged ? text.replace(/ ?\[\d+, [^\]]+\]/g, (label) => (label.trim() in paged.labels ? "" : label)) : text;
+  };
   const findEdit = (unit: number) => {
     const { places, latex } = edited!.edits;
     setSought({
@@ -450,7 +505,7 @@ function DocumentView({
     ...item(mode === "read" && !pdf && !slides, {
       text: excel ? t("Chép cả sheet") : t("Chép cả tài liệu"),
       icon: "copy",
-      act: () => void copyRich(body.current!.querySelector(".rich:not([hidden])")!),
+      act: () => (word ? setCopying(true) : void copyRich(body.current!.querySelector(".rich:not([hidden])")!)),
     }),
     ...item(document && !old, { group: t("Xem lại"), text: t("Nhờ AI review"), icon: "review", act: () => setReviewing(true) }),
     ...item(document && !old, { group: t("Xem lại"), text: t("Nhập góp ý từ file"), icon: "receive", act: () => setBringing(true) }),
@@ -508,7 +563,7 @@ function DocumentView({
     }),
   ];
   const headings = (): Item[] =>
-    [...(paper.current?.querySelectorAll(slides ? "h1, h2" : "h1, h2, h3, h4") ?? [])].map((heading) => ({
+    [...(paper.current?.querySelectorAll("h1, h2") ?? [])].map((heading) => ({
       text: heading.textContent ?? "",
       level: Number(heading.tagName[1]) - 1,
       act: () => void (heading.closest("section") ?? heading).scrollIntoView({ block: "start" }),
@@ -549,7 +604,7 @@ function DocumentView({
           </span>
         )}
         {!excel && mode === "read" && document && (!pdf || outline.length > 0) && (
-          <Menu label={t("Mục lục")} className="icon contents" items={pdf ? outline : headings}>
+          <Menu label={t("Mục lục")} className="icon contents" items={slides ? headings : outline}>
             <Icon name="contents" />
           </Menu>
         )}
@@ -582,6 +637,7 @@ function DocumentView({
         </span>
         <Corner expanded={expanded} onExpand={onExpand} onShow={onShow} />
       </header>
+      {copying && <Copied text={text} onDone={() => setCopying(false)} />}
       {asked && document && <Facts folder={folder} document={document} onShow={(path) => onShow({ kind: "file", path, from: shown })} onClose={() => setAsked(false)} />}
       {reviewing && (
         <AskReview
@@ -759,7 +815,7 @@ function DocumentView({
           onSearch={onSearch}
           onQuote={(text) => onQuote(joined(text))}
           onQuick={(quote, text) => void send(text, { quote: joined(quote) })}
-          onNote={(quote, text) => void note([null, { quote, text }])}
+          onNote={(quote, text) => void note([null, { quote: joined(quote), text }])}
         >
           <Drawable value={drawable}>
             <Repair value={old ? null : (text, quote) => void send(text, { quote })}>
@@ -780,12 +836,20 @@ function DocumentView({
                 ) : slides ? (
                   deck && <Slides deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
                 ) : (
-                  <div className="paper rich" ref={paper}>
-                    <Rich
-                      text={text.replace(/^\[TOC\]$/gim, t("*(Mục lục được tạo khi xuất Word)*"))}
-                      onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
-                    />
-                  </div>
+                  <>
+                    {unpaged && <Problem>{t("Chưa dựng được các trang như trong Word. {0}", unpaged)}</Problem>}
+                    {unpaged ? (
+                      <div className="paper rich">
+                        <Written text={text} onCite={(cited) => cite.current(cited)} />
+                      </div>
+                    ) : paged ? (
+                      <WordView file={paged} trace={trace} />
+                    ) : (
+                      <p className="loading">
+                        <Spinner /> {t("Đang mở file…")}
+                      </p>
+                    )}
+                  </>
                 )}
               </Finding.Provider>
             </Repair>
@@ -793,6 +857,36 @@ function DocumentView({
         </Quotable>
       )}
     </>
+  );
+}
+
+const Written = ({ text, onCite }: Parameters<typeof Rich>[0]) => <Rich text={text.replace(/^\[TOC\]$/gim, t("*(Mục lục được tạo khi xuất Word)*"))} onCite={onCite} />;
+
+/** How long pictures may take until the text is copied without them, in milliseconds. */
+const LONGEST_WAIT = 3000;
+
+/** Draws a text out of sight and copies it. */
+function Copied({ text, onDone }: { text: string; onDone: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const start = Date.now();
+    const look = () => {
+      const { current } = box;
+      const coming = current!.querySelector(".spinner") || [...current!.querySelectorAll(".diagram")].some((one) => !one.querySelector("img"));
+      const drawn = !coming && [...current!.querySelectorAll("img")].every(({ complete }) => complete);
+      if (!drawn && Date.now() - start < LONGEST_WAIT) return;
+      clearInterval(wait);
+      void copyRich(current!).finally(() => done.current());
+    };
+    const wait = setInterval(look, 50);
+    return () => clearInterval(wait);
+  }, []);
+  return (
+    <div className="paper rich aside-copy" aria-hidden="true" ref={box}>
+      <Written text={text} onCite={() => undefined} />
+    </div>
   );
 }
 

@@ -91,6 +91,7 @@ fn main() {
             commands::attach,
             commands::document,
             commands::preview_document,
+            commands::view_document,
             commands::slides,
             commands::draw_slides,
             commands::restore_document,
