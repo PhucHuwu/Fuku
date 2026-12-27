@@ -590,7 +590,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
           ),
           toggle(
             t("Báo khi có bản mới"),
-            t("Mỗi ngày một lần, Fuku hỏi GitHub về bản mới nhất. Không gửi gì ngoài số phiên bản đang dùng."),
+            t("Mỗi lần mở và vài giờ một lần, Fuku hỏi GitHub về bản mới nhất. Không gửi gì ngoài số phiên bản đang dùng."),
             settings.updates,
             (updates) => change({ updates }),
           ),

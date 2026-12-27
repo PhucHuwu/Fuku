@@ -4,6 +4,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+
+- Fuku looks for a newer version each time it starts and every few hours, not once a day, and shows a message about it at the top of the window
+
 ## [0.1.6] - 2026-12-27
 
 ### Added

@@ -16,7 +16,7 @@ For maintainers.
 5. On GitHub, open **Actions**, choose **Release** and press **Run workflow**. It builds the installer without any cache, installs it on a fresh Windows, writes documents with it, and leaves a draft. This takes about 25 minutes.
 6. Read the draft under **Releases** and press **Publish release**. Nobody can see it before that.
 
-Within a day, the app tells users about the new version. It ignores drafts and pre-releases.
+The app tells users about the new version when it starts, or within a few hours while it is open. It ignores drafts and pre-releases.
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version can change how things work, but projects written by older versions must always open.
 
