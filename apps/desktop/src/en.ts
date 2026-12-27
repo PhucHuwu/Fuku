@@ -1829,8 +1829,8 @@ export const EN = {
   "Xem bản {0}": "View version {0}",
   "Kiểm tra bản mới": "Check for a new version",
   "Báo khi có bản mới": "Tell me about new versions",
-  "Mỗi ngày một lần, Fuku hỏi GitHub về bản mới nhất. Không gửi gì ngoài số phiên bản đang dùng.":
-    "Once a day, Fuku asks GitHub for the latest version. Nothing is sent except the version you are using.",
+  "Mỗi lần mở và vài giờ một lần, Fuku hỏi GitHub về bản mới nhất. Không gửi gì ngoài số phiên bản đang dùng.":
+    "At the start and every few hours, Fuku asks GitHub for the latest version. Nothing is sent except the version you are using.",
   "Thông tin hỗ trợ": "Support information",
   "Phiên bản Fuku, Windows và loại AI đang dùng, để gửi cho người giúp bạn. Không có tên, đường dẫn, base URL hay API key.":
     "The versions of Fuku and Windows and the kind of AI you use, for the person who helps you. No names, paths, base URLs or API keys.",

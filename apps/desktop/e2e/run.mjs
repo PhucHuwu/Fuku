@@ -118,7 +118,11 @@ try {
   assert(!settings.some((name) => readFileSync(join(data, name), "utf8").includes(KEY)), "the key must not be in a file");
 
   step("hear of a newer version");
-  await page.clickOn(`//nav//button[contains(., "Có Fuku ${NEWER}")]`);
+  await page.find(`//nav//button[contains(., "Có Fuku ${NEWER}")]`);
+  const offer = `//*[@class="toast"][contains(., "Đã có Fuku ${NEWER}")]`;
+  await page.find(offer);
+  await picture("newer-offered");
+  await page.clickOn(`${offer}//button[text()="Xem bản ${NEWER}"]`);
   const news = (title, what) => page.find(`//*[@role="dialog"][starts-with(@aria-label, "${title}")]//li[contains(., "${what}")]`);
   await news(`Đã có Fuku ${NEWER}`, "Viết nhanh hơn");
   await page.gone("Tải file.");

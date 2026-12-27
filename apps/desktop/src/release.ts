@@ -3,16 +3,22 @@ import { api, type Release } from "./api";
 import { load, save } from "./kept";
 import { isNewer } from "./logic";
 
-const DAY = 24 * 60 * 60 * 1000;
+/** How long an answer of GitHub holds while the app is open. */
+const HOLDS = 3 * 60 * 60 * 1000;
 
-/** The last answer of GitHub, and the version that the user does not want to hear of. */
-type Asked = { time: number; found: Release | null; skipped: string | null };
+/** The last answer of GitHub, the version that the user does not want to hear of, and the one that they have been told about. */
+type Asked = { time: number; found: Release | null; skipped: string | null; told: string | null };
 const ASKED = "release";
-const NEVER: Asked = { time: 0, found: null, skipped: null };
+const NEVER: Asked = { time: 0, found: null, skipped: null, told: null };
 
 export const lastAsked = (): Asked => ({ ...NEVER, ...load<Partial<Asked>>(ASKED, {}) });
 
 export const skip = ({ version }: Release) => save(ASKED, { ...lastAsked(), skipped: version });
+
+/** The user has seen the message about this version. */
+export const tell = ({ version }: Release) => save(ASKED, { ...lastAsked(), told: version });
+
+export const wasTold = ({ version }: Release) => lastAsked().told === version;
 
 export async function askGitHub(): Promise<Release | null> {
   const found = await api.newerVersion();
@@ -20,10 +26,12 @@ export async function askGitHub(): Promise<Release | null> {
   return found;
 }
 
-/** The version to tell the user about, who has version `own`. GitHub is asked once a day at most. */
-export async function findNewer(own: string): Promise<Release | null> {
+/** The version to tell the user about, who has version `own`. GitHub is asked at the start, and then every few hours. */
+export async function findNewer(own: string, starting: boolean): Promise<Release | null> {
   // The clock may have been wrong the last time.
-  if (Math.abs(Date.now() - lastAsked().time) > DAY) await askGitHub();
+  const isOld = Math.abs(Date.now() - lastAsked().time) > HOLDS;
+  // Without an answer, the last one still counts.
+  if (starting || isOld) await askGitHub().catch(console.warn);
   const { found, skipped } = lastAsked();
   return found && found.version !== skipped && isNewer(found.version, own) ? found : null;
 }

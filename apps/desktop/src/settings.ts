@@ -34,7 +34,7 @@ export type Settings = Look & {
   /** How loud, in percent. */
   volume: number;
   tune: Tune;
-  /** Asks GitHub once a day whether there is a newer version of Fuku. */
+  /** Asks GitHub at the start and every few hours whether there is a newer version of Fuku. */
   updates: boolean;
   /** Whether Enter sends a message. Otherwise it takes Ctrl as well. */
   enter: boolean;

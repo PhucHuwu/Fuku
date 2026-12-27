@@ -2,14 +2,14 @@
 
 Fuku has no server of its own. It collects no usage data and sends nothing to its authors.
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. There is one exception, which can be switched off under **Cài đặt → Về Fuku**: once a day, it asks GitHub whether there is a newer version. In detail:
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. There is one exception, which can be switched off under **Cài đặt → Về Fuku**: when it starts and every few hours while it is open, it asks GitHub whether there is a newer version. In detail:
 
 | When | What is sent | To whom |
 |---|---|---|
 | You send a message | The message, the conversation, and the parts of project files that the AI reads for it | The AI service that you have connected, through its command line program or its API |
 | You connect or choose an AI, or open its settings | What is needed to sign in, to list the models and to show how much of the plan is used | That AI service. OpenCode, which comes with the app, also downloads its public list of models |
 | You add something from the marketplace | A download request | GitHub |
-| Once a day while Fuku is open, or when you look for a new version | A request for the newest release, with the version of Fuku that asks | GitHub |
+| Fuku starts, every few hours while it is open, or when you look for a new version | A request for the newest release, with the version of Fuku that asks | GitHub |
 | You switch on a service such as Jira or Microsoft Learn | What the AI looks up there | That service |
 | You let Fuku install Claude Code | A download request | Anthropic |
 | The installer finds no Microsoft Edge WebView2 | A download request | Microsoft |

@@ -21,7 +21,7 @@ import { accountName, answersInOrder, fileName, isLetter, isSameAccount, keysOf,
 import type { Next } from "./next";
 import { HALF, isDraft, keepUnread, loadLayout, loadPlace, NEW, saveLayout, savePlace, withinStage } from "./place";
 import { blanksOf, type Prompt } from "./prompts";
-import { findNewer, skip, wasUpdated } from "./release";
+import { findNewer, skip, tell, wasTold, wasUpdated } from "./release";
 import { Asks, Chat, EMPTY, type Draft, type Waiting } from "./screens/Chat";
 import { ConnectionScreen } from "./screens/Connection";
 import { Find, Finding, type Wanted, type Where } from "./screens/Find";
@@ -103,6 +103,8 @@ export function App() {
   const [about, setAbout] = useState<AboutApp | null>(null);
   /** A newer version of Fuku. */
   const [newer, setNewer] = useState<Release | null>(null);
+  /** The same, while a message tells the user about it. */
+  const [announced, setAnnounced] = useState<Release | null>(null);
   /** The version whose news the user is reading. */
   const [reading, setReading] = useState<Release | null>(null);
   const [waiting, showWaiting] = useState<Waiting[]>([]);
@@ -232,15 +234,16 @@ export function App() {
   useEffect(() => {
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const look = async (own: string) => {
-      const found = loadSettings().updates ? await findNewer(own).catch(() => null) : null;
+    const look = async (own: string, starting: boolean) => {
+      const found = loadSettings().updates ? await findNewer(own, starting) : null;
       if (!current) return;
       if (found) setNewer(found);
-      timer = setTimeout(look, LATER, own);
+      if (found && !wasTold(found)) setAnnounced(found);
+      timer = setTimeout(look, LATER, own, false);
     };
     const greet = (app: AboutApp) => {
       if (wasUpdated(app.version)) setUndo({ text: t("Fuku đã lên bản {0}", app.version), label: t("Có gì mới"), act: async () => setReading(app) });
-      return look(app.version);
+      return look(app.version, true);
     };
     const begin = (app: AboutApp) => {
       if (!current) return;
@@ -468,6 +471,14 @@ export function App() {
     });
     void reload();
   };
+  const showNews = (release: Release) => {
+    // Whoever reads about the announced version needs no message any more.
+    if (release.version === announced?.version) {
+      tell(release);
+      setAnnounced(null);
+    }
+    setReading(release);
+  };
   const offerUndo = (text: string, act: () => unknown) => setUndo({ text, act: async () => (await act(), reload()) });
   const preview = folder && shown && BESIDE.includes(page);
   const large = preview && expanded;
@@ -623,7 +634,7 @@ export function App() {
               unread={new Set(unread)}
               connection={active ? [accountName(active, services), modelName(active)] : null}
               newer={loadSettings().updates ? newer : null}
-              onNewer={() => setReading(newer)}
+              onNewer={() => showNews(newer!)}
               onPage={goTo}
               onSearch={() => setSearching("")}
               onNew={() => start()}
@@ -653,7 +664,7 @@ export function App() {
               services={services}
               about={about}
               onNewer={setNewer}
-              onNews={setReading}
+              onNews={showNews}
               onTab={setTab}
               onSave={savePreferences}
               onConnections={loadConnections}
@@ -914,6 +925,22 @@ export function App() {
           {brief && (
             <div className="toast brief" role="status">
               {brief}
+            </div>
+          )}
+          {announced && loadSettings().updates && !undo && !brief && !reading && active && (
+            <div className="toast" role="status">
+              <span>{t("Đã có Fuku {0}", announced.version)}</span>
+              <button onClick={() => showNews(announced)}>{t("Xem bản {0}", announced.version)}</button>
+              <button
+                className="icon"
+                aria-label={t("Đóng thông báo")}
+                onClick={() => {
+                  tell(announced);
+                  setAnnounced(null);
+                }}
+              >
+                <Icon name="close" />
+              </button>
             </div>
           )}
           {undo && (
