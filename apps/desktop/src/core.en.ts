@@ -65,8 +65,8 @@ export const CORE: Record<string, string> = {
     "{0} could not be installed because another program is holding the installer, usually another installation that has not finished or an antivirus scan. Close all PowerShell windows that are installing {1}, wait a few minutes and try again. If that does not help, restart the computer. Details: {2}",
   "OpenCode hiện không có model miễn phí nào, hoặc mạng này chặn opencode.ai. Hãy thử lại sau hoặc dùng cách kết nối khác.":
     "OpenCode has no free models right now, or this network blocks opencode.ai. Try again later or connect in another way.",
-  "Hết lượt dùng miễn phí của OpenCode cho mạng này. Hãy thử lại sau, đổi model miễn phí khác, hoặc nối AI của bạn trong Kết nối AI.":
-    "The free use of OpenCode is used up for this network. Try again later, switch to another free model, or connect your own AI under Connect an AI.",
+  "OpenCode từ chối yêu cầu này. Model miễn phí của họ nay chỉ dùng được trong chính ứng dụng OpenCode, nên đổi model hay đợi thêm cũng không giúp được. Hãy nối AI khác trong Kết nối AI.":
+    "OpenCode has refused this request. Its free models now only work in OpenCode itself, so another model or more time will not help. Connect another AI under Connect an AI.",
   "{0} gặp lỗi: {1}": "{0} has a problem: {1}",
   "không rõ nguyên nhân": "unknown cause",
   "quá thời gian chờ khởi động": "it took too long to start",
