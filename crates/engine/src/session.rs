@@ -89,7 +89,9 @@ impl Options {
         if self.provider.is_some() && matches!(error, EngineError::NotSignedIn(_)) {
             EngineError::Rejected
         } else if self.free && error == EngineError::LimitReached {
-            EngineError::FreeLimitReached
+            // The gateway calls it a limit, but it turns away every program except OpenCode itself.
+            // See https://opencode.ai/docs/zen: "Free-tier chat models require OpenCode".
+            EngineError::FreeRefused
         } else {
             error
         }

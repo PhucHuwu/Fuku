@@ -54,9 +54,9 @@ pub enum EngineError {
     )]
     NoFreeModels,
     #[error(
-        "Hết lượt dùng miễn phí của OpenCode cho mạng này. Hãy thử lại sau, đổi model miễn phí khác, hoặc nối AI của bạn trong Kết nối AI."
+        "OpenCode từ chối yêu cầu này. Model miễn phí của họ nay chỉ dùng được trong chính ứng dụng OpenCode, nên đổi model hay đợi thêm cũng không giúp được. Hãy nối AI khác trong Kết nối AI."
     )]
-    FreeLimitReached,
+    FreeRefused,
     #[error("{engine} gặp lỗi: {detail}")]
     Failed { engine: Engine, detail: String },
 }

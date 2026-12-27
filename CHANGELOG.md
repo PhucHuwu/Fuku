@@ -8,6 +8,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 - Sources can be hidden while reading a document, which then looks as it will be exported. The preview says that exported files have no sources unless they are asked for
 
+### Fixed
+
+- When OpenCode refuses its free models to Fuku, the message says so instead of telling people that they have used them up
+
 ### Changed
 
 - Fuku looks for a newer version each time it starts and every few hours, not once a day, and shows a message about it at the top of the window
