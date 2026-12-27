@@ -1049,6 +1049,10 @@ mod tests {
             documents.deck(name, None, &files).unwrap().remarks(),
             ["Slide 2 \"Trống\": chỉ có tiêu đề, chưa có nội dung."]
         );
+        // What somebody is typing can be seen as well, and is no version yet.
+        let typed = documents.draw("# Kickoff\n\n## Một\n\n- Ý\n\n## Hai\n\n- Ý\n", &files);
+        assert_eq!(typed.slides.len(), 3);
+        assert_eq!(documents.load(name, None).unwrap().latest, 2);
         let file = |sources| {
             let data = documents.export(name, Some(1), &files, sources).unwrap();
             assert!(data.starts_with(b"PK"));

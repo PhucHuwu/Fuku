@@ -12,6 +12,7 @@ import { copy, Delete, Icon, Logo, Problem, type IconName } from "../ui";
 import { ConnectionScreen } from "./Connection";
 import { ModelsPage } from "./Models";
 import { About } from "./Personal";
+import { PrivatePage } from "./Private";
 import { UsagePage } from "./Usage";
 
 const THEMES: [Settings["theme"], string][] = [
@@ -531,7 +532,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
     documents: [
       toggle(
         t("Dự án mới dùng chế độ Chuyên nghiệp"),
-        t("Tài liệu viết bằng LaTeX và xuất ra PDF. Từng dự án vẫn đổi được ở ô nhập tin nhắn."),
+        t("Tài liệu là file PDF trình bày như sách, dựng bằng LaTeX. Từng dự án vẫn đổi được ở ô nhập tin nhắn."),
         settings.professional,
         (professional) => change({ professional }),
       ),
@@ -816,7 +817,9 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
                   )}
                   {tab === "about" && preferences && <About preferences={preferences} onSave={onSave} />}
                   {tab === "usage" && <UsagePage settings={settings} onChange={change} onProblem={setProblem} onDone={setDone} />}
-                  {tab === "private" && preferences && <Private value={preferences.private} onSave={(all) => onSave({ ...preferences, private: all })} />}
+                  {tab === "private" && preferences && (
+                    <PrivatePage folder={folder} value={preferences.private} onSave={(all) => onSave({ ...preferences, private: all })} />
+                  )}
                 </>
               )}
             </div>
@@ -965,45 +968,3 @@ function Typed({ label, value, placeholder, onDone }: { label: string; value: st
 }
 
 /** Which files the AI may not see. */
-function Private({ value, onSave }: { value: string[]; onSave: (all: string[]) => Promise<boolean> }) {
-  const [text, setText] = useState(value.join("\n"));
-  const [saved, setSaved] = useState(false);
-  const all = text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const same = all.join("\n") === value.join("\n");
-  return (
-    <form
-      className="card form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void onSave(all).then(setSaved);
-      }}
-    >
-      <label>
-        {t("File và thư mục AI không được xem")}
-        <textarea
-          rows={6}
-          placeholder={t("Hợp đồng\nBảng lương*.xlsx\n*.key")}
-          value={text}
-          onChange={(event) => {
-            setSaved(false);
-            setText(event.target.value);
-          }}
-        />
-        <span className="muted">
-          {t(
-            "Mỗi dòng một tên file hoặc thư mục, áp dụng cho mọi dự án. Dấu * thay cho chữ bất kỳ, không phân biệt hoa thường và dấu. AI không thấy, không tìm và không mở được những file này.",
-          )}
-        </span>
-      </label>
-      <div className="actions">
-        <button className="primary" disabled={same}>
-          {t("Lưu danh sách")}
-        </button>
-        {saved && same && <span className="muted">{t("Đã lưu. AI áp dụng từ tin nhắn tiếp theo.")}</span>}
-      </div>
-    </form>
-  );
-}

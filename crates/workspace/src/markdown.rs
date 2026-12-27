@@ -150,6 +150,29 @@ pub(crate) fn cells(line: &str) -> Vec<&str> {
     cells
 }
 
+/// One line as its reader sees it, without the signs of the format and without sources. The cells of a row stand beside
+/// each other.
+pub(crate) fn seen(line: &str) -> String {
+    let read = |text: &str| {
+        let mut words = String::new();
+        for event in Parser::new_ext(text.trim(), options()) {
+            match event {
+                Event::Text(text) | Event::Code(text) => words.push_str(&text),
+                Event::InlineHtml(_) | Event::SoftBreak | Event::HardBreak => words.push(' '),
+                _ => {}
+            }
+        }
+        words.trim().to_string()
+    };
+    let line = CITATIONS.replace_all(line, "");
+    if !line.trim_start().starts_with('|') {
+        return read(&line);
+    }
+    let cells = cells(&line).into_iter().map(read);
+    let cells: Vec<_> = cells.filter(|cell| !cell.is_empty()).collect();
+    cells.join(" · ")
+}
+
 /// Citations that follow each other, with the space, the commas and the brackets around them.
 static CITATIONS: LazyLock<Regex> = LazyLock::new(|| {
     let one = CITATION.as_str();

@@ -1,8 +1,9 @@
 import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { sourceFiles } from "../api";
-import { blanksOf, DOCUMENT, filled, isDocument, outlined, type Blank, type Prompt } from "../prompts";
+import { blanksOf, filled, isDocument, outlined, type Blank, type Prompt } from "../prompts";
 import { Delete, Dialog } from "../ui";
+import { PromptText } from "./PromptText";
 
 const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 
@@ -160,13 +161,6 @@ function DocumentField({ label, folder, documents, value, onChange }: DocumentFi
   );
 }
 
-/** What can be put into a prompt, and the part of it that the user will want to change. */
-const BLANKS: [name: string, title: string, text: string, part: string][] = [
-  [t("Ô để điền"), t("Một chỗ để gõ mỗi lần dùng"), t("{{tên ô}}"), t("tên ô")],
-  [t("Ô để chọn"), t("Một chỗ để chọn từ vài phương án"), t("{{tên ô: phương án 1|phương án 2}}"), t("tên ô: phương án 1|phương án 2")],
-  [t("Tài liệu"), t("Chọn một tài liệu của dự án mỗi lần dùng"), `{{${DOCUMENT}}}`, ""],
-];
-
 type PromptFormProps = {
   /** Missing for a new one. */
   prompt?: Prompt;
@@ -179,17 +173,7 @@ type PromptFormProps = {
 export function PromptForm({ prompt, title: heading, onSave, onDelete, onClose }: PromptFormProps) {
   const [title, setTitle] = useState(prompt?.title ?? "");
   const [text, setText] = useState(prompt?.text ?? "");
-  const field = useRef<HTMLTextAreaElement>(null);
   const names = blanksOf(text).map(({ name }) => name);
-  const put = (words: string, part: string) => {
-    const box = field.current!;
-    const start = box.selectionStart;
-    box.setRangeText(words, start, box.selectionEnd, "end");
-    setText(box.value);
-    box.focus();
-    const from = start + words.indexOf(part);
-    if (part) box.setSelectionRange(from, from + part.length);
-  };
   return (
     <Dialog title={heading} steady onClose={onClose}>
       <form
@@ -203,17 +187,9 @@ export function PromptForm({ prompt, title: heading, onSave, onDelete, onClose }
           <span>{t("Tên")}</span>
           <input value={title} placeholder={t("Để trống thì lấy câu đầu của nội dung")} onChange={(event) => setTitle(event.target.value)} />
         </label>
-        <label className="field">
+        <div className="field">
           <span>{t("Nội dung")}</span>
-          <textarea ref={field} rows={7} value={text} placeholder={t("Ví dụ: Tóm tắt {{tài liệu}} cho khách hàng")} onChange={(event) => setText(event.target.value)} />
-        </label>
-        <div className="blanks">
-          <span className="muted">{t("Thêm chỗ đổi mỗi lần dùng:")}</span>
-          {BLANKS.map(([name, title, words, part]) => (
-            <button key={name} type="button" title={title} onClick={() => put(words, part)}>
-              {name}
-            </button>
-          ))}
+          <PromptText value={text} onChange={setText} />
         </div>
         {names.length > 0 && <p className="muted">{t("Mỗi lần dùng, Fuku hỏi: {0}.", names.join(", "))}</p>}
         <div className="actions">

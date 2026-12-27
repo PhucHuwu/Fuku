@@ -16,11 +16,19 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 - Baselines and requirements that have changed show what is different below the names of the columns
 - People change documents themselves as in Word, Excel and PowerPoint: in the document as it looks, with styles, lists, tables, sheets and slides, and with the keys they know. Nobody sees Markdown or LaTeX any more. The slide with the caret is drawn while they type
 - Text, tables and pictures from Word, Excel, web pages and chatbots can be pasted into a document. They get its look
+- What changes in a prompt each time stands in its text as a label with a name and choices, instead of signs such as `{{name: one|other}}`
+- Conventions of the project are a list, with groups of one's own and several rules pasted at once. There is no page of text to keep in form
+- Files and folders that the AI must not see are chosen or named one by one, and shown in words
+- A question about a drawing shows the drawing, not the text that it is made of. The AI repairs one that cannot be drawn after a click
+- Text files of the project are shown on paper. Only source code has numbered lines
+- Details for developers, such as what LaTeX says about a mistake and the instructions of a skill, are folded away
 
 ### Fixed
 
 - Tables in Word files with the cover "modern" had the colours of the cover
 - A comment could get lost when another one was added right after it, or while the AI was noting its own
+- A document that was opened again from the list of documents could show the version before the newest
+- Icons of services in the marketplace stood in a corner, and their cards lay over each other
 
 ## [0.1.5] - 2026-12-26
 

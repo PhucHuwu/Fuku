@@ -15,14 +15,34 @@ export const isDocument = (name: string) => name === "tài liệu" || name === "
 const BLANK = /\{\{([^{}:|]+)(?::([^{}]*))?\}\}/g;
 const nameIn = (written: string) => written.trim().toLowerCase();
 
+/** The words of a text and its blanks, one after the other. */
+export function partsOf(text: string): (string | Blank)[] {
+  const parts: (string | Blank)[] = [];
+  let from = 0;
+  for (const { 0: whole, 1: name, 2: all = "", index } of text.matchAll(BLANK)) {
+    if (!name!.trim()) continue;
+    if (index > from) parts.push(text.slice(from, index));
+    parts.push({ name: name!.trim(), choices: choicesIn(all, "|") });
+    from = index + whole.length;
+  }
+  if (from < text.length) parts.push(text.slice(from));
+  return parts;
+}
+
+/** Each of the choices once. */
+export const choicesIn = (written: string, between: string) => [...new Set(written.split(between).map((one) => one.trim()))].filter(Boolean);
+
+/** A blank as it stands in the text of a prompt. */
+export const written = ({ name, choices }: Blank) => `{{${name}${choices.length > 0 ? `: ${choices.join("|")}` : ""}}}`;
+
 /** Each blank once, in the order of the text. */
 export function blanksOf(text: string): Blank[] {
   const blanks = new Map<string, Blank>();
-  for (const [, written, all = ""] of text.normalize("NFC").matchAll(BLANK)) {
-    const name = nameIn(written!);
-    const choices = [...new Set(all.split("|").map((one) => one.trim()))].filter(Boolean);
+  for (const part of partsOf(text.normalize("NFC"))) {
+    if (typeof part === "string") continue;
+    const name = nameIn(part.name);
     // It may be named again without its choices.
-    if (name && !blanks.get(name)?.choices.length) blanks.set(name, { name, choices });
+    if (!blanks.get(name)?.choices.length) blanks.set(name, { ...part, name });
   }
   return [...blanks.values()];
 }

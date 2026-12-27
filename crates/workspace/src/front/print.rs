@@ -232,7 +232,7 @@ impl Project {
     /// Everything that another LaTeX program needs, as a zip file.
     pub fn export_latex(&self, name: &str, version: Option<u32>) -> Result<Vec<u8>> {
         if !name.ends_with(PDF) {
-            return Err("Tài liệu này không viết bằng LaTeX.".into());
+            return Err("Tài liệu này không phải bản chuyên nghiệp (PDF).".into());
         }
         let known = self.known(name, version)?;
         let typeset = self.typeset(&known, &known.chosen(), None, true);

@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type Reading, type Sight } from "../api";
 import { flash } from "../find";
-import { citedIn, fileName, isPicture, type Cited } from "../logic";
+import { citedIn, fileName, isPicture, kindOf, orOld, type Cited } from "../logic";
 import { FileIcon, Icon, Picture, Problem, Rich, Spinner } from "../ui";
 import { BookView } from "./BookView";
 import { Finding } from "./Find";
@@ -34,27 +34,32 @@ export function FileView({ folder, shown, onShow, onFind, children }: Props) {
   const [reading, setReading] = useState<Reading | null>(null);
   const [problem, setProblem] = useState("");
   const picture = isPicture(path);
+  // Read whenever the user opens the file, as somebody may have changed it since.
   useEffect(() => {
     if (picture) return;
     let current = true;
     api.viewFile(folder, path).then(
-      (sight) => current && setSight(sight),
+      (sight) => current && setSight(orOld(sight)),
       // Its text can still be read, or there is a better message about why not.
-      () => current && setSight({ kind: "text" }),
+      () => current && setSight(orOld<Sight>({ kind: "text" })),
     );
     return () => void (current = false);
-  }, [folder, path, picture]);
+  }, [folder, shown, path, picture]);
   const plain = sight?.kind === "text";
   const needed = plain || (!picture && first !== undefined);
   useEffect(() => {
     if (!needed) return;
     let current = true;
     api.readFile(folder, path).then(
-      (reading) => current && setReading(reading),
+      (reading) => {
+        if (!current) return;
+        setReading(orOld(reading));
+        setProblem("");
+      },
       (error) => current && setProblem(String(error)),
     );
     return () => void (current = false);
-  }, [folder, path, needed]);
+  }, [folder, shown, path, needed]);
   const cited = useMemo(() => citedIn(reading, first, last), [reading, first, last]);
   const open = () => api.openSource(folder, path).catch((error) => setProblem(String(error)));
   return (
@@ -96,7 +101,7 @@ export function FileView({ folder, shown, onShow, onFind, children }: Props) {
           {sight?.kind === "slides" && <SlidesView file={sight} cited={cited.page} />}
           {sight?.kind === "pdf" && <PdfFile data={sight.data} cited={cited} />}
           {sight?.kind === "markdown" && <Written text={sight.text} lines={cited.lines} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />}
-          {plain && reading && <Lines reading={reading} first={first} last={last} />}
+          {plain && reading && <Plain reading={reading} code={kindOf(path) === "code"} first={first} last={last} />}
         </div>
       )}
     </>
@@ -129,8 +134,10 @@ function Written({ text, lines, onCite }: { text: string; lines: Cited["lines"];
   );
 }
 
-/** The text of a file that is nothing but text, with the numbers of its lines. */
-function Lines({ reading, first, last }: { reading: Reading; first: number | undefined; last: number | undefined }) {
+type PlainProps = { reading: Reading; code: boolean; first: number | undefined; last: number | undefined };
+
+/** The text of a file that is nothing but text. Only source code comes with the numbers of its lines. */
+function Plain({ reading, code, first, last }: PlainProps) {
   const cited = useRef<HTMLLIElement>(null);
   useEffect(() => {
     cited.current?.scrollIntoView({ block: "center" });
@@ -139,17 +146,17 @@ function Lines({ reading, first, last }: { reading: Reading; first: number | und
   const start = Math.max(0, (first ?? 1) - 1 - most / 2);
   const rows = reading.passages.slice(start, start + most);
   return (
-    <ol className={reading.lines ? "source lines" : "source"}>
+    <ol className={code ? "source" : "paper note"}>
       {start > 0 && <li>…</li>}
       {rows.map((passage, index) => {
         const number = start + index + 1;
-        // Formulas without a result say nothing.
+        // Formulas without a result say nothing. An empty line in a text keeps paragraphs apart.
         if (!reading.lines && !passage.text) return null;
         const chosen = first !== undefined && number >= first && number <= last!;
         const place = passage.place !== rows[index - 1]?.place && passage.place;
         return (
           <li key={number} ref={number === first ? cited : undefined} className={chosen ? "chosen" : undefined}>
-            <small>{number}</small>
+            {code && <small>{number}</small>}
             <span className={passage.level > 0 ? "strong" : undefined}>
               {place && <em>{place}</em>}
               {passage.mark}

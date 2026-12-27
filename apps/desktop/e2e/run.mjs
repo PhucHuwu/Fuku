@@ -76,11 +76,17 @@ const step = (name) => console.log(`- ${name} (${Math.round((Date.now() - start)
 
 try {
   /** Pages with many things show them on several pages instead of scrolling. */
-  const fits = async () =>
+  const fits = async () => {
     assert(
       await page.script('const at = document.querySelector("main > .page"); return at.scrollHeight <= at.clientHeight + 1 && at.scrollWidth <= at.clientWidth + 1;'),
       "the page fits the window",
     );
+    const apart = await page.script(`
+      const cards = [...document.querySelectorAll("main article")].map((card) => card.getBoundingClientRect());
+      const meet = (one, other) => one.left < other.right - 1 && other.left < one.right - 1 && one.top < other.bottom - 1 && other.top < one.bottom - 1;
+      return !cards.some((card, at) => cards.slice(at + 1).some((other) => meet(card, other)));`);
+    assert(apart, "no card lies over another one");
+  };
   step("connect an account");
   await page.see("Kết nối AI");
   await picture("connection");
@@ -177,7 +183,7 @@ try {
   await picture("diagram-large");
   await page.clickOn('//dialog//button[@aria-label="Đóng"]');
   await page.clickOn('//aside//button[@title="Yêu cầu sửa sơ đồ này"]');
-  await page.see("Đoạn đã chọn: “Hệ thống: Đặt lịch khám An Tâm");
+  await page.see("Hình đã chọn: Use case diagram");
   await page.clickOn('//div[@class="attached"]//button');
   await page.find('//aside//img[contains(@alt, "Hệ thống: B2 Ca còn trống? → Không thì B1, Có thì B3")]');
   await page.script('[...document.querySelectorAll("aside .diagram")].at(1).scrollIntoView({ block: "center" });');
@@ -282,6 +288,16 @@ try {
   await page.clickOn('//*[@role="radio"][contains(., "Đánh mã")]');
   await page.clickOn('//button[contains(., "Không dùng lại mã đã xóa.")]');
   await page.find('//ul//li[contains(., "Không dùng lại mã đã xóa.")]');
+  // A group of one's own, into which a rule moves.
+  await page.click("Thêm nhóm");
+  await page.press("Riêng của An Tâm\uE007");
+  await page.find('//section[@aria-label="Riêng của An Tâm"]');
+  await page.clickOn('//*[@role="radio"][contains(., "Đánh mã")]');
+  await page.clickOn('//button[contains(., "Use case đánh mã UC-001")]');
+  await page.clickOn('//ul//li[contains(., "Use case đánh mã UC-001")]//button[starts-with(@aria-label, "Chuyển quy ước")]');
+  await item("Riêng của An Tâm");
+  await page.clickOn('//*[@role="radio"][contains(., "Riêng của An Tâm")]');
+  await page.find('//ul//li[contains(., "Use case đánh mã UC-001")]');
   await fits();
   await picture("instructions");
 
@@ -363,7 +379,9 @@ try {
   await page.command("save_document", { folder: project, name: "Quy trình.pdf", version: right.version, text: `${right.text}\nXem \\input{khac}.` });
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.clickOn('//main//button[contains(@class, "open")][contains(., "Quy trình.pdf")]');
-  await page.see("chưa dựng được PDF");
+  // The pages of the version before stay, and only the agent has to read what is wrong.
+  await page.see("Bản mới còn lỗi");
+  await page.clickOn('//aside//summary[contains(., "Chi tiết kỹ thuật")]');
   await page.see("\\input");
   await picture("pdf-mistake");
   await page.click("Nhờ AI sửa");
@@ -697,14 +715,16 @@ try {
   await page.click("Xem và tạo prompt");
   await page.click("Tạo prompt");
   await page.type(`${form}//input`, "Hỏi chỗ ghi quy định");
-  await page.type(`${form}//textarea`, "Quy định về ");
+  await page.clickOn(`${form}//*[@role="textbox"]`);
+  await page.press("Quy định về");
   await page.clickOn(`${form}//button[text()="Ô để điền"]`);
-  const chosen = 'const { value, selectionStart, selectionEnd } = document.querySelector("[role=dialog] textarea"); return value.slice(selectionStart, selectionEnd);';
-  assert.equal(await page.script(chosen), "tên ô");
-  await page.type(`${form}//textarea`, "\uE009a\uE000\uE003");
-  await page.type(`${form}//textarea`, "Quy định về {{chủ đề}} nằm ở file nào?");
+  await page.find(`${form}//*[@role="textbox"]//span[contains(@class, "blank")][text()="tên ô"]`);
+  // Its name is marked, so that typing replaces it.
+  await page.press("chủ đề");
   await page.see("Mỗi lần dùng, Fuku hỏi: chủ đề.");
   await picture("new-prompt");
+  await page.press("\uE007 nằm ở file nào?");
+  await page.find(`${form}//*[@role="textbox"]//p[contains(., "Quy định về chủ đề nằm ở file nào?")]`);
   await page.clickOn(`${form}//button[text()="Lưu"]`);
   const card = '//main//article[@aria-label="Hỏi chỗ ghi quy định"]';
   await page.find(`${card}[contains(., "Của bạn")]`);
@@ -976,8 +996,8 @@ try {
   await page.clickOn('//*[@role="radiogroup"][@aria-label="Độ dài câu trả lời"]//button[text()="Ngắn"]');
   await page.find('//*[@role="radiogroup"][@aria-label="Độ dài câu trả lời"]//button[text()="Ngắn"][@aria-checked="true"]');
   await tab("Riêng tư");
-  await page.type('//textarea[contains(@placeholder, "Hợp đồng")]', "Bảng lương*");
-  await page.click("Lưu danh sách");
+  await page.type('//input[@aria-label="Tên file hoặc thư mục"]', "Bảng lương\uE007");
+  await page.see("Mọi tên có “Bảng lương”");
   await page.see("Đã lưu. AI áp dụng");
   await picture("settings-private");
   await page.click("Quay lại");
@@ -1287,6 +1307,7 @@ try {
   await picture("market-page-2");
   await page.clickOn('//*[@role="radio"][starts-with(., "MCP")]');
   await page.find(offer("Jira và Confluence"));
+  await fits();
   await picture("market-services");
   await page.clickOn('//*[@aria-label="Loại"]//*[@role="radio"][starts-with(., "Tất cả")]');
   await page.type('//input[@aria-label="Tìm trong Marketplace"]', "viet brd");
@@ -2068,7 +2089,7 @@ try {
   step("use the same words everywhere, and write requirements that can be tested");
   await page.clickOn('//nav//button[contains(., "Quy ước dự án")]');
   // The tabs move when the rules arrive.
-  await page.see("Sửa dạng văn bản");
+  await page.see("Thêm nhóm");
   await page.clickOn('//*[@role="radio"][starts-with(., "Thuật ngữ")]');
   await page.see("Chưa có thuật ngữ nào.");
   await page.click("Thêm thuật ngữ");

@@ -84,7 +84,7 @@ export function Face({ one }: { one: Extension }) {
     );
   if (one.service || KITS[id]) {
     const logo = one.service ? SERVICES.find(([address]) => one.service!.place.includes(address))?.[1] : <Coloured logo={KITS[id]!} />;
-    return <span className="tile logo">{logo ?? <Plain logo={mcp} />}</span>;
+    return <span className="tile branded">{logo ?? <Plain logo={mcp} />}</span>;
   }
   return (
     <span className="face">

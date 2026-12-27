@@ -240,6 +240,7 @@ test("the name of a table and those of its columns stay what they are", () => {
   const typed = desk("| A | B |\n|---|---|\n|  | y |\n").at("A").type("<Tab><Tab># x<Tab><Delete>").text;
   expect(desk(typed).doc.firstChild!.lastChild!.attrs.group).toBe(0);
   expect(desk(typed).doc.firstChild!.lastChild!.textContent.replace("\u200b", "")).toBe("# x");
+  expect(desk(desk("| A | B |\n|---|---|\n| `x` |  |\n").at("x").type("# ").text).doc.firstChild!.lastChild!.attrs.group).toBe(0);
 });
 
 test("columns", () => {

@@ -1,7 +1,7 @@
-import { LOCALE, t } from "../i18n";
-import { useEffect, useState } from "react";
+import { t } from "../i18n";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { fileName, rulesIn, rulesText, withRules, type Rule } from "../logic";
+import { fileName, rulesIn, rulesOf, rulesText, withRules, type Rule } from "../logic";
 import { GROUPS } from "../rules";
 import { Tabs } from "../shelf";
 import { Delete, Icon, Menu, NameInput, Problem, Spinner, type Item } from "../ui";
@@ -10,7 +10,6 @@ import { Terms } from "./Terms";
 const ASK = t(
   "Đọc các tài liệu của dự án và đề xuất quy ước chung cho các tài liệu sẽ viết: cách gọi tên, cách đánh mã, văn phong, điều bắt buộc phải có, điều không được làm. Mỗi quy ước một dòng ngắn, nêu nguồn nếu có.",
 );
-const LONGEST = 10_000;
 
 const ASK_TERMS = t(
   "Đọc các tài liệu của dự án rồi lập danh sách thuật ngữ: từ nào phải dùng thống nhất, nghĩa trong dự án này, và các từ khác đang được viết thay cho nó. Chỉ lấy từ có trong tài liệu. Cho tôi xem danh sách trước, tôi đồng ý thì lưu.",
@@ -34,8 +33,10 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
   const [chosen, setChosen] = useState(GROUPS[0]!.name);
   const [added, setAdded] = useState("");
   const [changing, setChanging] = useState<Rule | null>(null);
-  /** The rules as one text, while the user writes them like that. */
-  const [text, setText] = useState<string | null>(null);
+  /** Groups that the user has just made. Only those with rules are kept. */
+  const [made, setMade] = useState<string[]>([]);
+  /** The group that gets a name, which is empty for a new one. */
+  const [naming, setNaming] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState("");
   useEffect(() => {
@@ -60,7 +61,7 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
       return false;
     }
   };
-  const add = (group: string, text: string) => save(withRules(rules!, [{ group, text }]));
+  const add = (more: Rule[]) => save(withRules(rules!, more));
   /** Other projects that have rules of their own. */
   const others = async (): Promise<Item[]> => {
     const recent = (await api.recentProjects().catch(() => [])).filter((other) => other !== folder);
@@ -71,17 +72,24 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
         text: fileName(other),
         note: t("{0} quy ước", more.length),
         icon: "folder" as const,
-        act: () => void save(withRules(rules!, more)),
+        act: () => void add(more),
       }));
     return items.length > 0 ? items : [{ text: t("Chưa có dự án nào khác có quy ước"), act: () => undefined }];
   };
 
-  // Headings the user has made up get a place of their own.
-  const own = [...new Set(rules?.map(({ group }) => group))].filter((name) => !GROUPS.some((group) => group.name === name));
+  const own = [...new Set([...(rules ?? []).map(({ group }) => group), ...made])].filter((name) => !GROUPS.some((group) => group.name === name));
   const groups = [...GROUPS, ...own.map((name) => ({ name, title: name, note: t("Nhóm bạn tự đặt."), examples: [] as string[] }))];
   const group = groups.find(({ name }) => name === chosen) ?? groups[0]!;
   const shown = rules?.filter((rule) => rule.group === group.name) ?? [];
   const examples = group.examples.filter((example) => !rules?.some((rule) => rule.text === example));
+  /** Gives a group its name, or another one. */
+  const name = (before: string, next: string | null) => {
+    setNaming(null);
+    if (!next) return;
+    setMade([...made.filter((one) => one !== before), next]);
+    if (rules!.some((rule) => rule.group === before)) void save(rules!.map((rule) => (rule.group === before ? { ...rule, group: next } : rule)));
+    setChosen(next);
+  };
 
   return (
     <div className="page fit">
@@ -103,7 +111,7 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
               <Icon name="book" /> {t("Thêm thuật ngữ")}
             </button>
           </div>
-        ) : rules && text === null ? (
+        ) : rules ? (
           <div className="actions">
             <button title={t("AI đọc tài liệu của dự án rồi đề xuất trong một cuộc trò chuyện mới")} onClick={() => onStart(ASK)}>
               <Icon name="skill" /> {t("Nhờ AI đề xuất")}
@@ -111,9 +119,6 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
             <Menu label={t("Chép từ dự án khác")} className="" items={others}>
               <Icon name="copy" /> {t("Chép từ dự án khác")}
             </Menu>
-            <button onClick={() => setText(rulesText(rules))}>
-              <Icon name="write" /> {t("Sửa dạng văn bản")}
-            </button>
           </div>
         ) : null}
       </header>
@@ -133,68 +138,71 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
         <Terms folder={folder} change={change} adding={adding} onAdded={() => setAdding(false)} onReplaced={onReplaced} />
       ) : !rules ? (
         !problem && <Spinner />
-      ) : text !== null ? (
-        <>
-          <textarea
-            className="notes fill"
-            aria-label={t("Quy ước dạng văn bản")}
-            placeholder={t("## Đánh mã\n- Use case đánh mã UC-001")}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-          <div className="actions">
-            <button
-              className="primary"
-              disabled={text.length > LONGEST}
-              onClick={async () => {
-                if (await save(rulesIn(text))) setText(null);
-              }}
-            >
-              {t("Lưu quy ước")}
-            </button>
-            <button onClick={() => setText(null)}>{t("Hủy")}</button>
-            <span className="muted">
-              {t("Mỗi dòng một quy ước, dòng bắt đầu bằng ## là tên nhóm. {0}/{1} chữ.", text.length.toLocaleString(LOCALE), LONGEST.toLocaleString(LOCALE))}
-            </span>
-          </div>
-        </>
       ) : (
         <div className="rules">
-          <div className="groups" role="radiogroup" aria-label={t("Nhóm quy ước")}>
-            {groups.map(({ name, title }) => {
-              const many = rules.filter((rule) => rule.group === name).length;
-              return (
-                <button
-                  key={name}
-                  role="radio"
-                  aria-checked={name === group.name}
-                  onClick={() => {
-                    setChosen(name);
-                    setChanging(null);
-                  }}
-                >
-                  <span>{title}</span>
-                  {many > 0 && <small>{many}</small>}
-                </button>
-              );
-            })}
+          <div className="groups">
+            <div role="radiogroup" aria-label={t("Nhóm quy ước")}>
+              {groups.map(({ name, title }) => {
+                const many = rules.filter((rule) => rule.group === name).length;
+                return (
+                  <button
+                    key={name}
+                    role="radio"
+                    aria-checked={name === group.name}
+                    onClick={() => {
+                      setChosen(name);
+                      setChanging(null);
+                    }}
+                  >
+                    <span>{title}</span>
+                    {many > 0 && <small>{many}</small>}
+                  </button>
+                );
+              })}
+            </div>
+            {naming === "" ? (
+              <NameInput value="" onDone={(next) => name("", next)} />
+            ) : (
+              <button className="quiet" onClick={() => setNaming("")}>
+                <span>{t("Thêm nhóm")}</span>
+                <Icon name="attach" />
+              </button>
+            )}
           </div>
           <section aria-label={group.title}>
             <header>
-              <h2>{group.title}</h2>
+              {naming && naming === group.name ? (
+                <NameInput value={naming} onDone={(next) => name(naming, next)} />
+              ) : (
+                <h2>
+                  {group.title}
+                  {own.includes(group.name) && (
+                    <button className="icon" aria-label={t("Đổi tên nhóm")} title={t("Đổi tên nhóm")} onClick={() => setNaming(group.name)}>
+                      <Icon name="edit" />
+                    </button>
+                  )}
+                </h2>
+              )}
               <p className="muted">{group.note}</p>
             </header>
             <form
               onSubmit={async (event) => {
                 event.preventDefault();
-                if (added.trim() && (await add(group.name, added.trim()))) setAdded("");
+                if (added.trim() && (await add([{ group: group.name, text: added.trim() }]))) setAdded("");
               }}
             >
               <input
                 aria-label={t("Quy ước mới")}
+                title={t("Dán nhiều dòng thì mỗi dòng thành một quy ước")}
                 placeholder={group.examples[0] ? t("Ví dụ: {0}", group.examples[0]) : t("Viết quy ước mới")}
                 value={added}
                 onChange={(event) => setAdded(event.target.value)}
+                onPaste={(event) => {
+                  const more = rulesOf(event.clipboardData.getData("text/plain"), group.name);
+                  if (more.length < 2) return;
+                  event.preventDefault();
+                  void add(more);
+                }}
               />
               <button className="primary" disabled={!added.trim()}>
                 {t("Thêm")}
@@ -206,7 +214,7 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
                   {shown.map((rule) => (
                     <li key={rule.text}>
                       {changing === rule ? (
-                        <NameInput
+                        <RuleField
                           value={rule.text}
                           onDone={(text) => {
                             setChanging(null);
@@ -216,6 +224,15 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
                       ) : (
                         <>
                           <span className="rule">{rule.text}</span>
+                          <Menu
+                            label={t("Chuyển quy ước {0} sang nhóm khác", rule.text)}
+                            title={t("Chuyển sang nhóm khác")}
+                            items={groups
+                              .filter(({ name }) => name !== rule.group)
+                              .map(({ name, title }) => ({ text: title, act: () => void save(rules.map((one) => (one === rule ? { ...rule, group: name } : one))) }))}
+                          >
+                            <Icon name="group" />
+                          </Menu>
                           <button className="icon" aria-label={t("Sửa quy ước {0}", rule.text)} title={t("Sửa")} onClick={() => setChanging(rule)}>
                             <Icon name="edit" />
                           </button>
@@ -230,7 +247,7 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
                 <div className="suggested">
                   <h3>{t("Gợi ý, bấm để thêm")}</h3>
                   {examples.map((example) => (
-                    <button key={example} onClick={() => void add(group.name, example)}>
+                    <button key={example} onClick={() => void add([{ group: group.name, text: example }])}>
                       <Icon name="attach" /> <span>{example}</span>
                     </button>
                   ))}
@@ -244,5 +261,36 @@ export function Instructions({ folder, change, onStart, onReplaced }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/** A rule while the user changes it. */
+function RuleField({ value, onDone }: { value: string; onDone: (text: string | null) => void }) {
+  const [text, setText] = useState(value);
+  const isDone = useRef(false);
+  const finish = (next: string | null) => {
+    if (isDone.current) return;
+    isDone.current = true;
+    onDone(next?.trim() || null);
+  };
+  return (
+    <span className="growing" data-text={text}>
+      <textarea
+        rows={1}
+        autoFocus
+        aria-label={t("Nội dung quy ước")}
+        value={text}
+        onFocus={(event) => event.target.setSelectionRange(text.length, text.length)}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => finish(text)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") finish(null);
+          if (event.key !== "Enter" || event.shiftKey) return;
+          event.preventDefault();
+          finish(text);
+        }}
+      />
+    </span>
   );
 }

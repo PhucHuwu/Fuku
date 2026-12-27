@@ -2,6 +2,7 @@ import { LOCALE, t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, sourceFiles, type Memory, type Part, type Skill, type Spent, type Usage } from "../api";
+import { DIAGRAMS, quotedDrawing } from "../diagrams";
 import { accountName, effortsOf, effortWithin, fileName, fold, fullness, LIMITS, mention, modelName, PARTS, resets, tokens, withSkill } from "../logic";
 import { EFFORT_NAMES, modelItems } from "../models";
 import { keepPicture } from "../pictures";
@@ -235,7 +236,7 @@ export function Composer(props: ComposerProps) {
       {(skill || draft.quote || draft.files.length > 0) && (
         <div className="attached">
           {skill && <Chip text={`Skill: ${skill.title}`} onRemove={() => change({ skill: null })} />}
-          {draft.quote && <Chip text={t("Đoạn đã chọn: “{0}”", draft.quote)} onRemove={() => change({ quote: null })} />}
+          {draft.quote && <Chip text={partOf(draft.quote)} onRemove={() => change({ quote: null })} />}
           {draft.files.map((file) => (
             <Chip key={file} text={fileName(file)} onRemove={() => change({ files: draft.files.filter((other) => other !== file) })} />
           ))}
@@ -318,8 +319,8 @@ export function Composer(props: ComposerProps) {
           aria-pressed={professional}
           title={
             professional
-              ? t("Đang bật: tài liệu mới viết bằng LaTeX và xuất ra PDF. Bấm để quay lại Word.")
-              : t("Viết tài liệu bằng LaTeX, xuất ra PDF trình bày như sách: bìa, mục lục, công thức, hình vẽ")
+              ? t("Đang bật: tài liệu mới là file PDF trình bày như sách. Bấm để quay lại Word.")
+              : t("Viết tài liệu thành file PDF trình bày như sách: bìa, mục lục, công thức, hình vẽ. Dựng bằng LaTeX.")
           }
           onClick={() => onProfessional(!professional)}
         >
@@ -362,6 +363,12 @@ export function Composer(props: ComposerProps) {
       </div>
     </div>
   );
+}
+
+/** What the message is about, in words for the user. */
+function partOf(quote: string): string {
+  const drawing = quotedDrawing(quote);
+  return drawing ? t("Hình đã chọn: {0}", DIAGRAMS[drawing.kind]!) : t("Đoạn đã chọn: “{0}”", quote);
 }
 
 function Chip({ text, onRemove }: { text: string; onRemove: () => void }) {

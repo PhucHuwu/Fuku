@@ -204,6 +204,7 @@ export const CORE: Record<string, string> = {
   mã: "ID",
   "ghi chú": "note",
   // The tools of the AI
+  "Trình bày chuyên nghiệp": "Professional layout",
   "cả dự án": "the whole project",
   "từ baseline": "since the baseline",
   "Chỉ ghi thẳng được vào file .xlsx. Để trống document rồi tự chép bảng.":
@@ -338,7 +339,7 @@ export const CORE: Record<string, string> = {
   "Không đổi được loại tài liệu.": "The type of a document cannot be changed.",
   'Đã có tài liệu tên "{0}".': 'There is already a document called "{0}".',
   "Không đổi được tên: {0}": "Could not rename: {0}",
-  "Tài liệu này không viết bằng LaTeX.": "This document is not written in LaTeX.",
+  "Tài liệu này không phải bản chuyên nghiệp (PDF).": "This is not a professional document (PDF).",
   "Tài liệu còn lỗi nên chưa dựng được PDF.": "The document still has errors, so there is no PDF yet.",
   "Chưa dựng được theo mẫu {0}, nên tài liệu đang dùng kiểu của Fuku.": "The document could not be made like {0} yet, so it uses Fuku's style.",
   "Chưa dựng được theo mẫu {0}, nên tài liệu đang dùng kiểu của Fuku. {1}": "The document could not be made like {0} yet, so it uses Fuku's style. {1}",
@@ -401,7 +402,7 @@ export const CORE: Record<string, string> = {
     "The PowerPoint file could not be read. It may be damaged or have a password. Open an old .ppt file in PowerPoint and save it as .pptx.",
   "Ảnh {0} × {1}, {2} KB": "Picture {0} × {1}, {2} KB",
   // Handing over
-  "Tài liệu viết bằng LaTeX chỉ xuất được thành PDF hoặc mã LaTeX.": "A document written in LaTeX can only be exported as PDF or LaTeX source.",
+  "Tài liệu chuyên nghiệp chỉ xuất được thành PDF hoặc mã LaTeX.": "A professional document can only be exported as PDF or LaTeX source.",
   "Chưa có mục nào được chọn. Hãy chọn loại mã cần đưa sang.": "Nothing is selected. Choose the kinds of IDs to hand over.",
   "Azure Boards chỉ nhận {0} mục mỗi lần. Hãy chọn bớt loại mã.": "Azure Boards takes at most {0} items at a time. Choose fewer kinds of IDs.",
   "Tài liệu này không có bảng test case nào. Bảng cần có cột Kết quả mong đợi.":

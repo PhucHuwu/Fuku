@@ -758,9 +758,15 @@ export function rulesIn(text: string): Rule[] {
   return rules;
 }
 
+/** A rule for each line of a text from somewhere else, without the signs and numbers of a list. */
+export function rulesOf(text: string, group: string): Rule[] {
+  const lines = text.split(/\r?\n/).map((line) => line.trim().replace(/^(?:[-–—*+•◦▪·]|\d{1,3}[.)]|\p{L}\))\s+/u, ""));
+  return lines.filter(Boolean).map((text) => ({ group, text }));
+}
+
 export function rulesText(rules: Rule[]): string {
   const groups = [...new Set(["", ...rules.map(({ group }) => group)])];
-  const lines = (group: string) => rules.filter((rule) => rule.group === group).map(({ text }) => `- ${text}`);
+  const lines = (group: string) => rules.filter((rule) => rule.group === group).map(({ text }) => `- ${text.replace(/\n(?=\S)/g, "\n  ")}`);
   return groups
     .map((group) => [...(group ? [`## ${group}`] : []), ...lines(group)].join("\n"))
     .filter(Boolean)
@@ -796,3 +802,9 @@ export function inOrder<T>(show: (answer: T) => void): (answer: Promise<T>) => P
     show(value);
   };
 }
+
+/** Puts something newly read in the place of what is shown, unless it says the same. Then nothing has to be drawn again. */
+export const orOld =
+  <T>(read: T) =>
+  (old: T | null): T | null =>
+    JSON.stringify(old) === JSON.stringify(read) ? old : read;

@@ -19,3 +19,12 @@ export const DIAGRAMS: Record<string, string> = {
   mindmap: "Mind map",
   grid: t("Ma trận"),
 };
+
+/** A drawing that the user wants to talk about, as the agent knows it. */
+export const quoteOf = (kind: string, text: string) => `\`\`\`${kind}\n${text}\n\`\`\``;
+
+/** The drawing that a message is about, which people should see as such and not as its text. */
+export function quotedDrawing(quote: string): { kind: string; text: string } | null {
+  const [, kind = "", text = ""] = /^```(\w+)\n([\s\S]*)\n```$/.exec(quote) ?? [];
+  return Object.hasOwn(DIAGRAMS, kind) ? { kind, text } : null;
+}

@@ -151,6 +151,30 @@ test("a document that is written anew says the same", () => {
   expect(plain(read(text).doc)).toBe(plain(doc));
 });
 
+test("square brackets belong to the text, except where an environment takes them", () => {
+  const shown = (text: string) => read(text).doc.firstChild!.children.map(({ textContent }) => textContent);
+  expect(shown("\\begin{callout}[Nhớ]\n[x] Một\n\\end{callout}\n")).toEqual(["Nhớ", "[x] Một"]);
+  // The title that the PDF has when there is none in the text.
+  expect(shown("\\begin{callout}\nMột\n\\end{callout}\n")).toEqual(["Lưu ý", "Một"]);
+  expect(shown("\\begin{center}\n[x] Một\n\\end{center}\n")).toEqual(["[x] Một"]);
+  expect(shown("\\begin{itemize}[leftmargin=*]\n\\item[-][x] Một\n\\end{itemize}\n")).toEqual(["- [x] Một"]);
+  const anew = (text: string) => {
+    const paper = read(text);
+    return write(paper.doc, { ...paper, sources: new Map() });
+  };
+  expect(anew("\\begin{callout}\nMột\n\\end{callout}\n")).toContain("[Lưu ý]");
+  expect(anew("\\begin{center}\n[x] Một\n\\end{center}\n")).toContain("{}[x] Một");
+});
+
+test("a term in a list is what stands in bold before a space", () => {
+  const list = (item: string) => {
+    const paper = read(`\\begin{description}\n\\item[Ca] Một\n${item}\n\\end{description}\n`);
+    return write(paper.doc, { ...paper, sources: new Map() });
+  };
+  expect(list("\\item \\textbf{Vé} Hai")).toContain("\\item[Vé] Hai");
+  expect(list("\\item \\textbf{Lượt m}ượn")).toContain("\\item \\textbf{Lượt m}ượn");
+});
+
 test("tables that LaTeX has besides those of Fuku keep their lines and their joined cells", () => {
   const table = `\\begin{table}[H]
 \\centering

@@ -14,13 +14,6 @@ type Props = {
   onClose: () => void;
 };
 
-/** The text around a place without the signs of tables. */
-const plain = (text: string) =>
-  text
-    .replace(/<br>/g, " ")
-    .replace(/^\s*\|\s*|\s*\|\s*$/g, "")
-    .replace(/\s*\|\s*/g, " · ");
-
 const keyOf = (document: string, at: number) => `${at}\n${document}`;
 
 export function Replace({ folder, text = "", next = "", onDone, onClose }: Props) {
@@ -136,9 +129,9 @@ export function Replace({ folder, text = "", next = "", onDone, onClose }: Props
                         <label>
                           <input type="checkbox" checked={!left.has(keys[at]!)} onChange={(event) => turn([keys[at]!], event.target.checked)} />
                           <span>
-                            {plain(before)}
+                            {before}
                             <mark>{words}</mark>
-                            {plain(after)}
+                            {after}
                           </span>
                         </label>
                       </li>

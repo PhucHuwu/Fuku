@@ -197,10 +197,12 @@ export function Skills({ part: chosen, onPart, skills, canUse, onUse, onPrompt, 
       {shown && (
         <Dialog title={shown.title} onClose={() => setShown(null)}>
           <p className="muted">{shown.summary}</p>
-          <h3>{t("Chỉ dẫn cho AI")}</h3>
-          <div className="rich guide">
-            <Rich text={shown.instructions} onCite={() => undefined} />
-          </div>
+          <details className="technical">
+            <summary>{t("Chỉ dẫn cho AI")}</summary>
+            <div className="rich guide">
+              <Rich text={shown.instructions} onCite={() => undefined} />
+            </div>
+          </details>
           <div className="actions">
             <button className="primary" disabled={!canUse} title={use} onClick={() => onUse(shown)}>
               {t("Dùng")}

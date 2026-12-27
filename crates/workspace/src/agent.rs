@@ -990,7 +990,7 @@ fn tools(
                 "Read the instructions of a skill",
                 move |input: UseSkill| {
                     if input.name == "latex" {
-                        tell(&report, "skill", "Viết bằng LaTeX", true);
+                        tell(&report, "skill", "Trình bày chuyên nghiệp", true);
                         return Ok(GUIDE.into());
                     }
                     let skill = skills.load(&input.name)?;
