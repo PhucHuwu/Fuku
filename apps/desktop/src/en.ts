@@ -1329,6 +1329,12 @@ export const EN = {
   "Kiểm tra tài liệu": "Check the document",
   "So sánh các bản": "Compare versions",
   "Xuất không kèm nguồn": "Export without sources",
+  "Ẩn nguồn": "Hide sources",
+  "Hiện nguồn": "Show sources",
+  "File xuất ra có kèm nguồn.": "Exported files include sources.",
+  "File xuất ra không kèm nguồn.": "Exported files do not include sources.",
+  "Nhãn nguồn chỉ hiện trong Fuku để bạn đối chiếu. File xuất ra không kèm nguồn.":
+    "Source labels are only shown in Fuku for you to check. Exported files do not include them.",
   "Xuất kèm nguồn": "Export with sources",
   "Xuất mã LaTeX": "Export LaTeX source",
   "Bìa, file mẫu của công ty, lịch sử thay đổi, watermark": "Cover, company template, table of changes, watermark",
@@ -1812,8 +1818,11 @@ export const EN = {
     "Documents are PDF files that look like a book, made with LaTeX. You can change this for each project in the message box.",
   "Đánh dấu chỗ AI vừa sửa": "Highlight what the AI just changed",
   "Chỗ mới trong tài liệu có nền xanh cho tới khi bạn bấm đã xem.": "New parts of a document have a green background until you mark them as seen.",
-  "File xuất ra cho biết mỗi ý lấy từ đâu, với slide thì ghi trong ghi chú của người nói. Khi xem trong Fuku thì luôn có nguồn.":
-    "Exported files show where each point comes from. On slides this goes into the speaker notes. Sources are always shown in Fuku.",
+  "Hiện nguồn khi xem": "Show sources in the preview",
+  "Nhãn nhỏ sau mỗi ý cho biết ý đó lấy từ file nào, bấm vào để mở. Chỉ là cách xem trong Fuku, không đổi file xuất ra.":
+    "A small label after each point names the file it comes from. Click it to open the file. This only changes the view in Fuku, not exported files.",
+  "File xuất ra cho biết mỗi ý lấy từ đâu, với slide thì ghi trong ghi chú của người nói.":
+    "Exported files show where each point comes from. On slides this goes into the speaker notes.",
   "Mở file sau khi xuất": "Open files after exporting",
   "Mở luôn bằng Word, Excel, PowerPoint hoặc trình đọc PDF của máy.": "Opens them in Word, Excel, PowerPoint or your PDF reader.",
   "Tên file khi xuất": "Name of exported files",

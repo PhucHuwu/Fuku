@@ -538,10 +538,13 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       ),
       toggle(t("Đánh dấu chỗ AI vừa sửa"), t("Chỗ mới trong tài liệu có nền xanh cho tới khi bạn bấm đã xem."), settings.showEdits, (showEdits) => change({ showEdits })),
       toggle(
-        t("Xuất kèm nguồn"),
-        t("File xuất ra cho biết mỗi ý lấy từ đâu, với slide thì ghi trong ghi chú của người nói. Khi xem trong Fuku thì luôn có nguồn."),
-        settings.withSources,
-        (withSources) => change({ withSources }),
+        t("Hiện nguồn khi xem"),
+        t("Nhãn nhỏ sau mỗi ý cho biết ý đó lấy từ file nào, bấm vào để mở. Chỉ là cách xem trong Fuku, không đổi file xuất ra."),
+        settings.showSources,
+        (showSources) => change({ showSources }),
+      ),
+      toggle(t("Xuất kèm nguồn"), t("File xuất ra cho biết mỗi ý lấy từ đâu, với slide thì ghi trong ghi chú của người nói."), settings.withSources, (withSources) =>
+        change({ withSources }),
       ),
       toggle(t("Mở file sau khi xuất"), t("Mở luôn bằng Word, Excel, PowerPoint hoặc trình đọc PDF của máy."), settings.openAfter, (openAfter) => change({ openAfter })),
       select(t("Tên file khi xuất"), t("Ví dụ: {0}", example), NAMES, settings.exportName, (exportName) => change({ exportName })),

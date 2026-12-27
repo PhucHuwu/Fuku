@@ -448,8 +448,8 @@ export type Passage = { text: string; level: number; mark: string; place: string
 /** `place` is a page, a sheet or a slide, `row` that of a sheet, and `at` what the paragraph is called on the pages of a Word file. */
 export type Reading = { lines: boolean; passages: Passage[] };
 
-/** `origin` is about this version, and missing when nobody knows. */
-export type Document = { name: string; text: string; version: number; latest: number; standing: Standing | null; origin: Origin | null };
+/** `origin` is about this version, and missing when nobody knows. `bare` is the text without its sources, line by line, if it has any. */
+export type Document = { name: string; text: string; version: number; latest: number; standing: Standing | null; origin: Origin | null; bare: string | null };
 
 /** `pdf` is in Base64, and missing when there are problems. `notices` are about its look. */
 export type Preview = { pdf: string | null; sources: string[]; problems: string[]; notices: string[] };
@@ -737,11 +737,11 @@ export const api = {
   pastePicture: (folder: string, name: string, data: string) => invoke<string>("paste_picture", { folder, name, data }),
   pasteText: (folder: string, text: string) => invoke<string>("paste_text", { folder, text }),
   document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
-  slides: (folder: string, name: string, version: number | null) => invoke<Deck>("slides", { folder, name, version }).then(remarked),
+  slides: (folder: string, name: string, version: number | null, sources: boolean) => invoke<Deck>("slides", { folder, name, version, sources }).then(remarked),
   /** The slides of a text that is not saved yet. */
   drawSlides: (folder: string, text: string) => invoke<Deck>("draw_slides", { folder, text }).then(remarked),
-  previewDocument: (folder: string, name: string, version: number | null) =>
-    invoke<Preview>("preview_document", { folder, name, version }).then((found) => ({
+  previewDocument: (folder: string, name: string, version: number | null, sources: boolean) =>
+    invoke<Preview>("preview_document", { folder, name, version, sources }).then((found) => ({
       ...found,
       problems: found.problems.map(core),
       notices: found.notices.map(core),

@@ -119,10 +119,10 @@ try {
 
   step("hear of a newer version");
   await page.find(`//nav//button[contains(., "Có Fuku ${NEWER}")]`);
-  const offer = `//*[@class="toast"][contains(., "Đã có Fuku ${NEWER}")]`;
-  await page.find(offer);
+  const announced = `//*[@class="toast"][contains(., "Đã có Fuku ${NEWER}")]`;
+  await page.find(announced);
   await picture("newer-offered");
-  await page.clickOn(`${offer}//button[text()="Xem bản ${NEWER}"]`);
+  await page.clickOn(`${announced}//button[text()="Xem bản ${NEWER}"]`);
   const news = (title, what) => page.find(`//*[@role="dialog"][starts-with(@aria-label, "${title}")]//li[contains(., "${what}")]`);
   await news(`Đã có Fuku ${NEWER}`, "Viết nhanh hơn");
   await page.gone("Tải file.");
@@ -203,6 +203,16 @@ try {
   await page.find('//aside//img[contains(@alt, "Wireframe Đặt lịch khám. 1 Họ tên *")]');
   await page.script('[...document.querySelectorAll("aside .diagram")].at(-1).scrollIntoView({ block: "center" });');
   await picture("wireframe");
+
+  step("hide the sources in the preview");
+  await page.see("File xuất ra không kèm nguồn.");
+  await picture("sources-shown");
+  await page.clickOn('//aside//*[contains(@class, "sources")]//button[text()="Ẩn nguồn"]');
+  await until('return !document.querySelector("aside .cite") && !document.querySelector("aside .sources");');
+  await page.find('//aside//p[contains(., "không cần gọi điện.")]');
+  await picture("sources-hidden");
+  await page.clickOn('//aside//header//button[@aria-label="Hiện nguồn"]');
+  await page.find('//aside//header//button[@aria-label="Ẩn nguồn"]');
 
   step("look at a source");
   await page.clickOn('//aside//button[contains(@class, "cite")][contains(., "booking.ts")]');

@@ -1,5 +1,6 @@
 import { t } from "../i18n";
-import { askWhere, loadSettings } from "../settings";
+import * as kept from "../kept";
+import { askWhere, changeSettings, loadSettings } from "../settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { api, type Comment, type Deck, type Document, type Heading, type Message, type NewComment, type Point, type Stage } from "../api";
@@ -119,6 +120,9 @@ function DrawRegion({ onRegion }: { onRegion: () => void }) {
 
 type Mode = "read" | "edit" | "compare" | "check" | "points";
 
+/** Whether the user has read that sources are not exported. */
+const TOLD = "sourcesTold";
+
 /** Versions whose open points the user has put off. */
 const putOff = new Set<string>();
 
@@ -175,7 +179,22 @@ function DocumentView({
   const [points, setPoints] = useState<Point[]>([]);
   /** Finds what the user wants to see in the document, as soon as all of it is on the screen. */
   const [sought, setSought] = useState<{ find: (box: HTMLElement) => Spot | null } | null>(null);
-  const pages = useCallback(() => api.previewDocument(folder, name, version), [folder, name, version, document?.version, change, again]);
+  const { showSources, withSources } = loadSettings();
+  const pages = useCallback(() => api.previewDocument(folder, name, version, showSources), [folder, name, version, document?.version, change, again, showSources]);
+  /** What the user reads. */
+  const text = (showSources ? null : document?.bare) ?? document?.text ?? "";
+  /** Whether the user knows that the sources they see stay in Fuku. */
+  const [told, setTold] = useState(() => kept.load(TOLD, false));
+  const tellNoMore = () => {
+    kept.save(TOLD, true);
+    setTold(true);
+  };
+  const turnSources = () => {
+    changeSettings({ showSources: !showSources });
+    // Whoever has found the button needs no hint.
+    tellNoMore();
+    setAgain((count) => count + 1);
+  };
   const headingsOf = useRef<Item[]>([]);
   headingsOf.current = outline;
   useEffect(() => {
@@ -220,7 +239,7 @@ function DocumentView({
     if (mode === "read" && body.current) body.current.scrollTop = read.current;
   }, [mode]);
   const edited = useEdited(folder, document);
-  useMarks(body, comments, edited?.edits ?? null, excel || pdf, mode === "read" && document);
+  useMarks(body, comments, edited?.edits ?? null, excel || pdf, mode === "read" && document && (slides || pdf ? document : text));
   const [follow] = useState(() => inOrder(setComments));
   useEffect(() => {
     follow(api.comments(folder, name)).catch(() => undefined);
@@ -230,7 +249,7 @@ function DocumentView({
   // Read whenever the user opens the document, as there may be a version that this window does not know of.
   useEffect(() => {
     let current = true;
-    Promise.all([api.document(folder, name, version), slides ? api.slides(folder, name, version) : null]).then(
+    Promise.all([api.document(folder, name, version), slides ? api.slides(folder, name, version, showSources) : null]).then(
       ([document, deck]) => {
         if (!current) return;
         setDocument(orOld(document));
@@ -244,7 +263,7 @@ function DocumentView({
       },
     );
     return () => void (current = false);
-  }, [folder, shown, name, version, change, again]);
+  }, [folder, shown, name, version, change, again, slides && showSources]);
 
   const old = document && document.version < document.latest;
   useEffect(() => {
@@ -291,7 +310,6 @@ function DocumentView({
       return false;
     }
   };
-  const withSources = loadSettings().withSources;
   /** `latest` is the number of the version that has just been made. */
   const exportIt = (sources: boolean, latest = document?.latest ?? 1) =>
     attempt(async () => {
@@ -535,12 +553,27 @@ function DocumentView({
             <Icon name="contents" />
           </Menu>
         )}
+        {document?.bare != null && mode === "read" && (
+          <button
+            className="icon"
+            aria-label={showSources ? t("Ẩn nguồn") : t("Hiện nguồn")}
+            title={`${showSources ? t("Ẩn nguồn") : t("Hiện nguồn")}\n${withSources ? t("File xuất ra có kèm nguồn.") : t("File xuất ra không kèm nguồn.")}`}
+            onClick={turnSources}
+          >
+            <Icon name={showSources ? "cited" : "uncited"} />
+          </button>
+        )}
         {document && mode === "read" && <DrawRegion onRegion={onRegion} />}
         <Menu label={t("Thêm việc với tài liệu")} items={items}>
           <Icon name="more" />
         </Menu>
         <span className="split">
-          <button className="primary" disabled={!document} onClick={() => void exportIt(withSources)}>
+          <button
+            className="primary"
+            disabled={!document}
+            title={withSources ? t("File xuất ra có kèm nguồn.") : t("File xuất ra không kèm nguồn.")}
+            onClick={() => void exportIt(withSources)}
+          >
             {t("Xuất")} {KINDS[end]}
           </button>
           <Menu label={t("Cách xuất khác")} className="primary" items={exports}>
@@ -670,6 +703,15 @@ function DocumentView({
         <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
       )}
       {document && mode === "points" && <Points folder={folder} name={name} points={points} onFind={findPoint} onSend={send} onClose={() => setMode("read")} />}
+      {document?.bare != null && mode === "read" && showSources && !withSources && !told && (
+        <div className="notice sources">
+          <div>{t("Nhãn nguồn chỉ hiện trong Fuku để bạn đối chiếu. File xuất ra không kèm nguồn.")}</div>
+          <button onClick={turnSources}>{t("Ẩn nguồn")}</button>
+          <button className="icon" aria-label={t("Đóng thông báo")} onClick={tellNoMore}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       {document && mode === "read" && edited && (
         <EditedNotice key={document.version} units={edited.units} onGo={findEdit} onOpen={() => compare(document.version - 1)} onClose={edited.onSeen} />
       )}
@@ -723,7 +765,7 @@ function DocumentView({
             <Repair value={old ? null : (text, quote) => void send(text, { quote })}>
               <Finding.Provider value={finding || sought !== null}>
                 {excel ? (
-                  <Workbook text={document.text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+                  <Workbook text={text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
                 ) : pdf ? (
                   <Pdf
                     source={pages}
@@ -740,7 +782,7 @@ function DocumentView({
                 ) : (
                   <div className="paper rich" ref={paper}>
                     <Rich
-                      text={document.text.replace(/^\[TOC\]$/gim, t("*(Mục lục được tạo khi xuất Word)*"))}
+                      text={text.replace(/^\[TOC\]$/gim, t("*(Mục lục được tạo khi xuất Word)*"))}
                       onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
                     />
                   </div>

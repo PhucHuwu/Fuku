@@ -615,14 +615,24 @@ async fn blocking<T: Send + 'static>(
         .map_err(text)?
 }
 
+#[derive(Serialize)]
+pub struct DocumentView {
+    #[serde(flatten)]
+    document: Document,
+    /// Its text without sources, if it has any.
+    bare: Option<String>,
+}
+
 #[tauri::command]
 pub fn document(
     desk: OnDesk,
     folder: PathBuf,
     name: String,
     version: Option<u32>,
-) -> Answer<Document> {
-    desk.project(folder)?.documents.load(&name, version)
+) -> Answer<DocumentView> {
+    let document = desk.project(folder)?.documents.load(&name, version)?;
+    let bare = document.bare();
+    Ok(DocumentView { document, bare })
 }
 
 /// The slides of a document, with the place of everything on them.
@@ -632,9 +642,15 @@ pub async fn slides(
     folder: PathBuf,
     name: String,
     version: Option<u32>,
+    sources: bool,
 ) -> Answer<Deck> {
     let project = desk.project(folder)?;
-    blocking(move || project.documents.deck(&name, version, &project.files)).await
+    blocking(move || {
+        project
+            .documents
+            .deck(&name, version, &project.files, sources)
+    })
+    .await
 }
 
 /// The slides that a text would become, while the user is still changing it.
@@ -661,10 +677,11 @@ pub async fn preview_document(
     folder: PathBuf,
     name: String,
     version: Option<u32>,
+    sources: bool,
 ) -> Answer<PreviewView> {
     let project = desk.project(folder)?;
     blocking(move || {
-        Ok(match project.preview(&name, version) {
+        Ok(match project.preview(&name, version, sources) {
             Ok(preview) => PreviewView {
                 pdf: Some(BASE64_STANDARD.encode(preview.pdf)),
                 sources: preview.sources,

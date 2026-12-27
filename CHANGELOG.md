@@ -4,6 +4,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- Sources can be hidden while reading a document, which then looks as it will be exported. The preview says that exported files have no sources unless they are asked for
+
 ### Changed
 
 - Fuku looks for a newer version each time it starts and every few hours, not once a day, and shows a message about it at the top of the window

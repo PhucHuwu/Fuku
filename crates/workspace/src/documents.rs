@@ -91,6 +91,15 @@ pub struct Document {
     pub origin: Option<Origin>,
 }
 
+impl Document {
+    /// The text as it is exported without sources, if it names any. Every line stays where it is.
+    pub fn bare(&self) -> Option<String> {
+        CITATION
+            .is_match(&self.text)
+            .then(|| markdown::without_sources(&self.text))
+    }
+}
+
 /// How far a document has come. The user decides that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -781,8 +790,16 @@ impl Documents {
     }
 
     /// The slides of a document as the reader sees them.
-    pub fn deck(&self, name: &str, version: Option<u32>, files: &Files) -> Result<Deck> {
-        Ok(self.draw(&self.load(name, version)?.text, files))
+    pub fn deck(
+        &self,
+        name: &str,
+        version: Option<u32>,
+        files: &Files,
+        sources: bool,
+    ) -> Result<Deck> {
+        let document = self.load(name, version)?;
+        let bare = document.bare().filter(|_| !sources);
+        Ok(self.draw(bare.as_deref().unwrap_or(&document.text), files))
     }
 
     /// The slides of a text that nobody has saved yet.
@@ -1043,10 +1060,16 @@ mod tests {
         documents
             .save(name, "# Kickoff\n\n## Trống\n", &files)
             .unwrap();
-        let count = |version| documents.deck(name, version, &files).unwrap().slides.len();
+        let count = |version| {
+            documents
+                .deck(name, version, &files, true)
+                .unwrap()
+                .slides
+                .len()
+        };
         assert_eq!((count(Some(1)), count(None)), (2, 2));
         assert_eq!(
-            documents.deck(name, None, &files).unwrap().remarks(),
+            documents.deck(name, None, &files, true).unwrap().remarks(),
             ["Slide 2 \"Trống\": chỉ có tiêu đề, chưa có nội dung."]
         );
         // What somebody is typing can be seen as well, and is no version yet.
