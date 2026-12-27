@@ -36,6 +36,7 @@ import {
   splitName,
   summary,
   costs,
+  detailsOf,
   exportName,
   keysOf,
   lasted,
@@ -533,4 +534,25 @@ test("the page that shows the most is the one that the user looks at", () => {
   expect(at(520)).toBe(4);
   expect(pageInSight(pages.slice(0, 1), 0, 700, 700)).toBe(1);
   expect(pageInSight([], 0, 700, 700)).toBe(1);
+});
+
+test("what waits for the user has one card, as in the core", () => {
+  const asked: Entry = { kind: "user", text: "Sửa", files: [], quote: null, skill: null };
+  const proposal = (version: number, state: "waiting" | "rejected" = "waiting"): Entry => ({ kind: "proposal", document: "a.docx", version, state, told: false });
+  const call = (text: string): Entry => ({ kind: "approval", tool: "service_x", action: "change", target: "Jira: Tạo việc", input: { text }, state: "waiting" });
+  const after = (...entries: Entry[]) => entries.reduce<Entry[]>((all, entry) => addEvent(all, { kind: "entry", entry }), []);
+  expect(after(asked, proposal(2), call("a"), call("b"), call("a"), proposal(2))).toEqual([asked, call("a"), call("b"), proposal(2)]);
+  expect(after(proposal(2, "rejected"), asked, proposal(2))).toHaveLength(3);
+  expect(lastWords([asked, proposal(2)])).toBe("AI đề xuất cho a.docx, chờ bạn đồng ý.");
+  expect(lastWords([asked, call("a")])).toBe("AI xin phép: Jira: Tạo việc");
+});
+
+test("everything in a call can be read", () => {
+  expect(detailsOf({ project: "AT", fields: { summary: "Đổi lịch", labels: ["a", "b"], note: "" }, steps: [{ text: "Mở" }] })).toEqual([
+    ["project", "AT"],
+    ["fields · summary", "Đổi lịch"],
+    ["fields · labels", "a, b"],
+    ["steps 1 · text", "Mở"],
+  ]);
+  expect(detailsOf(null)).toEqual([]);
 });

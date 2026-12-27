@@ -3,7 +3,7 @@ import { t } from "./i18n";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { save as askFile } from "@tauri-apps/plugin-dialog";
-import { api, type Place } from "./api";
+import { api, type Access, type Place } from "./api";
 import { load, save } from "./kept";
 import { lastWords, type Price } from "./logic";
 import { readLook, stylesOf, USUAL_LOOK, within, type Look } from "./look";
@@ -46,6 +46,8 @@ export type Settings = Look & {
   steps: boolean;
   /** Writes the documents of new projects in LaTeX. */
   professional: boolean;
+  /** How far the AI may go in new projects. */
+  access: Access;
   /** Shows in the preview where each point comes from. */
   showSources: boolean;
   /** Exports documents with their sources. Until 0.1.2 this was called `sources` and on without being asked for. */
@@ -94,6 +96,7 @@ export const USUAL: Settings = {
   showEdits: true,
   steps: false,
   professional: false,
+  access: "auto",
   showSources: true,
   withSources: false,
   openAfter: false,
@@ -152,6 +155,8 @@ export function applySettings(settings: Settings) {
   getCurrentWebview().setZoom(settings.zoom).catch(console.warn);
 }
 
+const ACCESS: Access[] = ["propose", "ask", "auto", "full"];
+
 /** The settings that were kept, without anything that Fuku does not know or that has another type. */
 export function readSettings(kept: unknown): Settings {
   const given = (kept && typeof kept === "object" ? kept : {}) as Record<string, unknown>;
@@ -164,6 +169,7 @@ export function readSettings(kept: unknown): Settings {
     ...rest,
     ...readLook({ ...rest }),
     volume: within(rest.volume, VOLUME),
+    access: ACCESS.includes(rest.access) ? rest.access : USUAL.access,
     tune: rest.tune in TUNES ? rest.tune : USUAL.tune,
     prices: only(prices, (one) => [one?.input, one?.cached, one?.output].every((part) => typeof part === "number" && part >= 0)),
     hidden: only(hidden, (one) => Array.isArray(one) && one.every((id) => typeof id === "string")),

@@ -1,3 +1,4 @@
+import { accessOf, setAccess } from "./access";
 import { language, t } from "./i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open } from "@tauri-apps/plugin-dialog";
@@ -6,7 +7,9 @@ import {
   api,
   type AboutApp,
   type Connection,
+  type Access,
   type Message,
+  type Verdict,
   type Offered,
   type Overview,
   type Place,
@@ -93,6 +96,9 @@ export function App() {
   /** The side that the user has last clicked on. */
   const looked = useRef<Where>("document");
   const [professional, showProfessional] = useState(false);
+  const [access, showAccess] = useState<Access>("auto");
+  /** Counts what the user has said about proposals. */
+  const [decided, setDecided] = useState(0);
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   /** Conversations with an answer that the user has not seen. */
   const [unread, setUnread] = useState<string[]>([]);
@@ -168,6 +174,7 @@ export function App() {
         // All at once, as what is shown is kept as the place in this project.
         setFolder(next);
         showProfessional(isProfessional(next));
+        showAccess(accessOf(next));
         if (order.take(next, number, true)) setOverview(found);
         setChat(conversation ?? place.chat);
         setShown(place.document === null ? null : { kind: "document", name: place.document, version: null });
@@ -186,7 +193,7 @@ export function App() {
       attempt(async () => {
         setWaiting(queue.current.filter((other) => other !== one));
         try {
-          await api.send(folder!, one.id, one.message);
+          await api.send(folder!, one.id, { ...one.message, access: accessOf(folder!) });
         } catch (error) {
           setWaiting([one, ...queue.current]);
           throw error;
@@ -278,6 +285,11 @@ export function App() {
     if (event?.kind === "document" || event?.kind === "comments") {
       setChange((count) => count + 1);
       if ((conversation === chat || chat === null) && loadSettings().follow) setShown({ kind: "document", name: event.name, version: null });
+    }
+    if (event?.kind === "entry" && event.entry.kind === "proposal") {
+      const { document: name, version } = event.entry;
+      setChange((count) => count + 1);
+      if ((conversation === chat || chat === null) && loadSettings().follow) setShown({ kind: "document", name, version });
     }
     if (event?.kind === "entry" && event.entry.kind === "tool" && event.entry.action === "learn") void loadSkills();
     if (event?.kind !== "text") void refresh();
@@ -392,6 +404,28 @@ export function App() {
     if (folder) setProfessional(folder, on);
     showProfessional(on);
   };
+  const changeAccess = (access: Access) => {
+    if (folder) setAccess(folder, access);
+    showAccess(access);
+  };
+  /** The user decides about what the AI proposes for a document, or takes that back. */
+  const decide = async (name: string, version: number, verdict: Verdict, text: string | null = null) => {
+    try {
+      await api.decide(folder!, name, version, verdict, text, chat);
+      const again = () => decide(name, version, "waiting");
+      if (verdict === "accepted") setUndo({ text: t("Đã đồng ý đề xuất cho {0}", name), act: again });
+      else if (verdict === "rejected") setUndo({ text: t("Đã từ chối đề xuất cho {0}", name), act: again });
+      else setUndo(null);
+    } finally {
+      setDecided((count) => count + 1);
+      const next = await refresh();
+      const there = next?.documents.includes(name);
+      if (verdict === "waiting") setShown({ kind: "document", name, version });
+      else setShown((shown) => (shown?.kind === "document" && shown.name === name ? (there ? { kind: "document", name, version: null } : null) : shown));
+      // Not earlier. What was shown until now may be gone.
+      setChange((count) => count + 1);
+    }
+  };
   /** Leads to the conversation from everywhere. */
   const showChat = () => {
     setExpanded(false);
@@ -404,7 +438,7 @@ export function App() {
     showChat();
   };
   /** While the AI is busy the message waits. */
-  const send = async (message: Message, rewind: number | null = null) => {
+  const send = async (message: Message, rewind: number | null = null, approved: number[] = []) => {
     // The agent goes on from here.
     setUndo(null);
     const { answering } = await api.overview(folder!);
@@ -415,7 +449,7 @@ export function App() {
       if (instead) await api.cancel();
       return;
     }
-    setChat(await api.send(folder!, chat, message, rewind));
+    setChat(await api.send(folder!, chat, { ...message, access, approved }, rewind));
   };
   /** Sends a message about what is shown on the right, and leads to it. */
   const sendAbout = async (message: Partial<Message>) => {
@@ -425,7 +459,7 @@ export function App() {
   };
   /** Sends a message in a conversation of its own, and leads to it. */
   const sendAlone = async (text: string, more: Partial<Message> = {}) => {
-    enterChat(await api.send(folder!, null, { ...EMPTY, document: null, professional, ...more, text }));
+    enterChat(await api.send(folder!, null, { ...EMPTY, document: null, professional, ...more, text, access }));
     setUndo(null);
   };
   const savePreferences = async (next: Preferences) => {
@@ -802,6 +836,10 @@ export function App() {
                     }
                     professional={professional}
                     onProfessional={changeProfessional}
+                    access={access}
+                    onAccess={changeAccess}
+                    onDecide={decide}
+                    decided={decided}
                     skills={skills}
                     document={paper}
                     answering={overview.answering}
@@ -876,6 +914,7 @@ export function App() {
                       write(chat, text);
                     }}
                     onSend={(text, more) => sendAbout({ text, ...more })}
+                    onDecide={decide}
                     onSearch={(words) => setSearching(words.slice(0, LONGEST_SEARCH))}
                     onStale={() => {
                       setExpanded(false);

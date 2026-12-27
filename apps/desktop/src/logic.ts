@@ -32,6 +32,15 @@ import { withSteps, type Node } from "./grid";
 export function addEvent(entries: Entry[], event: Event): Entry[] {
   if (event.kind === "entry") {
     // The steps of an answer are brought up to date where they are.
+    const { entry } = event;
+    // There is one card for each document that waits, and one for each call.
+    if (entry.kind === "proposal") {
+      return [...entries.filter((one) => !(one.kind === "proposal" && one.state === "waiting" && one.document === entry.document)), entry];
+    }
+    if (entry.kind === "approval") {
+      const answer = entries.slice(entries.findLastIndex(({ kind }) => kind === "user") + 1);
+      return answer.some((one) => JSON.stringify(one) === JSON.stringify(entry)) ? entries : [...entries, entry];
+    }
     const plan = event.entry.kind === "plan" ? entries.findLastIndex((entry) => entry.kind === "plan" || entry.kind === "user") : -1;
     return entries[plan]?.kind === "plan" ? entries.with(plan, event.entry) : [...entries, event.entry];
   }
@@ -293,16 +302,20 @@ export function summary(tools: ToolEntry[]): string {
   if (done.length === 0) return t("Có việc chưa làm được");
   const named = (...actions: string[]) => [...new Set(done.filter((tool) => actions.includes(tool.action)).map((tool) => fileName(tool.target)))];
   const some = (verb: string, names: string[]) => names.length > 0 && `${verb} ${names.length > 1 ? t("{0} file", names.length) : names[0]}`;
+  /** The names of the services that were used. */
+  const places = (action: string) => [...new Set(done.filter((tool) => tool.action === action).map((tool) => tool.target.split(": ")[0]))].join(", ");
   const has = (...actions: string[]) => done.some((tool) => actions.includes(tool.action));
   const parts = [
     has("skill") && t("dùng skill {0}", named("skill").join(", ")),
     some(t("đọc"), named("read", "reread")),
     !has("read", "reread") && has("search", "list") && t("xem qua dự án"),
+    some(t("đề xuất cho"), named("propose")),
     has("follow") && t("lấy cách trình bày của file mẫu"),
     some(t("viết"), named("write")),
     some(t("sửa"), named("edit")),
     some(t("ghi nhận xét vào"), named("comment")),
-    has("service") && t("tra cứu {0}", [...new Set(done.filter((tool) => tool.action === "service").map((tool) => tool.target.split(": ")[0]))].join(", ")),
+    has("service") && t("tra cứu {0}", places("service")),
+    has("change") && t("ghi ra {0}", places("change")),
     has("boundary", "combine") && t("tính dữ liệu test"),
     has("screen") && t("lập test cho màn hình"),
     some(t("đọc góp ý trong"), named("feedback")),
@@ -314,6 +327,16 @@ export function summary(tools: ToolEntry[]): string {
   ].filter((part) => part !== false);
   const text = parts.join(", ") || t("làm xong");
   return text[0]!.toUpperCase() + text.slice(1);
+}
+
+/** Everything in a call of the agent, with the way to each value. */
+export function detailsOf(input: unknown, name = ""): [string, string][] {
+  if (input === null || input === undefined || input === "") return [];
+  if (typeof input !== "object") return [[name, String(input)]];
+  const plain = Array.isArray(input) && input.every((one) => typeof one !== "object");
+  if (plain) return input.length > 0 ? [[name, input.join(", ")]] : [];
+  const under = (key: string) => (Array.isArray(input) ? `${name} ${Number(key) + 1}`.trim() : name ? `${name} · ${key}` : key);
+  return Object.entries(input).flatMap(([key, value]) => detailsOf(value, under(key)));
 }
 
 /** The documents that the agent wrote or changed. */
@@ -666,6 +689,8 @@ export function lastWords(entries: Entry[]): string {
   if (last?.kind === "question") return t("AI hỏi: {0}", last.questions[0]?.question ?? "");
   if (last?.kind === "outline") return t("AI đưa dàn ý của {0} để bạn duyệt.", last.document);
   if (last?.kind === "offer") return t("AI đề xuất kết nối {0}.", last.title);
+  if (last?.kind === "proposal") return t("AI đề xuất cho {0}, chờ bạn đồng ý.", last.document);
+  if (last?.kind === "approval") return t("AI xin phép: {0}", last.target || last.tool);
   if (last?.kind === "error") return last.text;
   if (last?.kind === "stopped") return "";
   if (last?.kind !== "agent") return t("AI đã làm xong.");

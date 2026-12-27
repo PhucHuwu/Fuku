@@ -59,9 +59,19 @@ export type Entry =
   /** A service that the agent thinks would help. */
   | { kind: "offer"; title: string; address: string; reason: string }
   | { kind: "plan"; steps: Step[] }
+  /** A version of a document that only counts when the user agrees. */
+  | { kind: "proposal"; document: string; version: number; state: Verdict; told: boolean }
+  /** Something that the agent may only do when the user agrees. `target` is what it is about. */
+  | { kind: "approval"; tool: string; action: string; target: string; input: unknown; state: Verdict }
   | { kind: "error"; text: string }
   | { kind: "stopped" }
   | ({ kind: "usage" } & Spent);
+
+/** What the user has said about something that the agent wants to do. */
+export type Verdict = "waiting" | "accepted" | "rejected" | "gone";
+
+/** How far the agent may go without asking, from the least to the most. */
+export type Access = "propose" | "ask" | "auto" | "full";
 
 /** What the user has taken back, and the documents that went back with it. */
 export type Reverted = { entries: Entry[]; documents: { name: string }[] };
@@ -107,6 +117,8 @@ export type Event =
 export type Progress = { folder: string; conversation: string; number: number; event: Event | null };
 
 export type Message = { text: string; files: string[]; document: string | null; quote: string | null; skill: string | null; professional: boolean };
+/** `approved` are the places of entries that wait for the user and may be done now. */
+export type Request = Message & { access: Access; approved?: number[] };
 
 /** `changed` is in seconds since 1970, or 0. */
 export type Found = { path: string; size: number; changed: number };
@@ -462,7 +474,16 @@ export type Passage = { text: string; level: number; mark: string; place: string
 export type Reading = { lines: boolean; passages: Passage[] };
 
 /** `origin` is about this version, and missing when nobody knows. `bare` is the text without its sources, line by line, if it has any. */
-export type Document = { name: string; text: string; version: number; latest: number; standing: Standing | null; origin: Origin | null; bare: string | null };
+export type Document = {
+  name: string;
+  text: string;
+  version: number;
+  latest: number;
+  standing: Standing | null;
+  origin: Origin | null;
+  bare: string | null;
+  proposal: number | null;
+};
 
 /** `pdf` is in Base64, and missing when there are problems. `notices` are about its look. */
 export type Preview = { pdf: string | null; sources: string[]; problems: string[]; notices: string[] };
@@ -681,6 +702,7 @@ const invoke = <T>(name: string, given?: Record<string, unknown>): Promise<T> =>
 const said = (entry: Entry): Entry => {
   if (entry.kind === "error") return { ...entry, text: core(entry.text) };
   if (entry.kind === "tool") return { ...entry, target: named(entry.target) };
+  if (entry.kind === "approval") return { ...entry, target: named(entry.target) };
   if (entry.kind === "user") return { ...entry, skill: entry.skill && named(entry.skill) };
   return entry;
 };
@@ -735,8 +757,11 @@ export const api = {
   instructions: (folder: string) => invoke<string>("instructions", { folder }),
   saveInstructions: (folder: string, text: string) => invoke<void>("save_instructions", { folder, text }),
   /** `rewind` is the entry of an earlier message that this one replaces. */
-  send: (folder: string, conversation: string | null, message: Message, rewind: number | null = null) =>
+  send: (folder: string, conversation: string | null, message: Request, rewind: number | null = null) =>
     invoke<string>("send", { folder, conversation, rewind, message }),
+  /** Decides about what the agent proposes for a document. `text` is what the user has left of it. Waiting takes the decision back. */
+  decide: (folder: string, name: string, version: number, verdict: Verdict, text: string | null, conversation: string | null) =>
+    invoke<void>("decide", { folder, name, version, verdict, text, conversation }),
   files: (folder: string) => invoke<Found[]>("files", { folder }),
   readFile: (folder: string, path: string) => invoke<Reading>("read_file", { folder, path }),
   viewFile: (folder: string, path: string) => invoke<Sight>("view_file", { folder, path }),

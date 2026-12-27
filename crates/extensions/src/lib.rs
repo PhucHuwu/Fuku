@@ -958,7 +958,7 @@ impl Extensions {
         &self,
         project: &str,
         vaults: &Vaults,
-        tell: impl Fn(&str, bool) + Clone + Send + Sync + 'static,
+        tell: impl Fn(&str, bool, bool) + Clone + Send + Sync + 'static,
     ) -> Services {
         let wanted: Vec<Connected> = {
             let state = self.state();
@@ -978,7 +978,7 @@ impl Extensions {
         for (place, one) in wanted.into_iter().enumerate() {
             let tell = {
                 let (tell, title) = (tell.clone(), one.title.clone());
-                move |what: &str, ok: bool| tell(&format!("{title}: {what}"), ok)
+                move |what: &str, reads, ok| tell(&format!("{title}: {what}"), reads, ok)
             };
             if one.ready && one.allowed.is_empty() {
                 continue;
@@ -990,8 +990,10 @@ impl Extensions {
                     _ => None,
                 };
                 let allowed = one.allowed.into_iter().collect();
-                let tools =
-                    connected.map(|service| service.tools(&one.id, &one.title, &allowed, tell));
+                let offer = Catalogue::get().service(&one.id);
+                let reads = offer.map_or(&[][..], |offer| &offer.reads);
+                let tools = connected
+                    .map(|service| service.tools(&one.id, &one.title, &allowed, reads, tell));
                 (place, one.title, tools)
             });
         }
@@ -1005,7 +1007,7 @@ impl Extensions {
             match tools {
                 Some(tools) => services.tools.push((title, tools)),
                 None => {
-                    tell(&format!("{title}: không kết nối được"), false);
+                    tell(&format!("{title}: không kết nối được"), true, false);
                     services.missing.push(title);
                 }
             }

@@ -11,7 +11,7 @@ use std::{
 use fuku_engine::{News, Options};
 use fuku_extensions::{Extensions, Vault};
 use fuku_workspace::{
-    Chat, Entry, Event, Latex, Message, Portion, Project, Services, Skills, State, User,
+    Access, Chat, Entry, Event, Latex, Message, Portion, Project, Services, Skills, State, User,
 };
 
 use crate::Outcome;
@@ -44,7 +44,7 @@ async fn borrow(with: &[String], skills: Arc<Skills>) -> Outcome<(Services, Arc<
             extensions.connect(id, None, &vaults).await?;
         }
     }
-    let tell = |what: &str, ok: bool| {
+    let tell = |what: &str, _reads: bool, ok: bool| {
         println!(
             "\n  service {what}{}",
             if ok { "" } else { " (không được)" }
@@ -64,6 +64,7 @@ pub async fn run(
     skills: PathBuf,
     latex: Latex,
     professional: bool,
+    access: Access,
     with: &[String],
     messages: Vec<String>,
     output: &Path,
@@ -97,6 +98,10 @@ pub async fn run(
                 });
                 steps.collect::<Vec<_>>().join("\n          ")
             }
+            Entry::Proposal {
+                document, version, ..
+            } => format!("proposal: {document} {version}"),
+            Entry::Approval { tool, input, .. } => format!("waits: {tool} {input}"),
             _ => return,
         };
         println!("\n  [{:>4}s] {line}", start.elapsed().as_secs());
@@ -117,6 +122,7 @@ pub async fn run(
         let message = Message {
             text,
             professional,
+            access,
             ..Message::default()
         };
         let said = |news: News| {

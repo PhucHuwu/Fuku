@@ -40,9 +40,14 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 pub(crate) const SERVER: &str = "fuku";
 
 /// Something the agent can do in Fuku.
+#[derive(Clone)]
 pub struct Tool {
     definition: rmcp::model::Tool,
-    run: Box<Run>,
+    run: Arc<Run>,
+    /// What people call it, if it comes from another service.
+    pub title: String,
+    /// It is known that it changes nothing.
+    pub reads: bool,
 }
 
 type Run = dyn Fn(Value) -> Result<Answer, String> + Send + Sync;
@@ -90,10 +95,12 @@ impl Tool {
         let schema = schema_for_input::<Input>().expect("the input of a tool must be a struct");
         Self {
             definition: rmcp::model::Tool::new(name, description, schema),
-            run: Box::new(move |input| {
+            run: Arc::new(move |input| {
                 run(serde_json::from_value(input)
                     .map_err(|error| format!("Dữ liệu gửi lên chưa đúng: {error}"))?)
             }),
+            title: String::new(),
+            reads: false,
         }
     }
 }
@@ -108,7 +115,17 @@ impl Tool {
     ) -> Self {
         Self {
             definition: rmcp::model::Tool::new(name, description, Arc::new(schema)),
-            run: Box::new(run),
+            run: Arc::new(run),
+            title: String::new(),
+            reads: false,
+        }
+    }
+
+    pub fn known(self, title: &str, reads: bool) -> Self {
+        Self {
+            title: title.into(),
+            reads,
+            ..self
         }
     }
 
@@ -132,12 +149,27 @@ impl Tool {
     ) -> Self {
         let run = self.run;
         Self {
-            definition: self.definition,
-            run: Box::new(move |input| {
+            run: Arc::new(move |input| {
                 let result = run(input.clone());
                 see(&input, &result);
                 result
             }),
+            ..self
+        }
+    }
+
+    /// First asks `guard`. The tool does nothing when that has an answer.
+    pub fn guarded(
+        self,
+        guard: impl Fn(&Value) -> Option<Result<Answer, String>> + Send + Sync + 'static,
+    ) -> Self {
+        let run = self.run;
+        Self {
+            run: Arc::new(move |input| match guard(&input) {
+                Some(answer) => answer,
+                None => run(input),
+            }),
+            ..self
         }
     }
 }

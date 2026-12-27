@@ -37,6 +37,7 @@ const NOTHING: ReadonlySet<number> = new Set();
 
 export function Compare({ folder, document, since, onSave, onClose }: Props) {
   const { name, latest } = document;
+  const proposed = document.proposal === document.version;
   const [from, setFrom] = useState(since ?? Math.max(1, document.version - 1));
   const [to, setTo] = useState(since ? latest : Math.max(2, document.version));
   const [texts, setTexts] = useState<[string, string] | null>(null);
@@ -100,7 +101,7 @@ export function Compare({ folder, document, since, onSave, onClose }: Props) {
           <span>{t("Đang bỏ {0}/{1} chỗ", dropped.size, units)}</span>
           <button onClick={() => setDropped(NOTHING)}>{t("Giữ lại hết")}</button>
           <button className="primary" onClick={() => onSave(comparison!.without(dropped), latest)}>
-            {t("Lưu bản mới")}
+            {proposed ? t("Đồng ý phần còn lại") : t("Lưu bản mới")}
           </button>
         </div>
       )}

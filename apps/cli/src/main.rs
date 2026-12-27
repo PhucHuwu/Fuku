@@ -16,7 +16,7 @@ use fuku_engine::{
 };
 use fuku_labelling::{Progress, label};
 use fuku_template::{Data, Labels, Template, check_labels, render};
-use fuku_workspace::Latex;
+use fuku_workspace::{Access, Latex};
 
 /// Holds the key of the user's own model server, so that it never shows up in the history of the terminal.
 const KEY: &str = "FUKU_API_KEY";
@@ -59,6 +59,9 @@ enum Action {
         /// Viết tài liệu dạng văn bản bằng LaTeX và xuất ra PDF
         #[arg(long)]
         professional: bool,
+        /// AI được làm gì mà không cần hỏi: propose, ask, auto hoặc full. Ở đây không ai đồng ý thay bạn
+        #[arg(long, default_value = "auto", value_parser = access)]
+        access: Access,
         /// Một thứ trong Marketplace không cần đăng nhập, ví dụ service/deepwiki. Dùng được nhiều lần
         #[arg(long)]
         with: Vec<String>,
@@ -101,6 +104,10 @@ enum Action {
         /// File kết quả
         target: PathBuf,
     },
+}
+
+fn access(name: &str) -> Result<Access, String> {
+    serde_json::from_value(name.into()).map_err(|error| error.to_string())
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -208,6 +215,7 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
             messages,
             model,
             professional,
+            access,
             with,
             output,
         } => {
@@ -221,6 +229,7 @@ fn run(arguments: Arguments) -> Outcome<ExitCode> {
                 skills,
                 latex,
                 professional,
+                access,
                 &with,
                 messages,
                 &output,

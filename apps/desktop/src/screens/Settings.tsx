@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { api, type AboutApp, type Connection, type Look, type Preferences, type Release, type Service } from "../api";
 import { clock, exportName, fileName, fold, isNewer, keysOf, keysText, supportText, when, ZOOMS } from "../logic";
+import { LEVELS } from "../access";
 import { ACCENTS, CHOICES, DARKS, FONTS, isColour, LETTERS, LIGHTS, PAGES, PAPER, USUAL_LOOK, type MovablePage, type Scheme } from "../look";
 import { EFFORT_NAMES } from "../models";
 import { loadPrompts, readPrompts, savePrompts, withPrompt } from "../prompts";
@@ -530,6 +531,13 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
     about: [],
     usage: [],
     documents: [
+      select(
+        t("Quyền của AI ở dự án mới"),
+        t("{0}. Từng dự án vẫn đổi được ở ô nhập tin nhắn.", LEVELS.find(({ level }) => level === settings.access)!.note),
+        LEVELS.map(({ level, name }): [Settings["access"], string] => [level, name]),
+        settings.access,
+        (access) => change({ access }),
+      ),
       toggle(
         t("Dự án mới dùng chế độ Chuyên nghiệp"),
         t("Tài liệu là file PDF trình bày như sách, dựng bằng LaTeX. Từng dự án vẫn đổi được ở ô nhập tin nhắn."),

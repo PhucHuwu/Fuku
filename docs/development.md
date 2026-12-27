@@ -117,6 +117,8 @@ Talk about a project and export what was written. This uses your own Claude Code
 cargo run -p fuku-cli -- chat evals/meeting-rooms "Viết SRS cho dự án này"
 ```
 
+Add `--access propose`, `ask`, `auto` or `full` to try a [level of permission](security-model.md). What waits for the user is printed and left undone.
+
 Use another provider. The key is read from `FUKU_API_KEY`:
 
 ```bash
