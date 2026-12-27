@@ -13,6 +13,8 @@ import { NEWER, startFakeService, TOKEN } from "./fake-service.mjs";
 const [app, driver, pictures] = process.argv.slice(2);
 const folder = mkdtempSync(join(tmpdir(), "Fuku thử nghiệm "));
 const data = join(folder, "data");
+/** The first thing that this version tells its users. */
+const LATEST = /\*\*(.+?)\.?\*\*/.exec(readFileSync(new URL("../src-tauri/news.md", import.meta.url), "utf8"))[1];
 const model = await startFakeModel(pictures ? 400 : 100);
 const service = await startFakeService();
 const profile = join(folder, "web view");
@@ -153,9 +155,9 @@ try {
   await page.see("Fuku đã lên bản");
   await picture("updated");
   await page.clickOn('//*[@class="toast"]//button[text()="Có gì mới"]');
-  await news("Có gì mới trong Fuku", "Tiếng báo to hơn");
+  await news("Có gì mới trong Fuku", LATEST);
   await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
-  await page.gone("Tiếng báo to hơn");
+  await page.gone(LATEST);
 
   step("write a document with a skill");
   const message = '//textarea[@aria-label="Tin nhắn"]';
@@ -1187,7 +1189,7 @@ try {
   const support = await page.script("return window.support;");
   assert(/^Fuku \d+\.\d+\.\d+\n.*web view \d[^]*AI: custom provider$/.test(support), support);
   await page.click("Có gì mới");
-  await news("Có gì mới trong Fuku", "Tiếng báo to hơn");
+  await news("Có gì mới trong Fuku", LATEST);
   await picture("news");
   await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
   await tab("Phím tắt");
