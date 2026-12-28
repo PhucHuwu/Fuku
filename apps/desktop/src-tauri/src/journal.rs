@@ -95,13 +95,13 @@ pub fn lines(data: &Path) -> Vec<Line> {
 
 /// Empties the log.
 pub fn clear(data: &Path) -> io::Result<()> {
-    let mut book = BOOK.file.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((_, file)) = &mut *book {
-        file.set_len(0)?;
-    }
-    let old = folder(data).join(OLD);
-    if old.is_file() {
-        File::create(old)?;
+    let _book = BOOK.file.lock().unwrap_or_else(PoisonError::into_inner);
+    // Windows does not let the file for appending do this.
+    for name in [FILE, OLD] {
+        let path = folder(data).join(name);
+        if path.is_file() {
+            File::create(path)?;
+        }
     }
     Ok(())
 }
@@ -155,7 +155,7 @@ impl Log for Book {
             // Windows only moves files that nobody has open, so the text is copied.
             let path = folder.join(FILE);
             if fs::copy(&path, folder.join(OLD)).is_ok() {
-                let _ = file.set_len(0);
+                let _ = File::create(&path);
             }
         }
         // There is nobody left to tell when this fails.

@@ -16,6 +16,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ### Fixed
 
+- In a dark window, what the AI has changed in a document was dark green or red behind black letters. It is easy to read now, as are the open page in the sidebar and marked text.
 - "LaTeX stopped" for every document after the prepared copy of LaTeX was damaged, for example when the computer went off. Fuku now notices, prepares LaTeX again and goes on.
 - When the program that makes PDFs breaks down, the message says so instead of blaming the document.
 

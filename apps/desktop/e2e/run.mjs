@@ -1637,6 +1637,16 @@ try {
   await page.find('//aside//tr[contains(@class, "edited")][contains(., "BR02")]');
   await page.find(send);
   await picture("edited");
+  // Pages stay white in a dark window, and so do the colours on them.
+  const behind = (scheme) =>
+    page.script(`
+      const root = document.documentElement;
+      const before = root.style.colorScheme;
+      root.style.colorScheme = "${scheme}";
+      const colour = getComputedStyle(document.querySelector("aside .line.edited")).backgroundColor;
+      root.style.colorScheme = before;
+      return colour;`);
+  assert.equal(await behind("dark"), await behind("light"), "what has changed can be read in a dark window");
   await page.clickOn('//aside//button[@aria-label="Chỗ sửa sau"]');
   await page.clickOn('//aside//button[@aria-label="Chỗ sửa sau"]');
   await page.see("Chỗ sửa 2/2");
