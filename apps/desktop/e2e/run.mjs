@@ -231,7 +231,22 @@ try {
   await picture("diagram");
   await page.clickOn('//aside//button[@title="Phóng to"]');
   await page.shown("dialog img");
+  // All of it is in sight at first. Then it grows, and shrinks again.
+  const allSeen = `const [picture, room] = ["dialog .ground img", "dialog .ground"].map((one) => document.querySelector(one).getBoundingClientRect());
+    return picture.top >= room.top - 1 && picture.bottom <= room.bottom + 1 && picture.left >= room.left - 1 && picture.right <= room.right + 1;`;
+  await until(allSeen);
   await picture("diagram-large");
+  const larger = '//dialog//button[@aria-label="Phóng to"]';
+  for (let press = 0; press < 4; press++) await page.clickOn(larger);
+  await until(allSeen.replace("return ", "return !(").replace(/;$/, ");"));
+  await picture("diagram-closer");
+  const corner = () => page.script('const { x, y } = document.querySelector("dialog .ground img").getBoundingClientRect(); return [x, y];');
+  const start = await corner();
+  await page.drag({ x: 400, y: 300 }, { x: 460, y: 340 });
+  const end = await corner();
+  assert(Math.abs(end[0] - start[0] - 60) < 2 && Math.abs(end[1] - start[1] - 40) < 2, `the picture follows the pointer: ${start} → ${end}`);
+  await page.script('document.querySelector("dialog .ground").dispatchEvent(new WheelEvent("wheel", { deltaY: 9000, bubbles: true, cancelable: true }));');
+  await until(allSeen);
   await page.clickOn('//dialog//button[@aria-label="Đóng"]');
   await page.clickOn('//aside//button[@title="Yêu cầu sửa sơ đồ này"]');
   await page.see("Hình đã chọn: Use case diagram");
@@ -506,6 +521,10 @@ try {
   assert(answered.includes("data:image/png;base64,"), "the agent sees the picture");
   await page.find('//section[@aria-label="Các bước"][contains(., "3/3")]');
   await page.shown('aside img[alt="Chọn ca"]');
+  await page.clickOn('//aside//img[@alt="Chọn ca"]');
+  await page.shown('dialog img[alt="Chọn ca"]');
+  await picture("picture-large");
+  await page.clickOn('//dialog//button[@aria-label="Đóng"]');
   await picture("answered");
 
   step("keep an answer as a document");
@@ -663,6 +682,7 @@ try {
   await picture("pasted");
   await page.clickOn('//button[@class="thumb"]');
   await page.shown("aside .photo img");
+  await picture("picture-file");
   await page.find(send);
 
   step("write the next messages while the AI is busy");

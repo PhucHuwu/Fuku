@@ -1339,6 +1339,10 @@ export const EN = {
   "Trang {0}/{1}": "Page {0}/{1}",
   "Thu nhỏ": "Zoom out",
   "Vừa khung": "Fit width",
+  "Thu nhỏ (phím −)": "Zoom out (− key)",
+  "Phóng to (phím +)": "Zoom in (+ key)",
+  "Xem cả hình (phím 0)": "Show the whole picture (0 key)",
+  "Lăn chuột để phóng to, kéo để di chuyển": "Scroll to zoom, drag to move",
   "Xem nguồn": "View source",
   "Tới mục này": "Go to this section",
   // screens/Personal.tsx

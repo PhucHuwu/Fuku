@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import * as kept from "../kept";
 import { askWhere, changeSettings, loadSettings } from "../settings";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import {
   api,
@@ -16,6 +16,7 @@ import {
   type Point,
   type Stage,
 } from "../api";
+import { Large } from "../Closer";
 import { Ask, Drawable, Repair } from "../Diagram";
 import { flash, isAbout, rangesWith, REVEAL, reveal, seek, spotAbout, type Spot } from "../find";
 import { Editor } from "../doc/Editor";
@@ -88,6 +89,10 @@ type Props = {
 };
 type ViewProps = Props & { onRegion: () => void };
 
+/** What opens when it is pressed, and where it does something else. The style sheet has the same. */
+const PICTURES = ".body :is(img, .shape:has(img))";
+const NOT_PICTURES = "button, dialog, .editor, .closer";
+
 export function Preview(props: Props) {
   const { shown, folder, onPicture } = props;
   const view = useRef<HTMLElement>(null);
@@ -95,10 +100,19 @@ export function Preview(props: Props) {
   const what = JSON.stringify(shown);
   useEffect(() => setDrawing(false), [what]);
   const stop = useCallback(() => setDrawing(false), []);
+  /** A picture that stands in a document or a file. Diagrams have their own. */
+  const [closer, setCloser] = useState<{ address: string; text: string } | null>(null);
+  const look = ({ target }: MouseEvent) => {
+    const element = target as Element;
+    if (!element.closest(PICTURES) || element.closest(NOT_PICTURES)) return;
+    // The line around a picture on a page lies above it.
+    const picture = element.closest("img") ?? element.closest(".shape")!.querySelector("img")!;
+    setCloser({ address: picture.src, text: picture.alt });
+  };
   // Some views have nothing to draw on.
   const onRegion = () => setDrawing((drawing) => !drawing && Boolean(view.current?.querySelector(".body")));
   return (
-    <aside className="preview" aria-label={t("Xem trước")} ref={view}>
+    <aside className="preview" aria-label={t("Xem trước")} ref={view} onClick={look}>
       {shown.kind === "document" ? (
         <DocumentView key={shown.name} {...props} shown={shown} onRegion={onRegion} />
       ) : (
@@ -108,6 +122,7 @@ export function Preview(props: Props) {
         </FileView>
       )}
       {drawing && <Region folder={folder} view={view} onPicture={onPicture} onClose={stop} />}
+      {closer && <Large title={closer.text || t("Hình")} {...closer} onClose={() => setCloser(null)} />}
     </aside>
   );
 }

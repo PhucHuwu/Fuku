@@ -6,8 +6,13 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [0.1.9] - 2026-12-28
 
+### Added
+
+- Diagrams and pictures in documents and files can be zoomed: with the mouse wheel, buttons or the keys +, − and 0. Drag to move around. Pictures that are not diagrams can be opened too.
+
 ### Changed
 
+- A diagram that is opened is shown as a whole at first, so a long one no longer has to be scrolled.
 - The row below the message is tidier. Skills, professional mode, what the AI may do, effort and context only show their icon while they are as usual, and say their name when you have changed them or when the context is nearly full.
 
 ## [0.1.8] - 2026-12-28

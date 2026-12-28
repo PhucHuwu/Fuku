@@ -1,7 +1,7 @@
 import { t } from "./i18n";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { api, type Drawing } from "./api";
+import { Large } from "./Closer";
 import { DIAGRAMS, quoteOf } from "./diagrams";
 import { linesOf } from "./marks";
 import { askWhere } from "./settings";
@@ -47,7 +47,8 @@ function useDrawing(kind: string, text: string): [Drawing | null, string] {
   return [drawing, problem];
 }
 
-const Face = ({ drawing: { svg, description } }: { drawing: Drawing }) => <img src={`data:image/svg+xml,${encodeURIComponent(svg)}`} alt={description} />;
+const addressOf = ({ svg }: Drawing) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+const Face = ({ drawing }: { drawing: Drawing }) => <img src={addressOf(drawing)} alt={drawing.description} />;
 
 /** Only the picture of a diagram, for places with buttons of their own. */
 export function Sketch({ kind, text }: { kind: string; text: string }) {
@@ -74,10 +75,18 @@ function Undrawn({ kind, text, lines, problem }: { kind: string; text: string; l
   );
 }
 
-const Whole = ({ kind, text }: { kind: string; text: string }) => {
+/** A diagram above everything else. On a page of Word, it is drawn only now. */
+function Whole({ kind, text, onClose, onSave }: { kind: string; text: string; onClose: () => void; onSave: () => void }) {
   const [drawing] = useDrawing(kind, text);
-  return drawing && <Face drawing={drawing} />;
-};
+  if (!drawing) return null;
+  return (
+    <Large title={DIAGRAMS[kind]!} address={addressOf(drawing)} text={drawing.description} onClose={onClose}>
+      <button onClick={onSave}>
+        <Icon name="picture" /> {t("Lưu ảnh")}
+      </button>
+    </Large>
+  );
+}
 
 type ToolsProps = { kind: string; text: string; lines?: string; large: boolean; onLarge: (large: boolean) => void };
 
@@ -114,11 +123,7 @@ function Tools({ kind, text, lines, large, onLarge }: ToolsProps) {
         </button>
       </div>
       {failed && <Problem onClose={() => setFailed("")}>{failed}</Problem>}
-      {large && (
-        <Large title={DIAGRAMS[kind]!} onClose={() => onLarge(false)} onSave={() => void saveIt()}>
-          <Whole kind={kind} text={text} />
-        </Large>
-      )}
+      {large && <Whole kind={kind} text={text} onClose={() => onLarge(false)} onSave={() => void saveIt()} />}
     </>
   );
 }
@@ -168,28 +173,5 @@ export function Diagram({ kind, text, lines }: { kind: string; text: string; lin
       </button>
       <Tools kind={kind} text={text} lines={lines} large={large} onLarge={setLarge} />
     </div>
-  );
-}
-
-function Large({ title, children, onClose, onSave }: { title: string; children: React.ReactNode; onClose: () => void; onSave: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current!.showModal();
-  }, []);
-  // Outside of the document, whose letters and colours are not those of the app.
-  return createPortal(
-    <dialog className="large" aria-label={title} ref={dialog} onClose={onClose} onClick={(event) => event.target === dialog.current && onClose()}>
-      <header>
-        <strong>{title}</strong>
-        <button onClick={onSave}>
-          <Icon name="picture" /> {t("Lưu ảnh")}
-        </button>
-        <button className="icon" aria-label={t("Đóng")} onClick={onClose}>
-          <Icon name="close" />
-        </button>
-      </header>
-      <div>{children}</div>
-    </dialog>,
-    document.body,
   );
 }
