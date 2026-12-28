@@ -96,3 +96,33 @@ fn the_style_keeps_drawings_from_reading_files() {
         );
     }
 }
+
+#[test]
+#[ignore = "needs the compiler"]
+fn damaged_files_of_latex_are_made_again() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cache = tempfile::tempdir().unwrap();
+    let latex = Latex::new(&root.join("engines"), cache.path().into());
+    let source = prepare("Một", &mut Outer).unwrap();
+    latex.compile(&source, "").unwrap();
+    let formats = cache.path().join("formats");
+    let file = std::fs::read_dir(&formats).unwrap().next().unwrap();
+    let file = file.unwrap().path();
+    let good = std::fs::read(&file).unwrap();
+    // Without the checksums, as in the versions before there were any, and with them.
+    std::fs::write(cache.path().join("formats.txt"), "").unwrap();
+    for end in [good.len() / 2, 0] {
+        std::fs::write(&file, &good[..end]).unwrap();
+        latex.compile(&source, "").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap().len(), good.len());
+        assert_eq!(std::fs::read_dir(&formats).unwrap().count(), 1);
+    }
+    // A mistake in the document does not cost that time.
+    let wrong = Source {
+        text: "\\nothing".into(),
+        ..Source::default()
+    };
+    let start = std::time::Instant::now();
+    assert!(latex.compile(&wrong, "").is_err());
+    assert!(start.elapsed().as_secs() < 5);
+}

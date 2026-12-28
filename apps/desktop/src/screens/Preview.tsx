@@ -24,7 +24,8 @@ import { clock, exportName, fileName, inOrder, orOld, sheets, splitName, stageNa
 import { spotsOf, useMarks, type Edits } from "../marks";
 import { chaptersOf, withWays, type Chapter } from "../paper";
 import { QUICK } from "../quick";
-import { copy, copyRich, FileIcon, Icon, Menu, NameInput, Problem, Rich, selected, SheetTabs, Spinner, useContextMenu, type Item } from "../ui";
+import { Note, WithNotes } from "../strip";
+import { copy, copyRich, Dialog, FileIcon, Icon, Menu, NameInput, Problem, Rich, selected, SheetTabs, Spinner, useContextMenu, type Item } from "../ui";
 import { edits, moveUnfinished, placeOf } from "../unfinished";
 import { AskReview, REVIEW } from "./AskReview";
 import { ChartLook, TableChart } from "./Charting";
@@ -268,6 +269,8 @@ function DocumentView({
   const [asked, setAsked] = useState(false);
   /** The text is drawn once more without pages, as other programs want it. */
   const [copying, setCopying] = useState(false);
+  const [code, setCode] = useState(false);
+  const developer = loadSettings();
   const [reviewing, setReviewing] = useState(false);
   /** The user takes over what somebody has noted in a file. */
   const [bringing, setBringing] = useState(false);
@@ -549,6 +552,7 @@ function DocumentView({
     },
     ...item(document, { group: "File", text: t("Thông tin"), icon: "info", act: () => setAsked(true) }),
   ];
+  if (developer.developer && developer.showCode && document) all.push({ text: t("Xem mã nguồn"), icon: "code", act: () => setCode(true) });
   const items = proposed ? all.filter(({ icon }) => icon === "search" || icon === "copy") : all;
   const exports: Item[] = [
     // Customers do not have the files of the project.
@@ -663,242 +667,293 @@ function DocumentView({
         )}
         <Corner expanded={expanded} onExpand={onExpand} onShow={onShow} />
       </header>
-      {copying && <Copied text={text} onDone={() => setCopying(false)} />}
-      {asked && document && <Facts folder={folder} document={document} onShow={(path) => onShow({ kind: "file", path, from: shown })} onClose={() => setAsked(false)} />}
-      {reviewing && (
-        <AskReview
-          name={name}
-          onSend={(text) => {
-            setReviewing(false);
-            void send(text, { skill: REVIEW });
-          }}
-          onClose={() => setReviewing(false)}
-        />
-      )}
-      {covering && (
-        <Cover
-          folder={folder}
-          name={name}
-          onSaved={(back, exporting) => {
-            setCovering(false);
-            // The pages of a PDF look different even with the same text.
-            setAgain((count) => count + 1);
-            if (back) void took(t("Đã ghi thông tin mới vào {0}", name), back);
-            if (exporting) void exportIt(withSources, document!.latest + (back ? 1 : 0));
-          }}
-          onClose={() => setCovering(false)}
-        />
-      )}
-      {handing && (
-        <HandOver
-          folder={folder}
-          name={name}
-          version={version}
-          onSaved={(file) => {
-            setHanding(false);
-            setExported(file);
-          }}
-          onClose={() => setHanding(false)}
-        />
-      )}
-      {bringing && (
-        <Returned
-          folder={folder}
-          name={name}
-          onTaken={(text, back) => {
-            setBringing(false);
-            void took(text, back);
-          }}
-          onClose={() => setBringing(false)}
-        />
-      )}
-      {charting && document && <Charting text={document.text} lines={charting.lines} sheet={excel} onSave={draw} onClose={() => setCharting(null)} />}
-      {past && document && (
-        <History
-          folder={folder}
-          document={document}
-          talks={talks}
-          onTalk={(id, words) => {
-            setPast(false);
-            onTalk(id, words);
-          }}
-          onOpen={(version) => {
-            setPast(false);
-            setMode("read");
-            show(version);
-          }}
-          onCompare={(version) => {
-            setPast(false);
-            onShow(newest);
-            compare(version);
-          }}
-          onRestore={(version) => void restore(version)}
-          onClose={() => setPast(false)}
-        />
-      )}
-      {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
-      {exported && (
-        <div className="notice good">
-          <div>{t("Đã lưu {0}.", fileName(exported))}</div>
-          {OPENS.test(exported) && <button onClick={() => void attempt(() => api.openFile(exported))}>{t("Mở file")}</button>}
-          <button onClick={() => void attempt(() => api.showFile(exported))}>{t("Mở thư mục")}</button>
-          <button className="icon" aria-label={t("Đóng thông báo")} onClick={() => setExported("")}>
-            <Icon name="close" />
-          </button>
-        </div>
-      )}
-      {old && mode === "read" && (
-        <div className="notice">
-          <div>{t("Đây là bản cũ. AI luôn sửa trên bản mới nhất.")}</div>
-          <button onClick={() => void restore(document.version)}>{t("Dùng lại bản này")}</button>
-          <button className="quiet" onClick={() => setPast(true)}>
-            {t("Lịch sử")}
-          </button>
-        </div>
-      )}
-      {document && mode === "edit" && (
-        <Editor
-          folder={folder}
-          name={name}
-          start={start}
-          onSave={(text, version) => void save(text, version)}
-          onCancel={() => {
-            edits.keep(place, null);
-            setProblem("");
-            setMode("read");
-          }}
-        />
-      )}
-      {document && mode === "compare" && (
-        <Compare
-          folder={folder}
-          document={document}
-          since={since}
-          onSave={(text, version) => void (proposed ? decide("accepted", text) : save(text, version))}
-          onClose={() => {
-            edited?.onSeen();
-            setMode("read");
-          }}
-        />
-      )}
-      {document && mode === "check" && (
-        <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
-      )}
-      {document && mode === "points" && <Points folder={folder} name={name} points={points} onFind={findPoint} onSend={send} onClose={() => setMode("read")} />}
-      {document?.bare != null && mode === "read" && showSources && !withSources && !told && (
-        <div className="notice sources">
-          <div>{t("Nhãn nguồn chỉ hiện trong Fuku để bạn đối chiếu. File xuất ra không kèm nguồn.")}</div>
-          <button onClick={turnSources}>{t("Ẩn nguồn")}</button>
-          <button className="icon" aria-label={t("Đóng thông báo")} onClick={tellNoMore}>
-            <Icon name="close" />
-          </button>
-        </div>
-      )}
-      {proposed && mode === "read" && (
-        <ProposedNotice
-          key={document.version}
-          units={edited?.units ?? null}
-          first={document.version === 1}
-          onGo={findEdit}
-          onOpen={() => compare(document.version - 1)}
-          onDecide={(accepted) => void decide(accepted ? "accepted" : "rejected")}
-        />
-      )}
-      {document && document.proposal !== null && !still && mode === "read" && (
-        <div className="notice asks">
-          <Icon name="ask" />
-          <div>{t("AI đề xuất sửa tài liệu này và đang chờ bạn.")}</div>
-          <button onClick={() => onShow({ kind: "document", name, version: document.proposal })}>{t("Xem đề xuất")}</button>
-        </div>
-      )}
-      {document && !proposed && mode === "read" && edited && (
-        <EditedNotice key={document.version} units={edited.units} onGo={findEdit} onOpen={() => compare(document.version - 1)} onClose={edited.onSeen} />
-      )}
-      {document && mode === "read" && points.length > 0 && !putOff.has(`${place}\n${document.version}`) && (
-        <OpenPoints
-          place={place}
-          points={points}
-          onOpen={() => turn("points")}
-          onClose={() => {
-            putOff.add(`${place}\n${document.version}`);
-            setPoints([...points]);
-          }}
-        />
-      )}
-      {document && !still && mode === "read" && (
-        <Sources
-          folder={folder}
-          name={name}
-          change={document}
-          attempt={attempt}
-          onAsk={onAsk}
-          onShow={(file) => onShow({ ...file, from: shown })}
-          onChange={() => {
-            setAgain((count) => count + 1);
-            void onChange();
-          }}
-          onConfirm={onChange}
-        />
-      )}
-      {document && !still && mode === "read" && <Stale folder={folder} name={name} change={document} onOpen={onStale} />}
-      {document && mode === "read" && (
-        <Comments
-          name={name}
-          comments={comments}
-          onChange={note}
-          onFind={(quote) => setSought({ find: (box) => rangesWith(box, [quote])[0]! })}
-          onTake={still ? undefined : correct}
-          onSend={send}
-        />
-      )}
-      {document && mode === "read" && (
-        <Quotable
-          body={body}
-          onRegion={onRegion}
-          onSearch={onSearch}
-          onQuote={(text) => onQuote(joined(text))}
-          onQuick={(quote, text) => void send(text, { quote: joined(quote) })}
-          onNote={(quote, text) => void note([null, { quote: joined(quote), text }])}
-        >
-          <Drawable value={drawable}>
-            <Repair value={old ? null : (text, quote) => void send(text, { quote })}>
-              <Finding.Provider value={finding || sought !== null}>
-                {excel ? (
-                  <Workbook text={text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
-                ) : pdf ? (
-                  <Pdf
-                    source={pages}
-                    onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
-                    onHeadings={setOutline}
-                    onRepair={
-                      old
-                        ? undefined
-                        : (problems) => onAsk(t("Sửa các lỗi khiến {0} chưa dựng được PDF:\n{1}", name, problems.map((problem) => `- ${problem}`).join("\n")))
-                    }
-                  />
-                ) : slides ? (
-                  deck && <Slides deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
-                ) : (
-                  <>
-                    {unpaged && <Problem>{t("Chưa dựng được các trang như trong Word. {0}", unpaged)}</Problem>}
-                    {unpaged ? (
-                      <div className="paper rich">
-                        <Written text={text} onCite={(cited) => cite.current(cited)} />
-                      </div>
-                    ) : paged ? (
-                      <WordView file={paged} trace={trace} />
-                    ) : (
-                      <p className="loading">
-                        <Spinner /> {t("Đang mở file…")}
-                      </p>
-                    )}
-                  </>
-                )}
-              </Finding.Provider>
-            </Repair>
-          </Drawable>
-        </Quotable>
-      )}
+      <WithNotes>
+        {code && (
+          <Dialog title={t("Mã nguồn của {0}", name)} onClose={() => setCode(false)}>
+            <pre className="source-code" tabIndex={0}>
+              {document?.text}
+            </pre>
+            <div className="actions">
+              <button className="primary" onClick={() => void copy(document?.text ?? "")}>
+                {t("Chép")}
+              </button>
+              <button onClick={() => setCode(false)}>{t("Đóng")}</button>
+            </div>
+          </Dialog>
+        )}
+        {copying && <Copied text={text} onDone={() => setCopying(false)} />}
+        {asked && document && (
+          <Facts folder={folder} document={document} onShow={(path) => onShow({ kind: "file", path, from: shown })} onClose={() => setAsked(false)} />
+        )}
+        {reviewing && (
+          <AskReview
+            name={name}
+            onSend={(text) => {
+              setReviewing(false);
+              void send(text, { skill: REVIEW });
+            }}
+            onClose={() => setReviewing(false)}
+          />
+        )}
+        {covering && (
+          <Cover
+            folder={folder}
+            name={name}
+            onSaved={(back, exporting) => {
+              setCovering(false);
+              // The pages of a PDF look different even with the same text.
+              setAgain((count) => count + 1);
+              if (back) void took(t("Đã ghi thông tin mới vào {0}", name), back);
+              if (exporting) void exportIt(withSources, document!.latest + (back ? 1 : 0));
+            }}
+            onClose={() => setCovering(false)}
+          />
+        )}
+        {handing && (
+          <HandOver
+            folder={folder}
+            name={name}
+            version={version}
+            onSaved={(file) => {
+              setHanding(false);
+              setExported(file);
+            }}
+            onClose={() => setHanding(false)}
+          />
+        )}
+        {bringing && (
+          <Returned
+            folder={folder}
+            name={name}
+            onTaken={(text, back) => {
+              setBringing(false);
+              void took(text, back);
+            }}
+            onClose={() => setBringing(false)}
+          />
+        )}
+        {charting && document && <Charting text={document.text} lines={charting.lines} sheet={excel} onSave={draw} onClose={() => setCharting(null)} />}
+        {past && document && (
+          <History
+            folder={folder}
+            document={document}
+            talks={talks}
+            onTalk={(id, words) => {
+              setPast(false);
+              onTalk(id, words);
+            }}
+            onOpen={(version) => {
+              setPast(false);
+              setMode("read");
+              show(version);
+            }}
+            onCompare={(version) => {
+              setPast(false);
+              onShow(newest);
+              compare(version);
+            }}
+            onRestore={(version) => void restore(version)}
+            onClose={() => setPast(false)}
+          />
+        )}
+        {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
+        {exported && (
+          <Note
+            key={exported}
+            name="saved"
+            icon="check"
+            tone="good"
+            label={t("Đã lưu file")}
+            title={t("Đã lưu {0}.", fileName(exported))}
+            start
+            close={{ label: t("Đóng thông báo"), act: () => setExported("") }}
+          >
+            <strong>{t("Đã lưu {0}.", fileName(exported))}</strong>
+            <div className="actions">
+              {OPENS.test(exported) && (
+                <button className="primary" onClick={() => void attempt(() => api.openFile(exported))}>
+                  {t("Mở file")}
+                </button>
+              )}
+              <button onClick={() => void attempt(() => api.showFile(exported))}>{t("Mở thư mục")}</button>
+            </div>
+          </Note>
+        )}
+        {old && mode === "read" && (
+          <Note name="old" icon="history" tone="warn" label={t("Bản cũ")} title={t("Đây là bản cũ. AI luôn sửa trên bản mới nhất.")}>
+            <strong>{t("Đây là bản cũ. AI luôn sửa trên bản mới nhất.")}</strong>
+            <div className="actions">
+              <button className="primary" onClick={() => void restore(document.version)}>
+                {t("Dùng lại bản này")}
+              </button>
+              <button onClick={() => setPast(true)}>{t("Lịch sử")}</button>
+            </div>
+          </Note>
+        )}
+        {document && mode === "edit" && (
+          <Editor
+            folder={folder}
+            name={name}
+            start={start}
+            onSave={(text, version) => void save(text, version)}
+            onCancel={() => {
+              edits.keep(place, null);
+              setProblem("");
+              setMode("read");
+            }}
+          />
+        )}
+        {document && mode === "compare" && (
+          <Compare
+            folder={folder}
+            document={document}
+            since={since}
+            onSave={(text, version) => void (proposed ? decide("accepted", text) : save(text, version))}
+            onClose={() => {
+              edited?.onSeen();
+              setMode("read");
+            }}
+          />
+        )}
+        {document && mode === "check" && (
+          <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
+        )}
+        {document && mode === "points" && <Points folder={folder} name={name} points={points} onFind={findPoint} onSend={send} onClose={() => setMode("read")} />}
+        {document?.bare != null && mode === "read" && showSources && !withSources && !told && !proposed && (
+          <Note
+            name="sources"
+            icon="info"
+            label={t("File xuất không kèm nguồn")}
+            brief=""
+            title={t("Nhãn nguồn chỉ hiện trong Fuku để bạn đối chiếu. File xuất ra không kèm nguồn.")}
+            close={{ label: t("Đóng thông báo"), act: tellNoMore }}
+          >
+            <strong>{t("Nhãn nguồn chỉ hiện trong Fuku để bạn đối chiếu. File xuất ra không kèm nguồn.")}</strong>
+            <div className="actions">
+              <button onClick={turnSources}>{t("Ẩn nguồn")}</button>
+            </div>
+          </Note>
+        )}
+        {proposed && mode === "read" && (
+          <ProposedNotice
+            key={document.version}
+            units={edited?.units ?? null}
+            first={document.version === 1}
+            onGo={findEdit}
+            onOpen={() => compare(document.version - 1)}
+            onDecide={(accepted) => void decide(accepted ? "accepted" : "rejected")}
+          />
+        )}
+        {document && document.proposal !== null && !still && mode === "read" && (
+          <Note
+            name="proposal"
+            icon="ask"
+            tone="to-answer"
+            label={t("Xem đề xuất")}
+            title={t("AI đề xuất sửa tài liệu này và đang chờ bạn.")}
+            act={() => onShow({ kind: "document", name, version: document.proposal })}
+          />
+        )}
+        {document && !proposed && mode === "read" && edited && (
+          <EditedNotice key={document.version} units={edited.units} onGo={findEdit} onOpen={() => compare(document.version - 1)} onClose={edited.onSeen} />
+        )}
+        {document && !proposed && mode === "read" && points.length > 0 && !putOff.has(`${place}\n${document.version}`) && (
+          <OpenPoints
+            place={place}
+            points={points}
+            onOpen={() => turn("points")}
+            onClose={() => {
+              putOff.add(`${place}\n${document.version}`);
+              setPoints([...points]);
+            }}
+          />
+        )}
+        {document && !still && mode === "read" && (
+          <Sources
+            folder={folder}
+            name={name}
+            change={document}
+            attempt={attempt}
+            onAsk={onAsk}
+            onShow={(file) => onShow({ ...file, from: shown })}
+            onChange={() => {
+              setAgain((count) => count + 1);
+              void onChange();
+            }}
+            onConfirm={onChange}
+          />
+        )}
+        {document && !still && mode === "read" && <Stale folder={folder} name={name} change={document} onOpen={onStale} />}
+        {document && mode === "read" && (
+          <Comments
+            name={name}
+            comments={comments}
+            onChange={note}
+            onFind={(quote) => setSought({ find: (box) => rangesWith(box, [quote])[0]! })}
+            onTake={still ? undefined : correct}
+            onSend={send}
+          />
+        )}
+        {document && mode === "read" && (
+          <Quotable
+            body={body}
+            onRegion={onRegion}
+            onSearch={onSearch}
+            onQuote={(text) => onQuote(joined(text))}
+            onQuick={(quote, text) => void send(text, { quote: joined(quote) })}
+            onNote={(quote, text) => void note([null, { quote: joined(quote), text }])}
+          >
+            <Drawable value={drawable}>
+              <Repair value={old ? null : (text, quote) => void send(text, { quote })}>
+                <Finding.Provider value={finding || sought !== null}>
+                  {excel ? (
+                    <Workbook text={text} edits={edited?.edits} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+                  ) : pdf ? (
+                    <Pdf
+                      source={pages}
+                      onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })}
+                      onHeadings={setOutline}
+                      onRepair={
+                        old
+                          ? undefined
+                          : (problems) => onAsk(t("Sửa các lỗi khiến {0} chưa dựng được PDF:\n{1}", name, problems.map((problem) => `- ${problem}`).join("\n")))
+                      }
+                    />
+                  ) : slides ? (
+                    deck && <Slides deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+                  ) : (
+                    <>
+                      {unpaged && (
+                        <Note
+                          name="pages"
+                          icon="warning"
+                          tone="warn"
+                          label={t("Chưa chia trang")}
+                          brief=""
+                          title={t("Chưa dựng được các trang như trong Word. {0}", unpaged)}
+                        >
+                          <p>{t("Chưa dựng được các trang như trong Word. {0}", unpaged)}</p>
+                        </Note>
+                      )}
+                      {unpaged ? (
+                        <div className="paper rich">
+                          <Written text={text} onCite={(cited) => cite.current(cited)} />
+                        </div>
+                      ) : paged ? (
+                        <WordView file={paged} trace={trace} />
+                      ) : (
+                        <p className="loading">
+                          <Spinner /> {t("Đang mở file…")}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </Finding.Provider>
+              </Repair>
+            </Drawable>
+          </Quotable>
+        )}
+      </WithNotes>
     </>
   );
 }

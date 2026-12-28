@@ -35,7 +35,7 @@ pub struct Desk {
     pub extensions: Extensions,
     /// Word files of companies, for all projects.
     templates: Arc<Templates>,
-    latex: Arc<Latex>,
+    pub latex: Arc<Latex>,
     projects: Mutex<HashMap<PathBuf, Arc<Project>>>,
     /// The one thing the AI is doing. Two at once would only use up the account faster.
     task: Mutex<Option<Task>>,
@@ -486,9 +486,12 @@ impl Desk {
                 Ok(Outcome::Cancelled) => kept.add(Event::Entry {
                     entry: Entry::Stopped,
                 }),
-                Err(text) => kept.add(Event::Entry {
-                    entry: Entry::Error { text },
-                }),
+                Err(text) => {
+                    log::error!("The answer of the AI failed: {text}");
+                    kept.add(Event::Entry {
+                        entry: Entry::Error { text },
+                    });
+                }
             }
             kept.finish();
         });

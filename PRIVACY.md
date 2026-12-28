@@ -16,8 +16,10 @@ This program will not transfer any information to other networked systems unless
 
 These services have their own privacy policies. Free plans of AI services may keep what they are sent to improve their products; Fuku says so where it explains how to get a free API key.
 
-Everything else stays on your computer: projects, documents, conversations and settings. API keys and sign-ins to services are kept in the credential store of the operating system. Command line programs such as Claude Code keep their own sign-in.
+Everything else stays on your computer: projects, documents, conversations, settings and a log. API keys and sign-ins to services are kept in the credential store of the operating system. Command line programs such as Claude Code keep their own sign-in.
 
 A report of a problem opens on GitHub in your browser. It begins with the versions of Fuku and the operating system and the kind of AI in use, which you can read and change before you send it.
+
+The log holds what Fuku did and what went wrong, to find the cause of problems. It never leaves the computer by itself. Fuku leaves out API keys, but the log can hold names of files and some lines of documents. Developer mode, under **Cài đặt → Về Fuku**, shows, saves and clears it.
 
 You can disconnect an AI or a service at any time in the app. The uninstaller removes the program. Documents stay in the folders of your projects.

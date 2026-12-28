@@ -169,6 +169,10 @@ Every size has numbers of its own, so that the icon stays sharp in the title bar
 
 ## When something does not work
 
+Switch on developer mode in the app, under **Cài đặt → Về Fuku**. The page **Developer** then shows the log and has tools for testing. The log is `log/fuku.jsonl` in the data folder of Fuku, one JSON object per line. Errors, warnings and the main steps are always written. With the detailed log, so is everything from `log::debug!`.
+
+Write to it with the macros of the `log` crate, also in the crates. Do not put prompts, the text of documents or keys into it; `journal.rs` hides what looks like a key.
+
 - **`cargo` complains about a missing `dist` folder:** build the user interface first.
 - **An engine is not found:** run `node engines/install.mjs`. Fuku looks in `engines/` first and then for a program that you have installed yourself.
 - **The key cannot be saved on Linux:** no credential store is running. Start the app inside `keyctl session -`.

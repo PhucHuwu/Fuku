@@ -6,6 +6,7 @@ mod awake;
 mod commands;
 mod connection;
 mod desk;
+mod journal;
 mod notice;
 mod preferences;
 mod release;
@@ -44,6 +45,7 @@ fn main() {
                 Some(folder) => folder.into(),
                 None => app.path().app_local_data_dir()?,
             };
+            journal::begin(&data, &app.package_info().version.to_string());
             let mut engines = app.path().resource_dir()?.join("engines");
             if cfg!(debug_assertions) {
                 engines = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../engines").into();
@@ -196,6 +198,13 @@ fn main() {
             commands::newer_version,
             commands::notify,
             commands::open_folder,
+            commands::set_developer,
+            commands::log_lines,
+            commands::write_log,
+            commands::clear_log,
+            commands::export_log,
+            commands::open_log,
+            commands::renew_latex,
             commands::show_file,
             commands::export_settings,
             commands::import_settings,
