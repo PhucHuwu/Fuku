@@ -1578,6 +1578,8 @@ dependencies = [
  "fuku-workspace",
  "keepawake",
  "keyring",
+ "log",
+ "regex",
  "reqwest",
  "semver",
  "serde",
@@ -1610,6 +1612,7 @@ version = "0.0.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "log",
  "process-wrap",
  "rand 0.10.5",
  "regex",
@@ -1663,7 +1666,9 @@ dependencies = [
 name = "fuku-latex"
 version = "0.0.0"
 dependencies = [
+ "log",
  "regex",
+ "sha2 0.11.3",
  "tempfile",
 ]
 
@@ -2810,6 +2815,9 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+dependencies = [
+ "serde_core",
+]
 
 [[package]]
 name = "lopdf"

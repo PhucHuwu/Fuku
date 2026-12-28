@@ -105,6 +105,11 @@ try {
   };
   const LINE = '//aside//*[contains(@class, "paged")]//*[contains(concat(" ", @class, " "), " line ")]';
 
+  /** The row with all there is to say about a document, and what one of its notes has opened. */
+  const STRIP = '//aside//*[@class="strip"]';
+  const NOTE = `${STRIP}//*[@class="strip-panel"]`;
+  const note = (name) => page.clickOn(`${STRIP}//*[@data-note="${name}"]/button[1]`);
+
   /** At the edge of a list, something else may lie above it. */
   const clickInMiddle = async (xpath) => {
     await page.find(xpath);
@@ -241,10 +246,11 @@ try {
   await picture("wireframe");
 
   step("hide the sources in the preview");
-  await page.see("File xuất ra không kèm nguồn.");
+  await page.see("File xuất không kèm nguồn");
+  await note("sources");
   await picture("sources-shown");
-  await page.clickOn('//aside//*[contains(@class, "sources")]//button[text()="Ẩn nguồn"]');
-  await until('return !document.querySelector("aside .origin") && !document.querySelector("aside .sources");');
+  await page.clickOn(`${NOTE}//button[text()="Ẩn nguồn"]`);
+  await until('return !document.querySelector("aside .origin") && !document.querySelector("aside .strip-panel");');
   await inPages(`${LINE}[contains(., "không cần gọi điện.")]`);
   await picture("sources-hidden");
   await page.clickOn('//aside//header//button[@aria-label="Hiện nguồn"]');
@@ -273,14 +279,14 @@ try {
   await page.see("Đã thêm bước gửi email");
   await page.find('//main//button[@aria-label="Gửi"]');
   await page.clickOn('//button[@aria-label="Bản trước"]');
-  await page.see("Đây là bản cũ");
+  await page.see("Bản cũ");
   await picture("old-version");
 
   step("change a document without the AI");
   const document = '//button[@aria-label="Thêm việc với tài liệu"]';
   const item = (text) => page.clickOn(`//*[@role="menuitem"][contains(., "${text}")]`);
   await page.clickOn('//button[@aria-label="Bản sau"]');
-  await page.gone("Đây là bản cũ");
+  await page.gone("Bản cũ");
   await page.clickOn(document);
   await item("Tự sửa");
   const editor = '//*[@role="textbox"][@aria-label="Nội dung tài liệu"]';
@@ -435,6 +441,7 @@ try {
   await openListed("Quy trình.pdf");
   // The pages of the version before stay, and only the agent has to read what is wrong.
   await page.see("Bản mới còn lỗi");
+  await note("problem");
   await page.clickOn('//aside//summary[contains(., "Chi tiết kỹ thuật")]');
   await page.see("\\input");
   await picture("pdf-mistake");
@@ -443,8 +450,9 @@ try {
   await page.type(message, "\uE009a\uE000\uE003");
   await page.clickOn('//button[@aria-label="Bản trước"]');
   await page.find(words("Quy trình đặt lịch khám"));
+  await note("old");
   await page.click("Dùng lại bản này");
-  await page.gone("Đây là bản cũ");
+  await page.gone("Bản cũ");
   await page.find(words("Quy trình đặt lịch khám"));
   await page.clickOn('//button[@aria-pressed="true"]');
 
@@ -556,6 +564,7 @@ try {
   };
   await comment("Chọn ca khám.", "Phải là ca còn trống");
   await comment("Hướng dẫn đặt lịch", "Tên này được");
+  await note("comments");
   await page.see("2 nhận xét chưa gửi");
   await picture("comments");
   await page.clickOn('//button[@aria-label="Bỏ nhận xét 2"]');
@@ -904,7 +913,8 @@ try {
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.find('//li[contains(., "SRS.docx")][contains(., "Nguồn đã đổi")]');
   await show("SRS.docx");
-  await page.clickOn('//details[@aria-label="Nguồn đã đổi"]/summary[contains(., "1 nguồn đã đổi")]');
+  await page.see("1 nguồn đã đổi");
+  await note("outdated");
   await page.find('//ins[contains(., "= 12")]');
   await picture("changed-source");
   await page.click("Cập nhật vị trí");
@@ -940,10 +950,10 @@ try {
   await page.click("Cuộc trò chuyện mới");
   await page.type(message, "Viết yêu cầu đổi lịch");
   await page.clickOn(send);
-  await page.find('//aside//*[contains(@class, "notice")][contains(., "3 điểm cần bạn xác nhận")]');
+  await page.see("3 điểm cần xác nhận");
   await page.find('//main//button[@aria-label="Gửi"]');
   await picture("open-points");
-  await page.clickOn('//aside//button[text()="Trả lời"]');
+  await note("points");
   const point = (words) => `//aside//li[contains(., "${words}")]`;
   await page.click("Theo mọi đề xuất");
   await page.find(`${point("mất phí")}//button[@aria-checked="true"][contains(., "Không, nếu đổi trước 24 giờ")]`);
@@ -955,9 +965,9 @@ try {
   await page.see("Đã trả lời 3/5");
   // To the place in the document, and back to the answers.
   await page.clickOn(`${point("đổi được 2 lần")}//button[@title="Xem trong tài liệu"]`);
-  await page.see("Đã trả lời 3/5 điểm, chưa gửi AI");
+  await page.find(`${STRIP}//*[contains(., "Đã trả lời 3/5")]`);
   await until('return document.getAnimations().some((one) => one.effect.target?.textContent.startsWith("BR02"));');
-  await page.click("Trả lời tiếp");
+  await note("points");
   await page.type(`${point("bằng cách nào")}//textarea`, "Qua Zalo");
   await page.see("Đã trả lời 4/5");
   await page.click("Gửi AI cập nhật");
@@ -965,12 +975,12 @@ try {
   const decided = JSON.stringify(model.requests.at(-1).messages);
   for (const words of ["“Đổi lịch có mất phí không?” → Có", "→ Lễ tân duyệt", "Quy tắc · BR02: “Mỗi lịch đổi được 2 lần” → Đồng ý", "→ Qua Zalo"])
     assert(decided.includes(words), words);
-  await page.see("1 điểm cần bạn xác nhận");
+  await page.see("1 điểm cần xác nhận");
   await page.find('//main//button[@aria-label="Gửi"]');
   await page.gone("Có phần mới");
   await picture("answered-points");
   await page.clickOn('//aside//button[@aria-label="Để sau"]');
-  await page.gone("1 điểm cần bạn xác nhận");
+  await page.gone("1 điểm cần xác nhận");
 
   step("approve a document");
   await page.clickOn(document);
@@ -1001,7 +1011,7 @@ try {
   await page.find('//*[@role="menuitem"][contains(., "Bản 2")][contains(., "đã duyệt")]');
   await picture("versions");
   await item("Bản 1");
-  await page.see("Đây là bản cũ");
+  await page.see("Bản cũ");
   await page.clickOn('//button[@aria-label="Chọn bản"]');
   await item("Bản 3");
   await page.clickOn(document);
@@ -1244,6 +1254,26 @@ try {
   await news("Có gì mới trong Fuku", LATEST);
   await picture("news");
   await page.clickOn('//*[@role="dialog"]//button[text()="Đóng"]');
+
+  step("look into the log as a developer");
+  assert(!(await page.script(`return [...document.querySelectorAll('[role="tab"]')].some((one) => one.textContent === "Developer");`)), "users do not see it");
+  const turn = (name) => clickInMiddle(`//li[contains(., "${name}")]//*[@role="switch" or @type="checkbox"]`);
+  await turn("Chế độ Developer");
+  await tab("Developer");
+  await page.find('//*[@role="log"]//*[contains(., "PDF of")]');
+  await page.click("Tạo lỗi thử");
+  const logged = '//*[@role="log"]/div';
+  await page.find(`${logged}[contains(@class, "error")][contains(., "A test from the page for developers")]`);
+  await picture("developer");
+  await page.type('//input[@aria-label="Tìm trong log"]', "for developers");
+  await until("return document.querySelectorAll('[role=\"log\"] > div').length === 1;");
+  await picture("developer-log");
+  await turn("Hiện khung bố cục");
+  await picture("developer-outlines");
+  await turn("Hiện khung bố cục");
+  await page.click("Chuẩn bị lại");
+  await page.see("Đã chuẩn bị lại LaTeX.");
+
   await tab("Phím tắt");
   await page.clickOn('//button[@aria-label="Đổi phím: Cài đặt"]');
   await page.see("Nhấn phím mới…");
@@ -1601,7 +1631,7 @@ try {
   await page.find('//*[@role="menuitem"][contains(., "Viết cho test được")]');
   await picture("quick-edits");
   await item("Ngắn gọn hơn");
-  await page.see("AI vừa sửa 2 chỗ");
+  await page.see("2 chỗ sửa");
   assert(JSON.stringify(model.requests.at(-1)).includes("Khách hàng nên hủy lịch sớm nhất có thể"), "the agent knows which part");
   await inPages(`${LINE}[contains(@class, "edited")][contains(., "Hủy càng sớm càng tốt.")]`);
   await page.find('//aside//tr[contains(@class, "edited")][contains(., "BR02")]');
@@ -1611,7 +1641,7 @@ try {
   await page.clickOn('//aside//button[@aria-label="Chỗ sửa sau"]');
   await page.see("Chỗ sửa 2/2");
   await until('return document.getAnimations().some((one) => one.effect.target?.textContent.startsWith("BR02"));');
-  await page.clickOn('//aside//*[contains(@class, "edits")]//button[text()="So sánh"]');
+  await note("edits");
   await page.clickOn('//aside//button[@aria-label="Bỏ chỗ sửa 2"]');
   await page.see("Đang bỏ 1/2 chỗ");
   await picture("take-back");
@@ -1619,7 +1649,7 @@ try {
   await page.see("Bản 3/3");
   await inPages(`${LINE}[contains(., "Hủy càng sớm càng tốt.")]`);
   await page.find('//aside//tr[contains(., "BR02")][contains(., "Hủy muộn mất cọc")]');
-  await page.gone("AI vừa sửa");
+  await page.gone("2 chỗ sửa");
 
   step("let the AI review a document");
   await page.clickOn(document);
@@ -1628,6 +1658,7 @@ try {
   await page.type('//textarea[@aria-label="Cần soi kỹ gì thêm"]', "Soi kỹ phần hoàn cọc");
   await picture("ask-review");
   await page.click("Bắt đầu review");
+  await note("comments");
   await page.see("3 nhận xét của AI");
   await page.see("Có 3 chỗ cần xem lại.");
   const review = JSON.stringify(model.requests.at(-1));
@@ -1669,9 +1700,9 @@ try {
     getSelection().setBaseAndExtent(text, text.length - 7, text, text.length - 5);`);
   await page.press("12");
   await page.click("Lưu bản mới");
-  await page.see("Yêu cầu đã đổi, 1 chỗ ở Test case.xlsx cần xem lại");
+  await page.find(`${STRIP}//button[@title="Yêu cầu đã đổi, 1 chỗ ở Test case.xlsx cần xem lại"]`);
   await picture("requirement-changed");
-  await page.clickOn('//aside//button[text()="Xem lại"]');
+  await note("stale");
   await page.find('//main//h1[text()="Traceability"]');
   await page.clickOn('//main//button[contains(., "Cần xem lại 1 chỗ")]');
   await page.find('//*[@role="dialog"]//ins[text()="12"]');
@@ -1774,6 +1805,7 @@ try {
   await page.click("Nhận 3 góp ý");
   await page.see("Đã nhận 3 góp ý cho Nhắc lịch.docx");
   await page.see("Trừ ca cấp cứu");
+  await note("comments");
   await page.see("2 nhận xét của người góp ý");
   await picture("feedback-taken");
   await page.clickOn('//aside//button[contains(., "Nhận 2 chỗ sửa")]');
@@ -1782,6 +1814,7 @@ try {
   await page.gone("nhận xét của người góp ý");
   await page.click("Hoàn tác");
   await page.see("Hệ thống nhắc bệnh nhân trước giờ khám 2 giờ.");
+  await note("comments");
   await page.see("2 nhận xét của người góp ý");
 
   step("bring documents to other programs");

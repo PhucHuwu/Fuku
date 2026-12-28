@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Point } from "../api";
 import { keepDecided } from "../asked";
 import { AGREED, choicesOf, decidedText } from "../logic";
+import { Note } from "../strip";
 import { Icon } from "../ui";
 import { answerers, answers, giveAnswer, placeOf, type Answers } from "../unfinished";
 
@@ -20,22 +21,13 @@ export function OpenPoints({ place, points, onOpen, onClose }: NoticeProps) {
   const { remarks, listed } = parted(points);
   answers.useChanges();
   const given = answered(points, answers.of(place) ?? {}).length;
-  return (
-    <div className="notice asks" role="status">
-      <Icon name="question" />
-      <div>
-        {given > 0
-          ? t("Đã trả lời {0}/{1} điểm, chưa gửi AI", given, points.length)
-          : listed.length > 0
-            ? t("{0} điểm cần bạn xác nhận", listed.length)
-            : t("{0} chỗ AI tự giả định, cần bạn xem lại", remarks.length)}
-      </div>
-      <button onClick={onOpen}>{given > 0 ? t("Trả lời tiếp") : listed.length > 0 ? t("Trả lời") : t("Xem")}</button>
-      <button className="icon" aria-label={t("Để sau")} title={t("Để sau")} onClick={onClose}>
-        <Icon name="close" />
-      </button>
-    </div>
-  );
+  const [count, label, title] =
+    given > 0
+      ? [`${given}/${points.length}`, t("Đã trả lời {0}/{1}", given, points.length), t("Đã trả lời {0}/{1} điểm, chưa gửi AI", given, points.length)]
+      : listed.length > 0
+        ? [listed.length, t("{0} điểm cần xác nhận", listed.length), t("{0} điểm cần bạn xác nhận", listed.length)]
+        : [remarks.length, t("{0} giả định", remarks.length), t("{0} chỗ AI tự giả định, cần bạn xem lại", remarks.length)];
+  return <Note name="points" icon="question" tone="to-answer" label={label} brief={count} title={title} act={onOpen} close={{ label: t("Để sau"), act: onClose }} />;
 }
 
 type Props = {

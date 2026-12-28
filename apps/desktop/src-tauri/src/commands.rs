@@ -29,6 +29,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::{
     connection::{self, Connection, SERVICES, Service, save_key, vault},
     desk::{Desk, Outcome, last_event, title},
+    journal,
     notice::{self, Place},
     preferences::{self, Preferences, Taken},
     release::{self, Release},
@@ -1701,6 +1702,55 @@ pub fn open_folder(app: AppHandle, desk: OnDesk, project: Option<PathBuf>) -> An
     app.opener()
         .open_path(folder.to_string_lossy(), None::<&str>)
         .map_err(|error| format!("Không mở được thư mục: {error}"))
+}
+
+/// What developers want to know beyond the usual.
+#[tauri::command]
+pub fn set_developer(desk: OnDesk, detailed: bool, keep_latex: bool) {
+    journal::set_detailed(detailed);
+    let folder = journal::folder(&desk.data).join("latex");
+    desk.latex.keep_failures(keep_latex.then_some(folder));
+}
+
+#[tauri::command]
+pub fn log_lines(desk: OnDesk) -> Vec<journal::Line> {
+    journal::lines(&desk.data)
+}
+
+/// Writes down what has happened in the user interface.
+#[tauri::command]
+pub fn write_log(level: log::Level, from: &str, text: &str) {
+    // The names of commands and of pages come from the user interface itself.
+    log::log!(target: "fuku_ui", level, "{from}: {text}");
+}
+
+#[tauri::command]
+pub fn clear_log(desk: OnDesk) -> Answer {
+    journal::clear(&desk.data).map_err(text)
+}
+
+/// Saves the log as text.
+#[tauri::command]
+pub fn export_log(path: PathBuf, lines: &str) -> Answer {
+    fs::write(path, lines).map_err(|_| LOCKED.into())
+}
+
+#[tauri::command]
+pub fn open_log(app: AppHandle, desk: OnDesk) -> Answer {
+    app.opener()
+        .open_path(journal::folder(&desk.data).to_string_lossy(), None::<&str>)
+        .map_err(|error| format!("Không mở được thư mục: {error}"))
+}
+
+/// Prepares LaTeX anew, which takes a few seconds.
+#[tauri::command]
+pub async fn renew_latex(desk: OnDesk<'_>) -> Answer {
+    let latex = Arc::clone(&desk.latex);
+    let renewing = tauri::async_runtime::spawn_blocking(move || latex.renew());
+    renewing
+        .await
+        .map_err(text)?
+        .map_err(|error| format!("Không dựng được PDF trên máy này: {error}"))
 }
 
 const LOCKED: &str = "Không ghi được file. Nếu file đang mở trong chương trình khác, hãy đóng lại hoặc lưu với tên khác.";

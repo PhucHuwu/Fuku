@@ -2,6 +2,7 @@ import { t } from "../i18n";
 import { useEffect, useState } from "react";
 import { api, type Comment, type NewComment, type Outdated } from "../api";
 import { commentCount, commentsText, fileName, outdatedText } from "../logic";
+import { Note } from "../strip";
 import { staleText } from "../trace";
 import { Delete, Icon } from "../ui";
 import type { Shown } from "./Preview";
@@ -46,13 +47,17 @@ export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange
   if (outdated.length === 0) return null;
   const moved = outdated.filter((one) => one.now.kind === "moved").length;
   const changed = outdated.length - moved;
+  const title = changed > 0 ? t("{0} nguồn đã đổi từ khi viết tài liệu này", changed) : t("{0} nguồn đã chuyển sang chỗ khác trong file", moved);
   return (
-    <details className="notice note-list" aria-label={t("Nguồn đã đổi")}>
-      <summary>
-        <Icon name="warning" />
-        <span>{changed > 0 ? t("{0} nguồn đã đổi từ khi viết tài liệu này", changed) : t("{0} nguồn đã chuyển sang chỗ khác trong file", moved)}</span>
-        <Icon name="forward" />
-      </summary>
+    <Note
+      name="outdated"
+      icon="warning"
+      tone="warn"
+      label={changed > 0 ? t("{0} nguồn đã đổi", changed) : t("{0} nguồn đổi chỗ", moved)}
+      brief={changed || moved}
+      title={title}
+    >
+      <strong>{title}</strong>
       <ul>
         {outdated.map((one) => {
           const { path, first, last, text, now } = one;
@@ -112,7 +117,7 @@ export function Sources({ folder, name, change, attempt, onAsk, onShow, onChange
           </button>
         )}
       </div>
-    </details>
+    </Note>
   );
 }
 
@@ -137,13 +142,7 @@ export function Stale({ folder, name, change, onOpen }: StaleProps) {
     return () => void (current = false);
   }, [folder, name, change]);
   if (!text) return null;
-  return (
-    <div className="notice" role="status">
-      <Icon name="trace" />
-      <div>{text}</div>
-      <button onClick={onOpen}>{t("Xem lại")}</button>
-    </div>
-  );
+  return <Note name="stale" icon="trace" tone="warn" label={t("Yêu cầu đã đổi")} brief="" title={text} act={onOpen} />;
 }
 
 type CommentsProps = {
@@ -189,12 +188,8 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
     if (text.trim() && text !== comment.text) await onChange([comment, { quote: comment.quote, text: text.trim() }]);
   };
   return (
-    <details className="notice note-list" aria-label={t("Nhận xét")} open>
-      <summary>
-        <Icon name="comment" />
-        <span>{commentCount(comments)}</span>
-        <Icon name="forward" />
-      </summary>
+    <Note name="comments" icon="comment" label={t("{0} nhận xét", comments.length)} brief={comments.length} title={commentCount(comments)}>
+      <strong>{commentCount(comments)}</strong>
       <ul>
         {comments.map((comment, index) => {
           const { quote, text, by } = comment;
@@ -210,7 +205,10 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
                   onChange={(event) => setWriting({ key, text: event.target.value })}
                   onKeyDown={(event) => {
                     if (event.nativeEvent.isComposing) return;
-                    if (event.key === "Escape") setWriting(null);
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      setWriting(null);
+                    }
                     if (event.key !== "Enter" || event.shiftKey) return;
                     event.preventDefault();
                     void change(comment, writing.text);
@@ -275,6 +273,6 @@ export function Comments({ name, comments, onChange, onFind, onTake, onSend }: C
         )}
         {comments.length > 1 && <Delete label={t("Bỏ hết nhận xét")} text={t("Bỏ hết")} sure={t("Bỏ hết?")} onDelete={() => void drop(comments)} />}
       </div>
-    </details>
+    </Note>
   );
 }

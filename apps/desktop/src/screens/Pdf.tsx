@@ -7,6 +7,7 @@ import { type Preview } from "../api";
 import { rangesWith } from "../find";
 import { citedPlace, type Citation, type Cited } from "../logic";
 import { Icon, Problem, Spinner, type Item } from "../ui";
+import { Note, useStrip } from "../strip";
 import { Finding } from "./Find";
 import { Pager, usePages } from "./Pager";
 import { SCROLLER, useNear } from "./Pages";
@@ -116,32 +117,56 @@ export function Pdf({ source, onCite, onHeadings, onRepair, cited }: Props) {
     [loaded, goTo],
   );
 
+  const strip = useStrip();
+  const wrong = loaded ? t("Bản mới còn lỗi nên bên dưới vẫn là bản dựng được trước đó.") : t("Tài liệu còn lỗi nên chưa dựng được PDF.");
+  const details = problems.slice(0, 5).map((problem) => <li key={problem}>{problem}</li>);
+
   return (
     <div className="paged" ref={box}>
       {failure && <Problem>{failure}</Problem>}
-      {problems.length > 0 && (
+      {loaded && strip && problems.length > 0 && (
+        <Note name="problem" icon="warning" tone="bad" label={t("Bản mới còn lỗi")} brief="" title={wrong}>
+          <strong>{wrong}</strong>
+          <details className="technical">
+            <summary>{t("Chi tiết kỹ thuật")}</summary>
+            <ul>{details}</ul>
+          </details>
+          {onRepair && (
+            <div className="actions">
+              <button className="primary" onClick={() => onRepair(problems)}>
+                {t("Nhờ AI sửa")}
+              </button>
+            </div>
+          )}
+        </Note>
+      )}
+      {!(loaded && strip) && problems.length > 0 && (
         <div className="notice problem" role="alert">
           <Icon name="warning" />
           <div>
-            {loaded ? t("Bản mới còn lỗi nên bên dưới vẫn là bản dựng được trước đó.") : t("Tài liệu còn lỗi nên chưa dựng được PDF.")}
+            {wrong}
             <details className="technical">
               <summary>{t("Chi tiết kỹ thuật")}</summary>
-              <ul>
-                {problems.slice(0, 5).map((problem) => (
-                  <li key={problem}>{problem}</li>
-                ))}
-              </ul>
+              <ul>{details}</ul>
             </details>
           </div>
           {onRepair && <button onClick={() => onRepair(problems)}>{t("Nhờ AI sửa")}</button>}
         </div>
       )}
-      {loaded?.notices.map((notice) => (
-        <div key={notice} className="notice" role="status">
-          <Icon name="info" />
-          <div>{notice}</div>
-        </div>
-      ))}
+      {loaded && loaded.notices.length > 0 && strip && (
+        <Note name="hints" icon="info" label={t("{0} lưu ý", loaded.notices.length)} brief={loaded.notices.length} title={loaded.notices.join("\n")}>
+          {loaded.notices.map((notice) => (
+            <p key={notice}>{notice}</p>
+          ))}
+        </Note>
+      )}
+      {!strip &&
+        loaded?.notices.map((notice) => (
+          <div key={notice} className="notice" role="status">
+            <Icon name="info" />
+            <div>{notice}</div>
+          </div>
+        ))}
       {!loaded && busy && (
         <p className="muted making" role="status">
           <Spinner /> {t("Đang dựng PDF…")}

@@ -114,7 +114,9 @@ export const CORE: Record<string, string> = {
   "Bản Fuku này thiếu bộ dựng PDF. Hãy cài lại Fuku.": "This copy of Fuku cannot make PDFs. Please install Fuku again.",
   "Dựng PDF quá lâu nên Fuku đã dừng. Có thể một vòng lặp hoặc một hình vẽ quá lớn.":
     "Making the PDF took too long, so Fuku stopped. There may be a loop or a drawing that is too large.",
-  "LaTeX dừng lại": "LaTeX stopped",
+  "Bộ dựng PDF bị sập ({0}) dù Fuku đã tự thử lại. Có thể phần mềm khác đã chặn nó, hoặc một hình hay bảng quá phức tạp.":
+    "The program that makes PDFs broke down ({0}), also when Fuku tried again. Other software may have blocked it, or a drawing or table is too complex.",
+  "không rõ lý do": "for an unknown reason",
   "{0} (ở: {1})": "{0} (at: {1})",
   "LaTeX báo lỗi: {0}": "LaTeX reports a problem: {0}",
   "Nội dung tràn ra ngoài lề {0}pt.": "The content runs {0}pt over the margin.",

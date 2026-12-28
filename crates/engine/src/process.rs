@@ -72,13 +72,18 @@ impl Process {
                 .wrap(CreationFlags(CREATE_NO_WINDOW))
                 .wrap(JobObject);
         }
-        let mut child = command.spawn().map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound => EngineError::NotInstalled(engine),
-            _ => EngineError::Failed {
-                engine,
-                detail: error.to_string(),
-            },
+        // Its arguments can hold what the user has written.
+        let mut child = command.spawn().map_err(|error| {
+            log::error!("{engine:?} did not start: {error}");
+            match error.kind() {
+                io::ErrorKind::NotFound => EngineError::NotInstalled(engine),
+                _ => EngineError::Failed {
+                    engine,
+                    detail: error.to_string(),
+                },
+            }
         })?;
+        log::debug!("{engine:?} runs as process {:?}", child.id());
         let input = child.stdin().take();
         let output = child.stdout().take().expect("stdout is piped");
         let stderr = child.stderr().take().expect("stderr is piped");
@@ -113,6 +118,7 @@ impl Process {
             .trouble
             .as_ref()
             .map_or_else(Instant::now, |trouble| trouble.since);
+        log::warn!("{:?} tries again after: {error}", self.engine);
         self.trouble = Some(Trouble { since, error });
     }
 
@@ -142,6 +148,7 @@ impl Process {
             }
         }
         let words = self.last_words().await;
+        log::error!("{:?} ended by itself. Its last words: {words}", self.engine);
         Err(EngineError::explain(self.engine, &words))
     }
 

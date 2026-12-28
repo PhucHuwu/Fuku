@@ -6,6 +6,7 @@ import { compare, type Comparison } from "../changes";
 import { languageOf } from "../doc/text";
 import type { Edits } from "../marks";
 import { loadSettings } from "../settings";
+import { Note } from "../strip";
 import { Icon } from "../ui";
 import { placeOf, unseen } from "../unfinished";
 import { Arrows } from "./Compare";
@@ -65,17 +66,17 @@ export function EditedNotice({ units, onGo, onOpen, onClose }: Props) {
     onGo(next);
   };
   return (
-    <div className="notice asks edits" role="status">
-      <Icon name="edit" />
-      <div>{at === null ? t("AI vừa sửa {0} chỗ", units) : t("Chỗ sửa {0}/{1}", at + 1, units)}</div>
-      <Arrows at={at} count={units} onGo={go} />
-      <button title={t("Xem trước và sau khi sửa, bỏ chỗ không ưng")} onClick={onOpen}>
-        {t("So sánh")}
-      </button>
-      <button className="icon" aria-label={t("Đã xem các chỗ sửa")} title={t("Đã xem")} onClick={onClose}>
-        <Icon name="close" />
-      </button>
-    </div>
+    <Note
+      name="edits"
+      icon="edit"
+      tone="good"
+      label={at === null ? t("{0} chỗ sửa", units) : t("Chỗ sửa {0}/{1}", at + 1, units)}
+      brief={at === null ? units : `${at + 1}/${units}`}
+      title={`${t("AI vừa sửa {0} chỗ", units)}\n${t("Xem trước và sau khi sửa, bỏ chỗ không ưng")}`}
+      act={onOpen}
+      beside={<Arrows at={at} count={units} onGo={go} />}
+      close={{ label: t("Đã xem các chỗ sửa"), act: onClose }}
+    />
   );
 }
 
@@ -103,8 +104,8 @@ export function ProposedNotice({ units, first, onGo, onOpen, onDecide }: Propose
       {units !== null && <Arrows at={at} count={units} onGo={go} />}
       <span className="choices">
         {!first && (
-          <button title={t("Xem trước và sau khi sửa, bỏ chỗ không ưng")} onClick={onOpen}>
-            {t("Chọn từng chỗ")}
+          <button title={`${t("Chọn từng chỗ")}\n${t("Xem trước và sau khi sửa, bỏ chỗ không ưng")}`} onClick={onOpen}>
+            <Icon name="compare" /> <span>{t("Chọn từng chỗ")}</span>
           </button>
         )}
         <button onClick={() => onDecide(false)}>{t("Từ chối")}</button>

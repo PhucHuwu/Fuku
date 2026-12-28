@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Language } from "./i18n";
 import type { Citation } from "./logic";
 import { core, named, noted, titled } from "./core";
+import { write, type Line } from "./log";
 
 export type Api = "openai-chat" | "openai-responses" | "anthropic";
 
@@ -695,6 +696,7 @@ export type Usage = {
 /** What goes wrong is told in the language of the user. */
 const invoke = <T>(name: string, given?: Record<string, unknown>): Promise<T> =>
   call<T>(name, given).catch((error: unknown) => {
+    write("WARN", name, typeof error === "string" ? error : String(error));
     throw typeof error === "string" ? core(error) : error;
   });
 
@@ -710,6 +712,12 @@ const remarked = (deck: Deck): Deck => ({ ...deck, slides: deck.slides.map((slid
 const headed = <T extends { title: string }>(one: T): T => ({ ...one, title: titled(one.title) });
 
 export const api = {
+  setDeveloper: (detailed: boolean, keepLatex: boolean) => invoke<void>("set_developer", { detailed, keepLatex }),
+  logLines: () => invoke<Line[]>("log_lines"),
+  clearLog: () => invoke<void>("clear_log"),
+  exportLog: (path: string, lines: string) => invoke<void>("export_log", { path, lines }),
+  openLog: () => invoke<void>("open_log"),
+  renewLatex: () => invoke<void>("renew_latex"),
   /** The first one is in use. */
   connections: () => invoke<Connection[]>("connections"),
   services: () => invoke<Service[]>("services"),

@@ -20,6 +20,8 @@ fuku-capture.workspace = true
 fuku-engine.workspace = true
 fuku-extensions.workspace = true
 fuku-workspace.workspace = true
+log = { workspace = true, features = ["serde"] }
+regex.workspace = true
 reqwest.workspace = true
 semver.workspace = true
 serde.workspace = true

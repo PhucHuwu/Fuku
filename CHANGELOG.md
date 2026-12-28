@@ -4,6 +4,21 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-28
+
+### Added
+
+- Developer mode, under Settings → About Fuku. It brings a page with the log of Fuku, which can be searched, copied and saved, and switches to write down each small step, to keep the LaTeX files of a PDF that failed, to see the Markdown or LaTeX of a document, and to show the layout.
+
+### Changed
+
+- Notes about a document take one short row above the preview instead of a bar each. Their details open on top of the document and no longer push it down.
+
+### Fixed
+
+- "LaTeX stopped" for every document after the prepared copy of LaTeX was damaged, for example when the computer went off. Fuku now notices, prepares LaTeX again and goes on.
+- When the program that makes PDFs breaks down, the message says so instead of blaming the document.
+
 ## [0.1.7] - 2026-12-27
 
 ### Added
@@ -107,7 +122,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
 
-[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.7...main
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.8...main
+[0.1.8]: https://github.com/PhucHuwu/Fuku/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/PhucHuwu/Fuku/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/PhucHuwu/Fuku/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/PhucHuwu/Fuku/compare/v0.1.2...v0.1.5

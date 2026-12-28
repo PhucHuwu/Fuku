@@ -74,6 +74,16 @@ export type Settings = Look & {
   prices: Record<string, Price>;
   /** Models that the user does not want to see, by the place of their connection. */
   hidden: Record<string, string[]>;
+  /** Shows the page for developers. What follows only counts together with it. */
+  developer: boolean;
+  /** Also writes each small step into the log. */
+  logDetail: boolean;
+  /** Keeps the files of documents that do not compile. */
+  keepLatex: boolean;
+  /** Offers the Markdown or LaTeX of a document. */
+  showCode: boolean;
+  /** Draws a line around every part of the page. */
+  outlines: boolean;
   keys: Record<Act, string>;
 };
 
@@ -110,6 +120,11 @@ export const USUAL: Settings = {
   budget: 0,
   prices: {},
   hidden: {},
+  developer: false,
+  logDetail: true,
+  keepLatex: false,
+  showCode: true,
+  outlines: false,
   keys: { search: "ctrl+k", find: "ctrl+f", new: "ctrl+n", create: "ctrl+shift+n", sidebar: "ctrl+b", settings: "ctrl+,", preview: "ctrl+j", expand: "ctrl+shift+j" },
 };
 
@@ -150,6 +165,8 @@ export function applySettings(settings: Settings) {
   Object.assign(page.dataset, { bubble, side });
   page.classList.toggle("night", night);
   page.classList.toggle("still", still);
+  page.classList.toggle("outlines", settings.developer && settings.outlines);
+  api.setDeveloper(settings.developer && settings.logDetail, settings.developer && settings.keepLatex).catch(() => undefined);
   // The title bar belongs to the system. The app works without these two.
   getCurrentWindow().setTheme(theme).catch(console.warn);
   getCurrentWebview().setZoom(settings.zoom).catch(console.warn);

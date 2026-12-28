@@ -11,6 +11,7 @@ import { askGitHub, lastAsked } from "../release";
 import { applySettings, askWhere, CHANGED, loadSettings, readSettings, ring, TUNES, USUAL, VOLUME, type Act, type Settings } from "../settings";
 import { copy, Delete, Icon, Logo, Problem, type IconName } from "../ui";
 import { ConnectionScreen } from "./Connection";
+import { LogView } from "./Developer";
 import { ModelsPage } from "./Models";
 import { About } from "./Personal";
 import { PrivatePage } from "./Private";
@@ -88,6 +89,7 @@ export const TABS = {
   documents: [t("Tài liệu"), "document"],
   private: [t("Riêng tư"), "private"],
   data: [t("Dữ liệu"), "data"],
+  developer: ["Developer", "code"],
 } satisfies Record<string, [string, IconName]>;
 export type Tab = keyof typeof TABS;
 
@@ -95,6 +97,7 @@ const GROUPS: [string, Tab[]][] = [
   [t("Ứng dụng"), ["general", "look", "chat", "keys", "app"]],
   ["AI", ["connection", "models", "work", "about", "usage"]],
   [t("Tài liệu và dữ liệu"), ["documents", "private", "data"]],
+  [t("Phát triển"), ["developer"]],
 ];
 
 /** A line of the settings, with the words by which it is found. */
@@ -122,6 +125,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
   const [settings, setSettings] = useState(loadSettings);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
+  const [renewing, setRenewing] = useState(false);
   const [wanted, setWanted] = useState("");
   const [asked, setAsked] = useState(lastAsked);
   const [part, setPart] = useState<Part>("colours");
@@ -579,6 +583,50 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
       ),
     ],
     private: [],
+    developer: settings.developer
+      ? [
+          toggle(
+            t("Log chi tiết"),
+            t("Ghi cả từng bước nhỏ, để lần lại chuyện gì xảy ra trước khi lỗi. Tắt thì chỉ ghi lỗi, cảnh báo và việc chính."),
+            settings.logDetail,
+            (logDetail) => change({ logDetail }),
+          ),
+          toggle(
+            t("Giữ file LaTeX khi dựng lỗi"),
+            t("Chép toàn bộ file của lần dựng PDF lỗi gần nhất vào thư mục log. Trong đó có nội dung tài liệu."),
+            settings.keepLatex,
+            (keepLatex) => change({ keepLatex }),
+          ),
+          toggle(t("Xem mã nguồn tài liệu"), t("Thêm “Xem mã nguồn” vào menu ⋯ của tài liệu, để thấy Markdown hoặc LaTeX."), settings.showCode, (showCode) =>
+            change({ showCode }),
+          ),
+          toggle(t("Hiện khung bố cục"), t("Kẻ viền quanh mọi phần của giao diện, để tìm chỗ tràn hoặc lệch."), settings.outlines, (outlines) => change({ outlines })),
+          row(
+            t("Bộ đệm LaTeX"),
+            t("Chuẩn bị lại LaTeX từ đầu, mất vài giây. Fuku tự làm việc này khi thấy bộ đệm hỏng."),
+            <button
+              disabled={renewing}
+              onClick={() =>
+                void attempt(async () => {
+                  setRenewing(true);
+                  await api.renewLatex().finally(() => setRenewing(false));
+                  setDone(t("Đã chuẩn bị lại LaTeX."));
+                })
+              }
+            >
+              {renewing ? t("Đang làm…") : t("Chuẩn bị lại")}
+            </button>,
+          ),
+          row(
+            t("Thử giao diện"),
+            t("Tạo một lỗi giả để xem log có ghi không, hoặc tải lại giao diện mà không đóng Fuku."),
+            <>
+              <button onClick={() => void Promise.reject(new Error("A test from the page for developers"))}>{t("Tạo lỗi thử")}</button>
+              <button onClick={() => location.reload()}>{t("Tải lại")}</button>
+            </>,
+          ),
+        ]
+      : [],
     app: about
       ? [
           row(
@@ -625,6 +673,9 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
             <button onClick={() => void attempt(() => api.openOwnPage("issues", `\n\n---\n${support()}`))}>
               <Icon name="share" /> {t("Mở GitHub")}
             </button>,
+          ),
+          toggle(t("Chế độ Developer"), t("Thêm trang Developer với log chi tiết và công cụ thử app, dành cho người tìm lỗi."), settings.developer, (developer) =>
+            change({ developer }),
           ),
           row(
             t("Mã nguồn mở"),
@@ -738,7 +789,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
           onChange={(event) => setWanted(event.target.value)}
         />
         <div className="history" role="tablist" aria-orientation="vertical">
-          {GROUPS.map(([group, tabs]) => (
+          {GROUPS.filter(([, tabs]) => settings.developer || !tabs.includes("developer")).map(([group, tabs]) => (
             <section key={group}>
               <h2>{group}</h2>
               {tabs.map((one) => (
@@ -826,6 +877,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
                       onConnect={() => go("connection")}
                     />
                   )}
+                  {tab === "developer" && <LogView attempt={attempt} onDone={setDone} />}
                   {tab === "about" && preferences && <About preferences={preferences} onSave={onSave} />}
                   {tab === "usage" && <UsagePage settings={settings} onChange={change} onProblem={setProblem} onDone={setDone} />}
                   {tab === "private" && preferences && (
