@@ -4,6 +4,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+
+- The row below the message is tidier. Skills, professional mode, what the AI may do, effort and context only show their icon while they are as usual, and say their name when you have changed them or when the context is nearly full.
+
 ## [0.1.8] - 2026-12-28
 
 ### Added
