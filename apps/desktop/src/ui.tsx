@@ -631,8 +631,10 @@ export function FileIcon({ path }: { path: string }) {
 /** The project whose pictures are shown. */
 export const ProjectFolder = createContext("");
 
-/** A picture of the project. Anything else is not found. */
-export function Picture({ path, text }: { path: string; text: string }) {
+type PictureProps = { path: string; text: string; children?: (address: string) => ReactNode };
+
+/** A picture of the project. Anything else is not found. `children` show it in another way. */
+export function Picture({ path, text, children }: PictureProps) {
   const folder = useContext(ProjectFolder);
   const [address, setAddress] = useState<string | null>("");
   useEffect(() => {
@@ -644,7 +646,8 @@ export function Picture({ path, text }: { path: string; text: string }) {
     return () => void (current = false);
   }, [folder, path]);
   if (address === null) return <span className="muted">{t("[Thiếu ảnh {0}]", path)}</span>;
-  return address ? <img src={address} alt={text} /> : <Spinner />;
+  if (!address) return <Spinner />;
+  return children ? children(address) : <img src={address} alt={text} />;
 }
 
 type Cite = (citation: Citation) => void;

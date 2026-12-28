@@ -2,6 +2,7 @@
 import { t } from "../i18n";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type Reading, type Sight } from "../api";
+import { Closer } from "../Closer";
 import { flash } from "../find";
 import { citedIn, fileName, isPicture, kindOf, orOld, type Cited } from "../logic";
 import { FileIcon, Icon, Picture, Problem, Rich, Spinner } from "../ui";
@@ -87,7 +88,9 @@ export function FileView({ folder, shown, onShow, onFind, children }: Props) {
       {problem && (plain || picture || !needed) && <Problem>{problem}</Problem>}
       {picture ? (
         <div className="body photo">
-          <Picture path={path} text={fileName(path)} />
+          <Picture path={path} text={fileName(path)}>
+            {(address) => <Closer address={address} text={fileName(path)} />}
+          </Picture>
         </div>
       ) : (
         <div className="body">
