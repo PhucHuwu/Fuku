@@ -27,9 +27,9 @@ The AI is the one they already have. Fuku drives command line programs such as C
 
 ## See it work
 
-[![Play the tour of Fuku](docs/images/video.jpg)](docs/video/fuku-intro.mp4)
+[![Download the video tour of Fuku](docs/images/video.jpg)](https://github.com/PhucHuwu/Fuku/raw/main/docs/video/fuku-intro.mp4)
 
-A tour in 3:22 minutes, with captions in Vietnamese. It shows the real app with a made-up project. The answers of the AI are replayed and sped up.
+Click the picture to download the tour (3:22 minutes, 10 MB, captions in Vietnamese). It shows the real app with a made-up project. The answers of the AI are replayed and sped up.
 
 ## Why not just a chatbot?
 
