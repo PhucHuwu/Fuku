@@ -29,8 +29,6 @@ The AI is the one they already have. Fuku drives command line programs such as C
 
 https://github.com/user-attachments/assets/3363e256-b8fe-431c-b881-ed796b5cf3ce
 
-A tour in 3:22 minutes, with music and captions in Vietnamese. It shows the real app with a made-up project. The answers of the AI are replayed and sped up.
-
 ## Why not just a chatbot?
 
 - **Skills made for the job.** 23 skills for BA and test documents say what to read, what to ask and how to check the result. Add your own, or let Fuku learn one from a sample document.
