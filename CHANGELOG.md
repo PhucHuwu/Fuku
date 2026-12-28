@@ -4,6 +4,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-28
+
 ### Changed
 
 - The row below the message is tidier. Skills, professional mode, what the AI may do, effort and context only show their icon while they are as usual, and say their name when you have changed them or when the context is nearly full.
@@ -127,7 +129,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
 
-[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.8...main
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.9...main
+[0.1.9]: https://github.com/PhucHuwu/Fuku/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/PhucHuwu/Fuku/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/PhucHuwu/Fuku/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/PhucHuwu/Fuku/compare/v0.1.5...v0.1.6

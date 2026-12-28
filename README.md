@@ -47,7 +47,7 @@ https://github.com/user-attachments/assets/3363e256-b8fe-431c-b881-ed796b5cf3ce
 You can check where the file comes from:
 
 ```bash
-gh attestation verify Fuku_0.1.8_x64-setup.exe --repo PhucHuwu/Fuku
+gh attestation verify Fuku_0.1.9_x64-setup.exe --repo PhucHuwu/Fuku
 ```
 
 ## Build from source
