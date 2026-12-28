@@ -315,16 +315,17 @@ export function Composer(props: ComposerProps) {
         <button className="icon" aria-label={t("Đính kèm tài liệu")} title={t("Đính kèm tài liệu")} onClick={() => void choose()}>
           <Icon name="attach" />
         </button>
-        <Menu label={t("Chọn skill hoặc prompt")} className="quiet" items={abilities}>
-          <Icon name="skill" /> <span>Skill</span>
+        <Menu label={t("Chọn skill hoặc prompt")} items={abilities}>
+          <Icon name="skill" />
         </Menu>
         <button
-          className="quiet toggle"
+          className={professional ? "quiet toggle" : "quiet toggle usual"}
+          aria-label={t("Chuyên nghiệp")}
           aria-pressed={professional}
           title={
             professional
               ? t("Đang bật: tài liệu mới là file PDF trình bày như sách. Bấm để quay lại Word.")
-              : t("Viết tài liệu thành file PDF trình bày như sách: bìa, mục lục, công thức, hình vẽ. Dựng bằng LaTeX.")
+              : `${t("Chuyên nghiệp")}. ${t("Viết tài liệu thành file PDF trình bày như sách: bìa, mục lục, công thức, hình vẽ. Dựng bằng LaTeX.")}`
           }
           onClick={() => onProfessional(!professional)}
         >
@@ -333,7 +334,7 @@ export function Composer(props: ComposerProps) {
         <Menu
           label={t("Quyền của AI")}
           title={t("Quyền của AI: {0}. Áp dụng từ tin nhắn sau.", level.name)}
-          className={access === "full" ? "quiet access full" : "quiet access"}
+          className={`quiet access ${access === "full" ? "full" : access === loadSettings().access ? "usual" : ""}`}
           items={LEVELS.map(({ level, name, note, icon }) => ({
             icon,
             group: t("Quyền của AI"),
@@ -350,7 +351,8 @@ export function Composer(props: ComposerProps) {
         {efforts.length > 0 && (
           <Menu
             label="Effort"
-            className="quiet effort"
+            title={`Effort: ${thinking ? EFFORT_NAMES[thinking][0] : t("Tự động")}`}
+            className={thinking ? "quiet effort" : "quiet effort usual"}
             items={[
               { text: t("Tự động"), note: t("Theo mặc định của model"), chosen: thinking === null, act: () => onEffort(null) },
               ...efforts.map((one) => ({ text: EFFORT_NAMES[one][0], note: EFFORT_NAMES[one][1], chosen: one === thinking, act: () => onEffort(one) })),
@@ -432,7 +434,7 @@ function InMind({ context, limits, spent, busy, onCompact, onUsage }: MemoryProp
   return (
     <Panel
       label={t("Context đã dùng {0}", percent ?? `${tokens(context.used)} token`)}
-      className={share !== null && share >= NEARLY_FULL ? "quiet memory full" : "quiet memory"}
+      className={share !== null && share >= NEARLY_FULL ? "quiet memory full" : "quiet memory usual"}
       face={face}
     >
       {(close) => (

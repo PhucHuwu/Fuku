@@ -322,6 +322,9 @@ details.sketch .number { padding-top: 1px; }
 .composer { container: composer / inline-size; }
 @container composer (max-width: 480px) { .tray > .toggle > span { display: none; } }
 .toggle[aria-pressed="true"] { color: var(--blue); background: var(--blue-pale); }
+/* What is as usual only shows its icon. The rest of the words are in the hints. */
+.tray > .usual { width: 32px; min-height: 32px; padding: 0; justify-content: center; flex: none; }
+.tray > .usual > span { display: none; }
 .gap { flex: 1; }
 .engine { min-width: 62px; margin-right: 5px; }
 .engine > span { overflow: hidden; text-overflow: ellipsis; }
