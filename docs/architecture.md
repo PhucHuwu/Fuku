@@ -20,6 +20,7 @@ flowchart TB
   programs -->|calls tools over local MCP| engine
   programs --> provider
   workspace --> diagram & latex & template
+  app --> capture
 ```
 
 ## Principles
@@ -60,6 +61,22 @@ flowchart TB
 5. The engine asks the model. When the model calls a tool, Fuku checks what the user allows (`crates/workspace/src/access.rs`), runs it and reports an event.
 6. The user interface shows the text, the steps and the changed documents as the events arrive.
 7. The conversation, the usage and the new versions are saved.
+
+## What differs between systems
+
+Nearly all code is the same for Windows, macOS and Linux. The rest is kept in few places:
+
+| Place | What differs |
+|---|---|
+| `crates/capture` | How a web view takes a picture of itself: WebView2, WKWebView or WebKitGTK |
+| `crates/engine/src/locate.rs` | Where programs are found. An app that is opened from the Dock does not know the folders of Homebrew |
+| `crates/engine/src/claude_program.rs` | How Claude Code is installed, and opened in a terminal to sign in |
+| `crates/engine/src/process.rs` | How an engine is stopped together with all that it has started |
+| `crates/workspace/src/dress/fonts.rs` | Where the fonts are |
+| `apps/desktop/src/system.ts` | ⌘ instead of Ctrl, and the focus of buttons that are clicked in Safari's web view |
+| `tauri.bundle.json`, `tauri.macos.conf.json` in `apps/desktop/src-tauri` | What comes with the app, and the kind of installer |
+
+Names of keys in the user interface are written as on Windows. `keyed` turns them into the signs of a Mac.
 
 ## How files of the project are shown
 

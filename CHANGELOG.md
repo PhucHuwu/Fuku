@@ -11,6 +11,14 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 - Fuku for macOS 14.5 and later, on Apple silicon and Intel. The app is not signed by Apple, so it has to be allowed once in the system settings.
 - On macOS, shortcuts use ⌘ instead of Ctrl.
 
+### Changed
+
+- Newer versions of four fonts of the interface: Lexend, Nunito, Source Serif 4 and Be Vietnam Pro.
+
+### Fixed
+
+- A newer version of the library that reads Excel files. By its release notes, it opens some files that it refused before although Excel reads them, and reports damaged files instead of breaking down.
+
 ## [0.1.9] - 2026-12-28
 
 ### Added
@@ -141,7 +149,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
 
-[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.9...main
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.10...main
+[0.1.10]: https://github.com/PhucHuwu/Fuku/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/PhucHuwu/Fuku/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/PhucHuwu/Fuku/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/PhucHuwu/Fuku/compare/v0.1.6...v0.1.7

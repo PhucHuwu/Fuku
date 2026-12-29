@@ -11,23 +11,23 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 - Conversations about a project folder, with Claude, ChatGPT plans, API keys, custom providers and local models
 - Documents in Word, Excel, PowerPoint and PDF, with 16 kinds of diagrams
 - Skills for BAs and testers, and a marketplace with more skills, MCP services and plugins
+- An app for Windows and macOS, in Vietnamese and English
 - Checked citations, versions, review comments, traceability, baselines, terms, and questions to customers
 - Export into the Word and Excel files of a company, and for import into test and issue trackers
 
 ## Next
 
 - **Trials with real users and real Office programs.** Most checks so far were automatic, with LibreOffice and invented projects
-- Signed releases and updates from within the app
+- Signed releases for Windows, and updates from within the app
 - PowerPoint slides in the template of a company
 - Word files with real comments and tracked changes
 - Quality checks for each skill, repeated for every new model
 
 ## Later
 
-- A signed app for macOS
+- An app for macOS that is signed by Apple
 - Codex as an engine in the app
 - Skills for project managers and product owners
-- A user interface in English
 
 ## Not planned
 

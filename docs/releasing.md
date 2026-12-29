@@ -13,7 +13,8 @@ For maintainers.
    ```
 
 4. Wait until CI is green.
-5. On GitHub, open **Actions**, choose **Release** and press **Run workflow**. It builds the installers for Windows and for both kinds of Macs without any cache, installs them on fresh machines, writes documents with the app, and leaves a draft. Until the draft is there, do not push changes in `.github/workflows`: GitHub then refuses to make the draft (`Resource not accessible by integration`).
+5. On GitHub, open **Actions**, choose **Release** and press **Run workflow**. It builds the installers for Windows and for both kinds of Macs without any cache, installs them on fresh machines, writes documents with the app, and leaves a draft. That takes about 50 minutes, most of them for Macs with an Intel chip. Until the draft is there, do not push changes in `.github/workflows`: GitHub then refuses to make the draft (`Resource not accessible by integration`).
+   If a job fails for a reason outside of Fuku, choose **Re-run failed jobs**. What has been built already is kept.
 6. Read the draft under **Releases** and press **Publish release**. Nobody can see it before that.
 
 The app tells users about the new version when it starts, or within a few hours while it is open. It ignores drafts and pre-releases.
@@ -45,7 +46,7 @@ After the project has been accepted:
 
 2. At GitHub, under **Settings → Secrets and variables → Actions**, add the secret `SIGNPATH_API_TOKEN` and the variable `SIGNPATH_ORGANIZATION_ID`. If the slugs differ, also set `SIGNPATH_PROJECT` and `SIGNPATH_POLICY`.
 3. Run **Release** as usual. It sends `Fuku.exe` and then the installer to SignPath, and waits until somebody approves each of them there. If a signature is not valid, no draft is made.
-4. Change the status in `CODE_SIGNING.md`.
+4. Change the status in `CODE_SIGNING.md`, and what the README and the security documents say about signatures.
 
 The uninstaller is not signed separately.
 

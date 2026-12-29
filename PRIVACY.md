@@ -12,7 +12,7 @@ This program will not transfer any information to other networked systems unless
 | Fuku starts, every few hours while it is open, or when you look for a new version | A request for the newest release, with the version of Fuku that asks | GitHub |
 | You switch on a service such as Jira or Microsoft Learn | What the AI looks up there | That service |
 | You let Fuku install Claude Code | A download request | Anthropic |
-| The installer finds no Microsoft Edge WebView2 | A download request | Microsoft |
+| The installer for Windows finds no Microsoft Edge WebView2 | A download request | Microsoft |
 
 These services have their own privacy policies. Free plans of AI services may keep what they are sent to improve their products; Fuku says so where it explains how to get a free API key.
 
@@ -22,4 +22,4 @@ A report of a problem opens on GitHub in your browser. It begins with the versio
 
 The log holds what Fuku did and what went wrong, to find the cause of problems. It never leaves the computer by itself. Fuku leaves out API keys, but the log can hold names of files and some lines of documents. Developer mode, under **Cài đặt → Về Fuku**, shows, saves and clears it.
 
-You can disconnect an AI or a service at any time in the app. The uninstaller removes the program. Documents stay in the folders of your projects.
+You can disconnect an AI or a service at any time in the app. On Windows, the uninstaller removes the program. On macOS, move Fuku from the folder Applications to the Trash. Documents stay in the folders of your projects.
