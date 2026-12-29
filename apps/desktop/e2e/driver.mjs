@@ -12,6 +12,8 @@ const DEBUG_PORT = 4978;
 // The first PDF takes about ten seconds, as the compiler prepares its files.
 const WAIT = process.platform === "win32" ? 45_000 : 30_000;
 const PROCESSES = "Get-CimInstance Win32_Process | Where-Object Name -match 'fuku|webview2' | ForEach-Object { $_.CommandLine }";
+// What the app and its page are busy with, on a Mac.
+const BUSY = 'for one in $1 $(pgrep -f WebKit.WebContent); do sample $one 1 2>&1 | sed -n "/Call graph/,/Total number/p" | cut -c1-200 | head -70; done';
 
 export async function openApp(app, driver, env) {
   const windows = process.platform === "win32";
@@ -28,9 +30,14 @@ export async function openApp(app, driver, env) {
   process.once("exit", stop);
   // The driver does not find an app that chooses its own profile folder, so it connects to a port of the app.
   if (windows) programs.push(spawn(app, [], { env: { ...env, FUKU_DEBUG_PORT: String(DEBUG_PORT) }, stdio: "inherit" }));
+  let stuck = false;
   const call = async (method, path, body) => {
     const response = await fetch(`http://127.0.0.1:${PORT}${path}`, { method, body: body && JSON.stringify(body), headers: { "content-type": "application/json" } });
     const { value } = await response.json();
+    if (value?.error === "script timeout" && !stuck) {
+      stuck = true;
+      console.log(execFileSync("sh", ["-c", BUSY, "sh", String(programs[0].pid)], { encoding: "utf8" }));
+    }
     if (!response.ok) throw new Error(`${path}: ${value.error} ${value.message}`);
     return value;
   };

@@ -144,7 +144,8 @@ async function hands(action, ...input) {
     const caret = document.caretRangeFromPoint(own.x, own.y);
     if (caret) getSelection().setBaseAndExtent(caret.startContainer, caret.startOffset, caret.startContainer, caret.startOffset);
   };
-  const up = () => {
+  /** The click goes to what is under the pointer, which should be the one that is meant, if there is one. */
+  const up = (meant) => {
     const target = under();
     const began = own.down;
     own.down = null;
@@ -153,6 +154,9 @@ async function hands(action, ...input) {
     own.captured = null;
     let both = target;
     while (both && !both.contains(began)) both = both.parentElement;
+    // Some things already happen when the button goes down, and what was meant is gone then.
+    if (meant?.isConnected && !meant.contains(both) && (!both?.contains(meant) || both === document.body))
+      throw new Error(`the click went to ${both?.outerHTML.slice(0, 200)}`);
     if (both) mouse("click", both);
   };
 
@@ -169,6 +173,8 @@ async function hands(action, ...input) {
       if (!one.isConnected && focused() === document.body) document.evaluate(input[0], document, null, 9, null).singleNodeValue?.focus();
       await keys(sign);
     }
+    if (isField(one) && !/[\uE000-\uF8FF]/.test(input[1]) && !focused().value?.includes(input[1]))
+      throw new Error(`"${focused().outerHTML.slice(0, 200)}" has got "${focused().value}": ${input[0]}`);
     return;
   }
   if (action === "click") {
@@ -196,8 +202,9 @@ async function hands(action, ...input) {
       await rest(50);
     }
     move(...middle());
+    if (one.disabled) throw new Error(`disabled: ${input[0]}`);
     down();
-    up();
+    up(one);
     return rest();
   }
   if (action === "down") return (move(...input), down(), rest());
