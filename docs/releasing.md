@@ -13,7 +13,7 @@ For maintainers.
    ```
 
 4. Wait until CI is green.
-5. On GitHub, open **Actions**, choose **Release** and press **Run workflow**. It builds the installers for Windows and for both kinds of Macs without any cache, installs them on fresh machines, writes documents with the app, and leaves a draft.
+5. On GitHub, open **Actions**, choose **Release** and press **Run workflow**. It builds the installers for Windows and for both kinds of Macs without any cache, installs them on fresh machines, writes documents with the app, and leaves a draft. Until the draft is there, do not push changes in `.github/workflows`: GitHub then refuses to make the draft (`Resource not accessible by integration`).
 6. Read the draft under **Releases** and press **Publish release**. Nobody can see it before that.
 
 The app tells users about the new version when it starts, or within a few hours while it is open. It ignores drafts and pre-releases.
