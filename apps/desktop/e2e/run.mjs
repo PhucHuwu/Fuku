@@ -23,6 +23,7 @@ const env = { ...process.env, ...own, TAURI_WEBVIEW_AUTOMATION: "true" };
 const page = await openApp(resolve(app), driver, env);
 const size = process.env.WINDOW?.split("x").map(Number);
 if (size) await page.resize(...size);
+console.log(`The page has ${await page.script("return `${innerWidth} × ${innerHeight}`")}.`);
 let count = 0;
 const picture = async (name) => {
   // Only parts of the window scroll, never all of it.
@@ -750,7 +751,17 @@ try {
   // A file waits in the conversation that was changed above.
   const left = await drafts();
   const unsent = '//nav//div[@class="past"]//button[.//small[text()="Nháp"]]';
-  const show = (name) => page.clickOn(`//main//li//button[contains(@class, "open")][contains(., "${name}")]`);
+  const show = async (name) => {
+    const row = `//main//li//button[contains(@class, "open")][contains(., "${name}")]`;
+    await page.find('//main//li//button[contains(@class, "open")]');
+    // In a low window, the list has a second page.
+    for (const way of ["sau", "trước"]) {
+      const other = `//main//button[@aria-label="Trang ${way}"][not(@disabled)]`;
+      const [here, more] = await Promise.all([row, other].map((one) => page.find(one, 1000).catch(() => null)));
+      if (!here && more) await page.clickOn(other);
+    }
+    await page.clickOn(row);
+  };
   await page.type(message, "Còn phần thanh toán thì sao?");
   await page.click("Cuộc trò chuyện mới");
   await page.find(unsent);
