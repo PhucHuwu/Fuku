@@ -74,7 +74,7 @@ None of them uses an account or costs anything.
 
 ### End-to-end test
 
-`apps/desktop/e2e/run.mjs` drives the real app through WebDriver, with a scripted model and scripted services. It needs OpenCode, Tectonic and the LaTeX packages in `engines/`. CI runs it on Windows with the installed app. On Linux, install `webkit2gtk-driver`, `xvfb` and `keyutils`, build the app, and run it in a session of its own so that it can keep the API key:
+`apps/desktop/e2e/run.mjs` drives the real app through WebDriver, with a scripted model and scripted services. It needs OpenCode, Tectonic and the LaTeX packages in `engines/`. CI runs it on Windows with the installed app, and on macOS with one that is built for the test. On Linux, install `webkit2gtk-driver`, `xvfb` and `keyutils`, build the app, and run it in a session of its own so that it can keep the API key:
 
 ```bash
 cd apps/desktop && npx tauri build --debug --no-bundle
@@ -157,6 +157,7 @@ The results go to `output/`, which is ignored by Git. So is `private/`, for file
 | `FUKU_DATA` | Another data folder for the app, so that a trial does not touch your settings |
 | `FUKU_API_KEY` | Key for the provider of the command line program |
 | `FUKU_DEBUG_PORT` | Opens the web view on Windows for a WebDriver. Only for tests |
+| `FUKU_RELEASES` | Another address to ask for newer versions. Only for tests |
 
 ## Installer
 
@@ -165,6 +166,8 @@ On Windows or macOS, for the system and the processor that you are using:
 ```bash
 cd apps/desktop && npm run bundle
 ```
+
+The result is in `target/release/bundle`: `nsis/*-setup.exe` on Windows, `dmg/*.dmg` on macOS.
 
 This also writes `third-party-licenses.txt` and stops if a dependency has a licence that is not on the list in `licenses.mjs`.
 
@@ -176,15 +179,23 @@ This also writes `third-party-licenses.txt` and stops if a dependency has a lice
 cd apps/desktop && npm run icons
 ```
 
-Every size has numbers of its own, so that the icon stays sharp in the title bar and on the taskbar.
+Every size has numbers of its own, so that the icon stays sharp in the title bar, on the taskbar and in the Dock.
 
 ## When something does not work
 
-Switch on developer mode in the app, under **Cài đặt → Về Fuku**. The page **Developer** then shows the log and has tools for testing. The log is `log/fuku.jsonl` in the data folder of Fuku, one JSON object per line. Errors, warnings and the main steps are always written. With the detailed log, so is everything from `log::debug!`.
+Switch on developer mode in the app, under **Cài đặt → Về Fuku**. The page **Developer** then shows the log and has tools for testing. The log is `log/fuku.jsonl` in the data folder, one JSON object per line. Errors, warnings and the main steps are always written. With the detailed log, so is everything from `log::debug!`.
+
+| System | Data folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\io.github.phuchuwu.fuku` |
+| macOS | `~/Library/Application Support/io.github.phuchuwu.fuku` |
+| Linux | `~/.local/share/io.github.phuchuwu.fuku` |
 
 Write to it with the macros of the `log` crate, also in the crates. Do not put prompts, the text of documents or keys into it; `journal.rs` hides what looks like a key.
 
 - **`cargo` complains about a missing `dist` folder:** build the user interface first.
 - **An engine is not found:** run `node engines/install.mjs`. Fuku looks in `engines/` first and then for a program that you have installed yourself.
 - **The key cannot be saved on Linux:** no credential store is running. Start the app inside `keyctl session -`.
+- **macOS asks for the password of the keychain after each build:** every build has a new seal, so macOS takes it for another app. Choose **Always Allow**, or use a trial folder in `FUKU_DATA` and a provider without a key.
+- **No disk image on macOS, "Resource busy":** macOS is still looking at the new app. Run the command again.
 - **The disk fills up:** `target/` grows to many gigabytes. `cargo clean` empties it.

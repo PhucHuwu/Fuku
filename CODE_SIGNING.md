@@ -18,7 +18,7 @@ Only `Fuku.exe` and its installer, for Windows. The app for macOS is not signed 
 Every release also has checksums and a proof of its origin:
 
 ```bash
-gh attestation verify Fuku_0.1.0_x64-setup.exe --repo PhucHuwu/Fuku
+gh attestation verify Fuku_0.1.10_x64-setup.exe --repo PhucHuwu/Fuku
 ```
 
 ## Privacy

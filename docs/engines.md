@@ -27,7 +27,7 @@ Tools are served by an MCP server on `127.0.0.1` with a token for each session. 
 
 Engines change often, and a new version can bring new tools. So versions are pinned, and an upgrade is a change like any other:
 
-1. OpenCode and Tectonic: change the version, the address and all checksums in `engines/opencode.json` or `engines/tectonic.json`. Claude Code and Codex: change `engines/<name>/package.json` and run `npm install --package-lock-only` there.
+1. OpenCode and Tectonic: change the version, the address and the checksums for all systems in `engines/opencode.json` or `engines/tectonic.json`. Claude Code and Codex: change `engines/<name>/package.json` and run `npm install --package-lock-only` there.
 2. Run `node engines/install.mjs`.
 3. Run `cargo test -p fuku-engine -p fuku-labelling --test engines -- --ignored`.
 4. If the engine offers the model a new tool, find the setting that removes it. Only list a tool as known in the test when it cannot act outside of Fuku.
