@@ -102,7 +102,8 @@ async function hands(action, ...input) {
         for (const key of own.held) (own.held.delete(key), send("keyup", key, 0));
         continue;
       }
-      const [key, code] = NAMES[sign] ?? [sign, sign.toUpperCase().charCodeAt(0)];
+      // The number of a full stop would be that of Delete.
+      const [key, code] = NAMES[sign] ?? [sign, /[a-z0-9]/i.test(sign) ? sign.toUpperCase().charCodeAt(0) : 0];
       if (MODIFIERS.includes(key)) (own.held.add(key), send("keydown", key, code));
       else await press(key, code);
     }
@@ -163,7 +164,12 @@ async function hands(action, ...input) {
       one.focus();
       if (isField(one) && one.type !== "number") one.setSelectionRange(one.value.length, one.value.length);
     }
-    return keys(input[1]);
+    for (const sign of input[1]) {
+      // The page may have drawn the field anew.
+      if (!one.isConnected && focused() === document.body) document.evaluate(input[0], document, null, 9, null).singleNodeValue?.focus();
+      await keys(sign);
+    }
+    return;
   }
   if (action === "click") {
     const one = at(input[0]);

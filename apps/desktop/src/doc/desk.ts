@@ -2,6 +2,7 @@
 import type { Node, Slice } from "prosemirror-model";
 import { NodeSelection, TextSelection, type Command, type Transaction } from "prosemirror-state";
 import { CellSelection } from "prosemirror-tables";
+import { isMac } from "../system";
 import type { Kind } from "./commands";
 import { begin, written, type Work } from "./editing";
 import { pasted } from "./paste";
@@ -94,7 +95,7 @@ export class Desk {
     const parts = name.split("-");
     const key = parts.at(-1)!;
     const [shown] = NAMES[key] ?? [key];
-    const event = { key: shown, keyCode: 0, shiftKey: parts.includes("Shift"), altKey: parts.includes("Alt"), ctrlKey: parts.includes("Ctrl"), metaKey: false };
+    const event = { key: shown, keyCode: 0, shiftKey: parts.includes("Shift"), altKey: parts.includes("Alt"), ctrlKey: parts.includes("Ctrl") && !isMac, metaKey: parts.includes("Ctrl") && isMac };
     for (const plugin of this.work.state.plugins) if (plugin.props.handleKeyDown?.call(plugin, view(this.work) as never, event as never)) return;
     // What the browser does by itself.
     const { state } = this.work;
