@@ -209,7 +209,8 @@ jobs:
         run: npm ci --no-audit --no-fund && npm run bundle -- --features webdriver --bundles app && mv ../../target/release/bundle/macos/Fuku.app "$RUNNER_TEMP"
       - name: Build
         working-directory: apps/desktop
-        run: npm run bundle
+        # At times, macOS is still busy with the app when the disk image is made. A second try takes seconds.
+        run: npm run bundle || (sleep 20 && npm run bundle) || (sleep 60 && npm run bundle)
       - name: Save Rust build
         if: ${{ !inputs.release && steps.rust.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
@@ -221,7 +222,7 @@ jobs:
       - name: Install
         run: |
           mkdir installer mounted
-          mv target/release/bundle/dmg/*.dmg "installer/Fuku_$(jq -r .version apps/desktop/package.json)_mac-${{ matrix.chip }}.dmg"
+          mv target/release/bundle/dmg/Fuku_*.dmg "installer/Fuku_$(jq -r .version apps/desktop/package.json)_mac-${{ matrix.chip }}.dmg"
           hdiutil attach installer/*.dmg -mountpoint mounted -nobrowse
           cp -R mounted/Fuku.app /Applications
           hdiutil detach mounted
