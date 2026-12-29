@@ -30,6 +30,7 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 - An app for macOS that is signed by Apple
 - Codex as an engine in the app
 - Skills for project managers and product owners
+- Basic usage data that helps to improve Fuku, such as its version, the operating system, which features are used, and which kinds of errors occur. Users are told what is sent and can switch it off, and [PRIVACY.md](../PRIVACY.md) lists all of it. Until then, Fuku sends nothing to its authors
 
 ### Fuku online
 
@@ -44,7 +45,7 @@ To be settled first: who runs the server and pays for it, how documents are prot
 ## Not planned
 
 - A terminal, or any other way for the AI to run commands
-- Telemetry
+- Usage data that contains documents, conversations, names of files or projects, or API keys
 - MCP servers that run as programs on the computer of the user
 
 ## Where help is welcome
