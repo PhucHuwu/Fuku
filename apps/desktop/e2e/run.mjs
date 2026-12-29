@@ -66,6 +66,16 @@ const reload = async () => {
   await page.script("window.old = true; location.reload()");
   await until('return !window.old && Boolean(document.querySelector("nav button"))');
 };
+/** Clicks on something in a list. In a low window, that can have more than one page. */
+const clickInList = async (xpath) => {
+  await page.find("//main//li");
+  for (const way of ["sau", "trước"]) {
+    const other = `//main//button[@aria-label="Trang ${way}"][not(@disabled)]`;
+    const [here, more] = await Promise.all([xpath, other].map((one) => page.find(one, 1000).catch(() => null)));
+    if (!here && more) await page.clickOn(other);
+  }
+  await page.clickOn(xpath);
+};
 /** Closes a menu with a click beside it. In the middle of the window the click can hit the menu itself. */
 const closeMenu = async () => {
   await page.find('//*[@class="veil"]');
@@ -751,17 +761,7 @@ try {
   // A file waits in the conversation that was changed above.
   const left = await drafts();
   const unsent = '//nav//div[@class="past"]//button[.//small[text()="Nháp"]]';
-  const show = async (name) => {
-    const row = `//main//li//button[contains(@class, "open")][contains(., "${name}")]`;
-    await page.find('//main//li//button[contains(@class, "open")]');
-    // In a low window, the list has a second page.
-    for (const way of ["sau", "trước"]) {
-      const other = `//main//button[@aria-label="Trang ${way}"][not(@disabled)]`;
-      const [here, more] = await Promise.all([row, other].map((one) => page.find(one, 1000).catch(() => null)));
-      if (!here && more) await page.clickOn(other);
-    }
-    await page.clickOn(row);
-  };
+  const show = (name) => clickInList(`//main//li//button[contains(@class, "open")][contains(., "${name}")]`);
   await page.type(message, "Còn phần thanh toán thì sao?");
   await page.click("Cuộc trò chuyện mới");
   await page.find(unsent);
@@ -968,7 +968,7 @@ try {
   await page.gone("nguồn đã đổi");
 
   step("delete, and bring back");
-  const options = (name) => page.clickOn(`//button[@aria-label="Tùy chọn cho ${name}"]`);
+  const options = (name) => clickInList(`//button[@aria-label="Tùy chọn cho ${name}"]`);
   // Its list has followed what was done next to it.
   await page.find('//main//li[contains(., "SRS.docx")][contains(., "Bản 4")][not(contains(., "Nguồn đã đổi"))]');
   await options("Tóm tắt hướng dẫn.docx");
@@ -1322,7 +1322,8 @@ try {
   await page.clickOn('//button[@aria-label="Đổi phím: Cài đặt"]');
   await page.see("Nhấn phím mới…");
   await page.type('//button[@aria-label="Đổi phím: Cài đặt"]', "\uE009m\uE000");
-  await page.find('//button[@aria-label="Đổi phím: Cài đặt"][text()="Ctrl + M"]');
+  const pressed = process.platform === "darwin" ? "⌘ + M" : "Ctrl + M";
+  await page.find(`//button[@aria-label="Đổi phím: Cài đặt"][text()="${pressed}"]`);
   await page.click("Quay lại");
 
   step("make it look different");
@@ -1849,7 +1850,7 @@ try {
   await fits();
   await picture("questions-record");
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
-  await page.clickOn('//main//button[@aria-label="Tùy chọn cho Nhắc lịch.docx"]');
+  await clickInList('//main//button[@aria-label="Tùy chọn cho Nhắc lịch.docx"]');
   await item("Nhập góp ý từ file");
   await page.see("hoặc kéo file Word, Excel, PDF vào đây");
   await picture("bring-feedback");
@@ -1892,7 +1893,7 @@ try {
   await page.see(".html · ");
   await picture("hand-over-web");
   await page.clickOn('//button[text()="Hủy"]');
-  await page.clickOn('//main//button[@aria-label="Tùy chọn cho SRS.docx"]');
+  await clickInList('//main//button[@aria-label="Tùy chọn cho SRS.docx"]');
   await item("Đưa sang công cụ khác");
   await page.clickOn('//*[@role="radio"][starts-with(., "Jira")]');
   await page.see("Issue Type");
