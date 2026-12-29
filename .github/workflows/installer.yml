@@ -258,6 +258,10 @@ jobs:
           security default-keychain -s test.keychain
           security unlock-keychain -p test test.keychain
           security set-keychain-settings test.keychain
+          # The screen of the machine is small, and the lists of the test need some height.
+          defaults write com.apple.dock autohide -bool true
+          killall Dock
+          sleep 3
           npm run test:e2e -- "$RUNNER_TEMP/Fuku.app/Contents/MacOS/Fuku" none pictures
       - name: Upload pictures
         if: always()
