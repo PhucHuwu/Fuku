@@ -9,6 +9,7 @@ import { EFFORT_NAMES } from "../models";
 import { loadPrompts, readPrompts, savePrompts, withPrompt } from "../prompts";
 import { askGitHub, lastAsked } from "../release";
 import { applySettings, askWhere, CHANGED, loadSettings, readSettings, ring, TUNES, USUAL, VOLUME, type Act, type Settings } from "../settings";
+import { keyed } from "../system";
 import { copy, Delete, Icon, Logo, Problem, type IconName } from "../ui";
 import { ConnectionScreen } from "./Connection";
 import { LogView } from "./Developer";
@@ -422,7 +423,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
         t("Phím gửi tin nhắn"),
         [
           [true, "Enter"],
-          [false, "Ctrl + Enter"],
+          [false, keyed("Ctrl + Enter")],
         ],
         settings.enter,
         (enter) => change({ enter }),
@@ -483,7 +484,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
           </>,
         ),
       ),
-      ...[...KEYS, [settings.enter ? "Enter" : "Ctrl + Enter", t("Gửi tin nhắn")] as const].map(([keys, text]) => row(text, "", <kbd>{keys}</kbd>)),
+      ...[...KEYS, [settings.enter ? "Enter" : "Ctrl + Enter", t("Gửi tin nhắn")] as const].map(([keys, text]) => row(text, "", <kbd>{keyed(keys)}</kbd>)),
     ],
     connection: [],
     models: [],
@@ -655,7 +656,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
           ),
           row(
             t("Thông tin hỗ trợ"),
-            t("Phiên bản Fuku, Windows và loại AI đang dùng, để gửi cho người giúp bạn. Không có tên, đường dẫn, base URL hay API key."),
+            t("Phiên bản Fuku, hệ điều hành và loại AI đang dùng, để gửi cho người giúp bạn. Không có tên, đường dẫn, base URL hay API key."),
             <button
               onClick={() =>
                 void attempt(async () => {

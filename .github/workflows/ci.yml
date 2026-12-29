@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
       - name: Cache Rust build
@@ -70,5 +70,5 @@ jobs:
         run: cargo test -p fuku-latex -p fuku-workspace -- --ignored
 
   installer:
-    name: Windows installer
+    name: Installers
     uses: ./.github/workflows/installer.yml

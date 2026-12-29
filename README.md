@@ -23,7 +23,7 @@ Fuku is a desktop app for business analysts and testers. They open the folder of
 The AI is the one they already have. Fuku drives command line programs such as Claude Code and OpenCode, and works with ChatGPT and Claude plans, API keys, custom providers and local models. No terminal, no programming.
 
 > [!NOTE]
-> Fuku is in early development. Its user interface is in Vietnamese and English, it writes documents in Vietnamese unless you ask for another language, and releases are for Windows.
+> Fuku is in early development. Its user interface is in Vietnamese and English, it writes documents in Vietnamese unless you ask for another language, and releases are for Windows and macOS. The one for macOS is new and has only been tested automatically.
 
 ## See it work
 
@@ -40,14 +40,27 @@ https://github.com/user-attachments/assets/3363e256-b8fe-431c-b881-ed796b5cf3ce
 
 ## Install
 
-1. Download `Fuku_…_x64-setup.exe` from the [latest release](https://github.com/PhucHuwu/Fuku/releases/latest). It needs no administrator rights.
-2. Releases are [not signed yet](CODE_SIGNING.md), so Windows may show a warning. If you downloaded the file from this page, choose **More info** and then **Run anyway**.
-3. Connect an AI, open a project or the sample project, and say what you need.
+Download the file for your computer from the [latest release](https://github.com/PhucHuwu/Fuku/releases/latest):
+
+| Computer | File |
+|---|---|
+| Windows 10 or 11 | `Fuku_…_x64-setup.exe` |
+| Mac with an Apple chip (M1 or later) | `Fuku_…_mac-apple-silicon.dmg` |
+| Mac with an Intel chip | `Fuku_…_mac-intel.dmg` |
+
+On Windows, open the file. It needs no administrator rights. On a Mac, which needs macOS 14.5 or later, open the file and drag Fuku into the folder Applications.
+
+Releases are [not signed yet](CODE_SIGNING.md), so your system may show a warning. If you downloaded the file from this page:
+
+- **Windows:** choose **More info** and then **Run anyway**.
+- **macOS:** open Fuku once and close the message. Then open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway** next to Fuku.
+
+Then connect an AI, open a project or the sample project, and say what you need.
 
 You can check where the file comes from:
 
 ```bash
-gh attestation verify Fuku_0.1.9_x64-setup.exe --repo PhucHuwu/Fuku
+gh attestation verify Fuku_0.1.10_x64-setup.exe --repo PhucHuwu/Fuku
 ```
 
 ## Build from source

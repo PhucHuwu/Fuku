@@ -8,7 +8,7 @@ Fuku lets an AI read the documents of companies, so we take reports seriously.
 
 Helpful details:
 
-- The version of Fuku and of Windows, and the AI in use
+- The version of Fuku and of the operating system, and the AI in use
 - What an attacker can do, and what they need for it
 - Steps to reproduce it, with invented files instead of real documents
 

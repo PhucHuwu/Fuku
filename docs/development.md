@@ -5,13 +5,14 @@
 - [Rust](https://rustup.rs). The version is pinned in `rust-toolchain.toml` and installed by itself.
 - [Node.js](https://nodejs.org) 22 or newer.
 - On Windows: the Visual Studio Build Tools with the C++ workload. WebView2 comes with Windows 11.
+- On macOS 14.5 or later: the Xcode Command Line Tools, from `xcode-select --install`.
 - On Ubuntu or Debian: the libraries for the web view.
 
 ```bash
 sudo apt-get install libwebkit2gtk-4.1-dev librsvg2-dev
 ```
 
-Windows is the platform that Fuku is released for. Linux works for development and is tested in CI. macOS is untested; see the [roadmap](roadmap.md).
+Fuku is released for Windows and macOS. Linux works for development and is tested in CI.
 
 ## First build
 
@@ -43,7 +44,7 @@ On the first page, connect any AI. No account is needed for a local server such 
 
 ## Checks
 
-CI runs all of these on Windows and Ubuntu. Run the quick ones before you open a pull request:
+CI runs all of these on Windows, macOS and Ubuntu. Run the quick ones before you open a pull request:
 
 ```bash
 cargo fmt --check
@@ -81,6 +82,16 @@ cd apps/desktop && npx tauri build --debug --no-bundle
 
 ```bash
 cd apps/desktop && keyctl session - xvfb-run -a -s "-screen 0 1280x860x24" node e2e/run.mjs ../../target/debug/Fuku "$(which WebKitWebDriver)" pictures
+```
+
+The web view of macOS has no driver, so the app is built with one inside. The feature `webdriver` does that, and must never be part of a release. Clicks and keys are made within the page then, by `e2e/hands.mjs`. On Linux, `HANDS=page` tries those out too.
+
+```bash
+cd apps/desktop && npx tauri build --debug --no-bundle --features webdriver
+```
+
+```bash
+cd apps/desktop && node e2e/run.mjs ../../target/debug/Fuku none pictures
 ```
 
 Screenshots are saved in `apps/desktop/pictures`. Set `WINDOW=1000x680` to test the narrow layout too. Pages must fit into the window at both sizes: only parts of the window scroll, never all of it.
@@ -149,7 +160,7 @@ The results go to `output/`, which is ignored by Git. So is `private/`, for file
 
 ## Installer
 
-On Windows:
+On Windows or macOS, for the system and the processor that you are using:
 
 ```bash
 cd apps/desktop && npm run bundle
@@ -159,7 +170,7 @@ This also writes `third-party-licenses.txt` and stops if a dependency has a lice
 
 ## Logo
 
-`apps/desktop/icons.mjs` draws the logo, the icon of the app and the picture in the installer. Change the numbers or the colours there, then write the files again:
+`apps/desktop/icons.mjs` draws the logo, the icons of the app and the picture in the installer. Change the numbers or the colours there, then write the files again:
 
 ```bash
 cd apps/desktop && npm run icons

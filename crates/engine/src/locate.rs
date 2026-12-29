@@ -28,6 +28,11 @@ pub fn find_engine(engine: Engine, downloads: &Path) -> Option<PathBuf> {
     if let Some(home) = env::home_dir() {
         candidates.push(home.join(".local").join("bin").join(&program));
     }
+    // Programs that are opened from the Dock do not know the folders of Homebrew.
+    if cfg!(target_os = "macos") {
+        let folders = ["/opt/homebrew/bin", "/usr/local/bin"].map(Path::new);
+        candidates.extend(folders.map(|folder| folder.join(&program)));
+    }
     // On Windows, npm puts a script on the PATH. The program itself is in this folder.
     if let Some(folder) = env::var_os("APPDATA") {
         let modules = PathBuf::from(folder).join("npm").join("node_modules");

@@ -98,8 +98,39 @@ fn content(stream: &windows::Win32::System::Com::IStream) -> Option<Vec<u8>> {
     }
 }
 
-/// Not done yet for this system.
-#[cfg(not(any(target_os = "linux", windows)))]
-fn begin(_: &PlatformWebview, tell: Tell) {
-    tell(None);
+#[cfg(target_os = "macos")]
+fn begin(view: &PlatformWebview, tell: Tell) {
+    use std::cell::Cell;
+
+    use block2::RcBlock;
+    use objc2_app_kit::NSImage;
+    use objc2_foundation::NSError;
+    use objc2_web_kit::WKWebView;
+
+    let tell = Cell::new(Some(tell));
+    let done = RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
+        // SAFETY: the web view passes an image that lives as long as this call, or nothing.
+        let picture = unsafe { image.as_ref() }.and_then(png);
+        if let Some(tell) = tell.take() {
+            tell(picture);
+        }
+    });
+    // SAFETY: Tauri runs this on the main thread and passes the web view of the window, which it keeps alive meanwhile.
+    unsafe {
+        let view: &WKWebView = &*view.inner().cast();
+        view.takeSnapshotWithConfiguration_completionHandler(None, &done);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn png(image: &objc2_app_kit::NSImage) -> Option<Vec<u8>> {
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep};
+    use objc2_foundation::NSDictionary;
+
+    let pixels = NSBitmapImageRep::imageRepWithData(&*image.TIFFRepresentation()?)?;
+    // SAFETY: without properties, there is none of a wrong type.
+    let data = unsafe {
+        pixels.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+    }?;
+    Some(data.to_vec())
 }

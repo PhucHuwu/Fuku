@@ -11,6 +11,10 @@ publish.workspace = true
 name = "fuku-desktop"
 path = "src/main.rs"
 
+[features]
+# Lets the end-to-end test drive the app on macOS, whose web view has no driver of its own. Never part of a release.
+webdriver = ["dep:tauri-plugin-webdriver"]
+
 [build-dependencies]
 tauri-build = { version = "2.8", features = [] }
 
@@ -39,6 +43,9 @@ tokio = { workspace = true, features = ["sync"] }
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 keepawake = "0.6"
 keyring = { version = "3.6", features = ["windows-native", "apple-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-webdriver = { version = "0.2.5", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6", features = ["linux-native"] }

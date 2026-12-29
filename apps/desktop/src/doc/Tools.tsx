@@ -4,6 +4,7 @@ import { NodeSelection } from "prosemirror-state";
 import { redo, undo } from "prosemirror-history";
 import { useState } from "react";
 import { t } from "../i18n";
+import { keyed } from "../system";
 import { Icon, Menu, Panel, type IconName, type Item } from "../ui";
 import {
   hasLook,
@@ -35,7 +36,7 @@ type ToolProps = { icon: IconName; text: string; keys?: string; on?: boolean; di
 
 function Tool({ icon, text, keys, on, disabled, onClick }: ToolProps) {
   return (
-    <button className="icon" aria-label={text} title={keys ? `${text} (${keys})` : text} aria-pressed={on} disabled={disabled} onClick={onClick}>
+    <button className="icon" aria-label={text} title={keys ? `${text} (${keyed(keys)})` : text} aria-pressed={on} disabled={disabled} onClick={onClick}>
       <Icon name={icon} />
     </button>
   );

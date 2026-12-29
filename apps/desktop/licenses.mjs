@@ -40,9 +40,12 @@ const texts = (folder) =>
     .filter((file) => file.isFile() && /^(licen[cs]e|copying|notice|unlicense)/i.test(file.name))
     .map((file) => readFileSync(join(folder, file.name), "utf8").replaceAll("\r\n", "\n").trim());
 
-/** The Rust libraries in the app for Windows, without those that are only used by tests. */
+/** The Rust libraries in the app for this system, without those that are only used by tests. */
 function crates() {
-  const options = ["metadata", "--format-version", "1", "--locked", "--filter-platform", "x86_64-pc-windows-msvc"];
+  const processor = process.arch === "arm64" ? "aarch64" : "x86_64";
+  // Elsewhere, there is no app for others. So it is that for Windows which counts.
+  const platform = process.platform === "darwin" ? `${processor}-apple-darwin` : "x86_64-pc-windows-msvc";
+  const options = ["metadata", "--format-version", "1", "--locked", "--filter-platform", platform];
   const { stdout, stderr, status } = spawnSync("cargo", options, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
   if (status !== 0) throw new Error(stderr);
   const { packages, resolve } = JSON.parse(stdout);

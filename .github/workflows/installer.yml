@@ -1,6 +1,6 @@
 name: Installer
 
-# Builds the installer, installs it and writes documents with the installed app. For tests and for releases.
+# Builds the installers, installs them and writes documents with the installed app. For tests and for releases.
 on:
   workflow_call:
     inputs:
@@ -177,3 +177,92 @@ jobs:
           name: fuku-windows
           path: target/release/fuku.exe
           retention-days: 30
+
+  macos:
+    name: macOS (${{ matrix.chip }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Releases are also for older computers, with a chip by Intel.
+        chip: ${{ fromJSON(inputs.release && '["apple-silicon", "intel"]' || '["apple-silicon"]') }}
+    runs-on: ${{ matrix.chip == 'intel' && 'macos-15-intel' || 'macos-latest' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Restore Rust build
+        if: ${{ !inputs.release }}
+        uses: actions/cache/restore@v6
+        id: rust
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-macos-installer-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: rust-macos-installer-
+      - name: Install the engines that come with the app
+        run: node engines/install.mjs opencode tectonic latex
+      - name: Forget apps of other versions
+        run: rm -rf target/release/bundle
+      # The web view of macOS has no driver. So the app that is tested gets one built in, and the one for users is built after it.
+      - name: Build the app to test
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund && npm run bundle -- --features webdriver --bundles app && mv ../../target/release/bundle/macos/Fuku.app "$RUNNER_TEMP"
+      - name: Build
+        working-directory: apps/desktop
+        run: npm run bundle
+      - name: Save Rust build
+        if: ${{ !inputs.release && steps.rust.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.rust.outputs.cache-primary-key }}
+      - name: Install
+        run: |
+          mkdir installer mounted
+          mv target/release/bundle/dmg/*.dmg "installer/Fuku_$(jq -r .version apps/desktop/package.json)_mac-${{ matrix.chip }}.dmg"
+          hdiutil attach installer/*.dmg -mountpoint mounted -nobrowse
+          cp -R mounted/Fuku.app /Applications
+          hdiutil detach mounted
+          find /Applications/Fuku.app -maxdepth 5
+      # An app without a valid seal cannot be opened at all, not even by those who allow it.
+      - name: Check the installed app
+        run: |
+          app=/Applications/Fuku.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --verbose=2 "$app"
+          if grep -aq TAURI_WEBDRIVER_PORT "$app/Contents/MacOS/Fuku"; then echo "The app can be driven from outside."; exit 1; fi
+          # Only what comes with macOS may be missing in the app.
+          if otool -L "$app/Contents/MacOS/Fuku" | tail -n +2 | grep -vE '^\s+(/usr/lib|/System/Library)/'; then echo "Something else has to be installed."; exit 1; fi
+          for program in opencode/opencode tectonic/tectonic; do "$app/Contents/Resources/engines/$program" --version; done
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuku-mac-${{ matrix.chip }}
+          path: installer/*.dmg
+          retention-days: 30
+      - name: Start the installed app
+        run: |
+          mkdir -p apps/desktop/pictures
+          open -n --env FUKU_DATA="$RUNNER_TEMP/first start" /Applications/Fuku.app
+          sleep 15
+          screencapture -x "apps/desktop/pictures/mac-start.png" || true
+          cat "$RUNNER_TEMP/first start/log/fuku.jsonl"
+          pgrep -x Fuku | xargs kill
+      - name: Write documents with the app
+        working-directory: apps/desktop
+        run: |
+          # The keys of the user are kept in a keychain, which has to be open.
+          security create-keychain -p test test.keychain
+          security default-keychain -s test.keychain
+          security unlock-keychain -p test test.keychain
+          security set-keychain-settings test.keychain
+          npm run test:e2e -- "$RUNNER_TEMP/Fuku.app/Contents/MacOS/Fuku" none pictures
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-mac-${{ matrix.chip }}
+          path: apps/desktop/pictures
+          retention-days: 14

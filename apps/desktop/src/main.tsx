@@ -12,9 +12,11 @@ import "@fontsource/be-vietnam-pro/600.css";
 import "@fontsource/be-vietnam-pro/700.css";
 import { watch } from "./log";
 import "./styles.css";
+import { focusClicked, isMac } from "./system";
 import { Safe } from "./ui";
 
 watch();
+if (isMac) document.addEventListener("mousedown", focusClicked);
 document.documentElement.lang = language;
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

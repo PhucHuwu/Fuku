@@ -13,7 +13,7 @@ Everybody in the team has to use multi-factor authentication for GitHub and Sign
 
 ## What is signed
 
-Only `Fuku.exe` and its installer. Both are built by the [release workflow](.github/workflows/release.yml) on machines of GitHub, from the source in this repository and without caches. [OpenCode](https://github.com/anomalyco/opencode) and [Tectonic](https://github.com/tectonic-typesetting/tectonic) come with the app as their authors publish them. Their checksums are pinned in [engines](engines), and Fuku does not sign them.
+Only `Fuku.exe` and its installer, for Windows. The app for macOS is not signed by Apple; see [Releasing](docs/releasing.md#macos). All of them are built by the [release workflow](.github/workflows/release.yml) on machines of GitHub, from the source in this repository and without caches. [OpenCode](https://github.com/anomalyco/opencode) and [Tectonic](https://github.com/tectonic-typesetting/tectonic) come with the app as their authors publish them. Their checksums are pinned in [engines](engines), and Fuku does not sign them.
 
 Every release also has checksums and a proof of its origin:
 
