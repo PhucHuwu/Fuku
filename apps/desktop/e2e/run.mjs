@@ -60,6 +60,11 @@ const until = async (script) => {
   }
   throw new Error(`nothing comes from: ${script}`);
 };
+/** Loads the page again, and waits until the new one is there. */
+const reload = async () => {
+  await page.script("window.old = true; location.reload()");
+  await until('return !window.old && document.querySelector("nav button")');
+};
 /** Closes a menu with a click beside it. In the middle of the window the click can hit the menu itself. */
 const closeMenu = async () => {
   await page.find('//*[@class="veil"]');
@@ -198,7 +203,8 @@ try {
   put("Màn hình (1).png", readFileSync(new URL("../../../crates/latex/tests/picture.png", import.meta.url)));
   // The dialog of the system cannot be tested. The app opens the last project when it starts.
   await page.command("open_project", { folder: project });
-  await page.script("localStorage.setItem('version', '\"0.0.9\"'); location.reload()");
+  await page.script("localStorage.setItem('version', '\"0.0.9\"')");
+  await reload();
   await page.see("Bạn cần tài liệu gì cho Đặt lịch khám?");
   await picture("new-chat");
   // It is newer than the last time.
@@ -736,7 +742,7 @@ try {
   const restart = async () => {
     // What is typed into a document is kept a moment later.
     await new Promise((done) => setTimeout(done, 500));
-    await page.script("location.reload()");
+    await reload();
     await page.find('//nav//button[contains(., "Đặt lịch khám")]');
   };
   const typed = () => page.script('return document.querySelector("main textarea").value');
@@ -2394,10 +2400,6 @@ try {
     // All of them at the end, because it takes minutes to get here.
     for (const text of shown) if (vietnamese.has(text)) missed.push(`${name}: ${text}`);
     if (process.env.WORDS) console.log(name, JSON.stringify(shown));
-  };
-  const reload = async () => {
-    await page.script("window.old = true; location.reload()");
-    await until('return !window.old && document.querySelector("nav button")');
   };
   const pause = () => new Promise((done) => setTimeout(done, 500));
   await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
