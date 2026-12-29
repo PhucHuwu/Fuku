@@ -66,8 +66,12 @@ import {
   pageInSight,
   supportText,
 } from "./logic";
+import { isMac } from "./system";
 
 const view: ConversationView = { conversation: { id: "a", title: "", changed: 0, entries: [], context: null }, number: 5, running: true };
+
+/** The key for shortcuts on the computer that runs the tests. */
+const HELD = isMac ? "metaKey" : "ctrlKey";
 
 test("only new events of the open conversation are added", () => {
   const send = (view: ConversationView, number: number, event: Event | null, conversation = "a") => follow(view, { folder: "", conversation, number, event });
@@ -232,7 +236,7 @@ test("exported files are called what the user wants", () => {
 
 test("a shortcut needs more than a letter", () => {
   const press = (key: string, more = {}) => keysOf({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...more });
-  expect(press("k", { ctrlKey: true })).toBe("ctrl+k");
+  expect(press("k", { [HELD]: true })).toBe("ctrl+k");
   expect(press("K", { metaKey: true, shiftKey: true })).toBe("ctrl+shift+k");
   expect([press("k"), press("Control", { ctrlKey: true }), press("K", { shiftKey: true })]).toEqual([null, null, null]);
 });
@@ -378,13 +382,13 @@ test("choosing a skill leaves what the user has typed", () => {
 });
 
 test("letters become larger and smaller by keys", () => {
-  const press = (key: string, more = {}) => ({ key, ctrlKey: true, metaKey: false, altKey: false, ...more });
+  const press = (key: string, more = {}) => ({ key, ctrlKey: false, metaKey: false, altKey: false, [HELD]: true, ...more });
   expect(zoomed(1, press("="))).toBe(1.15);
   expect(zoomed(1.3, press("+"))).toBe(1.3);
   expect(zoomed(1.15, press("-"))).toBe(1);
   expect(zoomed(0.8, press("-"))).toBe(0.8);
   expect(zoomed(1.3, press("0"))).toBe(1);
-  expect(zoomed(1, press("0", { ctrlKey: false }))).toBe(null);
+  expect(zoomed(1, press("0", { [HELD]: false }))).toBe(null);
   expect(zoomed(1, press("a"))).toBe(null);
 });
 
