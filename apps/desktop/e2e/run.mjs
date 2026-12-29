@@ -1940,6 +1940,7 @@ try {
   await page.clickOn('//aside//button[@aria-label="Mục lục"]');
   await item("Hệ thống chỉ giữ ca khi ca còn trống");
   await picture("slides-wide");
+  const height = await page.script("return innerHeight");
   await page.click("Trình chiếu");
   const showing = (words) => page.find(`//dialog[contains(@class, "showing")]//*[contains(@class, "screen")][contains(., "${words}")]`);
   const press = (key) => page.script(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true }));`);
@@ -1953,6 +1954,9 @@ try {
   await showing("Trình duyệt SRS cho Ban giám đốc");
   await picture("showing-cover");
   await page.click("Kết thúc");
+  // On macOS, the window takes a moment to leave the whole screen.
+  await until(`return innerHeight === ${height}`);
+  if (process.platform === "darwin") await new Promise((done) => setTimeout(done, 1500));
   await until('return !document.querySelector("dialog[open]") && document.querySelector("aside .body").scrollTop < 20;');
   await page.clickOn('//aside//button[@aria-label="Thu khung xem lại"]');
   // Without the AI, people change the text, and the slide with the caret is drawn above it.

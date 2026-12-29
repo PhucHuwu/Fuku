@@ -109,6 +109,7 @@ async function hands(action, ...input) {
     await rest();
   };
   const keys = async (text) => {
+    let written = "";
     for (const sign of text) {
       if (sign === "\uE000") {
         for (const key of own.held) (own.held.delete(key), send("keyup", key, 0));
@@ -118,6 +119,10 @@ async function hands(action, ...input) {
       const [key, code] = NAMES[sign] ?? [sign, /[a-z0-9]/i.test(sign) ? sign.toUpperCase().charCodeAt(0) : 0];
       if (MODIFIERS.includes(key)) (own.held.add(key), send("keydown", key, code));
       else await press(key, code);
+      // What else is typed would be lost.
+      if (key.length > 1 || own.held.size > 0) written = "";
+      else if (focused() !== document.body || !written) written += key;
+      else throw new Error(`the focus was lost after "${written}", ${document.hasFocus() ? "in" : "outside of"} the window`);
     }
   };
 
