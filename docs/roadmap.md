@@ -41,6 +41,45 @@ These parts build on each other, and need a server, which Fuku does not have tod
 
 To be settled first: who runs the server and pays for it, how documents are protected there, who may see and change what, and how people use their own AI accounts in a browser. [PRIVACY.md](../PRIVACY.md) and the [security model](security-model.md) have to cover all of it before the first release.
 
+## Ideas
+
+Nobody has promised these, and their order says nothing. An issue in which you tell us how you would use one of them helps us to choose.
+
+### Bring in more of the project
+
+- **Meetings.** Take a recording or a transcript, and get minutes, requirements and open questions, each with the minute in which it was said
+- **Scanned PDFs.** Read forms, contracts and signed documents that are only pictures. Fuku refuses them today
+- **Screens to test cases.** Take screenshots or a design, list the fields and buttons, and write the test cases for each
+- **API descriptions.** Read OpenAPI and Postman files, and write interface documents and API tests from them
+- **Inbox of the project.** Drop emails, chats and notes in one place, and see which documents each of them affects
+
+### Better documents
+
+- **Contradictions.** Compare all documents and sources, and list places that disagree, such as two different time limits, with both quotes next to each other
+- **Watch the source code.** When the code changes, say which chapters and test cases no longer match it
+- **Impact before a change.** Describe a change, and see all requirements, screens, test cases and slides that it would touch, before anything is written
+- **Two languages.** Keep a Vietnamese and an English or Japanese version of a document together, and translate only what has changed, with the terms of the project
+- **Clickable prototypes.** Turn wireframes and screen flows into a file that customers can click through in a browser
+
+### More for testers
+
+- **Test runs.** Go through the test cases one by one, mark them as passed or failed, attach screenshots, and get the test report and bug reports from it
+- **Which tests to repeat.** After a change, propose the smallest set of test cases that covers it, with the reason for each
+- **Test scripts.** Turn test cases into Playwright files for the team of automation testers. Fuku writes them and does not run them
+
+### Working with others
+
+- **Ready to hand over.** A check before a document leaves the team: open questions, missing tests, unclear requirements, wrong terms and remaining comments, on one page
+- **Packages for a kind of project.** Skills, conventions, terms and templates for banking, health care, e-commerce or public administration, installed in one click
+- **Skills of a team.** Share the skills, conventions and templates of a company from a folder or a repository, and get their updates
+
+### Easier for everyone
+
+- **Your request, improved.** Before a long document is written, show what is missing in the request and offer to fill it in
+- **Speak instead of typing**, in Vietnamese and English
+- **Repeated work.** Save steps such as "read new notes, update the SRS, list what has changed" and run them with one click
+- **Estimates.** Say about how many tokens and how much time a long document will take before it starts
+
 ## Not planned
 
 - A terminal, or any other way for the AI to run commands
