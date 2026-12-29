@@ -138,6 +138,14 @@ export async function openApp(app, driver, env) {
     resize: async (width, height) => call("POST", `${path}/window/rect`, { width, height }),
     /** Runs JavaScript in the page. */
     script: (script) => call("POST", `${path}/execute/sync`, { script, args: [] }),
+    /** Runs JavaScript that returns a promise. */
+    later: async (script) => {
+      if (!inPage) return call("POST", `${path}/execute/sync`, { script, args: [] });
+      const async = `const done = arguments[0]; (() => { ${script} })().then((value) => done({ value }), (error) => done({ error: String(error) }));`;
+      const { value, error } = await call("POST", `${path}/execute/async`, { script: async, args: [] });
+      if (error) throw new Error(error);
+      return value;
+    },
     screenshot: async (file) => writeFileSync(file, Buffer.from(await call("GET", `${path}/screenshot`), "base64")),
     close: async () => {
       await call("DELETE", path).catch(() => undefined);

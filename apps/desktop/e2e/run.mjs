@@ -534,9 +534,16 @@ try {
   step("draw a region and ask about it");
   // Moves the mouse like a person who draws a box over a picture in the document.
   const draw = async (selector) => {
-    const box = await page.script(
-      `const target = document.querySelector(${JSON.stringify(selector)}); target.scrollIntoView({ block: "center" }); const { left, top, width, height } = target.getBoundingClientRect(); return { left, top, width, height };`,
-    );
+    const look = () =>
+      page.script(
+        `const target = document.querySelector(${JSON.stringify(selector)}); target.scrollIntoView({ block: "center" }); const { left, top, width, height } = target.getBoundingClientRect(); return { left, top, width, height };`,
+      );
+    // A page that has just been drawn may still change its size.
+    let box = await look();
+    for (let before; JSON.stringify(before) !== JSON.stringify(box); box = await look()) {
+      before = box;
+      await new Promise((done) => setTimeout(done, 150));
+    }
     await page.clickOn('//aside//header//button[@aria-label="Khoanh vùng"]');
     await page.see("Kéo chuột để khoanh");
     await page.drag({ x: box.left + 4, y: box.top + 4 }, { x: box.left + Math.min(box.width, 200), y: box.top + Math.min(box.height, 90) });
@@ -553,7 +560,7 @@ try {
   assert(drawn.includes("Look at it with read_file first") && drawn.includes("Hướng dẫn đặt lịch"), "the agent knows what the region is and which text is in it");
   const attached = join(project, ".fuku", "attached");
   const region = readdirSync(attached).find((name) => name.startsWith("Vùng khoanh"));
-  const colours = await page.script(`
+  const colours = await page.later(`
     const image = new Image();
     image.src = "data:image/png;base64,${readFileSync(join(attached, region)).toString("base64")}";
     return image.decode().then(() => {
@@ -1332,7 +1339,7 @@ try {
   assert.equal(await styled(".sample .rich", "fontSize"), "17px");
   assert(/^"?Source Serif 4/.test(await styled(".sample .rich", "fontFamily")));
   await page
-    .script("return document.fonts.load('400 14px \"Be Vietnam Pro\"', 'Đổi lịch').then((all) => all.length);")
+    .later("return document.fonts.load('400 14px \"Be Vietnam Pro\"', 'Đổi lịch').then((all) => all.length);")
     .then((count) => assert(count > 0, "the font comes with the app"));
   await picture("look-letters");
   await part("Trò chuyện");
