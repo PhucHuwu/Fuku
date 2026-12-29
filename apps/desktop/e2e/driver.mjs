@@ -137,7 +137,12 @@ export async function openApp(app, driver, env) {
     },
     resize: async (width, height) => call("POST", `${path}/window/rect`, { width, height }),
     /** Runs JavaScript in the page. */
-    script: (script) => call("POST", `${path}/execute/sync`, { script, args: [] }),
+    script: async (script) => {
+      const value = await call("POST", `${path}/execute/sync`, { script, args: [] });
+      // On macOS, nothing would arrive.
+      if (value?.[ELEMENT]) throw new Error(`an element cannot be returned: ${script}`);
+      return value;
+    },
     /** Runs JavaScript that returns a promise. */
     later: async (script) => {
       if (!inPage) return call("POST", `${path}/execute/sync`, { script, args: [] });
