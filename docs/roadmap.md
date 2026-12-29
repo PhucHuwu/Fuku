@@ -18,6 +18,8 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 ## Next
 
 - **Trials with real users and real Office programs.** Most checks so far were automatic, with LibreOffice and invented projects
+- A landing page that shows what Fuku does and where to download it
+- Fuku in the Microsoft Store
 - Signed releases for Windows, and updates from within the app
 - PowerPoint slides in the template of a company
 - Word files with real comments and tracked changes
@@ -29,10 +31,20 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 - Codex as an engine in the app
 - Skills for project managers and product owners
 
+### Fuku online
+
+These parts build on each other, and need a server, which Fuku does not have today. The desktop app is to stay usable without an account, with projects that never leave the computer.
+
+1. **Sign-in** with Google, an email address and other ways
+2. **Projects in the cloud**, where several people work on the same documents
+3. **Fuku in the browser**, with nothing to install
+
+To be settled first: who runs the server and pays for it, how documents are protected there, who may see and change what, and how people use their own AI accounts in a browser. [PRIVACY.md](../PRIVACY.md) and the [security model](security-model.md) have to cover all of it before the first release.
+
 ## Not planned
 
 - A terminal, or any other way for the AI to run commands
-- A server of Fuku's own, accounts or telemetry
+- Telemetry
 - MCP servers that run as programs on the computer of the user
 
 ## Where help is welcome
