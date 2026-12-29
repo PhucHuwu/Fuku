@@ -142,11 +142,12 @@ impl Machine {
             .with_cmd(UpdateKind::Always)
             .with_cwd(UpdateKind::Always);
         system.refresh_processes_specifics(ProcessesToUpdate::All, true, wanted);
+        // On macOS, folders for temporary files are behind a link.
+        let real = self.root.path().canonicalize().unwrap();
         let here = |process: &&sysinfo::Process| {
-            process
-                .cwd()
-                .is_some_and(|folder| folder.starts_with(self.root.path()))
-                && process.thread_kind().is_none()
+            process.cwd().is_some_and(|folder| {
+                folder.starts_with(self.root.path()) || folder.starts_with(&real)
+            }) && process.thread_kind().is_none()
         };
         system
             .processes()

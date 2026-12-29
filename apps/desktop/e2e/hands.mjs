@@ -43,8 +43,20 @@ async function hands(action, ...input) {
   const MODIFIERS = ["Shift", "Control", "Alt", "Meta"];
   const modifiers = () => ({ shiftKey: own.held.has("Shift"), ctrlKey: own.held.has("Control"), altKey: own.held.has("Alt"), metaKey: own.held.has("Meta") });
   const focused = () => document.activeElement ?? document.body;
-  const send = (type, key, keyCode, more) =>
-    focused().dispatchEvent(new KeyboardEvent(type, { key, keyCode, which: keyCode, bubbles: true, cancelable: true, composed: true, ...modifiers(), ...more }));
+  /** Tells whether the page leaves the key to the browser. */
+  const send = (type, key, keyCode, more) => {
+    let goesOn = null;
+    // For some keys, such as the space bar, the browser would scroll by itself.
+    const last = (event) => {
+      goesOn = !event.defaultPrevented;
+      event.preventDefault();
+    };
+    window.addEventListener(type, last);
+    const init = { key, keyCode, which: keyCode, bubbles: true, cancelable: true, composed: true, ...modifiers(), ...more };
+    const left = focused().dispatchEvent(new KeyboardEvent(type, init));
+    window.removeEventListener(type, last);
+    return goesOn ?? left;
+  };
 
   /** What a browser does with a key that the page leaves to it. */
   const usual = (key) => {
@@ -155,8 +167,7 @@ async function hands(action, ...input) {
     let both = target;
     while (both && !both.contains(began)) both = both.parentElement;
     // Some things already happen when the button goes down, and what was meant is gone then.
-    if (meant?.isConnected && !meant.contains(both) && (!both?.contains(meant) || both === document.body))
-      throw new Error(`the click went to ${both?.outerHTML.slice(0, 200)}`);
+    if (meant?.isConnected && !meant.contains(both) && !both?.closest("label")?.contains(meant)) throw new Error(`the click went to ${both?.outerHTML.slice(0, 200)}`);
     if (both) mouse("click", both);
   };
 
@@ -193,7 +204,7 @@ async function hands(action, ...input) {
     };
     const isHit = () => {
       const top = document.elementFromPoint(...middle());
-      return Boolean(top) && (one.contains(top) || top.contains(one));
+      return one.contains(top) || Boolean(top?.closest("label")?.contains(one));
     };
     if (!isHit()) one.scrollIntoView({ block: "nearest", inline: "nearest" });
     // Something may be moving away at this moment.
