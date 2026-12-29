@@ -128,7 +128,7 @@ fn remove_leftovers(folder: &Path) {
 pub fn open_claude(options: &Options) -> Result<()> {
     let failed = |error: io::Error| options.failed(error);
     std::fs::create_dir_all(&options.work_dir).map_err(failed)?;
-    let mut command = in_window(options);
+    let mut command = in_window(options).map_err(failed)?;
     command
         .env_clear()
         .envs(base_environment(std::env::vars_os()))
@@ -143,29 +143,57 @@ pub fn open_claude(options: &Options) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn in_window(options: &Options) -> std::process::Command {
+fn in_window(options: &Options) -> io::Result<std::process::Command> {
     use std::os::windows::process::CommandExt as _;
     const CREATE_NEW_CONSOLE: u32 = 0x10;
     let mut command = std::process::Command::new(&options.program);
     command.creation_flags(CREATE_NEW_CONSOLE);
-    command
+    Ok(command)
 }
 
-#[cfg(not(windows))]
-fn in_window(options: &Options) -> std::process::Command {
-    let (program, before) = if cfg!(target_os = "macos") {
-        ("open", ["-a", "Terminal"].as_slice())
-    } else {
-        ("x-terminal-emulator", ["-e"].as_slice())
-    };
-    let mut command = std::process::Command::new(program);
-    command.args(before).arg(&options.program);
-    command
+/// The terminal of macOS starts in the home folder and takes no arguments for a program, so it gets a script to run.
+#[cfg(target_os = "macos")]
+fn in_window(options: &Options) -> io::Result<std::process::Command> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let script = options.work_dir.join("claude.command");
+    std::fs::write(&script, start_script(&options.work_dir, &options.program))?;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700))?;
+    let mut command = std::process::Command::new("open");
+    command.args(["-a", "Terminal"]).arg(script);
+    Ok(command)
+}
+
+#[cfg(any(target_os = "macos", all(test, unix)))]
+fn start_script(folder: &Path, program: &Path) -> String {
+    let quoted = |path: &Path| format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"));
+    let (folder, program) = (quoted(folder), quoted(program));
+    format!("#!/bin/sh\ncd {folder} && exec {program}\n")
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn in_window(options: &Options) -> io::Result<std::process::Command> {
+    let mut command = std::process::Command::new("x-terminal-emulator");
+    command.arg("-e").arg(&options.program);
+    Ok(command)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_script_starts_programs_with_any_name() {
+        let folder = tempfile::tempdir().unwrap();
+        let odd = folder.path().join("Lan's $(folder)");
+        std::fs::create_dir(&odd).unwrap();
+        let script = start_script(&odd, Path::new("/bin/pwd"));
+        let shell = std::process::Command::new("sh")
+            .args(["-c", &script])
+            .output();
+        let output = String::from_utf8(shell.unwrap().stdout).unwrap();
+        assert!(output.trim_end().ends_with("/Lan's $(folder)"), "{output}");
+    }
 
     #[test]
     fn a_held_installer_is_no_problem_of_the_network() {

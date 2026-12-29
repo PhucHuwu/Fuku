@@ -53,25 +53,28 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      # For the proof that this run has built the installer from this source.
+      # For the proof that this run has built the installers from this source.
       id-token: write
       attestations: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: fuku-installer
+          pattern: fuku-*
           path: files
+          merge-multiple: true
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: files/*-setup.exe
+          subject-path: |
+            files/*-setup.exe
+            files/*.dmg
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
         run: |
-          (cd files && sha256sum ./*-setup.exe | sed 's| \./| |' > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (cd files && sha256sum ./*-setup.exe ./*.dmg | sed 's| \./| |' > SHA256SUMS.txt && cat SHA256SUMS.txt)
           # The app shows the first part to those who can update.
           cat apps/desktop/src-tauri/news.md .github/release/notes.md > notes.md
           if [ "$SIGNED" = true ]; then cat .github/release/signed.md >> notes.md; else cat .github/release/unsigned.md >> notes.md; fi

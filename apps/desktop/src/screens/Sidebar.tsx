@@ -6,6 +6,7 @@ import { Brand } from "../brands";
 import { PAGES, type MovablePage } from "../look";
 import { NEW } from "../place";
 import { loadSettings } from "../settings";
+import { keyed } from "../system";
 import { Icon, Logo, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
 
 export type Page = "chat" | "library" | "questions" | "trace" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
@@ -115,7 +116,7 @@ export function Sidebar(props: Props) {
         </button>
       </div>
       {project && (
-        <button className="link" title="Ctrl + N" onClick={onNew}>
+        <button className="link" title={keyed("Ctrl + N")} onClick={onNew}>
           <Icon name="chat" />
           <span>{t("Cuộc trò chuyện mới")}</span>
           {drafted.has(NEW) && !(page === "chat" && chat === null) && <Unsent />}
@@ -124,7 +125,7 @@ export function Sidebar(props: Props) {
       <button className="link" onClick={onSearch}>
         <Icon name="search" />
         <span>{t("Tìm kiếm")}</span>
-        <small>Ctrl K</small>
+        <small>{keyed("Ctrl K")}</small>
       </button>
       {pages.filter(isInRow).map((to) => link(to, ICONS[to], PAGES[to], to === "library" ? String(overview.documents.length || "") : undefined))}
       {!pages.every(isInRow) && (

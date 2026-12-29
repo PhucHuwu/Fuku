@@ -26,7 +26,7 @@ body:
   - type: textarea
     id: environment
     attributes:
-      label: Fuku, Windows and AI / Phiên bản Fuku, Windows và AI đang dùng
+      label: Fuku, operating system and AI / Phiên bản Fuku, hệ điều hành và AI đang dùng
       description: "The app copies this for you: Cài đặt → Về Fuku."
     validations:
       required: true

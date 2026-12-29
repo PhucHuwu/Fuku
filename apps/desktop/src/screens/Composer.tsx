@@ -10,6 +10,7 @@ import { keepPicture } from "../pictures";
 import { loadTyped } from "../place";
 import { loadPrompts, outlined, readyPrompts, type Prompt } from "../prompts";
 import { loadSettings } from "../settings";
+import { isHeld } from "../system";
 import { Brand } from "../brands";
 import { FileIcon, Icon, Menu, Panel, SkillIcon, useDropped, type Item } from "../ui";
 import type { Draft, Props } from "./Chat";
@@ -300,7 +301,7 @@ export function Composer(props: ComposerProps) {
           } else if (event.key === "Enter" && !event.shiftKey && offered[marked]) {
             event.preventDefault();
             offered[marked].act();
-          } else if (event.key === "Enter" && !event.shiftKey && (event.ctrlKey || loadSettings().enter)) {
+          } else if (event.key === "Enter" && !event.shiftKey && (isHeld(event) || loadSettings().enter)) {
             event.preventDefault();
             onSend();
           } else if (event.key === "Escape" && offered.length > 0) {

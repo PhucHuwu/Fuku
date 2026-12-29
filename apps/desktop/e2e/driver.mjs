@@ -1,7 +1,9 @@
 // A small WebDriver client. The driver program belongs to the web view: WebKitWebDriver on Linux, msedgedriver on Windows.
+// On macOS there is none. There, the app is built with the feature `webdriver` and answers by itself.
 import { execFileSync, spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { HANDS } from "./hands.mjs";
 
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const PORT = Number(process.env.DRIVER_PORT ?? 4977);
@@ -13,9 +15,14 @@ const PROCESSES = "Get-CimInstance Win32_Process | Where-Object Name -match 'fuk
 
 export async function openApp(app, driver, env) {
   const windows = process.platform === "win32";
+  const mac = process.platform === "darwin";
+  // HANDS=page tries on Linux what is used on macOS.
+  const inPage = mac || process.env.HANDS === "page";
   // The driver on a build machine can be one version ahead of the web view.
   const options = windows ? ["--disable-build-check"] : [];
-  const programs = [spawn(driver, [`--port=${PORT}`, ...options], { env, stdio: ["ignore", "inherit", "inherit"] })];
+  const programs = mac
+    ? [spawn(app, [], { env: { ...env, TAURI_WEBDRIVER_PORT: String(PORT) }, stdio: "inherit" })]
+    : [spawn(driver, [`--port=${PORT}`, ...options], { env, stdio: ["ignore", "inherit", "inherit"] })];
   const stop = () => programs.forEach((program) => program.kill());
   // Nobody waits for them when the test ends in the middle.
   process.once("exit", stop);
@@ -26,6 +33,10 @@ export async function openApp(app, driver, env) {
     const { value } = await response.json();
     if (!response.ok) throw new Error(`${path}: ${value.error} ${value.message}`);
     return value;
+  };
+  const hands = async (...input) => {
+    const { error } = await call("POST", `${path}/execute/async`, { script: HANDS, args: input });
+    if (error) throw new Error(error);
   };
   const webview = windows
     ? { browserName: "webview2", "ms:edgeOptions": { debuggerAddress: `127.0.0.1:${DEBUG_PORT}` } }
@@ -58,6 +69,10 @@ export async function openApp(app, driver, env) {
       await sleep(100);
     }
   };
+  const click = async (xpath) => {
+    const found = await find(xpath);
+    await (inPage ? hands("click", xpath) : call("POST", `${found}/click`, {}));
+  };
   const label = (text) => `//label[contains(normalize-space(.), "${text}")]//*[self::input or self::textarea or self::select]`;
   return {
     find,
@@ -76,10 +91,16 @@ export async function openApp(app, driver, env) {
       }
       await sleep(200);
     },
-    click: async (text) => call("POST", `${await find(`//button[not(@disabled)][contains(normalize-space(.), "${text}")]`)}/click`, {}),
-    clickOn: async (xpath) => call("POST", `${await find(xpath)}/click`, {}),
+    click: (text) => click(`//button[not(@disabled)][contains(normalize-space(.), "${text}")]`),
+    clickOn: click,
     /** Presses the mouse at one place of the window and lets go at another. In between, something else can be done. */
     drag: async (from, to, meanwhile = () => undefined) => {
+      if (inPage) {
+        await hands("down", from.x, from.y);
+        await hands("move", to.x, to.y);
+        await meanwhile();
+        return hands("up");
+      }
       const move = ({ x, y }, duration) => ({ type: "pointerMove", origin: "viewport", x: Math.round(x), y: Math.round(y), duration });
       const act = (...actions) => call("POST", `${path}/actions`, { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
       await act(move(from, 0), { type: "pointerDown", button: 0 }, move(to, 200));
@@ -87,9 +108,14 @@ export async function openApp(app, driver, env) {
       await act({ type: "pointerUp", button: 0 });
     },
     /** Fields can be disabled until their content is loaded. */
-    type: async (field, text) => call("POST", `${await find(`${field.startsWith("//") ? field : label(field)}[not(@disabled)]`)}/value`, { text }),
+    type: async (field, text) => {
+      const xpath = `${field.startsWith("//") ? field : label(field)}[not(@disabled)]`;
+      const found = await find(xpath);
+      await (inPage ? hands("type", xpath, text) : call("POST", `${found}/value`, { text }));
+    },
     /** Types where the caret is, while some key is held. */
     press: async (text, held = "") => {
+      if (inPage) return hands("keys", `${held}${text}\uE000`);
       const [down, up] = ["keyDown", "keyUp"].map((type) => (value) => ({ type, value }));
       const actions = [...[...held].map(down), ...[...text].flatMap((key) => [down(key), up(key)]), ...[...held].map(up)];
       await call("POST", `${path}/actions`, { actions: [{ type: "key", id: "keyboard", actions }] });

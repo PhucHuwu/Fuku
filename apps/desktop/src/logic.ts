@@ -1,5 +1,6 @@
 import { EN } from "./en";
 import { LOCALE, t } from "./i18n";
+import { isHeld, keyed } from "./system";
 import type {
   AboutApp,
   Comment,
@@ -637,7 +638,7 @@ export function exportName(pattern: string, name: string, version: number, proje
 
 /** The keys that were pressed, such as "ctrl+shift+k". Nothing without Ctrl or Alt, which would get in the way of typing. */
 export function keysOf(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">): string | null {
-  const ctrl = event.ctrlKey || event.metaKey;
+  const ctrl = isHeld(event);
   if (event.key.length !== 1 || event.key === " " || !(ctrl || event.altKey)) return null;
   return [ctrl && "ctrl", event.altKey && "alt", event.shiftKey && "shift", event.key.toLowerCase()].filter(Boolean).join("+");
 }
@@ -647,10 +648,12 @@ export const isLetter = ({ key, ctrlKey, metaKey, altKey }: Pick<KeyboardEvent, 
   key.length === 1 && key !== " " && !(ctrlKey || metaKey || altKey);
 
 export const keysText = (keys: string) =>
-  keys
-    .split("+")
-    .map((key) => key[0]!.toUpperCase() + key.slice(1))
-    .join(" + ");
+  keyed(
+    keys
+      .split("+")
+      .map((key) => key[0]!.toUpperCase() + key.slice(1))
+      .join(" + "),
+  );
 
 /** Without case and accents, so that "dat lich" finds "Đặt lịch". */
 export function fold(text: string): string {
@@ -674,7 +677,7 @@ export const ZOOMS = [0.8, 0.9, 1, 1.15, 1.3];
 
 /** What Ctrl with +, - and 0 makes of the size of the letters. Nothing for other keys. */
 export function zoomed(zoom: number, event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">): number | null {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+  if (!isHeld(event) || event.altKey) return null;
   if (event.key === "0") return 1;
   if (event.key === "+" || event.key === "=") return ZOOMS.find((one) => one > zoom) ?? zoom;
   return event.key === "-" ? (ZOOMS.findLast((one) => one < zoom) ?? zoom) : null;

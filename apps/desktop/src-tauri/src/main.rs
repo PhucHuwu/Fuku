@@ -31,7 +31,10 @@ fn open_debug_port(config: &mut tauri::Config) {
 fn main() {
     let mut context = tauri::generate_context!();
     open_debug_port(context.config_mut());
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(all(target_os = "macos", feature = "webdriver"))]
+    let builder = builder.plugin(tauri_plugin_webdriver::init());
+    builder
         // Two windows of Fuku would work on the same files.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             notice::front(app);

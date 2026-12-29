@@ -24,7 +24,7 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 
 ## Later
 
-- macOS
+- A signed app for macOS
 - Codex as an engine in the app
 - Skills for project managers and product owners
 - A user interface in English
@@ -42,5 +42,5 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 | A business analyst or tester | Write or improve a [skill](skills.md), or tell us where a document fell short of what your team needs |
 | Working with Jira, TestRail, Xray, Zephyr or Azure DevOps | Import an exported file and report what went wrong |
 | At home in Microsoft Office | Open exported files in Word, Excel and PowerPoint, and report what looks off |
-| A Mac user | Try to build Fuku on macOS |
+| A Mac user | Work with Fuku on macOS and report what goes wrong. So far, only automatic tests have run there |
 | A programmer | Pick an issue with the label [good first issue](https://github.com/PhucHuwu/Fuku/labels/good%20first%20issue) or [help wanted](https://github.com/PhucHuwu/Fuku/labels/help%20wanted) |

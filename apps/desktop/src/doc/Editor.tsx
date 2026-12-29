@@ -10,6 +10,7 @@ import { isLetter } from "../logic";
 import { choosePictures, keepPicture } from "../pictures";
 import { LiveSlide } from "../screens/Slides";
 import { loadSettings } from "../settings";
+import { isHeld } from "../system";
 import { Bubble, Icon, Menu, Problem, SheetTabs, useContextMenu, type Item } from "../ui";
 import { edits, placeOf } from "../unfinished";
 import { cellAround, insert, kindOf, newPicture, removeThing, setStyle, stylesOf, type Kind } from "./commands";
@@ -41,7 +42,7 @@ const styleKeys = (kind: Kind) =>
     props: {
       handleKeyDown: ({ state, dispatch }, event) => {
         const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
-        if (!digit || !(event.ctrlKey || event.metaKey) || !event.altKey || event.getModifierState("AltGraph")) return false;
+        if (!digit || !isHeld(event) || !event.altKey || event.getModifierState("AltGraph")) return false;
         const style = stylesOf(state.doc, kind)[Number(digit)];
         if (style) setStyle(style.level)(state, dispatch);
         return style !== undefined;
@@ -194,7 +195,7 @@ export function Editor({ folder, name, start, onSave, onCancel }: Props) {
       className="editor"
       onContextMenu={(event) => box.current!.contains(event.target as Element) && offer(event)}
       onKeyDown={(event) => {
-        if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
+        if (isHeld(event) && !event.altKey && event.key.toLowerCase() === "s") {
           event.preventDefault();
           if (!event.repeat) save();
         } else if (event.target instanceof HTMLButtonElement && isLetter(event)) view.current.focus();

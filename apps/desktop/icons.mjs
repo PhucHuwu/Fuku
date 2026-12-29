@@ -1,4 +1,4 @@
-// Draws the logo at every size that Windows shows, and the picture in the installer: npm run icons
+// Draws the logo at every size that Windows and macOS show, and the picture in the installer: npm run icons
 // Every size has its own numbers instead of being scaled down, so that straight edges fall on whole pixels.
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -96,6 +96,19 @@ const beside = () => {
   return svg(height, height, `${DARK}<path d="M0 0h${height}v${height}h-${height}z" fill="url(#plate)"/>${mark(shape, 2)}`);
 };
 
+/** The names that macOS has for its sizes. Those for screens with twice the pixels have names of their own. */
+const MAC = { icp4: 16, icp5: 32, ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 };
+
+/** Icons on macOS keep a tenth of the size free on every side. */
+const onMac = (size) => {
+  const [side, free] = [size * 0.8047, size * 0.09765];
+  const { inset, ...shape } = SIZES[256];
+  const scale = side / (256 - 2 * inset);
+  const large = Object.fromEntries(Object.entries(shape).map(([name, value]) => [name, value * scale]));
+  const drawn = { ...large, x: free + (shape.x - inset) * scale, y: free + (shape.y - inset) * scale };
+  return svg(size, size, `${DARK}<path d="${plate(free, side, side * 0.23)}" fill="url(#plate)"/>${mark(drawn, size < 64 ? 0 : (size / 56) * 0.86)}`);
+};
+
 const work = mkdtempSync(join(tmpdir(), "fuku-icons-"));
 const run = promisify(execFile);
 
@@ -125,6 +138,23 @@ function ico(pictures) {
     offset += png.length;
   });
   return Buffer.concat([head, ...pictures.map(([, png]) => png)]);
+}
+
+/** The same for macOS. */
+function icns(entries) {
+  const parts = entries.map(([name, png]) => {
+    const head = Buffer.alloc(8);
+    head.write(name, "latin1");
+    head.writeUInt32BE(png.length + 8, 4);
+    return Buffer.concat([head, png]);
+  });
+  const head = Buffer.alloc(8);
+  head.write("icns", "latin1");
+  head.writeUInt32BE(
+    parts.reduce((sum, part) => sum + part.length, 8),
+    4,
+  );
+  return Buffer.concat([head, ...parts]);
 }
 
 /** The pixels of a picture with 8 bits for each of red, green, blue and alpha. */
@@ -183,4 +213,7 @@ write("logo.svg", logo(256));
 write("32x32.png", bySize.get(32));
 write("128x128.png", bySize.get(128));
 write("icon.ico", ico([...bySize]));
+const macSizes = [...new Set(Object.values(MAC))];
+const macPictures = new Map(await Promise.all(macSizes.map(async (size) => [size, await render(`mac-${size}`, onMac(size), size)])));
+write("icon.icns", icns(Object.entries(MAC).map(([name, size]) => [name, macPictures.get(size)])));
 write("installer.bmp", bmp(pixels(picture), BESIDE));

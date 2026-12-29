@@ -4,6 +4,13 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-29
+
+### Added
+
+- Fuku for macOS 14.5 and later, on Apple silicon and Intel. The app is not signed by Apple, so it has to be allowed once in the system settings.
+- On macOS, shortcuts use ⌘ instead of Ctrl.
+
 ## [0.1.9] - 2026-12-28
 
 ### Added

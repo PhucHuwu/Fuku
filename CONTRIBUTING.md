@@ -26,7 +26,7 @@ Everybody who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 4. Run the [checks](docs/development.md#checks).
 5. Open a pull request against `main`, and fill in the template.
 
-CI builds and tests every pull request on Windows and Ubuntu, and writes documents with the installed app on Windows. That takes about 25 minutes. For your first pull request, a maintainer has to start it.
+CI builds and tests every pull request on Windows, macOS and Ubuntu, and writes documents with the app on Windows and macOS. That takes about 25 minutes. For your first pull request, a maintainer has to start it.
 
 A pull request should do one thing. If you find something else on the way, send another one.
 

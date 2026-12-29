@@ -13,7 +13,7 @@ For maintainers.
    ```
 
 4. Wait until CI is green.
-5. On GitHub, open **Actions**, choose **Release** and press **Run workflow**. It builds the installer without any cache, installs it on a fresh Windows, writes documents with it, and leaves a draft. This takes about 25 minutes.
+5. On GitHub, open **Actions**, choose **Release** and press **Run workflow**. It builds the installers for Windows and for both kinds of Macs without any cache, installs them on fresh machines, writes documents with the app, and leaves a draft.
 6. Read the draft under **Releases** and press **Publish release**. Nobody can see it before that.
 
 The app tells users about the new version when it starts, or within a few hours while it is open. It ignores drafts and pre-releases.
@@ -48,3 +48,9 @@ After the project has been accepted:
 4. Change the status in `CODE_SIGNING.md`.
 
 The uninstaller is not signed separately.
+
+### macOS
+
+The app for macOS has a seal without a name (`signingIdentity` is `-` in `tauri.macos.conf.json`). Without any seal, Macs with an Apple chip would call the app damaged. As it is, people have to allow it once under **System Settings → Privacy & Security**, and macOS may ask again after an update whether Fuku may read the API keys that it has kept.
+
+Only a paid membership in the [Apple Developer Program](https://developer.apple.com/programs/) removes both. Tauri can then sign and notarise the app; see [its guide](https://v2.tauri.app/distribute/sign/macos/).

@@ -1,6 +1,7 @@
 // The interface in English and Vietnamese. The Vietnamese words in the code are the keys of the English ones.
 import { EN } from "./en";
 import { load, save } from "./kept";
+import { keyed } from "./system";
 
 export type Language = "vi" | "en";
 
@@ -36,6 +37,6 @@ export function fill(text: string, values: Value[]): string {
 
 /** The words in the language of the user. */
 export function t(text: keyof typeof EN, ...values: Value[]): string {
-  const words = language === "en" ? EN[text] : text.split("§")[0]!;
+  const words = keyed(language === "en" ? EN[text] : text.split("§")[0]!);
   return values.length > 0 ? fill(words, values) : words;
 }

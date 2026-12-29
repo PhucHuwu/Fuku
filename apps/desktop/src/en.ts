@@ -1907,8 +1907,8 @@ export const EN = {
   "Mỗi lần mở và vài giờ một lần, Fuku hỏi GitHub về bản mới nhất. Không gửi gì ngoài số phiên bản đang dùng.":
     "At the start and every few hours, Fuku asks GitHub for the latest version. Nothing is sent except the version you are using.",
   "Thông tin hỗ trợ": "Support information",
-  "Phiên bản Fuku, Windows và loại AI đang dùng, để gửi cho người giúp bạn. Không có tên, đường dẫn, base URL hay API key.":
-    "The versions of Fuku and Windows and the kind of AI you use, for the person who helps you. No names, paths, base URLs or API keys.",
+  "Phiên bản Fuku, hệ điều hành và loại AI đang dùng, để gửi cho người giúp bạn. Không có tên, đường dẫn, base URL hay API key.":
+    "The versions of Fuku and of the operating system, and the kind of AI you use, for the person who helps you. No names, paths, base URLs or API keys.",
   "Đã chép thông tin hỗ trợ.": "Support information copied.",
   Chép: "Copy",
   "Báo lỗi hoặc góp ý": "Report a problem or give feedback",
