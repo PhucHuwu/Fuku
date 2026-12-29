@@ -73,6 +73,7 @@ Nearly all code is the same for Windows, macOS and Linux. The rest is kept in fe
 | `crates/engine/src/claude_program.rs` | How Claude Code is installed, and opened in a terminal to sign in |
 | `crates/engine/src/process.rs` | How an engine is stopped together with all that it has started |
 | `crates/workspace/src/dress/fonts.rs` | Where the fonts are |
+| `apps/desktop/src/older.ts`, `pdf-worker.ts`, `vite.config.ts` | What the web view of macOS 13 does not have |
 | `apps/desktop/src/system.ts` | ⌘ instead of Ctrl, and the focus of buttons that are clicked in Safari's web view |
 | `tauri.bundle.json`, `tauri.macos.conf.json` in `apps/desktop/src-tauri` | What comes with the app, and the kind of installer |
 

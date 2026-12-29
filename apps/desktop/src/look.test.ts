@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import css from "./styles.css?raw";
 import { ACCENTS, CLEAR, coloursOf, contrastOf, DARKS, LIGHTS, mixed, READABLE, readLook, stylesOf, USUAL_LOOK, type Look } from "./look";
 
 test("everything can be read with every choice of colours", () => {
@@ -24,8 +25,15 @@ test("everything can be read with every choice of colours", () => {
 
 test("the usual colours stay as they were drawn", () => {
   const styles = stylesOf(USUAL_LOOK);
-  expect(styles["--soft"]).toBe("light-dark(#666666, #a0a0a0)");
-  expect(styles["--blue"]).toBe("light-dark(#1d55d6, #86adff)");
+  expect([styles["--soft-light"], styles["--soft-dark"]]).toEqual(["#666666", "#a0a0a0"]);
+  expect([styles["--blue-light"], styles["--blue-dark"]]).toEqual(["#1d55d6", "#86adff"]);
+});
+
+test("every part of the window that is always light or dark gets its own colours", () => {
+  const parts = /:where\(:root, (.*)\) \{/.exec(css)![1]!.split(", ");
+  const rules = [...css.matchAll(/^(.*?) \{[^}]*color-scheme:/gm)].map(([, selector]) => selector!).filter((selector) => !selector.startsWith(":root"));
+  const found = rules.flatMap((selector) => /:is\((.*)\)$/.exec(selector)?.[1]!.split(", ") ?? [selector]);
+  expect(found.toSorted()).toEqual(parts.toSorted());
 });
 
 test("colours are mixed and compared", () => {

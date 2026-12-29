@@ -8,7 +8,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ### Added
 
-- Fuku for macOS 14.5 and later, on Apple silicon and Intel. The app is not signed by Apple, so it has to be allowed once in the system settings.
+- Fuku for macOS 13.3 and later, on Apple silicon and Intel. The app is not signed by Apple, so it has to be allowed once in the system settings.
 - On macOS, shortcuts use ⌘ instead of Ctrl.
 
 ### Changed

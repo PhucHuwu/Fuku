@@ -307,7 +307,7 @@ export function SettingsScreen({ tab, folder, preferences, connections, services
         t("Ô cuối để chọn màu riêng."),
         <Colours
           label={t("Màu nhấn")}
-          all={Object.entries(ACCENTS).map(([one, [name, light, dark]]) => [one, name, `light-dark(${light}, ${dark})`])}
+          all={Object.entries(ACCENTS).map(([one, [name, light, dark]]) => [one, name, light, dark])}
           value={settings.accent}
           free="#7c5cff"
           onPick={(accent) => change({ accent })}
@@ -943,8 +943,8 @@ const Sample = () => (
 
 type ColoursProps = {
   label: string;
-  /** What is stored, the name, and the colour as the page shows it. */
-  all: [string, string, string][];
+  /** What is stored, the name, and the colour as the page shows it, perhaps with another one for a dark window. */
+  all: [string, string, string, string?][];
   value: string;
   /** Where the user starts with a colour of their own. */
   free: string;
@@ -967,14 +967,14 @@ export function Colours({ label, all, value, free, onPick }: ColoursProps) {
   }, [own]);
   return (
     <div className="accents" role="radiogroup" aria-label={label}>
-      {all.map(([one, name, colour]) => (
+      {all.map(([one, name, light, dark = light]) => (
         <button
           key={one}
           role="radio"
           aria-checked={one === value}
           aria-label={name}
           title={name}
-          style={{ "--own": colour } as React.CSSProperties}
+          style={{ "--own-light": light, "--own-dark": dark } as React.CSSProperties}
           onClick={() => onPick(one)}
         />
       ))}

@@ -124,26 +124,28 @@ function Field({ point, answer, by, onAnswer, onFind }: FieldProps) {
     <li>
       <fieldset>
         <legend>{text}</legend>
-        <button className="quiet" title={t("Xem trong tài liệu")} onClick={() => onFind(point)}>
-          {place || t("Xem trong tài liệu")} <Icon name="forward" />
-        </button>
-        {options.length > 0 && proposal && !/^[A-H]\W*$/.test(proposal) && <p className="muted">{t("Đề xuất: {0}", proposal)}</p>}
-        <div className="answers" role="radiogroup" aria-label={text}>
-          {choices.map((choice) => (
-            <button key={choice} role="radio" aria-checked={answer === choice} onClick={() => onAnswer(answer === choice ? "" : choice)}>
-              {choice}
-              {choice === proposed && <small>{t("đề xuất")}</small>}
-            </button>
-          ))}
+        <div>
+          <button className="quiet" title={t("Xem trong tài liệu")} onClick={() => onFind(point)}>
+            {place || t("Xem trong tài liệu")} <Icon name="forward" />
+          </button>
+          {options.length > 0 && proposal && !/^[A-H]\W*$/.test(proposal) && <p className="muted">{t("Đề xuất: {0}", proposal)}</p>}
+          <div className="answers" role="radiogroup" aria-label={text}>
+            {choices.map((choice) => (
+              <button key={choice} role="radio" aria-checked={answer === choice} onClick={() => onAnswer(answer === choice ? "" : choice)}>
+                {choice}
+                {choice === proposed && <small>{t("đề xuất")}</small>}
+              </button>
+            ))}
+          </div>
+          <textarea
+            rows={1}
+            aria-label={t("Trả lời: {0}", text)}
+            placeholder={choices.length > 0 ? t("Câu trả lời khác") : t("Câu trả lời của bạn")}
+            value={choices.includes(answer) ? "" : answer}
+            onChange={(event) => onAnswer(event.target.value)}
+          />
+          {by && <p className="muted">{t("{0} trả lời", by)}</p>}
         </div>
-        <textarea
-          rows={1}
-          aria-label={t("Trả lời: {0}", text)}
-          placeholder={choices.length > 0 ? t("Câu trả lời khác") : t("Câu trả lời của bạn")}
-          value={choices.includes(answer) ? "" : answer}
-          onChange={(event) => onAnswer(event.target.value)}
-        />
-        {by && <p className="muted">{t("{0} trả lời", by)}</p>}
       </fieldset>
     </li>
   );

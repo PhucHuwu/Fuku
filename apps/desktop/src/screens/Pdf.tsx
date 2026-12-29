@@ -1,7 +1,7 @@
 // A PDF as the reader sees it, page by page.
 import { t } from "../i18n";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
-import worker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import worker from "../pdf-worker?worker&url";
 import { memo, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { type Preview } from "../api";
 import { rangesWith } from "../find";
@@ -25,7 +25,8 @@ type Loaded = { pdf: PDFDocumentProxy; sizes: Size[]; sources: string[]; notices
 async function open(made: Promise<Made>): Promise<Loaded | string[]> {
   const [reader, { pdf: data, sources = [], problems = [], notices = [] }] = await Promise.all([load(), made]);
   if (!data) return problems;
-  const pdf = await reader.getDocument({ data: Uint8Array.from(atob(data), (char) => char.charCodeAt(0)) }).promise;
+  const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+  const pdf = await reader.getDocument({ data: bytes, isOffscreenCanvasSupported: "OffscreenCanvas" in window }).promise;
   const pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, index) => pdf.getPage(index + 1)));
   const sizes = pages.map((page) => {
     const { width, height } = page.getViewport({ scale: 1 });

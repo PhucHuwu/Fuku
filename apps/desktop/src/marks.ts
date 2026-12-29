@@ -35,8 +35,10 @@ export function spotsOf(root: Element, places: Pick<Place, "line" | "words">[], 
 }
 
 const [NOTED, EDITED] = ["comments", "changes"];
+/** Before Safari 17.2, whole paragraphs and cells are marked in place of the words. */
+const blockOf = (spot: Range) => spot.startContainer.parentElement?.closest("p, li, td, th, h1, h2, h3, h4, h5, h6, figcaption, pre, .textLayer span, div");
 
-/** Marks what has changed and what has a comment. Web views without highlights show most of it only in the lists.
+/** Marks what has changed and what has a comment.
  * `late` is for what comes on the screen step by step, `drawn` changes with everything else that is there. */
 export function useMarks(body: RefObject<HTMLElement | null>, comments: Comment[], edits: Edits | null, late: boolean, drawn: unknown) {
   useLayoutEffect(() => {
@@ -45,14 +47,14 @@ export function useMarks(body: RefObject<HTMLElement | null>, comments: Comment[
     const able = "highlights" in CSS;
     let marked: Element[] = [];
     const clear = () => {
-      marked.forEach((element) => element.classList.remove("edited"));
+      marked.forEach((element) => element.classList.remove("edited", "noted"));
       marked = [];
       if (able) [NOTED, EDITED].forEach((name) => CSS.highlights.delete(name!));
     };
     const mark = () => {
       clear();
       const quotes = comments.map(({ quote }) => quote).filter(Boolean);
-      const noted = able && quotes.length > 0 ? rangesWith(root, quotes) : [];
+      const noted = quotes.length > 0 ? rangesWith(root, quotes) : [];
       const spots = edits
         ? spotsOf(
             root,
@@ -63,7 +65,16 @@ export function useMarks(body: RefObject<HTMLElement | null>, comments: Comment[
       marked = spots.filter((spot) => spot instanceof Element);
       marked.forEach((element) => element.classList.add("edited"));
       const ranges = (all: (Spot | null)[]) => all.filter((one) => one instanceof Range);
-      if (!able) return;
+      if (!able) {
+        const instead = (all: (Spot | null)[], name: string) => {
+          const blocks = ranges(all).flatMap((one) => blockOf(one) ?? []);
+          blocks.forEach((element) => element.classList.add(name));
+          marked.push(...blocks);
+        };
+        instead(spots, "edited");
+        instead(noted, "noted");
+        return;
+      }
       const above = new Highlight(...ranges(noted));
       above.priority = 1;
       CSS.highlights.set(NOTED!, above);

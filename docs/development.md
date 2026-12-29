@@ -5,7 +5,7 @@
 - [Rust](https://rustup.rs). The version is pinned in `rust-toolchain.toml` and installed by itself.
 - [Node.js](https://nodejs.org) 22 or newer.
 - On Windows: the Visual Studio Build Tools with the C++ workload. WebView2 comes with Windows 11.
-- On macOS 14.5 or later: the Xcode Command Line Tools, from `xcode-select --install`.
+- On macOS 13.3 or later: the Xcode Command Line Tools, from `xcode-select --install`.
 - On Ubuntu or Debian: the libraries for the web view.
 
 ```bash
@@ -198,4 +198,5 @@ Write to it with the macros of the `log` crate, also in the crates. Do not put p
 - **The key cannot be saved on Linux:** no credential store is running. Start the app inside `keyctl session -`.
 - **macOS asks for the password of the keychain after each build:** every build has a new seal, so macOS takes it for another app. Choose **Always Allow**, or use a trial folder in `FUKU_DATA` and a provider without a key.
 - **No disk image on macOS, "Resource busy":** macOS is still looking at the new app. Run the command again.
+- **Something looks wrong on macOS 13 only:** its web view is that of Safari 16.4 at least, and only updates of macOS change it. `cssTarget` in `vite.config.ts` rewrites newer CSS, and `src/older.ts` adds missing functions, also for pdf.js, which has a known bug of that engine worked around in `vite.config.ts`.
 - **The disk fills up:** `target/` grows to many gigabytes. `cargo clean` empties it.

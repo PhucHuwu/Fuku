@@ -116,8 +116,14 @@ function Bar({ wanted, places, where, text, onText, onWhere, onClose }: BarProps
     first.current = false;
   }, [ranges]);
   useLayoutEffect(() => {
-    if (!("highlights" in CSS)) return;
     const current = ranges[at];
+    if (!("highlights" in CSS)) {
+      // Before Safari 17.2, a frame around the paragraph has to do. In a document that is being changed, it would count as a change.
+      const around = current?.startContainer.parentElement;
+      if (!around || around.isContentEditable) return;
+      around.classList.add("around-found");
+      return () => around.classList.remove("around-found");
+    }
     const highlight = new Highlight(...(current ? [current] : []));
     highlight.priority = 1;
     CSS.highlights.set(PLACES, new Highlight(...ranges));
