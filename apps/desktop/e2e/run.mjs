@@ -63,7 +63,7 @@ const until = async (script) => {
 /** Loads the page again, and waits until the new one is there. */
 const reload = async () => {
   await page.script("window.old = true; location.reload()");
-  await until('return !window.old && document.querySelector("nav button")');
+  await until('return !window.old && Boolean(document.querySelector("nav button"))');
 };
 /** Closes a menu with a click beside it. In the middle of the window the click can hit the menu itself. */
 const closeMenu = async () => {
@@ -1180,7 +1180,7 @@ try {
   await page.clickOn('//button[@aria-label="Tìm trong cuộc trò chuyện"]');
   await page.type('//input[@aria-label="Tìm trong phần đang xem"]', "\uE00C");
   await none(".find");
-  assert(!(await page.script('return document.querySelector(".brief")')), "Esc in the search has nothing to do with the AI");
+  assert(!(await page.script('return Boolean(document.querySelector(".brief"))')), "Esc in the search has nothing to do with the AI");
   await page.type(message, "\uE00C");
   await page.see("Bấm Esc lần nữa để dừng AI");
   await page.type(message, "\uE00C");
@@ -1965,7 +1965,7 @@ try {
   await page.clickOn(send);
   await page.find('//aside//section[3]//h2[text()="Chỉ giữ ca còn trống"]');
   await page.see("Đã rút gọn tiêu đề của slide 3.");
-  await until('return document.querySelector("aside .spot .edited, aside .spot.edited");');
+  await until('return Boolean(document.querySelector("aside .spot .edited, aside .spot.edited"));');
   await picture("slide-edited");
   await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
   await tab("Tài liệu");
@@ -2405,7 +2405,7 @@ try {
   await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
   await tab("Chung");
   await page.clickOn('//*[@role="radio"][text()="English"]');
-  await until('return document.documentElement.lang === "en" && document.querySelector("nav button")');
+  await until('return document.documentElement.lang === "en" && Boolean(document.querySelector("nav button"))');
   await translated("start");
   assert.equal((await page.command("preferences", {})).language, "en", "the AI knows the language");
   await page.clickOn('//nav//button[@aria-label="Settings"]');
@@ -2449,7 +2449,7 @@ try {
   await translated("projects");
   assert.deepEqual(missed, [], "everything is in English");
   await page.clickOn('//main//button[text()="Tiếng Việt"]');
-  await until('return document.documentElement.lang === "vi" && document.querySelector("nav button")');
+  await until('return document.documentElement.lang === "vi" && Boolean(document.querySelector("nav button"))');
   console.log("Documents were written in a conversation.");
 } catch (error) {
   await page.screenshot(join(pictures ?? ".", "failure.png")).catch(() => undefined);
