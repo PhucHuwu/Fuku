@@ -224,19 +224,14 @@ export function coloursOf(given: Scheme, accent: string, contrast: boolean, dark
 export function stylesOf(look: Look): Record<string, string> {
   const light = coloursOf(LIGHTS[look.light]!, look.accent, look.contrast, false);
   const dark = coloursOf(DARKS[look.dark]!, look.accent, look.contrast, true);
-  const both = (name: keyof typeof light) => `light-dark(${light[name]}, ${dark[name]})`;
+  const usual = { frame: "frame", paper: "paper", raised: "raised", fill: "fill", line: "line", ink: "ink", soft: "soft" } as const;
+  const from = { ...usual, blue: "accent", "blue-pale": "pale", strong: look.coloured ? "accent" : "ink", "on-strong": "paper" } as const;
+  const colours = Object.entries(from).flatMap(([name, one]) => [
+    [`--${name}-light`, light[one]],
+    [`--${name}-dark`, dark[one]],
+  ]);
   return {
-    "--frame": both("frame"),
-    "--paper": both("paper"),
-    "--raised": both("raised"),
-    "--fill": both("fill"),
-    "--line": both("line"),
-    "--ink": both("ink"),
-    "--soft": both("soft"),
-    "--blue": both("accent"),
-    "--blue-pale": both("pale"),
-    "--strong": both(look.coloured ? "accent" : "ink"),
-    "--on-strong": both("paper"),
+    ...(Object.fromEntries(colours) as Record<string, string>),
     "--font": familiesOf(look.font),
     "--reading": familiesOf(look.reading || look.font),
     "--letters": `${look.letters}px`,

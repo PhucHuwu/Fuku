@@ -6,7 +6,7 @@
 
 ## Cài đặt trên macOS
 
-Cần macOS 14.5 trở lên. Bản này mới chỉ được kiểm thử tự động, nên có thể còn lỗi.
+Cần macOS 13.3 trở lên. Bản này mới chỉ được kiểm thử tự động, nên có thể còn lỗi.
 
 1. Tải file ở mục **Assets** bên dưới: `mac-apple-silicon` cho máy chip Apple (M1 trở lên), `mac-intel` cho máy chip Intel. Xem loại chip ở menu Apple, mục **About This Mac**.
 2. Mở file vừa tải và kéo Fuku vào thư mục **Applications**.

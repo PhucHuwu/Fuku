@@ -48,7 +48,7 @@ Download the file for your computer from the [latest release](https://github.com
 | Mac with an Apple chip (M1 or later) | `Fuku_…_mac-apple-silicon.dmg` |
 | Mac with an Intel chip | `Fuku_…_mac-intel.dmg` |
 
-On Windows, open the file. It needs no administrator rights. On a Mac, which needs macOS 14.5 or later, open the file and drag Fuku into the folder Applications.
+On Windows, open the file. It needs no administrator rights. On a Mac, which needs macOS 13.3 or later, open the file and drag Fuku into the folder Applications.
 
 Releases are [not signed yet](CODE_SIGNING.md), so your system may show a warning. If you downloaded the file from this page:
 

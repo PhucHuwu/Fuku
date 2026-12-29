@@ -886,16 +886,20 @@ try {
     await page.type(sought, "\uE009a\uE000");
     await page.type(sought, words);
   };
+  // Before Safari 17.2, a frame around the paragraph is all there is.
+  const inWords = await page.script('return "highlights" in CSS');
   const found = async (count) => {
     for (let tries = 0; tries < 50; tries++) {
       await page.find(`//form[@role="search"]/small[starts-with(., "${count}")]`);
       // The bar follows a moment after another document has come.
       const place = await page.script(`
-        const at = [...(CSS.highlights.get("found") ?? [])][0];
+        const around = document.querySelector(".around-found");
+        const at = "highlights" in CSS ? [...(CSS.highlights.get("found") ?? [])][0] : around && document.createRange();
+        if (around) at.selectNodeContents(around);
         const frame = at?.startContainer.parentElement?.closest(".body, .messages")?.getBoundingClientRect();
         if (!frame || at.collapsed) return null;
         const { top, bottom } = at.getBoundingClientRect();
-        return { words: at.toString(), all: CSS.highlights.get("find").size, inSight: top >= frame.top && bottom <= frame.bottom };`);
+        return { words: at.toString(), all: CSS.highlights?.get("find").size, inSight: top >= frame.top && bottom <= frame.bottom };`);
       if (place) return place;
       await new Promise((done) => setTimeout(done, 100));
     }
@@ -909,7 +913,7 @@ try {
   await item("Tìm trong tài liệu");
   await page.type(sought, "benh nhan");
   const first = await found("1/");
-  assert(first.words.toLowerCase() === "bệnh nhân" && first.all > 3 && first.inSight, JSON.stringify(first));
+  assert(first.words.toLowerCase().includes("bệnh nhân") && (!inWords || (first.words.length === 9 && first.all > 3)) && first.inSight, JSON.stringify(first));
   await picture("find");
   await page.type(sought, "\uE007\uE007");
   assert((await found("3/")).inSight, "the third place is in sight");
@@ -940,14 +944,14 @@ try {
   await picture("find-everywhere");
   await page.clickOn('//*[@role="option"][contains(., "SRS.docx")][contains(., "chỗ")]');
   await page.find('//aside[contains(., "Đặc tả yêu cầu")]//header[contains(., "SRS.docx")]');
-  assert.equal((await found("1/")).words, "20 phút");
+  assert.match((await found("1/")).words, inWords ? /^20 phút$/ : /20 phút/);
   await page.clickOn('//nav//button[contains(., "Viết hướng dẫn sử dụng")][not(contains(., "nhánh"))]');
   await page.clickOn('//button[@aria-label="Tìm trong cuộc trò chuyện"]');
   await seek("ba bước");
-  assert.equal((await found("1/")).words, "Ba bước");
+  assert.match((await found("1/")).words, inWords ? /^Ba bước$/ : /Ba bước/);
   await picture("find-talk");
   await page.clickOn('//button[@aria-label="Đóng phần tìm"]');
-  assert.equal(await page.script('return CSS.highlights.has("find")'), false);
+  assert.equal(await page.script('return CSS.highlights?.has("find") ?? Boolean(document.querySelector(".around-found"))'), false);
 
   step("follow a changed source");
   put("Biên bản họp.txt", "Thành phần: 5 người.\n\nPhòng khám An Tâm cần trang web đặt lịch.\n\nMỗi ca khám dài 20 phút.\n\nChỉ bác sĩ phụ trách xem được hồ sơ.\n");
@@ -1069,9 +1073,9 @@ try {
   await item("Chép cả tài liệu");
   const copied = await until("return window.copied;");
   assert(/<table[^]*<td[^>]*border[^]*Mỗi lịch/.test(copied) && !copied.includes("<button"), copied);
-  const talking = 'return document.querySelector("main").checkVisibility({ visibilityProperty: true });';
+  const talking = 'const main = getComputedStyle(document.querySelector("main")); return main.display !== "none" && main.visibility === "visible";';
   await page.clickOn('//button[@aria-label="Mở rộng khung xem"]');
-  await until(talking.replace("return ", "return !"));
+  await until(talking.replace(/return (.*);/, "return !($1);"));
   await picture("expanded");
   await page.clickOn('//button[@aria-label="Thu khung xem lại"]');
   await until(talking);
@@ -1686,10 +1690,10 @@ try {
   const behind = (scheme) =>
     page.script(`
       const root = document.documentElement;
-      const before = root.style.colorScheme;
-      root.style.colorScheme = "${scheme}";
+      const before = root.dataset.theme;
+      root.dataset.theme = "${scheme}";
       const colour = getComputedStyle(document.querySelector("aside .line.edited")).backgroundColor;
-      root.style.colorScheme = before;
+      root.dataset.theme = before;
       return colour;`);
   assert.equal(await behind("dark"), await behind("light"), "what has changed can be read in a dark window");
   await page.clickOn('//aside//button[@aria-label="Chỗ sửa sau"]');
@@ -2235,6 +2239,10 @@ try {
   await picture("pdf-company-file");
   await choice("Kiểu của Fuku");
   await page.find(`//${dialog}//*[@class="textLayer"]//*[contains(., "Lê Văn Minh")]`);
+  // The words can be there without anything to see.
+  await until(`const canvas = document.querySelector('[role="dialog"] canvas');
+    const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+    return data.some((value, at) => at % 4 === 0 && value < 128);`);
   await picture("pdf-own-look");
   await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
   await until('return !document.querySelector(".veil")');

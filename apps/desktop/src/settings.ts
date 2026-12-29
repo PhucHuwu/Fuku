@@ -159,7 +159,7 @@ export function applySettings(settings: Settings) {
   save(NAME, settings);
   const theme = settings.theme === "system" ? null : settings.theme;
   const page = document.documentElement;
-  page.style.colorScheme = theme ?? "";
+  page.dataset.theme = settings.theme;
   for (const [name, value] of Object.entries(stylesOf(settings))) page.style.setProperty(name, value);
   const { bubble, side, night, still } = settings;
   Object.assign(page.dataset, { bubble, side });
