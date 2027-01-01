@@ -507,7 +507,11 @@ fn numbers(id: &str) -> Vec<u64> {
 }
 
 impl Project {
-    fn lines_without_sources(&self, name: &str, version: Option<u32>) -> Result<Vec<Line>> {
+    pub(crate) fn lines_without_sources(
+        &self,
+        name: &str,
+        version: Option<u32>,
+    ) -> Result<Vec<Line>> {
         let mut document = self.documents.load(name, version)?;
         document.text = markdown::without_sources(&document.text);
         Ok(lines_of(&document, &self.files))

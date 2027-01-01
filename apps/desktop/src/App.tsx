@@ -912,7 +912,6 @@ export function App() {
                     key={folder}
                     folder={folder}
                     shown={shown}
-                    documents={overview.documents}
                     talks={overview.conversations}
                     onTalk={(id, words) => {
                       enterChat(id);
@@ -933,6 +932,12 @@ export function App() {
                       setTracePart("stale");
                       setPage("trace");
                     }}
+                    onPage={(page) => {
+                      setExpanded(false);
+                      if (page === "trace") setTracePart("untested");
+                      setPage(page);
+                    }}
+                    onContradictions={() => write(null, t("Tìm chỗ mâu thuẫn giữa các file và tài liệu của dự án"), "find-contradictions")}
                     onUndo={offerUndo}
                     onPicture={async (picture, quote, text) => {
                       if (text) return sendAbout({ text, quote, files: [picture] });

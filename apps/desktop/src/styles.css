@@ -910,8 +910,37 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .rich .alike { list-style: none; }
 .alike .skipped { margin-block: 0; }
 .rich .alike > td:not(.beside) { padding: 0 9px; }
-.report { background: var(--paper); padding: 20px 22px 32px; }
-.report h2 { font-size: 16px; }
+.ready { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 18px; background: var(--paper); padding: 16px 18px 28px; font-size: 13.5px; }
+.ready ul { margin: 0; padding: 0; list-style: none; }
+.ready > header { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: calc(11px * var(--round)); background: var(--amber-pale); }
+.ready > header.good { background: var(--green-pale); }
+.ready > header > .glyph { width: 24px; height: 24px; }
+.ready > header.good > .glyph { color: var(--green); }
+.ready h2 { font-size: 15.5px; font-weight: 600; }
+.ready h3 { margin-bottom: 6px; font-size: 13px; font-weight: 550; color: var(--soft); }
+.ready .kind { border: 1px solid var(--line); border-radius: calc(10px * var(--round)); }
+.ready .kind + .kind { margin-top: 6px; }
+.ready .kind > .quiet { display: flex; width: 100%; min-height: 40px; padding: 4px 12px 4px 8px; gap: 7px; text-align: left; }
+.ready .kind > .quiet strong { flex: 1; min-width: 0; font-weight: 550; color: var(--ink); }
+.ready .kind > .quiet .glyph { width: 15px; height: 15px; transition: transform 0.15s; }
+.ready .kind > [aria-expanded="true"] .glyph { transform: rotate(90deg); }
+.ready .kind > :is(.muted, .actions) { margin: 0 12px 8px 30px; }
+.ready .kind > ul { margin: 0 8px 8px 24px; }
+.ready .kind li { display: flex; align-items: start; gap: 4px; }
+.ready .kind li > .quiet { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; min-width: 0; min-height: 30px; padding: 4px 6px; gap: 0; text-align: left; white-space: normal; color: var(--ink); opacity: 1; }
+.ready .kind li > .quiet > span { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ready .kind li small { color: var(--soft); }
+.ready .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ready .actions button { min-height: 28px; padding: 2px 11px; font-size: 13px; }
+.ready .fine { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.ready .fine li { display: flex; align-items: center; gap: 5px; }
+.ready .fine .glyph { width: 14px; height: 14px; color: var(--green); }
+.ready :is(section > ul:not(.fine), .kept) li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.ready .kept li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ready .kept summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--soft); }
+.ready .kept summary::-webkit-details-marker { display: none; }
+.ready .kept summary .glyph { width: 15px; height: 15px; transition: transform 0.15s; }
+.ready .kept[open] > summary .glyph { transform: rotate(90deg); }
 
 .notes { min-height: 220px; padding: 14px 16px; line-height: 1.65; }
 .options li { justify-content: space-between; gap: 20px; padding: 10px 14px; min-height: 52px; }

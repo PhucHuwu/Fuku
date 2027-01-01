@@ -333,7 +333,7 @@ export function summary(tools: ToolEntry[]): string {
     has("questions") && t("xem các câu hỏi của dự án"),
     has("conflict") && t("ghi các chỗ mâu thuẫn"),
     has("conflicts") && !has("conflict") && t("xem các chỗ mâu thuẫn"),
-    has("check", "trace", "confirm", "fits") && t("kiểm tra lại"),
+    has("check", "ready", "trace", "confirm", "fits") && t("kiểm tra lại"),
     has("terms") && t("lưu thuật ngữ"),
     has("changes") && t("xem thay đổi từ baseline"),
     has("learn") && t("lưu skill {0}", named("learn").join(", ")),

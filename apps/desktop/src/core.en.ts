@@ -235,6 +235,10 @@ export const CORE: Record<string, string> = {
   // Checks
   "{0} … và {1} chỗ khác": "{0} … and {1} more",
   "Slide khó theo dõi": "Slides that are hard to follow",
+  "{0} viết theo {1} trước khi đổi": "{0} was written before {1} changed",
+  "Không còn đọc được {0}": "{0} can no longer be read",
+  '{0}: trước là "{1}", nay là "{2}"': '{0}: it was "{1}", now it is "{2}"',
+  "Không ghi được điều bạn đã chấp nhận: {0}": "Could not save what you have accepted: {0}",
   "Mã bị trùng": "IDs used more than once",
   "Mã được nhắc tới nhưng không có trong tài liệu": "IDs that are mentioned but not in the document",
   "Sơ đồ cần xem lại": "Diagrams to look at again",

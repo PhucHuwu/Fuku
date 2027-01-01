@@ -604,6 +604,46 @@ export type Conflict = {
   spots: ({ document: boolean; range: [number, number] | null; place: string } | null)[];
 };
 
+export type Matter =
+  | "question"
+  | "comment"
+  | "conflict"
+  | "outdated"
+  | "stale"
+  | "leftover"
+  | "lost"
+  | "repeated"
+  | "empty"
+  | "diagram"
+  | "assumed"
+  | "untested"
+  | "loose"
+  | "unclear"
+  | "term"
+  | "absent"
+  | "slide";
+/** One thing to look at before a document leaves the team. */
+export type Finding = {
+  text: string;
+  said: string;
+  /** The chapter. */
+  place: string;
+  /** What it is about, if that has an id. */
+  id: string;
+  /** Words that stand there. */
+  quote: string;
+  /** The user has said that it can stay. */
+  accepted: boolean;
+};
+export type Checked = {
+  matter: Matter;
+  /** Whether a reader outside of the team would stumble over it. */
+  serious: boolean;
+  /** Whether there was anything to compare with. */
+  possible: boolean;
+  findings: Finding[];
+};
+
 /** A source that is no longer what it was when the document was written. */
 export type Outdated = {
   path: string;
@@ -815,8 +855,13 @@ export const api = {
   saveDocument: (folder: string, name: string, version: number, text: string) => invoke<void>("save_document", { folder, name, version, text }),
   renameDocument: (folder: string, name: string, next: string) => invoke<void>("rename_document", { folder, name, new: next }),
   duplicateDocument: (folder: string, name: string) => invoke<string>("duplicate_document", { folder, name }),
-  checkDocument: (folder: string, name: string) => invoke<string>("check_document", { folder, name }).then(core),
-  traceCoverage: (folder: string, requirements: string, tests: string) => invoke<string>("trace_coverage", { folder, requirements, tests }).then(core),
+  /** `said` is how the core says it, by which it is accepted. */
+  readiness: (folder: string, name: string) =>
+    invoke<Checked[]>("readiness", { folder, name }).then((all) =>
+      all.map((one) => ({ ...one, findings: one.findings.map((finding) => ({ ...finding, said: finding.text, text: core(finding.text) })) })),
+    ),
+  acceptFindings: (folder: string, name: string, matter: Matter, texts: string[], accepted: boolean) =>
+    invoke<void>("accept_findings", { folder, name, matter, texts, accepted }),
   /** Which documents of the whole project name which requirements. */
   baselines: (folder: string) => invoke<Baseline[]>("baselines", { folder }),
   makeBaseline: (folder: string, name: string, note: string) => invoke<Baseline>("make_baseline", { folder, name, note }),

@@ -7,6 +7,11 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 ### Added
 
 - Contradictions: a page that shows where files and documents of the project disagree, such as two different time limits, with the quotes next to each other. The AI finds them with a new skill, and Fuku keeps only quotes that are really in the source. Choose which side is right, and the AI corrects the documents.
+- Check before handing over: one page for each document with everything that is still open, such as questions, comments, contradictions, changed sources, placeholders, wrong IDs, empty cells, requirements without tests and unclear wording. Each entry leads to its place. Ask the AI to fix it, or accept it. The check itself needs no AI.
+
+### Changed
+
+- "Check before handing over" takes the place of "Check the document". The comparison of requirements with tests is part of it, and the whole matrix is on the page Traceability.
 
 ### Fixed
 

@@ -979,6 +979,15 @@ fn tools(
             }
         ),
         tool!(
+            "check_readiness",
+            "Tell whether a document in Fuku can be handed over to somebody outside of the team: open questions, comments, contradictions, changed sources, placeholders, IDs, empty cells, diagrams, missing tests, unclear requirements and wrong terms, without what the user has accepted. Use it when the user asks whether a document is ready. The user sees the same list under \"Kiểm tra trước khi bàn giao\" (\"Check before handing over\" in the English interface) in the menu of the document",
+            |input: Name, project, report| {
+                let result = project.describe_readiness(&input.name);
+                tell(&report, "ready", &input.name, result.is_ok());
+                result
+            }
+        ),
+        tool!(
             "confirm_sources",
             "Record that a document agrees with sources that have changed. Use it only after you have read those sources again and corrected the document",
             |input: Name, project, report| {

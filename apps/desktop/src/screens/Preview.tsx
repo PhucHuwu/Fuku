@@ -43,7 +43,7 @@ import { Pdf } from "./Pdf";
 import { OpenPoints, Points } from "./Points";
 import { Region } from "./Region";
 import { Returned, wayBack } from "./Returned";
-import { Check } from "./Review";
+import { Ready } from "./Ready";
 import { WordView } from "./WordView";
 import { Slides } from "./Slides";
 
@@ -59,7 +59,6 @@ const OPENS = /\.(docx|xlsx|pptx|pdf|html)$/;
 type Props = {
   folder: string;
   shown: Shown;
-  documents: string[];
   /** The conversations of the project. */
   talks: Heading[];
   /** Leads to words in a conversation. */
@@ -81,6 +80,10 @@ type Props = {
   onPicture: (picture: string, quote: string | null, text: string) => Promise<void>;
   /** Leads to the page with everything that was written for old requirements. */
   onStale: () => void;
+  /** Leads to the page about traceability, or to the one with contradictions. */
+  onPage: (page: "trace" | "conflicts") => void;
+  /** Lets the AI look for contradictions in the project. */
+  onContradictions: () => void;
   /** Tells what was done, and how to take it back. */
   onUndo: (text: string, act: () => Promise<unknown>) => void;
   /** Whether the preview has taken the place of the conversation. */
@@ -172,7 +175,6 @@ function lineInSight(body: HTMLElement): [string, number] {
 function DocumentView({
   folder,
   shown,
-  documents,
   talks,
   onTalk,
   change,
@@ -185,6 +187,8 @@ function DocumentView({
   onFind,
   onRegion,
   onStale,
+  onPage,
+  onContradictions,
   onUndo,
   expanded,
   onExpand,
@@ -550,7 +554,7 @@ function DocumentView({
     ...item(document && !still, { group: t("Xem lại"), text: t("Nhờ AI review"), icon: "review", act: () => setReviewing(true) }),
     ...item(document && !still, { group: t("Xem lại"), text: t("Nhập góp ý từ file"), icon: "receive", act: () => setBringing(true) }),
     ...item(points.length > 0, { group: t("Xem lại"), text: t("Điểm cần xác nhận ({0})", points.length), icon: "question", act: () => turn("points") }),
-    { group: t("Xem lại"), text: t("Kiểm tra tài liệu"), icon: "inspect", act: () => turn("check") },
+    ...item(document && !still, { group: t("Xem lại"), text: t("Kiểm tra trước khi bàn giao"), icon: "inspect", act: () => turn("check") }),
     ...item(document, { group: t("Xem lại"), text: t("Lịch sử phiên bản"), icon: "history", act: () => setPast(true) }),
     ...item(document && document.latest > 1, { group: t("Xem lại"), text: t("So sánh các bản"), icon: "compare", act: () => compare(null) }),
     ...(document ? stages(document, listed, setStage) : []),
@@ -570,6 +574,12 @@ function DocumentView({
   if (developer.developer && developer.showCode && document) all.push({ text: t("Xem mã nguồn"), icon: "code", act: () => setCode(true) });
   const items = proposed ? all.filter(({ icon }) => icon === "search" || icon === "copy") : all;
   const exports: Item[] = [
+    ...item(document && !still && mode !== "edit", {
+      text: t("Kiểm tra trước khi bàn giao"),
+      note: t("Câu hỏi còn mở, nhận xét, mâu thuẫn, mã, test, chỗ viết chưa rõ"),
+      icon: "inspect",
+      act: () => turn("check"),
+    }),
     // Customers do not have the files of the project.
     { text: withSources ? t("Xuất không kèm nguồn") : t("Xuất kèm nguồn"), icon: "export", act: () => void exportIt(!withSources) },
     ...item(pdf, { text: t("Xuất mã LaTeX"), icon: "code", act: () => void exportCode() }),
@@ -831,7 +841,21 @@ function DocumentView({
           />
         )}
         {document && mode === "check" && (
-          <Check key={document.version} folder={folder} name={name} documents={documents} change={change} onAsk={onAsk} onClose={() => setMode("read")} />
+          <Ready
+            folder={folder}
+            name={name}
+            change={`${change}|${document.version}|${comments.length}|${points.length}`}
+            onAsk={onAsk}
+            onLead={({ id, place, quote }) => (id ? onShow({ ...newest, about: { id, name: "" } }) : findPoint({ place, text: quote }))}
+            onOpen={(matter) => {
+              if (matter === "question" || matter === "assumed") return turn("points");
+              if (matter === "comment") return turn("read");
+              if (matter === "stale") return onStale();
+              onPage(matter === "conflict" ? "conflicts" : "trace");
+            }}
+            onSearch={onContradictions}
+            onClose={() => setMode("read")}
+          />
         )}
         {document && mode === "points" && <Points folder={folder} name={name} points={points} onFind={findPoint} onSend={send} onClose={() => setMode("read")} />}
         {document?.bare != null && mode === "read" && showSources && !withSources && !told && !proposed && (

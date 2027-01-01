@@ -218,6 +218,7 @@ impl Project {
         self.documents.rename(name, new)?;
         self.follow_name(name, new)?;
         self.rename_in_conflicts(name, new)?;
+        self.rename_in_accepted(name, new)?;
         let mut all = self.answered();
         let names = all.iter_mut().flat_map(|one| &mut one.documents);
         let mut found = false;

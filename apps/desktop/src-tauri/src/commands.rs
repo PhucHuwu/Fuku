@@ -15,12 +15,12 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
-    Access, Answered, Baseline, Change, Citation, Comment, Confirmed, Conversation, Deck, Deleted,
-    Diagram, Disputed, Document, Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind,
-    Listed, Mention, Message, Misused, NewComment, NewFront, Origin, Outdated, Picked, Places,
-    Point, Posed, Program, Quality, Questions, Reading, Replies, Returned, Settling, Shift, Shown,
-    Sight, Skill, Stage, Template, Term, Told, Tracing, Verdict, Wanted, Wishes, Written, whole,
-    write_sample,
+    Access, Answered, Baseline, Change, Checked, Citation, Comment, Confirmed, Conversation, Deck,
+    Deleted, Diagram, Disputed, Document, Facts, Filled, Found, Front, Handed, Heading, Hit, Holds,
+    Kind, Listed, Matter, Mention, Message, Misused, NewComment, NewFront, Origin, Outdated,
+    Picked, Places, Point, Posed, Program, Quality, Questions, Reading, Replies, Returned,
+    Settling, Shift, Shown, Sight, Skill, Stage, Template, Term, Told, Tracing, Verdict, Wanted,
+    Wishes, Written, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -1019,22 +1019,24 @@ pub fn duplicate_document(desk: OnDesk, folder: PathBuf, name: String) -> Answer
     project.duplicate(&name)
 }
 
-/// The same checks that the agent uses, without the agent.
+/// What to look at before a document leaves the team.
 #[tauri::command]
-pub async fn check_document(desk: OnDesk<'_>, folder: PathBuf, name: String) -> Answer<String> {
+pub async fn readiness(desk: OnDesk<'_>, folder: PathBuf, name: String) -> Answer<Vec<Checked>> {
     let project = desk.project(folder)?;
-    blocking(move || project.check(&name)).await
+    blocking(move || project.readiness(&name)).await
 }
 
 #[tauri::command]
-pub async fn trace_coverage(
+pub async fn accept_findings(
     desk: OnDesk<'_>,
     folder: PathBuf,
-    requirements: String,
-    tests: String,
-) -> Answer<String> {
+    name: String,
+    matter: Matter,
+    texts: Vec<String>,
+    accepted: bool,
+) -> Answer {
     let project = desk.project(folder)?;
-    blocking(move || project.trace(&requirements, &tests)).await
+    blocking(move || project.accept_findings(&name, matter, texts, accepted)).await
 }
 
 #[tauri::command]

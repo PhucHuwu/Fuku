@@ -164,6 +164,7 @@ pub(crate) fn reach(tool: &str, project: &Project, input: &Value) -> Reach {
         | "read_contradictions"
         | "read_document"
         | "check_document"
+        | "check_readiness"
         | "trace_coverage"
         | "trace_project"
         | "list_changes"

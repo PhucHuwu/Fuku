@@ -916,6 +916,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
   conflicts: [t("Xem các chỗ mâu thuẫn"), "conflict"],
   conflict: [t("Số chỗ mâu thuẫn đã ghi:"), "conflict"],
   check: [t("Kiểm tra"), "check"],
+  ready: [t("Kiểm tra trước khi bàn giao"), "inspect"],
   trace: [t("Đối chiếu"), "check"],
   boundary: [t("Tính boundary value của"), "check"],
   combine: [t("Lập tổ hợp của"), "check"],

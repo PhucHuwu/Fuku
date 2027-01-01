@@ -423,8 +423,8 @@ try {
   await page.click("Bỏ hẳn?");
   await page.gone("TC_DL_003");
   await page.clickOn(document);
-  await item("Kiểm tra tài liệu");
-  await page.see("Yêu cầu chưa có test (0): không có");
+  await item("Kiểm tra trước khi bàn giao");
+  await page.find('//aside//section[@aria-label="Đã ổn"]//li[contains(., "Yêu cầu có test")]');
   await picture("check");
   await page.click("Xong");
 
@@ -482,6 +482,8 @@ try {
   await page.type(message, "\uE009a\uE000\uE003");
   await page.clickOn('//button[@aria-label="Bản trước"]');
   await page.find(words("Quy trình đặt lịch khám"));
+  // The notes move together when this one goes.
+  await page.gone("Bản mới còn lỗi");
   await note("old");
   await page.click("Dùng lại bản này");
   await page.gone("Bản cũ");
@@ -1818,6 +1820,8 @@ try {
   await fits();
   await picture("conflicts-beside");
   await page.clickOn('//button[@aria-label="Đóng xem trước"]');
+  // There is only room for this button once the preview is gone.
+  await until(`return [...document.querySelectorAll("main .conflict button")].some((one) => one.textContent === "Xem cả 3 nguồn" && one.offsetParent);`);
   await page.clickOn('//main//button[contains(@class, "quiet")][contains(., "Xem cả 3 nguồn")]');
   await page.find('//*[@role="dialog"]//section[contains(., "booking.ts")]');
   await picture("conflicts-whole");
@@ -1840,6 +1844,31 @@ try {
   await page.see("Đã chốt: 6 giờ, theo Email bổ sung.txt");
   await fits();
   await picture("conflicts-settled");
+
+  step("check a document before it is handed over");
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await openListed("SRS.docx");
+  await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+  const requestsSoFar = model.requests.length;
+  await item("Kiểm tra trước khi bàn giao");
+  const READY = '//aside//*[contains(@class, "body ready")]';
+  const kindOf = (title) => `${READY}//*[@class="kind"][contains(., "${title}")]`;
+  await page.find(`${READY}//h2[text()="Chưa nên bàn giao"]`);
+  await picture("ready");
+  await page.find(`${kindOf("Mâu thuẫn chưa chốt")}//li[contains(., "Thời lượng một ca khám (20 phút / 30 phút)")]`);
+  await page.clickOn(`${kindOf("Phần SRS còn thiếu")}/button`);
+  await picture("ready-open");
+  await clickInMiddle(`${kindOf("Phần SRS còn thiếu")}//button[text()="Chấp nhận hết"]`);
+  await page.find(`${READY}//section[@aria-label="Đã ổn"]//li[contains(., "Các phần của SRS")]`);
+  await clickInMiddle(`${READY}//summary[contains(., "chỗ bạn đã chấp nhận")]`);
+  await clickInMiddle(`(${READY}//details//button[text()="Xem xét lại"])[1]`);
+  await page.find(`${kindOf("Phần SRS còn thiếu")}//*[contains(@class, "tag")][text()="1"]`);
+  await picture("ready-accepted");
+  assert.equal(model.requests.length, requestsSoFar, "the check needs no AI");
+  await page.clickOn('//aside//*[@class="band"]//button[contains(., "Nhờ AI sửa")]');
+  await until(`return document.querySelector("main textarea").value.startsWith("Sửa các chỗ sau trong SRS.docx trước khi bàn giao.");`);
+  await page.script('const box = document.querySelector("main textarea"); box.select();');
+  await page.press("\uE003");
 
   step("ask the customer, and take over what they send back");
   /** Drops a file of the computer on the window. */
@@ -2341,6 +2370,8 @@ try {
   await page.command("delete_template", { folder: project, name: "testcase-modules.xlsx" });
   await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
   await item("Mẫu Excel của công ty");
+  // This message moves what is above it.
+  await page.see("không còn trong Fuku");
   await choice("Kiểu của Fuku");
   // The preview without the file has only the sheets of the text, and the buttons no longer move.
   await until(`return document.querySelectorAll(".sight .sheets [role=tab]").length === 1`);

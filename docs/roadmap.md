@@ -68,7 +68,6 @@ Nobody has promised these, and their order says nothing. An issue in which you t
 
 ### Working with others
 
-- **Ready to hand over.** A check before a document leaves the team: open questions, missing tests, unclear requirements, wrong terms and remaining comments, on one page
 - **Packages for a kind of project.** Skills, conventions, terms and templates for banking, health care, e-commerce or public administration, installed in one click
 - **Skills of a team.** Share the skills, conventions and templates of a company from a folder or a repository, and get their updates
 

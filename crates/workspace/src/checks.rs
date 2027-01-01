@@ -432,7 +432,7 @@ pub(crate) fn kind(id: &str) -> &str {
 }
 
 /// An overview table may repeat the ids of headings, but not its own.
-fn repeated(lines: &[Line]) -> Vec<String> {
+pub(crate) fn repeated(lines: &[Line]) -> Vec<String> {
     let mut seen = BTreeSet::new();
     let ids = lines
         .iter()
@@ -442,7 +442,7 @@ fn repeated(lines: &[Line]) -> Vec<String> {
         .collect()
 }
 
-fn undefined(lines: &[Line]) -> Vec<String> {
+pub(crate) fn undefined(lines: &[Line]) -> Vec<String> {
     let known: BTreeSet<&str> = lines.iter().filter_map(defined).collect();
     let kinds: BTreeSet<&str> = known.iter().map(|id| kind(id)).collect();
     let mut missing: Vec<String> = Vec::new();
@@ -461,7 +461,7 @@ fn undefined(lines: &[Line]) -> Vec<String> {
 }
 
 /// What is wrong in the diagrams, and where they differ from the text around them.
-fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
+pub(crate) fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     let mut problems = Vec::new();
     let (mut use_cases, mut flowcharts, mut states) = (Vec::new(), Vec::new(), Vec::new());
     let mut others = Others::default();
@@ -501,7 +501,7 @@ fn compare(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
 }
 
 /// Whether a document is a specification of requirements, by its name.
-fn specification(name: &str) -> bool {
+pub(crate) fn specification(name: &str) -> bool {
     let name = same(name);
     name.contains("srs") || name.contains("đặc tả yêu cầu")
 }
@@ -527,7 +527,7 @@ fn names(kind: &str) -> &'static [&'static str] {
 }
 
 /// What a specification should have and has not, unless it says that there is no need for it.
-fn absent(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
+pub(crate) fn absent(drawings: &[Drawing], lines: &[Line]) -> Vec<String> {
     let texts: Vec<String> = lines.iter().map(|line| same(&line.text)).collect();
     let excused = |words: &[&str]| {
         texts.iter().any(|text| {
@@ -848,7 +848,7 @@ fn told(Outdated { source, now }: &Outdated) -> String {
     format!("[[{}:{range}]]: {now}", place.path)
 }
 
-fn short(text: &str) -> String {
+pub(crate) fn short(text: &str) -> String {
     let text = text.replace('\n', " ");
     match text.char_indices().nth(120) {
         Some((end, _)) => format!("{}…", &text[..end]),
