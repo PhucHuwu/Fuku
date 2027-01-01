@@ -84,6 +84,8 @@ export type Props = {
   onConnection: (connection: Connection) => void;
   onEffort: (effort: Effort | null) => void;
   onEngine: () => void;
+  /** Goes to the page with the places that disagree. */
+  onConflicts: () => void;
   /** Opens the list where models are turned on and off. */
   onModels: () => void;
   onUsage: () => void;
@@ -313,6 +315,7 @@ export function Chat(props: Props) {
                 onFork={(index, entry) => onFork(index, entry && draftOf(entry))}
                 onQuote={(quote) => onDraft((draft) => ({ ...draft, quote }))}
                 onKeep={onKeep}
+                onConflicts={props.onConflicts}
                 onConnect={props.onConnect}
               />
             )
@@ -503,9 +506,10 @@ type MessagesProps = Pick<Props, "onShow" | "onKeep"> & {
   onFork: (index: number, entry?: Asking) => void;
   onQuote: (text: string) => void;
   onConnect: (offered: Offered) => void;
+  onConflicts: () => void;
 };
 
-function Messages({ view, onConnect, onShow, onAgain, onAnswer, onApprove, onDecide, onRevert, onFork, onQuote, onKeep }: MessagesProps) {
+function Messages({ view, onConnect, onConflicts, onShow, onAgain, onAnswer, onApprove, onDecide, onRevert, onFork, onQuote, onKeep }: MessagesProps) {
   const { entries } = view.conversation;
   const all = blocks(entries);
   const last = all.at(-1);
@@ -576,7 +580,7 @@ function Messages({ view, onConnect, onShow, onAgain, onAnswer, onApprove, onDec
         if (block.kind !== "user") {
           return (
             <Fragment key={index}>
-              <Message block={block} onShow={onShow} />
+              <Message block={block} onShow={onShow} onConflicts={onConflicts} />
               {block.spent && <Took spent={block.spent} />}
             </Fragment>
           );
@@ -859,12 +863,12 @@ function Answer({ text, spent, busy, onShow, onQuote, onKeep, onRepair, onFork, 
   );
 }
 
-type MessageProps = { block: Exclude<Block, { kind: "user" | "question" | "offer" | "plan" | "agent" }>; onShow: (shown: Shown) => void };
+type MessageProps = { block: Exclude<Block, { kind: "user" | "question" | "offer" | "plan" | "agent" }>; onShow: (shown: Shown) => void; onConflicts: () => void };
 
-function Message({ block, onShow }: MessageProps) {
+function Message({ block, onShow, onConflicts }: MessageProps) {
   switch (block.kind) {
     case "tools":
-      return <Tools tools={block.tools} onShow={onShow} />;
+      return <Tools tools={block.tools} onShow={onShow} onConflicts={onConflicts} />;
     case "summary":
       return (
         <details className="summary">
@@ -909,6 +913,8 @@ const ACTIONS: Record<string, [string, IconName]> = {
   comment: [t("Ghi nhận xét vào"), "comment"],
   feedback: [t("Đọc góp ý trong"), "comment"],
   questions: [t("Xem các câu hỏi của"), "question"],
+  conflicts: [t("Xem các chỗ mâu thuẫn"), "conflict"],
+  conflict: [t("Số chỗ mâu thuẫn đã ghi:"), "conflict"],
   check: [t("Kiểm tra"), "check"],
   trace: [t("Đối chiếu"), "check"],
   boundary: [t("Tính boundary value của"), "check"],
@@ -926,7 +932,8 @@ const ACTIONS: Record<string, [string, IconName]> = {
 };
 
 /** What the agent did, in one line that opens, and the documents that came out of it. */
-function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) => void }) {
+function Tools({ tools, onShow, onConflicts }: { tools: ToolEntry[] } & Pick<MessageProps, "onShow" | "onConflicts">) {
+  const conflicts = tools.filter(({ action, ok }) => ok && action === "conflict").reduce((sum, { target }) => sum + Number(target), 0);
   return (
     <div className="work">
       <details open={loadSettings().steps}>
@@ -969,6 +976,18 @@ function Tools({ tools, onShow }: { tools: ToolEntry[]; onShow: (shown: Shown) =
           <span className="look">{t("Xem")}</span>
         </button>
       ))}
+      {conflicts > 0 && (
+        <button className="made" onClick={onConflicts}>
+          <span className="file">
+            <Icon name="conflict" />
+          </span>
+          <span>
+            <strong>{t("{0} chỗ mâu thuẫn", conflicts)}</strong>
+            <span className="muted">{t("Xem các bên cạnh nhau và chốt")}</span>
+          </span>
+          <span className="look">{t("Xem")}</span>
+        </button>
+      )}
     </div>
   );
 }

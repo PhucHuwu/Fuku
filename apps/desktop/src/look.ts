@@ -76,6 +76,7 @@ type Choices = { [Name in keyof typeof CHOICES]: keyof (typeof CHOICES)[Name] };
 export const PAGES = {
   library: t("Tài liệu"),
   questions: "Q&A",
+  conflicts: t("Mâu thuẫn"),
   trace: "Traceability",
   instructions: t("Quy ước dự án"),
   skills: t("Skill"),

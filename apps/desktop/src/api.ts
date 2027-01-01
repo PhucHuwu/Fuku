@@ -587,6 +587,23 @@ export type Posed = {
 /** The answers in a file: to what is open, in its words, and to something else. */
 export type Replies = { known: Reply[]; unknown: Reply[] };
 
+/** What one source says about something. `says` is short enough to compare. */
+export type Side = { source: string; quote: string; says: string };
+export type Stand = "open" | "settled" | "dismissed";
+/** Something that sources say differently. There is a spot for each side, or none when its words are gone. */
+export type Conflict = {
+  id: number;
+  about: string;
+  sides: Side[];
+  effect: string;
+  proposal: string;
+  serious: boolean;
+  stand: Stand;
+  decision: string;
+  time: number;
+  spots: ({ document: boolean; range: [number, number] | null; place: string } | null)[];
+};
+
 /** A source that is no longer what it was when the document was written. */
 export type Outdated = {
   path: string;
@@ -842,6 +859,11 @@ export const api = {
   questions: (folder: string) => invoke<Questions>("questions", { folder }),
   keepAnswers: (folder: string, answers: Answered[]) => invoke<void>("keep_answers", { folder, answers }),
   forgetAnswer: (folder: string, answer: Answered) => invoke<void>("forget_answer", { folder, answer }),
+  conflicts: (folder: string) =>
+    invoke<Conflict[]>("conflicts", { folder }).then((all) =>
+      all.map((one) => ({ ...one, spots: one.spots.map((spot) => spot && { ...spot, place: core(spot.place) }) })),
+    ),
+  settleConflicts: (folder: string, settled: Pick<Conflict, "id" | "stand" | "decision">[]) => invoke<void>("settle_conflicts", { folder, settled }),
   exportQuestions: (folder: string, posed: Posed[], file: string) => invoke<void>("export_questions", { folder, posed, file }),
   readReplies: (folder: string, file: string) => invoke<Replies>("read_replies", { folder, file }),
   documents: (folder: string) => invoke<Listed[]>("documents", { folder }),

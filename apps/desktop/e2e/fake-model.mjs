@@ -480,6 +480,50 @@ const SCRIPTS = [
     ],
     "Đã cập nhật theo câu trả lời.",
   ],
+  [
+    "Tìm chỗ mâu thuẫn giữa các file",
+    ["use_skill", { name: "find-contradictions" }],
+    ["read_contradictions", {}],
+    [
+      "save_contradictions",
+      {
+        contradictions: [
+          {
+            about: "Thời lượng một ca khám",
+            sides: [
+              { source: "Email bổ sung.txt", quote: "Mỗi ca khám dài 30 phút", says: "30 phút" },
+              { source: "Biên bản họp.txt", quote: "Mỗi ca khám dài 20 phút", says: "20 phút" },
+            ],
+            proposal: "Theo email vì mới hơn biên bản.",
+          },
+          {
+            about: "Hạn hủy lịch khám",
+            sides: [
+              { source: "Email bổ sung.txt", quote: "hủy lịch trước giờ khám 6 giờ", says: "6 giờ" },
+              { source: "SRS.docx", quote: "Bệnh nhân chỉ được hủy trước giờ khám 12 giờ", says: "12 giờ" },
+              { source: "src/booking.ts", quote: "CANCEL_BEFORE_HOURS = 12", says: "12 giờ" },
+            ],
+            effect: "Hệ thống chặn nhầm người hủy trước giờ khám 6 đến 12 giờ.",
+            proposal: "Hỏi lại phòng khám.",
+            serious: true,
+          },
+          {
+            about: "Chỗ không có thật",
+            sides: [
+              { source: "Email bổ sung.txt", quote: "Phí khám 500.000 đồng", says: "500.000 đồng" },
+              { source: "SRS.docx", quote: "Phí khám 300.000 đồng", says: "300.000 đồng" },
+            ],
+          },
+        ],
+      },
+    ],
+    "Có 2 chỗ nói khác nhau. Cần chốt hạn hủy lịch trước.",
+  ],
+  [
+    "Tôi đã chốt các chỗ nguồn nói khác nhau",
+    ["edit_document", { name: "SRS.docx", old: "Bệnh nhân chỉ được hủy trước giờ khám 12 giờ", new: "Bệnh nhân chỉ được hủy trước giờ khám 6 giờ" }],
+    "Đã sửa SRS.docx theo hạn 6 giờ. File src/booking.ts vẫn ghi 12 giờ.",
+  ],
   ["Viết yêu cầu nhắc lịch", ["write_document", { name: "Nhắc lịch.docx", content: REMIND }], "Đã viết yêu cầu nhắc lịch."],
   ["Viết bản khách đã sửa", ["write_document", { name: "Khách sửa.docx", content: REMARKED }], "Đã viết bản khách sửa."],
   [

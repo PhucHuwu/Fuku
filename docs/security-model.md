@@ -35,7 +35,7 @@ The user chooses a level for each project, next to the message box. It counts fr
 |---|---|---|---|---|
 | Read, search, answer | yes | yes | yes | yes |
 | Write documents | no | as a proposal | yes | yes |
-| Comments beside a document | no | yes | yes | yes |
+| Comments beside a document, lists of contradictions | no | yes | yes | yes |
 | Save terms or skills, confirm sources, change the look of a document | no | asks | yes | yes |
 | Change something in a service, where the user has allowed that ability | no | asks | asks | yes |
 | Run commands, change files of the project | no | no | no | no |

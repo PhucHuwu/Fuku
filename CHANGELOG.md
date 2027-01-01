@@ -4,6 +4,14 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- Contradictions: a page that shows where files and documents of the project disagree, such as two different time limits, with the quotes next to each other. The AI finds them with a new skill, and Fuku keeps only quotes that are really in the source. Choose which side is right, and the AI corrects the documents.
+
+### Fixed
+
+- Answers in Q&A that belong to no document were hidden when nothing else was there.
+
 ## [0.1.10] - 2026-12-29
 
 ### Added

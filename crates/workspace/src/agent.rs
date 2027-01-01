@@ -10,6 +10,7 @@ use crate::{
     Access, Call, Comment, Entry, Event, Outline, Project, Question, Result, Skills, Step, Verdict,
     access::{self, Gate, Reach},
     comments::AGENT,
+    conflicts::Conflict,
     conversation::decision,
     latex::GUIDE,
     mind::{Mind, Part},
@@ -575,6 +576,15 @@ struct ListChanges {
 struct ReadQuestions {}
 
 #[derive(Deserialize, JsonSchema)]
+struct ReadContradictions {}
+
+#[derive(Deserialize, JsonSchema)]
+struct SaveContradictions {
+    /// Big problems first, at most 20 at a time
+    contradictions: Vec<Conflict>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct ReadFeedback {
     /// Path of a Word, Excel or PDF file in the project. Empty to read the comments beside the document in Fuku
     #[serde(default)]
@@ -859,6 +869,25 @@ fn tools(
                 let result = project.describe_questions();
                 tell(&report, "questions", "cả dự án", true);
                 Ok(result)
+            }
+        ),
+        tool!(
+            "read_contradictions",
+            "See which contradictions between sources are recorded already, and what the user has decided about them",
+            |_input: ReadContradictions, project, report| {
+                let result = project.describe_conflicts();
+                tell(&report, "conflicts", "", true);
+                Ok(result)
+            }
+        ),
+        tool!(
+            "save_contradictions",
+            "Record places of the project that say different things about the same matter, such as two time limits, so that the user sees the quotes next to each other and decides. Works for files and for documents in Fuku. Every quote is checked",
+            |input: SaveContradictions, project, report| {
+                let result = project.add_conflicts(input.contradictions);
+                let count = result.as_ref().map_or(0, |(count, _)| *count);
+                tell(&report, "conflict", &count.to_string(), count > 0);
+                result.map(|(_, answer)| answer)
             }
         ),
         tool!(

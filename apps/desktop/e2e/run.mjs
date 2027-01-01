@@ -1793,6 +1793,54 @@ try {
   assert.equal(readFileSync(matrix).subarray(0, 2).toString(), "PK");
   if (pictures) writeFileSync(join(pictures, "matrix.xlsx"), readFileSync(matrix));
 
+  step("find places that contradict each other, and decide");
+  put("Email bổ sung.txt", "Bệnh nhân được hủy lịch trước giờ khám 6 giờ.\n\nMỗi ca khám dài 30 phút.\n");
+  await page.clickOn('//nav//button[contains(., "Mâu thuẫn")]');
+  await page.see("Chưa tìm lần nào");
+  await picture("conflicts-none");
+  await page.click("Nhờ AI tìm");
+  await page.clickOn(send);
+  await page.see("Có 2 chỗ nói khác nhau.");
+  await page.find(send);
+  const recorded = JSON.stringify(model.requests.at(-1).messages);
+  assert(recorded.includes("2 contradictions are on the page") && recorded.includes("Chỗ không có thật"), "made up quotes are refused");
+  await picture("conflicts-found");
+  await page.clickOn('//main//button[contains(@class, "made")][contains(., "2 chỗ mâu thuẫn")]');
+  await page.find('//main//h1[text()="Mâu thuẫn"]');
+  await page.see("Hạn hủy lịch khám");
+  await page.gone("Chỗ không có thật");
+  await fits();
+  await picture("conflicts");
+  await page.clickOn('//main//section[contains(., "Biên bản họp.txt")]/button[contains(@class, "quiet")]');
+  await page.find('//li[@class="chosen"][contains(., "Mỗi ca khám dài 20 phút")]');
+  await page.clickOn('//main//section[contains(., "SRS.docx")]/button[contains(@class, "quiet")]');
+  await until("return [...CSS.highlights.values()].some((one) => one.size > 0) || document.getAnimations().length > 0;");
+  await fits();
+  await picture("conflicts-beside");
+  await page.clickOn('//button[@aria-label="Đóng xem trước"]');
+  await page.clickOn('//main//button[contains(@class, "quiet")][contains(., "Xem cả 3 nguồn")]');
+  await page.find('//*[@role="dialog"]//section[contains(., "booking.ts")]');
+  await picture("conflicts-whole");
+  await page.clickOn('//*[@role="dialog"]//button[@aria-label="Hạn hủy lịch khám: theo Email bổ sung.txt"]');
+  await page.press("\uE00C");
+  await page.clickOn('//button[@aria-label="Tùy chọn cho Thời lượng một ca khám"]');
+  await item("Không phải mâu thuẫn");
+  await page.see("Đã bỏ qua “Thời lượng một ca khám”");
+  await page.click("Hoàn tác");
+  await page.find('//main//button[@aria-label="Thời lượng một ca khám: theo Email bổ sung.txt"]');
+  await picture("conflicts-decided");
+  await page.clickOn('//main//button[contains(., "Gửi AI cập nhật (1)")]');
+  await page.see("Đã sửa SRS.docx theo hạn 6 giờ.");
+  await page.find(send);
+  const decidedAbout = JSON.stringify(model.requests.at(-1).messages);
+  for (const words of ["1. Hạn hủy lịch khám → 6 giờ, theo Email bổ sung.txt", "src/booking.ts: “CANCEL_BEFORE_HOURS = 12”"]) assert(decidedAbout.includes(words), words);
+  await page.clickOn('//nav//button[contains(., "Mâu thuẫn")]');
+  await page.gone("Hạn hủy lịch khám");
+  await page.clickOn('//*[@role="radio"][starts-with(., "Đã chốt")]');
+  await page.see("Đã chốt: 6 giờ, theo Email bổ sung.txt");
+  await fits();
+  await picture("conflicts-settled");
+
   step("ask the customer, and take over what they send back");
   /** Drops a file of the computer on the window. */
   const drop = (file) => page.command("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: [file], position: { x: 300, y: 300 } } });
@@ -2438,7 +2486,7 @@ try {
     await translated(`settings ${name}`);
   }
   await page.click("Back");
-  for (const name of ["Documents", "Skills", "Marketplace", "Q&A", "Traceability", "Project conventions"]) {
+  for (const name of ["Documents", "Skills", "Marketplace", "Q&A", "Contradictions", "Traceability", "Project conventions"]) {
     await page.clickOn(`//nav//button[contains(., "${name}")]`);
     await pause();
     await translated(name);

@@ -40,6 +40,7 @@ import { News } from "./screens/Release";
 import { Sidebar, type Page } from "./screens/Sidebar";
 import { SettingsScreen, type Tab } from "./screens/Settings";
 import { Skills, type Part } from "./screens/Skills";
+import { Conflicts } from "./screens/Conflicts";
 import { Questions } from "./screens/Questions";
 import { Trace, type TracePart } from "./screens/Trace";
 import { applySettings, askWhere, callUser, changeSettings, isProfessional, loadSettings, setProfessional, type Act } from "./settings";
@@ -53,7 +54,7 @@ const MOMENT = 2000;
 /** Something newer than this version of Fuku is looked for when the start is over, and then from time to time. */
 const [SOON, LATER] = [3000, 60 * 60 * 1000];
 /** Pages that have room for a document next to them. */
-const BESIDE: Page[] = ["chat", "library", "questions", "trace"];
+const BESIDE: Page[] = ["chat", "library", "questions", "conflicts", "trace"];
 const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
@@ -787,6 +788,16 @@ export function App() {
                     onAsk={(text) => write(null, text, null)}
                     onUndo={offerUndo}
                   />
+                ) : page === "conflicts" ? (
+                  <Conflicts
+                    key={folder}
+                    folder={folder}
+                    change={overview.documents}
+                    onShow={show}
+                    onSend={sendAlone}
+                    onAsk={(text, skill) => write(null, text, skill)}
+                    onUndo={offerUndo}
+                  />
                 ) : page === "trace" ? (
                   <Trace
                     key={folder}
@@ -844,6 +855,7 @@ export function App() {
                     document={paper}
                     answering={overview.answering}
                     onEngine={() => setPage("connection")}
+                    onConflicts={() => goTo("conflicts")}
                     onModels={() => openSettings("models")}
                     onUsage={() => openSettings("usage")}
                     onDraft={setDraft}

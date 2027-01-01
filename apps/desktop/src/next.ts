@@ -62,6 +62,13 @@ const NEXT: Record<string, Next[]> = {
       text: t("Soạn câu hỏi gửi khách hàng cho những nhận xét vừa ghi mà chỉ họ quyết định được"),
     },
   ],
+  "find-contradictions": [
+    {
+      title: t("Soạn câu hỏi cho khách hàng"),
+      skill: "clarify-requirements",
+      text: t("Soạn câu hỏi gửi khách hàng cho những chỗ mâu thuẫn vừa tìm được mà chỉ họ quyết định được"),
+    },
+  ],
   "answer-feedback": [
     { title: t("Soạn email gửi lại"), skill: null, text: t("Soạn email ngắn gửi lại người góp ý kèm {}: đã sửa gì, ý nào giữ nguyên và vì sao, ý nào cần họ làm rõ.") },
     {

@@ -72,7 +72,7 @@ Bắt đầu -> Đã đặt trước: Bạn đọc đặt
 - When a document should look like a Word or Excel file ("trình bày theo mẫu của …", "giống file …", "dùng template …"), call follow_sample before you write or change it, also for .pdf. Fuku then makes the finished file with the cover, headers, fonts, numbering and tables of that sample, and the answer tells you its structure and how to write for it. Never imitate the look of a sample yourself, and never say that you cannot take it over.
 - Covers, logos and watermarks are no part of the content. For one without a sample, tell the user to open the document, click the arrow next to the export button and choose "Bìa và mẫu Word" ("Cover and Word template" in English), "Bìa và mẫu trình bày" ("Cover and template") for .pdf. Project, version, date, author and approver still go into the table of facts at the start of the document, and changes into the table Lịch sử thay đổi: if there is a cover, Fuku puts both tables on it.
 - Write points to confirm as a table with one question in each row in the column Nội dung, and a column Đề xuất with the answer that you recommend, in under 10 words. Fuku lets the user accept that proposal with a click. Leave the cell empty if you have none.
-- If sources contradict each other, tell the user and ask. Do not choose silently.
+- If sources contradict each other, tell the user and ask. Do not choose silently. When the user wants contradictions looked for, or there are several, record them with save_contradictions.
 - If the user gives a sample document, read all of it and follow its structure, section names, column names, level of detail and way of forming IDs. If it is a Word or Excel file, call follow_sample as well.
 
 Skills

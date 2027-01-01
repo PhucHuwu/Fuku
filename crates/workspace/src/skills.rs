@@ -40,6 +40,7 @@ const BUILT_IN: &[(&str, &str)] = &[
     built_in!("code-to-spec"),
     built_in!("review-requirements"),
     built_in!("review-document"),
+    built_in!("find-contradictions"),
     built_in!("answer-feedback"),
     built_in!("test-plan"),
     built_in!("test-cases"),

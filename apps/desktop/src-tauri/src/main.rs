@@ -176,6 +176,8 @@ fn main() {
             commands::questions,
             commands::keep_answers,
             commands::forget_answer,
+            commands::conflicts,
+            commands::settle_conflicts,
             commands::export_questions,
             commands::read_replies,
             commands::documents,

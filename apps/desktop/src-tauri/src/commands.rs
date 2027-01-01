@@ -16,10 +16,11 @@ use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, 
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
     Access, Answered, Baseline, Change, Citation, Comment, Confirmed, Conversation, Deck, Deleted,
-    Diagram, Document, Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind, Listed,
-    Mention, Message, Misused, NewComment, NewFront, Origin, Outdated, Picked, Places, Point,
-    Posed, Program, Quality, Questions, Reading, Replies, Returned, Shift, Shown, Sight, Skill,
-    Stage, Template, Term, Told, Tracing, Verdict, Wanted, Wishes, Written, whole, write_sample,
+    Diagram, Disputed, Document, Facts, Filled, Found, Front, Handed, Heading, Hit, Holds, Kind,
+    Listed, Mention, Message, Misused, NewComment, NewFront, Origin, Outdated, Picked, Places,
+    Point, Posed, Program, Quality, Questions, Reading, Replies, Returned, Settling, Shift, Shown,
+    Sight, Skill, Stage, Template, Term, Told, Tracing, Verdict, Wanted, Wishes, Written, whole,
+    write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -877,6 +878,18 @@ pub fn keep_answers(desk: OnDesk, folder: PathBuf, answers: Vec<Answered>) -> An
 #[tauri::command]
 pub fn forget_answer(desk: OnDesk, folder: PathBuf, answer: Answered) -> Answer {
     desk.project(folder)?.forget_answer(&answer)
+}
+
+/// Places of the project that disagree with each other, as the agent has found them.
+#[tauri::command]
+pub async fn conflicts(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Disputed>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.conflicts())).await
+}
+
+#[tauri::command]
+pub fn settle_conflicts(desk: OnDesk, folder: PathBuf, settled: Vec<Settling>) -> Answer {
+    desk.project(folder)?.settle_conflicts(&settled)
 }
 
 /// Saves questions as an Excel file in which the customer writes the answers.

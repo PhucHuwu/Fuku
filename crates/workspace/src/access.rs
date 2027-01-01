@@ -152,11 +152,22 @@ fn text<'a>(input: &'a Value, field: &str) -> &'a str {
 /// What one of Fuku's own tools changes. Whatever is not known to be harmless counts as a change.
 pub(crate) fn reach(tool: &str, project: &Project, input: &Value) -> Reach {
     match tool {
-        "ask_user" | "propose_outline" | "suggest_service" | "show_plan" | "list_files"
-        | "search" | "read_file" | "read_feedback" | "read_questions" | "read_document"
-        | "check_document" | "trace_coverage" | "trace_project" | "list_changes" | "use_skill" => {
-            Reach::Nothing
-        }
+        "ask_user"
+        | "propose_outline"
+        | "suggest_service"
+        | "show_plan"
+        | "list_files"
+        | "search"
+        | "read_file"
+        | "read_feedback"
+        | "read_questions"
+        | "read_contradictions"
+        | "read_document"
+        | "check_document"
+        | "trace_coverage"
+        | "trace_project"
+        | "list_changes"
+        | "use_skill" => Reach::Nothing,
         "boundary_values" | "screen_tests" | "combine_conditions" => {
             match text(input, "document") {
                 "" => Reach::Nothing,
@@ -164,7 +175,7 @@ pub(crate) fn reach(tool: &str, project: &Project, input: &Value) -> Reach {
             }
         }
         "write_document" | "add_to_document" | "edit_document" => Reach::Document,
-        "comment_document" => Reach::Beside,
+        "comment_document" | "save_contradictions" => Reach::Beside,
         // The look of a document that nobody has yet is part of what is proposed.
         "follow_sample"
             if project
@@ -288,6 +299,7 @@ mod tests {
         assert_eq!(outcome("screen_tests", table, None), writes);
         assert_eq!(outcome("write_document", json!({}), None), writes);
         assert_eq!(outcome("comment_document", json!({}), None), writes);
+        assert_eq!(outcome("save_contradictions", json!({}), None), writes);
         let new = json!({ "document": "b.docx", "sample": "c.docx" });
         assert_eq!(outcome("follow_sample", new, None), writes);
         let keeps = ["refused", "asked", "done", "done"];

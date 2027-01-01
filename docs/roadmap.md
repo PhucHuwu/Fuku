@@ -12,7 +12,7 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 - Documents in Word, Excel, PowerPoint and PDF, with 16 kinds of diagrams
 - Skills for BAs and testers, and a marketplace with more skills, MCP services and plugins
 - An app for Windows and macOS, in Vietnamese and English
-- Checked citations, versions, review comments, traceability, baselines, terms, and questions to customers
+- Checked citations, versions, review comments, traceability, contradictions between sources, baselines, terms, and questions to customers
 - Export into the Word and Excel files of a company, and for import into test and issue trackers
 
 ## Next
@@ -55,7 +55,6 @@ Nobody has promised these, and their order says nothing. An issue in which you t
 
 ### Better documents
 
-- **Contradictions.** Compare all documents and sources, and list places that disagree, such as two different time limits, with both quotes next to each other
 - **Watch the source code.** When the code changes, say which chapters and test cases no longer match it
 - **Impact before a change.** Describe a change, and see all requirements, screens, test cases and slides that it would touch, before anything is written
 - **Two languages.** Keep a Vietnamese and an English or Japanese version of a document together, and translate only what has changed, with the terms of the project

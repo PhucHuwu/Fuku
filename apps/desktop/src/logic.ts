@@ -331,6 +331,8 @@ export function summary(tools: ToolEntry[]): string {
     has("screen") && t("lập test cho màn hình"),
     some(t("đọc góp ý trong"), named("feedback")),
     has("questions") && t("xem các câu hỏi của dự án"),
+    has("conflict") && t("ghi các chỗ mâu thuẫn"),
+    has("conflicts") && !has("conflict") && t("xem các chỗ mâu thuẫn"),
     has("check", "trace", "confirm", "fits") && t("kiểm tra lại"),
     has("terms") && t("lưu thuật ngữ"),
     has("changes") && t("xem thay đổi từ baseline"),

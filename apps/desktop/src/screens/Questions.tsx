@@ -212,7 +212,7 @@ export function Questions({ folder, change, onShow, onSend, onAsk, onUndo }: Pro
           </button>
         </div>
       )}
-      {names.length === 0 ? (
+      {open.length + answered.length === 0 ? (
         <Nothing text={t("Chưa có câu hỏi nào. Khi viết tài liệu, AI ghi điều chưa chắc vào mục Điểm cần xác nhận, và Fuku gom lại ở đây.")} />
       ) : (
         <>

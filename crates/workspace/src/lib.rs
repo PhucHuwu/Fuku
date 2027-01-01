@@ -8,6 +8,7 @@ mod cases;
 mod checks;
 mod columns;
 mod comments;
+mod conflicts;
 mod conversation;
 mod cover;
 mod documents;
@@ -57,6 +58,7 @@ pub use access::{Access, Call};
 pub use agent::{Chat, Message, Services, User};
 pub use baseline::{Baseline, Fate, Kept, Shift};
 pub use comments::{Comment, Correction, NewComment};
+pub use conflicts::{Conflict, Disputed, Recorded, Settling, Side, Spot, Stand};
 pub use conversation::{
     Conversation, Conversations, Entry, Event, Heading, Hit, Question, Reverted, Spent, State,
     Step, Undone, Verdict,

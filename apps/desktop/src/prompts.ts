@@ -105,7 +105,7 @@ export const READY: (Prompt & { role: Role })[] = [
   {
     role: "ba",
     title: t("Tìm chỗ các nguồn nói khác nhau"),
-    text: t("Tìm những chỗ các file và tài liệu của dự án nói khác nhau về {{chủ đề}}. Mỗi chỗ dẫn cả hai nguồn và nói nên hỏi ai để chốt."),
+    text: t("Tìm những chỗ các file và tài liệu của dự án nói khác nhau về {{chủ đề}}. Ghi lại từng chỗ với trích dẫn của cả hai nguồn và nói nên hỏi ai để chốt."),
   },
   {
     role: "ba",

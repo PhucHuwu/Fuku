@@ -1398,6 +1398,43 @@ progress::-webkit-progress-value { background: var(--blue); }
 .dense .row.posed > .reply { grid-column: 1 / -1; }
 .dense .reply textarea { height: 32px; }
 
+/* Places that disagree, side by side */
+.row.conflict { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 7px; padding: 7px 10px 9px 12px; }
+.row.conflict.done { border-color: var(--blue); }
+.conflict > header { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.conflict > header > .quiet { min-height: 26px; padding: 0 6px; font-size: 13px; }
+.conflict > header > .quiet:first-child { flex: 0 1 auto; min-width: 0; margin: 0 auto 0 -6px; font-size: 14px; }
+.conflict > header > .quiet:first-child > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conflict .marks { flex: none; display: flex; gap: 6px; }
+.sides { min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 9px; }
+.sides > section { position: relative; min-width: 0; min-height: 0; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); align-content: start; gap: 1px; padding: 5px 11px 7px; border: 1px solid var(--line); border-radius: calc(9px * var(--round)); background: var(--fill); }
+.sides > .chosen { border-color: var(--blue); background: var(--blue-pale); }
+.sides > section > .quiet { justify-self: start; max-width: 100%; min-height: 24px; margin-left: -6px; padding: 0 6px; gap: 6px; font-size: 13px; }
+.sides .quiet > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sides .file { width: 18px; height: 18px; background: none; }
+.sides strong { padding-right: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sides q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; align-self: start; font-size: 13px; line-height: 1.4; color: var(--soft); quotes: "“" "”"; }
+.sides .lost { text-decoration: line-through; }
+.sides .right { position: absolute; right: 7px; top: 29px; min-height: 24px; padding: 0 9px; gap: 4px; font-size: 12.5px; }
+.sides .right .glyph { width: 13px; height: 13px; }
+.sides .right[aria-pressed="true"] { color: var(--blue); border-color: var(--blue); }
+.conflict > header strong { color: var(--ink); }
+.conflict > input { margin: 0; min-height: 30px; padding: 3px 10px; font-size: 13.5px; }
+.dense .row.conflict { gap: 5px; padding-block: 5px 7px; }
+.dense .conflict > header > .quiet:not(:first-child) { display: none; }
+.dense .sides > section { grid-template-rows: auto auto auto auto; padding-block: 3px 6px; }
+.dense .sides strong { padding: 0; }
+.dense .sides q { -webkit-line-clamp: 1; }
+.dense .sides .right { position: static; justify-self: start; margin-top: 4px; }
+.conflict > .decided { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; line-height: 30px; }
+.decided .glyph { display: inline; margin-right: 5px; width: 14px; height: 14px; vertical-align: -2px; color: var(--green); }
+.question:has(> .full) { width: min(760px, 100%); }
+.conflict.full { display: grid; gap: 12px; min-width: 0; }
+.full .sides { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); max-height: 46vh; overflow: auto; }
+.full .sides strong { white-space: normal; }
+.full .sides q { display: block; }
+.full > .decided { white-space: normal; }
+
 /* What came back in a file */
 .question:has(> .returned, > .bring-file) { width: min(680px, 100%); }
 .bring-file { display: grid; justify-items: center; gap: 9px; padding: 26px; border: 2px dashed var(--line); border-radius: calc(13px * var(--round)); }

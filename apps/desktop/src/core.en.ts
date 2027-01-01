@@ -711,6 +711,11 @@ export const CORE: Record<string, string> = {
   "Rà soát tài liệu yêu cầu": "Review requirements",
   "Rà soát SRS, user story hoặc đặc tả để tìm lỗi trước khi viết test: thiếu, mơ hồ, mâu thuẫn, không test được.":
     "Checks an SRS, user stories or a specification before tests are written: gaps, vague points, contradictions, things that cannot be tested.",
+  "Tìm mâu thuẫn": "Find contradictions",
+  "So các file và tài liệu của dự án với nhau, liệt kê những chỗ nói khác nhau với hai trích dẫn đặt cạnh nhau để bạn chốt.":
+    "Compares the files and documents of the project and lists where they disagree, with both quotes next to each other for you to decide.",
+  "Tìm chỗ mâu thuẫn giữa": "Find contradictions between",
+  "Không ghi được danh sách mâu thuẫn: {0}": "The list of contradictions could not be saved: {0}",
   "Làm slide trình bày": "Make slides",
   "Làm bài trình chiếu PowerPoint từ tài liệu của dự án, như kickoff, trình duyệt SRS, báo cáo tiến độ, kết quả test, demo. Có cách khai báo slide, phải đọc trước khi viết file .pptx.":
     "Makes PowerPoint presentations from the project's documents, for a kickoff, SRS approval, progress report, test results or demo.",
