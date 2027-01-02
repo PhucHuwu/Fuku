@@ -9,6 +9,7 @@
     <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-welcome-brightgreen" alt="Contributions welcome"></a>
   </p>
   <p>
+    <a href="https://fuku-site.vercel.app/en">Website</a> ·
     <a href="https://github.com/PhucHuwu/Fuku/releases/latest">Download</a> ·
     <a href="docs/README.md">Documentation</a> ·
     <a href="docs/roadmap.md">Roadmap</a> ·
@@ -40,7 +41,7 @@ https://github.com/user-attachments/assets/3363e256-b8fe-431c-b881-ed796b5cf3ce
 
 ## Install
 
-Download the file for your computer from the [latest release](https://github.com/PhucHuwu/Fuku/releases/latest):
+Download Fuku from its [website](https://fuku-site.vercel.app/en), or take the file for your computer from the [latest release](https://github.com/PhucHuwu/Fuku/releases/latest):
 
 | Computer | File |
 |---|---|
