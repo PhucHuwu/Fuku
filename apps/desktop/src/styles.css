@@ -1732,6 +1732,7 @@ progress::-webkit-progress-value { background: var(--blue); }
 .peek td > div { width: max-content; max-width: 220px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; }
 .peek.whole { position: relative; overflow: hidden; }
 .peek iframe { position: absolute; width: 200%; height: 200%; border: 0; background: #fff; transform: scale(0.5); transform-origin: 0 0; pointer-events: none; }
+.peek[data-live] iframe { width: 153.85%; height: 153.85%; transform: scale(0.65); pointer-events: auto; }
 pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; }
 .how summary { cursor: pointer; font-weight: 500; }
 .how ol { display: grid; gap: 3px; margin-top: 6px; padding-left: 20px; list-style: decimal; }

@@ -87,6 +87,17 @@ const TARGETS: Target[] = [
     group: t("Trang web, wiki"),
     about: t("Cả tài liệu trong một file có mục lục và hình. Mở được bằng mọi trình duyệt, kể cả trên điện thoại."),
   },
+  {
+    program: "prototype",
+    name: "Prototype (.html)",
+    group: t("Trang web, wiki"),
+    about: t("Các wireframe trong một file bấm được, nối với nhau theo screen flow. Khách hàng mở bằng trình duyệt, không cần cài gì."),
+    how: [
+      t("Gửi file cho khách hàng. Họ bấm nút, mục menu và dòng trong bảng để chuyển màn hình."),
+      t("Bấm vào số trên màn hình để đọc mô tả lấy từ bảng dưới wireframe."),
+      t("Nếu một nút dẫn tới nhiều màn hình, người xem chọn điều xảy ra."),
+    ],
+  },
   { program: "markdown", name: "Markdown (.md)", group: t("Trang web, wiki"), about: t("Cho wiki, GitHub, GitLab… Hình được để riêng trong thư mục images.") },
 ];
 
@@ -99,9 +110,17 @@ const PROCESSES: [Process, string][] = [
 ];
 
 /** What fits a document with these things in it. */
-export function targetsFor({ tests, criteria, kinds }: Holds): Target[] {
-  const fits = ({ group }: Target) =>
-    group === t("Quản lý test") ? tests > 0 : group === t("Quản lý công việc") ? kinds.length > 0 : group === "Automation test" ? tests + criteria > 0 : true;
+export function targetsFor({ screens, tests, criteria, kinds }: Holds): Target[] {
+  const fits = ({ group, program }: Target) =>
+    program === "prototype"
+      ? screens > 0
+      : group === t("Quản lý test")
+        ? tests > 0
+        : group === t("Quản lý công việc")
+          ? kinds.length > 0
+          : group === "Automation test"
+            ? tests + criteria > 0
+            : true;
   return TARGETS.filter(fits);
 }
 
@@ -180,8 +199,9 @@ export function HandOver({ folder, name, version, onSaved, onClose }: Props) {
     setSaving(true);
     try {
       const plain = target.group === t("Trang web, wiki") || program === "gherkin";
+      const own = program === "prototype" ? " prototype" : "";
       const called = program === "steps" ? t("từng bước") : target.name.replace(/ \(.*/, "");
-      const file = await askWhere(`${stem}${plain ? "" : ` (${called})`}.${handed!.ending}`, target.name);
+      const file = await askWhere(`${stem}${plain ? own : ` (${called})`}.${handed!.ending}`, target.name);
       if (file) {
         await api.handOver(folder, name, version, program, wishes, file);
         const { area, process, ids, vietnamese } = wishes;
@@ -286,7 +306,7 @@ export function HandOver({ folder, name, version, onSaved, onClose }: Props) {
                 <Spinner /> {t("Đang tạo file…")}
               </p>
             ) : (
-              <Look handed={handed} />
+              <Look handed={handed} live={program === "prototype"} />
             )}
             {target.how && (
               <details className="how">
@@ -314,20 +334,32 @@ export function HandOver({ folder, name, version, onSaved, onClose }: Props) {
   );
 }
 
+/** In a frame without an address of its own, links to a place on the page would open the app there. */
+const within = (page: string) => page.replaceAll('href="#', 'href="about:srcdoc#');
+
 /** How a file starts, and what the user should know about it. */
-function Look({ handed: { ending, rows, text, remarks } }: { handed: Handed }) {
+function Look({ handed: { ending, rows, text, remarks }, live }: { handed: Handed; live: boolean }) {
   const [head, ...rest] = rows;
-  // It may not do anything here, and following its links would leave it.
-  if (ending === "html") return <div className="peek whole">{text && <iframe title={t("Trang web")} sandbox="" srcDoc={text} tabIndex={-1} />}</div>;
+  const notes = remarks.length > 0 && (
+    <ul className="remarks">
+      {remarks.map((remark) => (
+        <li key={remark}>{remark}</li>
+      ))}
+    </ul>
+  );
+  // It may not do anything here, and following its links would leave it, except for those within a prototype.
+  if (ending === "html")
+    return (
+      <>
+        {notes}
+        <div className="peek whole" data-live={live || undefined}>
+          {text && <iframe title={live ? "Prototype" : t("Trang web")} sandbox="" srcDoc={live ? within(text) : text} tabIndex={live ? 0 : -1} />}
+        </div>
+      </>
+    );
   return (
     <>
-      {remarks.length > 0 && (
-        <ul className="remarks">
-          {remarks.map((remark) => (
-            <li key={remark}>{remark}</li>
-          ))}
-        </ul>
-      )}
+      {notes}
       {head && (
         <div className="peek" role="region" aria-label={t("Các dòng đầu")} tabIndex={0}>
           <table>

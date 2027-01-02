@@ -7,6 +7,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 ### Added
 
 - PowerPoint slides in the template of your company. Choose a .pptx or .potx file, and Fuku puts the slides into its layouts, with its logo, fonts, colours, footers and slide numbers. The preview and the slide show look the same. Fuku chooses a layout for the cover, sections, text, and slides with tables or pictures, and you can choose others. You can also ask the AI to make slides look like a presentation of the project.
+- Clickable prototypes. Fuku turns the wireframes and the screen flow of a document into one HTML file. Customers open it in a browser, click from screen to screen, and read what the document says about a field. Choose "Hand over to another tool" in the export menu.
 
 ### Fixed
 

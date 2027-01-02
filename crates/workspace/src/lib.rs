@@ -30,6 +30,7 @@ mod pdf_notes;
 mod pictures;
 mod powerpoint;
 mod preface;
+mod prototype;
 mod quality;
 mod questions;
 mod readiness;

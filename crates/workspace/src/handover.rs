@@ -18,6 +18,7 @@ use crate::{
     layout::is_caption,
     markdown::{Block, Span, linked, options, parse, plain, without_sources},
     packed::packed,
+    prototype::{self, Prototype},
     skills::id_of,
     word::escape,
 };
@@ -36,6 +37,8 @@ pub enum Program {
     AzureBoards,
     Gherkin,
     Web,
+    /// The wireframes, with buttons that lead from one to the next.
+    Prototype,
     Markdown,
 }
 
@@ -69,6 +72,8 @@ pub struct Wishes {
 /// What a document has for other programs.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Holds {
+    /// Wireframes.
+    pub screens: usize,
     pub tests: usize,
     pub criteria: usize,
     pub kinds: Vec<Kinds>,
@@ -144,6 +149,7 @@ impl Project {
         let blocks = self.blocks_of(name, version)?;
         let items = items(&blocks);
         Ok(Holds {
+            screens: prototype::count(&blocks),
             tests: tests(&blocks).len(),
             criteria: items.iter().map(|item| item.criteria.len()).sum(),
             kinds: kinds(&items),
@@ -191,6 +197,25 @@ impl Project {
                     text: Some(page)
                         .filter(|page| page.len() < LARGEST_SHOWN)
                         .unwrap_or_default(),
+                    ..Handed::default()
+                })
+            }
+            Program::Prototype => {
+                if prototype::count(&blocks) == 0 {
+                    return Err("Tài liệu này không có wireframe nào.".into());
+                }
+                let Prototype {
+                    page,
+                    screens,
+                    moves,
+                    remarks,
+                } = prototype::prototype(stem, &blocks);
+                Ok(Handed {
+                    data: page.clone().into_bytes(),
+                    ending: "html".into(),
+                    counts: counted(&[(screens, "màn hình"), (moves, "chỗ bấm được")]),
+                    text: page,
+                    remarks,
                     ..Handed::default()
                 })
             }

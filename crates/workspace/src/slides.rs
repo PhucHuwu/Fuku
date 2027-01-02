@@ -264,13 +264,14 @@ struct Plan {
     own: bool,
 }
 
-/// How much wider the letters of a font are than those of Times New Roman.
+/// How much wider the letters of a font are than those of Times New Roman, and a little more: small letters are rounded
+/// to whole pixels, and a line that just fits in PowerPoint would take two in the preview.
 fn wider(font: &str) -> f32 {
     match font {
-        "Times New Roman" | "Cambria" | "Garamond" => 1.0,
-        "Calibri" | "Calibri Light" | "Carlito" => 1.03,
-        "Arial" | "Helvetica" | "Liberation Sans" | "Segoe UI" | "Tahoma" | "Roboto" => 1.13,
-        "Verdana" => 1.32,
+        "Times New Roman" | "Cambria" | "Garamond" => 1.04,
+        "Calibri" | "Calibri Light" | "Carlito" => 1.07,
+        "Arial" | "Helvetica" | "Liberation Sans" | "Segoe UI" | "Tahoma" | "Roboto" => 1.18,
+        "Verdana" => 1.37,
         _ => WIDE,
     }
 }

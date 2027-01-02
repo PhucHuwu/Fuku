@@ -2759,6 +2759,40 @@ try {
   await page.clickOn('//main//button[text()="Tiếng Việt"]');
   await until('return document.documentElement.lang === "vi" && Boolean(document.querySelector("nav button"))');
 
+  step("click through the screens of a document");
+  const fence = "```";
+  const screenFlow = `${fence}screens\nBắt đầu -> MH01\nMH01: Đăng nhập\nMH02: Lịch của tôi\nMH03: Hồ sơ\nMH01 -> MH02: Đăng nhập đúng\nMH02 -> MH03: Bấm Hồ sơ\n${fence}`;
+  const signIn = `${fence}wireframe\nMàn hình: Đăng nhập\n1 Ô nhập: Số điện thoại *\n2 Nút: Đăng nhập\n${fence}\n\n| Số | Quy tắc |\n|---|---|\n| 1 | Đúng 10 chữ số |`;
+  const calendar = `${fence}wireframe\nMàn hình: Lịch của tôi\nMenu: Lịch của tôi | Hồ sơ\n1 Bảng: Ngày | Bác sĩ\n${fence}`;
+  put(".fuku/documents/Màn hình.docx/0001.md", `# Màn hình đặt lịch\n\n${screenFlow}\n\n## MH01 Đăng nhập\n\n${signIn}\n\n## MH02 Lịch của tôi\n\n${calendar}\n`);
+  await reload();
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.type('//input[@aria-label="Tìm file"]', "Màn hình");
+  await openListed("Màn hình.docx");
+  await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+  await item("Đưa sang công cụ khác");
+  await page.clickOn('//*[@role="radio"][starts-with(., "Prototype")]');
+  await page.see("3 màn hình, 2 chỗ bấm được");
+  await page.see("Chưa có wireframe cho MH03 Hồ sơ");
+  const prototype = '//iframe[@title="Prototype"]';
+  await page.find(prototype);
+  // What a frame shows is painted on its own.
+  await new Promise((done) => setTimeout(done, 500));
+  await picture("prototype");
+  if (page.framed) {
+    const section = (name) => `//section[@aria-label="${name}"][header]`;
+    await page.within(prototype, async () => {
+      await page.clickOn(`${section("Đăng nhập")}//summary[text()="1"]`);
+      await page.see("Đúng 10 chữ số");
+      await page.clickOn(`${section("Đăng nhập")}//a[text()="Đăng nhập"]`);
+      await page.clickOn(`${section("Lịch của tôi")}//a[text()="Hồ sơ"]`);
+      await page.see("Màn hình này chưa có wireframe.");
+    });
+    await new Promise((done) => setTimeout(done, 500));
+    await picture("prototype-clicked");
+  }
+  await page.clickOn('//*[@role="dialog"]//button[text()="Hủy"]');
+
   // On Windows the installed app is tested, which trusts nobody but the makers of Fuku. There, CI runs the installer as an update does.
   if (process.platform !== "win32") {
     step("update from within the app");

@@ -30,17 +30,18 @@ pub struct Wireframe {
     rows: Vec<Vec<Part>>,
 }
 
+/// Something on a screen, such as a field or a row of buttons.
 #[derive(Clone, Debug, PartialEq)]
-struct Part {
-    number: String,
-    sort: Sort,
-    texts: Vec<String>,
+pub struct Part {
+    pub number: String,
+    pub sort: Sort,
+    pub texts: Vec<String>,
     /// What stands in a field.
-    value: String,
+    pub value: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sort {
+pub enum Sort {
     Menu,
     Tabs,
     Text,
@@ -157,6 +158,15 @@ impl Wireframe {
 
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// Whether it is the screen of a telephone.
+    pub fn phone(&self) -> bool {
+        self.phone
+    }
+
+    pub fn rows(&self) -> &[Vec<Part>] {
+        &self.rows
     }
 }
 

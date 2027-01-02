@@ -1026,6 +1026,12 @@ export const EN = {
     "Each test case or acceptance criterion becomes a scenario for Cucumber, Reqnroll, Behave…",
   "Chép file vào thư mục feature của dự án automation test.": "Copy the file into the feature folder of your test automation project.",
   "Trang web (.html)": "Web page (.html)",
+  "Các wireframe trong một file bấm được, nối với nhau theo screen flow. Khách hàng mở bằng trình duyệt, không cần cài gì.":
+    "The wireframes in one clickable file, joined by the screen flow. Customers open it in a browser, with nothing to install.",
+  "Gửi file cho khách hàng. Họ bấm nút, mục menu và dòng trong bảng để chuyển màn hình.":
+    "Send the file to your customers. They click buttons, menu items and table rows to get from screen to screen.",
+  "Bấm vào số trên màn hình để đọc mô tả lấy từ bảng dưới wireframe.": "Click a number on a screen to read its description, from the table below the wireframe.",
+  "Nếu một nút dẫn tới nhiều màn hình, người xem chọn điều xảy ra.": "If a button leads to several screens, people choose what happens.",
   "Trang web, wiki": "Web page, wiki",
   "Cả tài liệu trong một file có mục lục và hình. Mở được bằng mọi trình duyệt, kể cả trên điện thoại.":
     "The whole document in one file with contents and pictures. Opens in any browser, also on a phone.",

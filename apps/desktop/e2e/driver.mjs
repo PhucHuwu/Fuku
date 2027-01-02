@@ -84,6 +84,9 @@ export async function openApp(app, driver, env) {
       } catch (error) {
         // The page may be moving at this moment.
         if (Date.now() > end || !/not interactable|stale element/i.test(String(error))) throw error;
+        // Or a list hides it that the driver does not scroll, as its middle is still within the window.
+        const script = "document.evaluate(arguments[0], document, null, 9, null).singleNodeValue?.scrollIntoView({ block: 'center' })";
+        await call("POST", `${path}/execute/sync`, { script, args: [xpath] });
       }
     }
   };
@@ -133,6 +136,18 @@ export async function openApp(app, driver, env) {
       const [down, up] = ["keyDown", "keyUp"].map((type) => (value) => ({ type, value }));
       const actions = [...[...held].map(down), ...[...text].flatMap((key) => [down(key), up(key)]), ...[...held].map(up)];
       await call("POST", `${path}/actions`, { actions: [{ type: "key", id: "keyboard", actions }] });
+    },
+    /** Whether clicks reach into frames that may run no scripts. */
+    framed: !inPage,
+    /** Does something within a frame of the page. */
+    within: async (xpath, work) => {
+      const [, id] = (await find(xpath)).split("/element/");
+      await call("POST", `${path}/frame`, { id: { [ELEMENT]: id } });
+      try {
+        return await work();
+      } finally {
+        await call("POST", `${path}/frame`, { id: null });
+      }
     },
     /** Runs a command of the app. For what lies behind the file dialogs of the system. */
     command: async (name, input) => {

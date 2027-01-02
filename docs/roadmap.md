@@ -16,6 +16,7 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 - Test runs, with a test report and bug reports from the results
 - Word files with real comments and tracked changes, for people who review in Word
 - Export into the Word, Excel and PowerPoint files of a company, and for import into test and issue trackers
+- Clickable prototypes from wireframes and screen flows
 
 ## Next
 
@@ -58,7 +59,6 @@ Nobody has promised these, and their order says nothing. An issue in which you t
 - **Watch the source code.** When the code changes, say which chapters and test cases no longer match it
 - **Impact before a change.** Describe a change, and see all requirements, screens, test cases and slides that it would touch, before anything is written
 - **Two languages.** Keep a Vietnamese and an English or Japanese version of a document together, and translate only what has changed, with the terms of the project
-- **Clickable prototypes.** Turn wireframes and screen flows into a file that customers can click through in a browser
 
 ### More for testers
 

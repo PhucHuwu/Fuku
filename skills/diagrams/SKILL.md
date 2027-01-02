@@ -143,6 +143,8 @@ Menu: Trang chủ | Mượn trả | Báo cáo
 ```
 Each line is "number kind: content". `||` puts things side by side, `=` is the present value, `|` separates columns, buttons and items. Kinds: Menu, Tab, Tiêu đề (heading), Chữ (text), Ô nhập (textbox), Ô dài (text area), Ô chọn (dropdown), Ô ngày (date), Ô tích (checkbox), Ô tròn (radio button), Tìm kiếm (search), Bảng (table), Danh sách (list), Ảnh (image), Nút (buttons, the main one last), Liên kết (link), Thông báo (message). For a phone screen, add the line "Thiết bị: điện thoại". Below the picture comes a table: Số, Thành phần, Kiểu, Bắt buộc, Quy tắc và thông báo lỗi, Khi bấm hoặc nhập; its numbers match the picture. If the project has real screenshots, look at them and insert those instead of a wireframe.
 
+Fuku can turn wireframes and the screen flow into a prototype that customers click through ("Đưa sang công cụ khác" > "Prototype"). For that, screens have the same names in both, and the text on an arrow names the button, link or menu item: "Bấm Quên mật khẩu". An arrow that tells a result, such as "Đăng nhập đúng", belongs to the last button of the screen. If an arrow starts at a table or list, write "Chọn một …".
+
 ## Deployment diagram
 ```deployment
 [Máy người dùng]

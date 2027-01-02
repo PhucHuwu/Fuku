@@ -422,6 +422,13 @@ export const CORE: Record<string, string> = {
     "This document has no table of test cases. The table needs a column for the expected result.",
   "Chưa điền Area Path. Azure DevOps không nhận file thiếu cột này.": "The Area Path is empty. Azure DevOps does not take a file without it.",
   "{0} hình": "{0} picture{0|s}",
+  "{0} màn hình": "{0} screen{0|s}",
+  "{0} chỗ bấm được": "{0} clickable place{0|s}",
+  "Tài liệu này không có wireframe nào.": "This document has no wireframes.",
+  "Tài liệu chưa có screen flow, nên chỉ những nút và mục menu trùng tên màn hình mới bấm được.":
+    "The document has no screen flow yet, so only buttons and menu items with the name of a screen can be clicked.",
+  "Không nút nào dẫn tới {0}. Người xem chỉ mở được từ danh sách bên trái.": "No button leads to {0}. People can only open it from the list on the left.",
+  "Chưa có wireframe cho {0}. Trang của những màn hình này chỉ có tên.": "No wireframe yet for {0}. The pages of these screens only have a name.",
   "{0} mục": "{0} item{0|s}",
   "{0} test case": "{0} test case{0|s}",
   "{0} bước": "{0} step{0|s}",

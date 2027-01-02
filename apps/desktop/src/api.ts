@@ -756,12 +756,12 @@ export type Quality = Subject & { remarks: { fault: Fault; words: string }[] };
 export type Tracing = { items: Traced[]; loose: Loose[]; tests: number };
 
 /** What a document can be written for. */
-export type Program = "azure_tests" | "testrail" | "xray" | "zephyr" | "steps" | "jira" | "azure_boards" | "gherkin" | "web" | "markdown";
+export type Program = "azure_tests" | "testrail" | "xray" | "zephyr" | "steps" | "jira" | "azure_boards" | "gherkin" | "web" | "prototype" | "markdown";
 export type Process = "agile" | "scrum" | "basic" | "cmmi";
 /** What the user has chosen for the file. `ids`: titles begin with the id. `area`: where new tests belong in Azure DevOps. */
 export type Wishes = { area: string; process: Process; kinds: string[]; ids: boolean; vietnamese: boolean; sources: boolean };
 /** What a document has for other programs. `kinds` are those of its ids, `usual` the ones that Fuku would take. */
-export type Holds = { tests: number; criteria: number; kinds: { name: string; count: number; usual: boolean }[] };
+export type Holds = { screens: number; tests: number; criteria: number; kinds: { name: string; count: number; usual: boolean }[] };
 /** A file for another program: its first rows, or how its text starts. */
 export type Handed = { size: number; ending: string; counts: string; rows: string[][]; text: string; remarks: string[] };
 

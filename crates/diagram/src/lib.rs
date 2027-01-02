@@ -40,7 +40,7 @@ pub use states::States;
 pub use tables::{Sort, Tables};
 pub use text::Font;
 pub use use_case::{Actor, Case, Relation, UseCases};
-pub use wireframe::Wireframe;
+pub use wireframe::{Part, Sort as PartSort, Wireframe};
 
 /// Messages for the user or the agent, in Vietnamese.
 pub type Result<T, E = String> = std::result::Result<T, E>;

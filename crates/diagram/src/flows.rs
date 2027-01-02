@@ -217,6 +217,14 @@ impl Flows {
             .filter(|place| place.sort == Sort::Screen);
         screens.map(|place| (&place.id[..], &place.text[..]))
     }
+
+    /// The ids at both ends of every arrow between screens, and what stands on it. The start has no id.
+    pub fn moves(&self) -> impl Iterator<Item = (Option<&str>, &str, &str)> {
+        self.moves.iter().map(|one| {
+            let from = Some(&self.places[one.from].id[..]).filter(|id| !id.is_empty());
+            (from, &self.places[one.to].id[..], &one.label[..])
+        })
+    }
 }
 
 impl Drawn for Flows {
