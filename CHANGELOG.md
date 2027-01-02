@@ -4,6 +4,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.12] - 2027-01-02
+
 ### Added
 
 - PowerPoint slides in the template of your company. Choose a .pptx or .potx file, and Fuku puts the slides into its layouts, with its logo, fonts, colours, footers and slide numbers. The preview and the slide show look the same. Fuku chooses a layout for the cover, sections, text, and slides with tables or pictures, and you can choose others. You can also ask the AI to make slides look like a presentation of the project.
@@ -178,7 +180,8 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 First public release: conversations about a project folder, skills for BAs and testers, diagrams, Word, Excel and PDF documents with checked citations, and the marketplace.
 
-[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.11...main
+[Unreleased]: https://github.com/PhucHuwu/Fuku/compare/v0.1.12...main
+[0.1.12]: https://github.com/PhucHuwu/Fuku/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/PhucHuwu/Fuku/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/PhucHuwu/Fuku/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/PhucHuwu/Fuku/compare/v0.1.8...v0.1.9
