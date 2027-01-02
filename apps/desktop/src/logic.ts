@@ -318,8 +318,8 @@ export function summary(tools: ToolEntry[]): string {
   const has = (...actions: string[]) => done.some((tool) => actions.includes(tool.action));
   const parts = [
     has("skill") && t("dùng skill {0}", named("skill").join(", ")),
-    some(t("đọc"), named("read", "reread")),
-    !has("read", "reread") && has("search", "list") && t("xem qua dự án"),
+    some(t("đọc"), named("read", "reread", "api")),
+    !has("read", "reread", "api") && has("search", "list") && t("xem qua dự án"),
     some(t("đề xuất cho"), named("propose")),
     has("follow") && t("lấy cách trình bày của file mẫu"),
     some(t("viết"), named("write")),
@@ -329,6 +329,7 @@ export function summary(tools: ToolEntry[]): string {
     has("change") && t("ghi ra {0}", places("change")),
     has("boundary", "combine") && t("tính dữ liệu test"),
     has("screen") && t("lập test cho màn hình"),
+    has("apitests") && t("lập test cho API"),
     some(t("đọc góp ý trong"), named("feedback")),
     has("questions") && t("xem các câu hỏi của dự án"),
     has("runs") && t("xem kết quả test run"),

@@ -85,10 +85,20 @@ const NEXT: Record<string, Next[]> = {
     { title: t("Viết test case"), skill: "test-cases", text: t("Viết test case cho các API và màn hình trong {}") },
     { title: t("Phân tích ảnh hưởng"), skill: "change-impact", text: t("Phân tích ảnh hưởng của giải pháp trong {} tới các tài liệu và chức năng hiện có") },
   ],
+  "api-spec": [
+    { title: t("Viết API test"), skill: "api-tests", text: t("Viết API test cho các endpoint trong {}") },
+    { title: t("Rà soát tài liệu"), skill: "review-requirements", text: t("Rà soát {}") },
+    { title: t("Dịch sang tiếng Anh"), skill: null, text: t("Dịch {} sang tiếng Anh thành một tài liệu mới. Giữ nguyên bố cục, bảng và hình.") },
+  ],
   "test-plan": [{ title: t("Viết test case"), skill: "test-cases", text: t("Viết test case cho phạm vi trong {}") }],
   "test-cases": [
     { title: t("Sinh dữ liệu test"), skill: "test-data", text: t("Sinh dữ liệu test cho {}") },
     { title: t("Đối chiếu với yêu cầu"), skill: "traceability", text: t("Đối chiếu yêu cầu với {}") },
+    { title: t("Lập test plan"), skill: "test-plan", text: t("Lập test plan dựa trên {}") },
+  ],
+  "api-tests": [
+    { title: t("Đối chiếu với yêu cầu"), skill: "traceability", text: t("Đối chiếu yêu cầu với {}") },
+    { title: t("Viết đặc tả API"), skill: "api-spec", text: t("Viết đặc tả API cho các endpoint đã có test trong {}") },
     { title: t("Lập test plan"), skill: "test-plan", text: t("Lập test plan dựa trên {}") },
   ],
   "test-data": [

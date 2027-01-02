@@ -12,7 +12,7 @@ use regex::Regex;
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::pictures;
+use crate::{api, pictures};
 
 /// Longer passages are split, because a citation of several pages is no help.
 const LONGEST: usize = 1500;
@@ -133,6 +133,9 @@ pub enum ReadingError {
     Scanned,
     #[error("Không đọc được file PDF này. File có thể bị hỏng hoặc có mật khẩu.")]
     Pdf,
+    /// Its secrets cannot be found, so nobody gets to see it.
+    #[error("File Postman này bị hỏng nên không đọc được. Hãy xuất lại từ Postman.")]
+    Postman,
     #[error("{0}")]
     Office(String),
 }
@@ -161,7 +164,7 @@ pub fn read(name: &str, data: &[u8]) -> Result<Reading, ReadingError> {
             )
         })?),
         "pdf" => pdf(data)?,
-        _ => return lines(data),
+        _ => return lines(name, data),
     };
     let passages: Vec<Passage> = passages.into_iter().flat_map(split).collect();
     if passages.iter().all(|passage| passage.text.is_empty()) {
@@ -185,13 +188,14 @@ fn picture(data: &[u8]) -> Result<Reading, ReadingError> {
     })
 }
 
-fn lines(data: &[u8]) -> Result<Reading, ReadingError> {
+fn lines(name: &str, data: &[u8]) -> Result<Reading, ReadingError> {
     let text = decode(data)
         .filter(|text| !text.contains('\0'))
         .ok_or(ReadingError::Unsupported)?;
     if text.trim().is_empty() {
         return Err(ReadingError::Empty);
     }
+    let text = api::readable(name, &text).ok_or(ReadingError::Postman)?;
     let passages = text.lines().map(|text| line(text.trim_end())).collect();
     Ok(Reading {
         lines: true,

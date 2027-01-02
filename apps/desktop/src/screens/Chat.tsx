@@ -921,6 +921,8 @@ const ACTIONS: Record<string, [string, IconName]> = {
   boundary: [t("Tính boundary value của"), "check"],
   combine: [t("Lập tổ hợp của"), "check"],
   screen: [t("Lập test cho màn hình"), "check"],
+  api: [t("Đọc API trong"), "read"],
+  apitests: [t("Lập test cho API trong"), "check"],
   follow: [t("Trình bày theo mẫu:"), "cover"],
   confirm: [t("Xác nhận nguồn của"), "check"],
   fits: [t("Xác nhận vẫn đúng:"), "check"],

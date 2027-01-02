@@ -73,7 +73,7 @@ impl Mind {
     pub(crate) fn tool(&self, tool: &str, input: &Value, result: &Result<Answer, String>) {
         let named = |name: &str| input[name].as_str().unwrap_or_default().to_string();
         let (part, name) = match tool {
-            "read_file" => (Part::Files, named("path")),
+            "read_file" | "read_api" => (Part::Files, named("path")),
             "list_files" | "search" => (Part::Project, String::new()),
             "use_skill" => (Part::Skills, named("name")),
             _ if input["name"].is_string() => (Part::Documents, named("name")),

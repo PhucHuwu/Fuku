@@ -7,6 +7,7 @@ import { flash } from "../find";
 import { citedIn, fileName, isPicture, kindOf, orOld, type Cited } from "../logic";
 import { FileIcon, Icon, Picture, Problem, Rich, Spinner } from "../ui";
 import { BookView } from "./BookView";
+import { ApiView } from "./ApiView";
 import { Finding } from "./Find";
 import { Pdf } from "./Pdf";
 import type { Shown } from "./Preview";
@@ -104,6 +105,7 @@ export function FileView({ folder, shown, onShow, onFind, children }: Props) {
           {sight?.kind === "slides" && <SlidesView file={sight} cited={cited.page} />}
           {sight?.kind === "pdf" && <PdfFile data={sight.data} cited={cited} />}
           {sight?.kind === "markdown" && <Written text={sight.text} lines={cited.lines} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />}
+          {sight?.kind === "api" && <ApiView folder={folder} path={path} api={sight} lines={first === undefined ? null : [first, last!]} reading={reading} />}
           {plain && reading && <Plain reading={reading} code={kindOf(path) === "code"} first={first} last={last} />}
         </div>
       )}

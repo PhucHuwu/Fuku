@@ -19,16 +19,6 @@
       "output": "BRD.docx"
     },
     {
-      "id": "api-spec",
-      "title": "Đặc tả API",
-      "description": "Write an API specification for integrators: every endpoint with parameters, error codes and examples, from source code or requirements. Use it when others have to call an API of the project.",
-      "summary": "Viết đặc tả API cho người tích hợp: từng endpoint, parameter, error code, ví dụ, từ mã nguồn hoặc yêu cầu.",
-      "role": "ba",
-      "category": "BA",
-      "example": "Viết đặc tả API cho",
-      "output": "Đặc tả API.docx"
-    },
-    {
       "id": "acceptance-record",
       "title": "Biên bản nghiệm thu",
       "description": "Make a record of acceptance and handover from requirements and test results, with room for signatures. Use it when a project or a phase is handed over to the customer.",
@@ -654,12 +644,11 @@
     {
       "id": "ba-kit",
       "title": "Bộ BA",
-      "description": "BRD, PRD, đặc tả API, change request, cải tiến quy trình và đánh giá rủi ro.",
+      "description": "BRD, PRD, change request, cải tiến quy trình và đánh giá rủi ro.",
       "category": "Theo vai trò",
       "members": [
         "skill/brd",
         "skill/write-spec",
-        "skill/api-spec",
         "skill/change-request",
         "skill/process-optimization",
         "skill/risk-assessment"

@@ -12,7 +12,7 @@ use crate::{
 };
 
 const MOST_CONTROLS: usize = 60;
-const HEAD: [&str; 9] = [
+pub(crate) const HEAD: [&str; 9] = [
     "Mã",
     "Yêu cầu",
     "Tiêu đề",
@@ -225,9 +225,9 @@ impl Writer<'_> {
 }
 
 const LOOKS: (&str, &str) = ("Thấp", "Giao diện");
-const CHECKS: (&str, &str) = ("Trung bình", "Validate");
-const NEEDED: (&str, &str) = ("Cao", "Validate");
-const SAFETY: (&str, &str) = ("Cao", "Bảo mật");
+pub(crate) const CHECKS: (&str, &str) = ("Trung bình", "Validate");
+pub(crate) const NEEDED: (&str, &str) = ("Cao", "Validate");
+pub(crate) const SAFETY: (&str, &str) = ("Cao", "Bảo mật");
 
 /// The tests of a screen. `known` is the text of the document that they are written to.
 pub fn tests(screen: &Screen, known: &str) -> Result<Table> {
@@ -285,7 +285,7 @@ pub fn tests(screen: &Screen, known: &str) -> Result<Table> {
 }
 
 /// The number after the last one that is in use.
-fn following(known: &str, code: &str) -> usize {
+pub(crate) fn following(known: &str, code: &str) -> usize {
     let start = format!("{code}_");
     let used = known.match_indices(&start).filter_map(|(at, _)| {
         let rest = &known[at + start.len()..];

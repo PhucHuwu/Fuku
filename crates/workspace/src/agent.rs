@@ -9,6 +9,7 @@ use serde::Deserialize;
 use crate::{
     Access, Call, Comment, Entry, Event, Outline, Project, Question, Result, Skills, Step, Verdict,
     access::{self, Gate, Reach},
+    api::Trials,
     comments::AGENT,
     conflicts::Conflict,
     conversation::decision,
@@ -634,6 +635,26 @@ struct CombineConditions {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct ReadApi {
+    /// Path of the OpenAPI, Swagger or Postman file in the project
+    path: String,
+    /// Operations to see in full, for example ["POST /books", "GET /books/{id}"], or names of groups. Empty for the list of all
+    #[serde(default)]
+    operations: Vec<String>,
+    /// Where to go on in a long list. Leave it out for the beginning
+    #[serde(default)]
+    start: usize,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct ApiTests {
+    #[serde(flatten)]
+    trials: Trials,
+    #[serde(flatten)]
+    target: Target,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct ScreenTests {
     #[serde(flatten)]
     screen: Screen,
@@ -710,6 +731,14 @@ fn tools(
             )
         })
     }
+    /// What the document has already that a computed table goes into.
+    fn text_of(project: &Project, target: &Target) -> Result<String> {
+        let name = target.document.trim();
+        match project.documents.newest().contains_key(name) {
+            true => Ok(project.documents.load(name, None)?.text),
+            false => Ok(String::new()),
+        }
+    }
     /// Shows the agent a computed table, and writes it down when it said where.
     fn computed(
         project: &Project,
@@ -742,12 +771,7 @@ fn tools(
         };
         let mut answer = format!("{shown}\n{}", notes.join("\n"));
         if !name.is_empty() {
-            let known = project.documents.newest().contains_key(name);
-            let before = if known {
-                project.documents.load(name, None)?.text
-            } else {
-                String::new()
-            };
+            let before = text_of(project, target)?;
             let text = format!("{}\n\n# {sheet}\n\n{table}", before.trim_end());
             let result = project
                 .documents
@@ -851,6 +875,18 @@ fn tools(
                 }
                 result
             },
+        ),
+        tool!(
+            "read_api",
+            "Read an OpenAPI or Swagger file, or a collection or environment of Postman: the list of operations first, then parameters, limits, bodies, answers and errors of the ones you name, with everything they refer to. Use it instead of read_file for such files (.json, .yaml, .yml)",
+            |input: ReadApi, project, report| {
+                let result =
+                    project
+                        .files
+                        .describe_api(&input.path, &input.operations, input.start);
+                tell(&report, "api", &input.path, result.is_ok());
+                result
+            }
         ),
         tool!(
             "read_feedback",
@@ -1087,11 +1123,7 @@ fn tools(
             "screen_tests",
             "Make test cases for every element of a screen: general appearance, default values, required fields, lengths, wrong types, options, buttons… from what is known about the screen",
             |input: ScreenTests, project, report| {
-                let name = input.target.document.trim();
-                let known = match project.documents.newest().contains_key(name) {
-                    true => project.documents.load(name, None)?.text,
-                    false => String::new(),
-                };
+                let known = text_of(&project, &input.target)?;
                 let result = screen_tests::tests(&input.screen, &known);
                 computed(
                     &project,
@@ -1099,6 +1131,22 @@ fn tools(
                     &input.target,
                     "screen",
                     &input.screen.screen,
+                    result,
+                )
+            }
+        ),
+        tool!(
+            "api_tests",
+            "Make test cases for operations of an OpenAPI, Swagger or Postman file: valid data, missing fields, limits, wrong types and formats, sign-in, things that do not exist, and every error that the file states",
+            |input: ApiTests, project, report| {
+                let known = text_of(&project, &input.target)?;
+                let result = project.files.api_tests(&input.trials, &known);
+                computed(
+                    &project,
+                    &report,
+                    &input.target,
+                    "apitests",
+                    &input.trials.path,
                     result,
                 )
             }

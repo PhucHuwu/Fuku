@@ -458,6 +458,87 @@ export type Slideshow = { slides: { page: WordPage; hidden: boolean; notes: stri
 type WithPictures = { pictures: Record<string, string> };
 /** A document as its Word file shows it. `labels` are what stands in the text for each citation. */
 export type DocumentPaper = WordPaper & WithPictures & { labels: Record<string, Citation> };
+/** Numbers are kept as they are written in the file. */
+export type ApiRules = {
+  min?: string;
+  max?: string;
+  above?: string;
+  below?: string;
+  shortest?: string;
+  longest?: string;
+  fewest?: string;
+  most?: string;
+  step?: string;
+  pattern?: string;
+  default?: string;
+  values?: string[];
+  nullable?: boolean;
+  unique?: boolean;
+};
+export type ApiField = {
+  place: "path" | "query" | "header" | "cookie" | "body";
+  /** With the way to it, for example `items[].price`. */
+  name: string;
+  kind: string;
+  about: string;
+  /** Null when the file does not say it. */
+  required: boolean | null;
+  rules: ApiRules;
+  example: string;
+  /** The variant that it belongs to, when there are several. */
+  only: string;
+  readOnly: boolean;
+  writeOnly: boolean;
+  deprecated: boolean;
+  file: string;
+  line: number;
+};
+export type ApiContent = {
+  form: string;
+  about: string;
+  required: boolean | null;
+  kind: string;
+  fields: ApiField[];
+  /** Whether fields that lie deeper were left out. */
+  cut: boolean;
+  example: string;
+};
+export type ApiAnswer = { status: string; about: string; headers: ApiField[]; content: ApiContent[]; file: string; line: number };
+export type ApiCall = {
+  method: string;
+  path: string;
+  name: string;
+  id: string;
+  about: string;
+  group: string;
+  deprecated: boolean;
+  auth: string[];
+  inputs: ApiField[];
+  body: ApiContent[];
+  answers: ApiAnswer[];
+  checks: string[];
+  /** Whether only what is above `inputs` is known, because the file is so large. */
+  partial: boolean;
+  /** The file that the lines are in, when it is another one. */
+  file: string;
+  first: number;
+  last: number;
+};
+type ApiNamed = { name: string; about: string };
+/** What an OpenAPI, Swagger or Postman file describes. */
+export type ApiFile = {
+  form: string;
+  title: string;
+  version: string;
+  about: string;
+  servers: ApiNamed[];
+  auth: ApiNamed[];
+  groups: ApiNamed[];
+  calls: ApiCall[];
+  variables: ApiNamed[];
+  elsewhere: string[];
+  missing: string[];
+};
 /** A file as it looks in the program that it was made with. */
 export type Sight =
   | ({ kind: "word" } & WordPaper & WithPictures)
@@ -466,6 +547,7 @@ export type Sight =
   /** In Base64. */
   | { kind: "pdf"; data: string }
   | { kind: "markdown"; text: string }
+  | ({ kind: "api" } & ApiFile)
   /** Nothing but its text can be shown. */
   | { kind: "text" };
 
@@ -889,6 +971,8 @@ export const api = {
     invoke<void>("decide", { folder, name, version, verdict, text, conversation }),
   files: (folder: string) => invoke<Found[]>("files", { folder }),
   readFile: (folder: string, path: string) => invoke<Reading>("read_file", { folder, path }),
+  /** Everything about one call in the description of an API. */
+  apiCall: (folder: string, path: string, { file, first, method }: ApiCall) => invoke<ApiCall>("api_call", { folder, path, place: [file, first, method] }),
   viewFile: (folder: string, path: string) => invoke<Sight>("view_file", { folder, path }),
   /** Opens a file of the project in the program that the computer has for it. */
   openSource: (folder: string, path: string) => invoke<void>("open_source", { folder, path }),

@@ -97,6 +97,7 @@ fn main() {
             commands::files,
             commands::read_file,
             commands::view_file,
+            commands::api_call,
             commands::open_source,
             commands::attach,
             commands::document,

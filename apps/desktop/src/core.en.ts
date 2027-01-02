@@ -407,6 +407,8 @@ export const CORE: Record<string, string> = {
   "Chưa đọc được loại file này. Fuku đọc được Word (.docx), Excel, PowerPoint (.pptx), PDF, ảnh PNG hoặc JPG và mọi file chữ.":
     "Fuku cannot read this type of file yet. It reads Word (.docx), Excel, PowerPoint (.pptx), PDF, PNG or JPG pictures and all text files.",
   "File không có chữ nào.": "The file has no text.",
+  "File đã đổi từ lúc mở. Hãy mở lại.": "The file has changed since it was opened. Please open it again.",
+  "File Postman này bị hỏng nên không đọc được. Hãy xuất lại từ Postman.": "This Postman file is broken and cannot be read. Please export it from Postman again.",
   "File PDF này là ảnh chụp nên không có chữ để đọc. Hãy dùng bản PDF xuất từ Word, hoặc chuyển ảnh thành chữ trước.":
     "This PDF is a scan and has no text to read. Use a PDF exported from Word, or turn the pictures into text first.",
   "Không đọc được file PDF này. File có thể bị hỏng hoặc có mật khẩu.": "This PDF could not be read. It may be damaged or have a password.",
@@ -780,6 +782,14 @@ export const CORE: Record<string, string> = {
   "Viết hướng dẫn sử dụng": "Write a user guide",
   "Viết hướng dẫn sử dụng phần mềm cho người dùng cuối, theo từng việc họ cần làm.": "Writes a guide for end users, by the tasks they have to do.",
   "Viết hướng dẫn sử dụng cho": "Write a user guide for",
+  "Đặc tả API": "API specification",
+  "Viết đặc tả API cho người tích hợp: từng endpoint, parameter, error code, ví dụ, từ file OpenAPI, Postman, mã nguồn hoặc yêu cầu.":
+    "Writes an API specification for integrators: endpoints, parameters, error codes and examples, from OpenAPI or Postman files, source code or requirements.",
+  "Viết đặc tả API cho": "Write an API specification for",
+  "Viết API test": "Write API tests",
+  "Viết test case cho API từ file OpenAPI, Postman, đặc tả API hoặc mã nguồn: gọi đúng, thiếu trường, giá trị biên, phân quyền, mã lỗi và luồng nhiều lời gọi.":
+    "Writes test cases for an API from OpenAPI or Postman files, an API specification or source code: valid calls, missing fields, limits, permissions, errors and flows over several calls.",
+  "Viết API test cho": "Write API tests for",
   "Viết user story": "Write user stories",
   "Viết user story kèm acceptance criteria, chia theo epic, từ yêu cầu hoặc tài liệu.":
     "Writes user stories with acceptance criteria, grouped by epic, from requirements or documents.",
@@ -789,10 +799,6 @@ export const CORE: Record<string, string> = {
   "Viết tài liệu yêu cầu nghiệp vụ (BRD): vấn đề, mục tiêu, phạm vi, stakeholder, yêu cầu nghiệp vụ và lợi ích.":
     "Writes a business requirements document (BRD): problem, goals, scope, stakeholders, business requirements and benefits.",
   "Viết BRD cho dự án": "Write a BRD for the project",
-  "Đặc tả API": "API specification",
-  "Viết đặc tả API cho người tích hợp: từng endpoint, parameter, error code, ví dụ, từ mã nguồn hoặc yêu cầu.":
-    "Writes an API specification for integrators: endpoints, parameters, error codes and examples, from source code or requirements.",
-  "Viết đặc tả API cho": "Write an API specification for",
   "Biên bản nghiệm thu": "Acceptance certificate",
   "Lập biên bản nghiệm thu, bàn giao từ yêu cầu và kết quả test, có phần ký tên.":
     "Makes an acceptance and handover certificate from requirements and test results, with room for signatures.",
@@ -928,7 +934,7 @@ export const CORE: Record<string, string> = {
   "Tra tài liệu mới nhất của các thư viện và framework lập trình.": "Looks up the latest documentation of programming libraries and frameworks.",
   "Hỏi đáp về mã nguồn của các dự án công khai trên GitHub.": "Answers questions about the source code of public projects on GitHub.",
   "Bộ BA": "BA kit",
-  "BRD, PRD, đặc tả API, change request, cải tiến quy trình và đánh giá rủi ro.": "BRD, PRD, API specification, change request, process improvement and risk assessment.",
+  "BRD, PRD, change request, cải tiến quy trình và đánh giá rủi ro.": "BRD, PRD, change request, process improvement and risk assessment.",
   "Theo vai trò": "By role",
   "Bộ Tester": "Tester kit",
   "UAT script, test strategy, accessibility, deploy checklist, incident report và release notes.":

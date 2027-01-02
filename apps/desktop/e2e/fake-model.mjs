@@ -391,6 +391,17 @@ const SCRIPTS = [
     "Đã lập kịch bản cho màn hình Tra cứu lịch.",
   ],
   [
+    "Lập API test cho thư viện",
+    ["use_skill", { name: "api-tests" }],
+    ["read_api", { path: "API/library-openapi.yaml" }],
+    ["read_api", { path: "API/library-openapi.yaml", operations: ["POST /books"] }],
+    ["api_tests", { path: "API/library-openapi.yaml", operations: ["Sách"], code: "TC_SACH", document: "API test.xlsx", sheet: "Sách" }],
+    (found) => {
+      const lines = found.match(/POST \/books \(lines (\d+)-(\d+)\)/);
+      return `Đã lập test cho 3 endpoint. Mỗi ISBN chỉ có một đầu sách ${lines ? `[[API/library-openapi.yaml:${lines[1]}-${lines[2]}]]` : "(không thấy)"}.`;
+    },
+  ],
+  [
     "Viết quy trình",
     // The first try has a mistake, as with a real AI.
     ["write_document", { name: "Quy trình.pdf", content: PROFESSIONAL.replace("{Giới thiệu}", "{Giới thiệu") }],

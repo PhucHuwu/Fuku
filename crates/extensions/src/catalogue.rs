@@ -100,7 +100,6 @@ macro_rules! ours {
 
 const OURS: &[(&str, &str)] = ours!(
     "acceptance-record",
-    "api-spec",
     "brd",
     "release-notes",
     "uat-script",

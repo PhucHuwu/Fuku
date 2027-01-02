@@ -19,7 +19,7 @@ const STARTS: usize = 20;
 const LONGEST_TEXT: usize = 300;
 const LONGEST: i128 = 1_000_000;
 const DECIMALS: usize = 6;
-const LETTERS: &str = "Nguyễn Thị Ánh Tuyết ở phường Đống Đa ";
+pub(crate) const LETTERS: &str = "Nguyễn Thị Ánh Tuyết ở phường Đống Đa ";
 const DIGITS: &str = "0987654321";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -136,8 +136,14 @@ pub(crate) struct Case {
     pub valid: bool,
 }
 
-pub(crate) fn cases(field: &Field) -> Result<Vec<Case>> {
-    let scale = Scale::of(field)?;
+/// The values around the limits, and nothing else.
+pub(crate) fn around(field: &Field) -> Result<Vec<Case>> {
+    points(field, &Scale::of(field)?).map(|(cases, ..)| cases)
+}
+
+type Limits = (Option<i128>, Option<i128>);
+
+fn points(field: &Field, scale: &Scale) -> Result<(Vec<Case>, Limits)> {
     let limit = |text: &str| match text.trim() {
         "" => Ok(None),
         text => scale.read(text).map(Some),
@@ -195,6 +201,12 @@ pub(crate) fn cases(field: &Field) -> Result<Vec<Case>> {
         let value = scale.write(point);
         cases.push(Case { what, value, valid });
     }
+    Ok((cases, (min, max)))
+}
+
+pub(crate) fn cases(field: &Field) -> Result<Vec<Case>> {
+    let scale = Scale::of(field)?;
+    let (mut cases, (min, max)) = points(field, &scale)?;
     let mut add = |what: &str, value: &str, valid| {
         let (what, value) = (what.into(), value.into());
         cases.push(Case { what, value, valid });
@@ -319,7 +331,7 @@ impl Scale {
     }
 }
 
-fn long(pattern: &str, length: usize) -> String {
+pub(crate) fn long(pattern: &str, length: usize) -> String {
     if length <= LONGEST_TEXT {
         return cycle(pattern, length);
     }
@@ -749,10 +761,17 @@ fn whole(row: Partial) -> Whole {
 
 pub(crate) fn row(table: &mut String, cells: &[&str]) {
     for cell in cells {
-        let cell = cell
-            .replace('\\', "\\\\")
-            .replace('|', "\\|")
-            .replace('\n', "<br>");
+        // Between backticks everything stands as it is written.
+        let code = cell.matches('`').count() % 2 == 0;
+        let parts = cell.split('`').enumerate().map(|(at, part)| {
+            if code && at % 2 == 1 {
+                part.to_string()
+            } else {
+                part.replace('\\', "\\\\")
+            }
+        });
+        let cell = parts.collect::<Vec<_>>().join("`");
+        let cell = cell.replace('|', "\\|").replace('\n', "<br>");
         let _ = write!(table, "| {} ", cell.trim());
     }
     *table += "|\n";

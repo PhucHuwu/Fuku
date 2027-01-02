@@ -159,6 +159,7 @@ pub(crate) fn reach(tool: &str, project: &Project, input: &Value) -> Reach {
         | "list_files"
         | "search"
         | "read_file"
+        | "read_api"
         | "read_feedback"
         | "read_questions"
         | "read_contradictions"
@@ -170,7 +171,7 @@ pub(crate) fn reach(tool: &str, project: &Project, input: &Value) -> Reach {
         | "trace_project"
         | "list_changes"
         | "use_skill" => Reach::Nothing,
-        "boundary_values" | "screen_tests" | "combine_conditions" => {
+        "boundary_values" | "screen_tests" | "api_tests" | "combine_conditions" => {
             match text(input, "document") {
                 "" => Reach::Nothing,
                 _ => Reach::Document,
@@ -295,7 +296,9 @@ mod tests {
         };
         let all = ["done"; 4];
         assert_eq!(outcome("read_file", json!({}), None), all);
+        assert_eq!(outcome("read_api", json!({}), None), all);
         assert_eq!(outcome("screen_tests", json!({}), None), all);
+        assert_eq!(outcome("api_tests", json!({}), None), all);
         let writes = ["refused", "done", "done", "done"];
         let table = json!({ "document": "b.xlsx" });
         assert_eq!(outcome("screen_tests", table, None), writes);

@@ -2424,6 +2424,8 @@ try {
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.type('//input[@aria-label="Tìm file"]', "\uE009a\uE000SRS.pptx");
   await openListed("SRS.pptx");
+  // The buttons move until it is loaded.
+  await page.see("4 slide");
   await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
   await item("Mẫu PowerPoint của công ty");
   const inSight = `//${dialog}//*[@class="sight"]`;
@@ -2792,6 +2794,43 @@ try {
     await picture("prototype-clicked");
   }
   await page.clickOn('//*[@role="dialog"]//button[text()="Hủy"]');
+
+  step("read the description of an API, and write tests from it");
+  for (const name of ["library-openapi.yaml", "library.postman_collection.json"]) put(`API/${name}`, readFileSync(new URL(`../../../fixtures/${name}`, import.meta.url)));
+  await reload();
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.clickOn('//*[@role="radio"][contains(., "File của dự án")]');
+  await page.clickOn('//main//button[@title="API/library-openapi.yaml"]');
+  const endpoint = (path, method) => `//aside//summary[contains(., "${method}")][span[text()="${path}"]]`;
+  await page.find('//aside//h1[text()="API Thư viện"]');
+  await picture("api");
+  await page.clickOn(endpoint("/books", "POST"));
+  await page.find('//aside//tr[contains(., "isbn")][contains(., "bắt buộc")]');
+  await page.see("ISBN đã có trong danh mục");
+  await picture("api-endpoint");
+  await page.clickOn('//main//button[@title="API/library.postman_collection.json"]');
+  await page.clickOn(endpoint("/login", "POST"));
+  await page.clickOn('//aside//summary[contains(., "Ví dụ")]');
+  const example = await page.script('return document.querySelector("aside pre").textContent');
+  assert(example.includes("thuthu@example.com") && example.includes("•••") && !example.includes("not-a-real"), example);
+  await picture("api-postman");
+  await page.clickOn('//nav//button[contains(., "Cuộc trò chuyện mới")]');
+  await page.type(message, "Lập API test cho thư viện");
+  await page.clickOn(send);
+  await page.see("Mỗi ISBN chỉ có một đầu sách");
+  await page.find('//aside//*[contains(., "Ngay trên mức lớn nhất: 201 ký tự")]');
+  await picture("api-tests");
+  const apiTests = join(folder, "api-tests.xlsx");
+  await page.command("export_document", { folder: project, name: "API test.xlsx", version: null, sources: false, file: apiTests });
+  if (pictures) writeFileSync(join(pictures, "api-tests.xlsx"), readFileSync(apiTests));
+  // What the AI cites is open and in sight.
+  await page.clickOn('//main//button[contains(@class, "cite")][contains(., "library-openapi.yaml")]');
+  await page.find('//aside//tr[contains(., "isbn")]');
+  await until(`
+    const frame = document.querySelector("aside .body").getBoundingClientRect();
+    const { top, bottom } = document.querySelector("aside section > details[open] > summary").getBoundingClientRect();
+    return bottom > frame.top && top < frame.bottom;`);
+  await picture("api-cited");
 
   // On Windows the installed app is tested, which trusts nobody but the makers of Fuku. There, CI runs the installer as an update does.
   if (process.platform !== "win32") {

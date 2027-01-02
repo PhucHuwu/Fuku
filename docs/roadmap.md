@@ -17,6 +17,7 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 - Word files with real comments and tracked changes, for people who review in Word
 - Export into the Word, Excel and PowerPoint files of a company, and for import into test and issue trackers
 - Clickable prototypes from wireframes and screen flows
+- Descriptions of APIs from OpenAPI, Swagger and Postman files, with interface documents and API tests from them
 
 ## Next
 
@@ -51,7 +52,6 @@ Nobody has promised these, and their order says nothing. An issue in which you t
 - **Meetings.** Take a recording or a transcript, and get minutes, requirements and open questions, each with the minute in which it was said
 - **Scanned PDFs.** Read forms, contracts and signed documents that are only pictures. Fuku refuses them today
 - **Screens to test cases.** Take screenshots or a design, list the fields and buttons, and write the test cases for each
-- **API descriptions.** Read OpenAPI and Postman files, and write interface documents and API tests from them
 - **Inbox of the project.** Drop emails, chats and notes in one place, and see which documents each of them affects
 
 ### Better documents

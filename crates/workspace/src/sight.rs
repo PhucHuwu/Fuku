@@ -7,7 +7,7 @@ use fuku_template::view::{self, Book, Deck, Paper, Plain, PlainRow};
 use serde::Serialize;
 
 use crate::{
-    Files, Result,
+    Api, Files, Result,
     reading::{decode, shown_as},
 };
 
@@ -24,6 +24,8 @@ pub enum Sight {
     Markdown {
         text: String,
     },
+    /// A description in OpenAPI or a file of Postman.
+    Api(Box<Api>),
     /// Nothing but its text can be shown.
     Text,
 }
@@ -49,7 +51,8 @@ impl Files {
             "ods", "csv", "tsv", "pptx", "pptm", "ppsx", "potx", "pdf", "md", "markdown",
         ];
         if !known.contains(&&extension[..]) {
-            return Ok(Sight::Text);
+            let api = self.api(path)?;
+            return Ok(api.map_or(Sight::Text, |api| Sight::Api(Box::new(api))));
         }
         look(&extension, self.content(path)?)
     }

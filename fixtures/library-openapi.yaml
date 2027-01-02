@@ -1,0 +1,209 @@
+openapi: 3.0.3
+info:
+  title: API Thư viện
+  version: 1.2.0
+  description: Tra cứu sách và quản lý mượn trả cho các cổng thông tin đối tác.
+servers:
+  - url: https://{env}.thu-vien.example.com/v1
+    description: Môi trường staging
+    variables:
+      env:
+        default: staging
+security:
+  - bearerAuth: []
+tags:
+  - name: Sách
+    description: Danh mục sách
+  - name: Mượn trả
+paths:
+  /books:
+    get:
+      tags: [Sách]
+      summary: Tìm sách
+      operationId: searchBooks
+      security: []
+      parameters:
+        - name: q
+          in: query
+          description: Tên sách hoặc tác giả
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: Danh sách sách tìm được
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    description: Tổng số kết quả
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Book'
+        '400':
+          $ref: '#/components/responses/Invalid'
+    post:
+      tags: [Sách]
+      summary: Thêm sách
+      operationId: createBook
+      description: Chỉ thủ thư được thêm sách. Mỗi ISBN chỉ có một đầu sách.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewBook'
+      responses:
+        '201':
+          description: Đã thêm sách
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '403':
+          description: Không phải thủ thư
+        '409':
+          description: ISBN đã có trong danh mục
+  /books/{bookId}:
+    parameters:
+      - name: bookId
+        in: path
+        required: true
+        description: Mã sách
+        schema:
+          type: integer
+          minimum: 1
+        example: 42
+    get:
+      tags: [Sách]
+      summary: Xem một quyển sách
+      operationId: getBook
+      security: []
+      responses:
+        '200':
+          description: Thông tin sách
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+        '404':
+          description: Không có sách này
+  /loans:
+    post:
+      tags: [Mượn trả]
+      summary: Cho mượn sách
+      operationId: createLoan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cardNumber, bookIds, dueDate]
+              properties:
+                cardNumber:
+                  type: string
+                  description: Số thẻ bạn đọc
+                  pattern: '^TV[0-9]{6}$'
+                  example: TV000123
+                bookIds:
+                  type: array
+                  description: Các sách được mượn
+                  minItems: 1
+                  maxItems: 5
+                  uniqueItems: true
+                  items:
+                    type: integer
+                dueDate:
+                  type: string
+                  format: date
+                  description: Hạn trả, không quá 30 ngày kể từ hôm nay
+                note:
+                  type: string
+                  maxLength: 200
+                  nullable: true
+      responses:
+        '201':
+          description: Đã ghi phiếu mượn
+        '422':
+          description: Thẻ hết hạn hoặc đã mượn đủ 5 quyển
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Trang kết quả
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+  responses:
+    Invalid:
+      description: Dữ liệu không hợp lệ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          example: INVALID_FIELD
+        field:
+          type: string
+          example: title
+    NewBook:
+      type: object
+      required: [title, isbn, category]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Tên sách
+          example: Dế Mèn phiêu lưu ký
+        isbn:
+          type: string
+          pattern: '^[0-9]{13}$'
+          example: '9786042088657'
+        category:
+          type: string
+          enum: [thieu-nhi, van-hoc, khoa-hoc]
+        price:
+          type: number
+          minimum: 0
+          description: Giá bìa (đồng)
+        author:
+          $ref: '#/components/schemas/Author'
+    Book:
+      allOf:
+        - type: object
+          properties:
+            id:
+              type: integer
+              readOnly: true
+              example: 42
+        - $ref: '#/components/schemas/NewBook'
+    Author:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          example: Tô Hoài
+        birthYear:
+          type: integer

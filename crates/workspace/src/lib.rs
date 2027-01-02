@@ -2,6 +2,7 @@
 
 mod access;
 mod agent;
+mod api;
 mod baseline;
 mod casebook;
 mod cases;
@@ -60,6 +61,7 @@ use std::{io, path::Path, sync::Arc};
 
 pub use access::{Access, Call};
 pub use agent::{Chat, Message, Services, User};
+pub use api::{Api, Call as ApiCall, CallPlace};
 pub use baseline::{Baseline, Fate, Kept, Shift};
 pub use comments::{Comment, Correction, NewComment};
 pub use conflicts::{Conflict, Disputed, Recorded, Settling, Side, Spot, Stand};

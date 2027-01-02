@@ -1,0 +1,106 @@
+{
+	"info": {
+		"_postman_id": "0f0f0f0f-0000-4000-8000-000000000001",
+		"name": "Thư viện",
+		"description": "Các lời gọi mà cổng đối tác dùng.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"auth": {
+		"type": "bearer",
+		"bearer": [
+			{ "key": "token", "value": "not-a-real-token-1", "type": "string" }
+		]
+	},
+	"item": [
+		{
+			"name": "Đăng nhập",
+			"item": [
+				{
+					"name": "Lấy token",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Có token\", () => {",
+									"  pm.response.to.have.status(200);",
+									"  pm.environment.set(\"token\", \"not-a-real-token-2\");",
+									"});"
+								]
+							}
+						}
+					],
+					"request": {
+						"auth": { "type": "noauth" },
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"thuthu@example.com\",\n  \"password\": \"not-a-real-password\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": {
+							"raw": "{{baseUrl}}/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["login"]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Sách",
+			"description": "Danh mục sách",
+			"item": [
+				{
+					"name": "Sửa giá",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{ "key": "Content-Type", "value": "application/json" },
+							{ "key": "X-Branch", "value": "CN01", "description": "Chi nhánh" }
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"price\": {{price}}, // đồng\n  \"tags\": [\"moi\"],\n  \"author\": { \"name\": \"Tô Hoài\" }\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/books/:bookId?notify=true&draft=1",
+							"host": ["{{baseUrl}}"],
+							"path": ["books", ":bookId"],
+							"query": [
+								{ "key": "notify", "value": "true", "description": "Báo cho người đặt trước" },
+								{ "key": "draft", "value": "1", "disabled": true }
+							],
+							"variable": [
+								{ "key": "bookId", "value": "42", "description": "Mã sách" }
+							]
+						}
+					},
+					"response": [
+						{
+							"name": "Đã sửa",
+							"code": 200,
+							"status": "OK",
+							"header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+							"body": "{\"id\":42,\"price\":45000}"
+						},
+						{
+							"name": "Không có sách này",
+							"code": 404,
+							"status": "Not Found",
+							"header": [],
+							"body": "{\"code\":\"NOT_FOUND\"}"
+						}
+					]
+				}
+			]
+		}
+	],
+	"variable": [
+		{ "key": "baseUrl", "value": "https://staging.thu-vien.example.com/v1" },
+		{ "key": "price", "value": "45000" }
+	]
+}

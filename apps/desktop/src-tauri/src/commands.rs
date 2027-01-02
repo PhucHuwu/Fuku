@@ -612,6 +612,18 @@ pub async fn view_file(desk: OnDesk<'_>, folder: PathBuf, path: String) -> Answe
     .await
 }
 
+/// Everything about one call in the description of an API.
+#[tauri::command]
+pub async fn api_call(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    path: String,
+    place: fuku_workspace::CallPlace,
+) -> Answer<fuku_workspace::ApiCall> {
+    let project = desk.project(folder)?;
+    blocking(move || project.files.api_call(&path, place)).await
+}
+
 #[derive(Serialize)]
 pub struct PaperView {
     #[serde(flatten)]
