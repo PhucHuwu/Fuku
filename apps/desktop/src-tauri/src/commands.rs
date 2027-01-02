@@ -955,6 +955,19 @@ pub async fn retest(
     blocking(move || project.retest(since.as_ref(), &named)).await
 }
 
+/// What a change would touch.
+#[tauri::command]
+pub async fn impact(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    change: String,
+    named: Vec<String>,
+    words: Vec<String>,
+) -> Answer<fuku_workspace::Impact> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.impact(&change, &named, &words))).await
+}
+
 /// Returns the id of the new run.
 #[tauri::command]
 pub async fn start_run(

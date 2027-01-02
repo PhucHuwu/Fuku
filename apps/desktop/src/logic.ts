@@ -338,6 +338,7 @@ export function summary(tools: ToolEntry[]): string {
     has("check", "ready", "trace", "confirm", "fits") && t("kiểm tra lại"),
     has("terms") && t("lưu thuật ngữ"),
     has("changes") && t("xem thay đổi từ baseline"),
+    has("impact") && t("xem ảnh hưởng của thay đổi"),
     has("retest") && t("tìm test cần chạy lại"),
     has("newrun") && t("lập test run"),
     has("learn") && t("lưu skill {0}", named("learn").join(", ")),

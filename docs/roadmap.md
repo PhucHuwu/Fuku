@@ -15,6 +15,7 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 - Checked citations, versions, review comments, traceability, contradictions between sources, baselines, terms, questions to customers, and a check before a document is handed over
 - Test runs, with a test report and bug reports from the results
 - The tests to run again after a change, with the reason for each
+- What a change would touch, before anything is written
 - Word files with real comments and tracked changes, for people who review in Word
 - Export into the Word, Excel and PowerPoint files of a company, and for import into test and issue trackers
 - Clickable prototypes from wireframes and screen flows
@@ -58,7 +59,6 @@ Nobody has promised these, and their order says nothing. An issue in which you t
 ### Better documents
 
 - **Watch the source code.** When the code changes, say which chapters and test cases no longer match it
-- **Impact before a change.** Describe a change, and see all requirements, screens, test cases and slides that it would touch, before anything is written
 - **Two languages.** Keep a Vietnamese and an English or Japanese version of a document together, and translate only what has changed, with the terms of the project
 
 ### More for testers

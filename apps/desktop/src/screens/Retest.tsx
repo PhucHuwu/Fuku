@@ -266,6 +266,8 @@ export function Retest({ folder, change, runs, from, onBack, onStart, onShow, on
       )}
       {naming && (
         <Naming
+          title={t("Yêu cầu bị ảnh hưởng")}
+          note={t("Chọn những yêu cầu mà code vừa sửa có đụng tới. Fuku lấy mọi test của chúng, và vài test đại diện cho phần dựa vào chúng.")}
           requirements={requirements}
           named={named}
           onDone={(named) => {
@@ -371,10 +373,10 @@ function TouchedRow({ one, onOpen }: { one: Touched; onOpen: () => void }) {
   );
 }
 
-type NamingProps = { requirements: Subject[]; named: string[]; onDone: (named: string[]) => void; onClose: () => void };
+type NamingProps = { title: string; note: string; requirements: Subject[]; named: string[]; onDone: (named: string[]) => void; onClose: () => void };
 
 /** The user says which requirements are affected, as Fuku does not see what was done to the software. */
-function Naming({ requirements, named, onDone, onClose }: NamingProps) {
+export function Naming({ title, note, requirements, named, onDone, onClose }: NamingProps) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(named));
   const [words, setWords] = useState("");
   const found = useMemo(() => {
@@ -382,7 +384,7 @@ function Naming({ requirements, named, onDone, onClose }: NamingProps) {
     return requirements.filter(({ id, name }) => fits(id, name));
   }, [requirements, words]);
   return (
-    <Dialog title={t("Yêu cầu bị ảnh hưởng")} onClose={onClose}>
+    <Dialog title={title} onClose={onClose}>
       <form
         className="fields run-form"
         onSubmit={(event) => {
@@ -390,7 +392,7 @@ function Naming({ requirements, named, onDone, onClose }: NamingProps) {
           onDone(requirements.map(({ id }) => id).filter((id) => chosen.has(id)));
         }}
       >
-        <p className="muted">{t("Chọn những yêu cầu mà code vừa sửa có đụng tới. Fuku lấy mọi test của chúng, và vài test đại diện cho phần dựa vào chúng.")}</p>
+        <p className="muted">{note}</p>
         <input type="search" aria-label={t("Tìm mã")} placeholder={t("Tìm theo mã hoặc tên")} value={words} onChange={(event) => setWords(event.target.value)} />
         <div className="tree">
           {found.length === 0 && <p className="muted">{t("Không có mã nào như vậy.")}</p>}

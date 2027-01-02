@@ -165,6 +165,7 @@ pub(crate) fn reach(tool: &str, project: &Project, input: &Value) -> Reach {
         | "read_contradictions"
         | "read_test_runs"
         | "tests_to_repeat"
+        | "impact_of_change"
         | "read_document"
         | "check_document"
         | "check_readiness"
@@ -302,6 +303,7 @@ mod tests {
         assert_eq!(outcome("screen_tests", json!({}), None), all);
         assert_eq!(outcome("api_tests", json!({}), None), all);
         assert_eq!(outcome("tests_to_repeat", json!({}), None), all);
+        assert_eq!(outcome("impact_of_change", json!({}), None), all);
         let kept = ["refused", "asked", "done", "done"];
         assert_eq!(outcome("create_test_run", json!({}), None), kept);
         let writes = ["refused", "done", "done", "done"];

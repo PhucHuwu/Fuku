@@ -757,6 +757,26 @@ export type RunChoice =
   | { changes: [string, RunPick[]] }
   | { again: [string, number[]] };
 export type RunPick = { document: string; version: number; at: number[]; why?: Reason[][] };
+/** Why a place is touched. `id` is the requirement, or the words for `says`. */
+export type Ground = { tie: "itself" | "detail" | "names" | "says" | "through"; id: string; other: string };
+/** A place that a change touches. `near` ones are not only touched through something else. */
+export type Affected = Subject & {
+  sort: "requirement" | "chapter" | "diagram" | "screen" | "slide" | "test" | "file";
+  /** The chapter around a picture. */
+  within: string;
+  near: boolean;
+  why: Ground[];
+  /** The line that names it. */
+  quote: string;
+};
+export type Impact = {
+  places: Affected[];
+  /** Requirements that the change may be about. */
+  suggested: Subject[];
+  /** Words of the change that the project has as well. */
+  phrases: string[];
+  requirements: Subject[];
+};
 /** What tests are chosen for: what has changed since a run or a baseline, by its id. */
 export type Since = { run: string } | { baseline: string };
 /** A test, and whether it should be run again. `late` has the requirements that have changed since it was written. */
@@ -1098,6 +1118,7 @@ export const api = {
   run: (folder: string, id: string) => invoke<Run>("run", { folder, id }),
   /** Returns the id. */
   startRun: (folder: string, about: AboutRun, choice: RunChoice) => invoke<string>("start_run", { folder, about, choice }),
+  impact: (folder: string, change: string, named: string[], words: string[]) => invoke<Impact>("impact", { folder, change, named, words }),
   retest: (folder: string, since: Since | null, named: string[]) => invoke<Proposal>("retest", { folder, since, named }),
   refreshRun: (folder: string, id: string) => invoke<Run>("refresh_run", { folder, id }),
   markTests: (folder: string, id: string, places: number[], outcome: Outcome | null) => invoke<Run>("mark_tests", { folder, id, places, outcome }),

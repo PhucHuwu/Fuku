@@ -604,6 +604,19 @@ struct CreateTestRun {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct ImpactOfChange {
+    /// The change in one sentence, in the language of the documents. Fuku uses it to propose requirements and words
+    #[serde(default)]
+    change: String,
+    /// IDs of the requirements that are to change, for example `UC02`. Leave them out to get proposals first
+    #[serde(default)]
+    requirements: Vec<String>,
+    /// Words that stand in the documents now and will be wrong after the change, for example "24 giờ". Exact and few: a word that is used everywhere helps nobody
+    #[serde(default)]
+    words: Vec<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct ReadContradictions {}
 
 #[derive(Deserialize, JsonSchema)]
@@ -949,6 +962,20 @@ fn tools(
             |input: ReadTestRuns, project, report| {
                 let result = project.describe_runs(&input.name);
                 tell(&report, "runs", &input.name, result.is_ok());
+                result
+            }
+        ),
+        tool!(
+            "impact_of_change",
+            "Find what a planned change would touch, before anything is written: requirements, chapters, diagrams, wireframes, slides, test cases and files of the project that name certain requirements or have certain words, and what builds on them. Call it before you analyse or carry out a change request. Changes nothing",
+            |input: ImpactOfChange, project, report| {
+                let ImpactOfChange {
+                    change,
+                    requirements,
+                    words,
+                } = input;
+                let result = project.describe_impact(&change, &requirements, &words);
+                tell(&report, "impact", &requirements.join(", "), result.is_ok());
                 result
             }
         ),

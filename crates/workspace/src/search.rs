@@ -28,6 +28,20 @@ impl Words {
         self.place(text).is_some()
     }
 
+    /// Whether they stand there by themselves, and not as a part of longer ones.
+    pub(crate) fn stand_in(&self, text: &str) -> bool {
+        let text = if self.exact { lower(text) } else { fold(text) };
+        let word = |char: Option<char>| char.is_some_and(char::is_alphanumeric);
+        let (first, last) = (
+            word(self.text.chars().next()),
+            word(self.text.chars().last()),
+        );
+        text.match_indices(&self.text).any(|(at, found)| {
+            let (before, after) = (&text[..at], &text[at + found.len()..]);
+            !(first && word(before.chars().last()) || last && word(after.chars().next()))
+        })
+    }
+
     /// The number of letters before them.
     fn place(&self, text: &str) -> Option<usize> {
         // Neither changes the number of letters, apart from rare ones where the excerpt starts a little off.
@@ -137,6 +151,18 @@ impl Project {
 impl Files {
     /// Documents of the project, and those for reference, with the words in their text.
     pub fn mentions(&self, wanted: &str) -> Vec<Mention> {
+        let files = self.readable();
+        search(wanted, |words| {
+            let look = |(path, reading): &(String, Arc<Reading>)| {
+                let texts = reading.passages.iter().map(|passage| &passage.text[..]);
+                mention(path, texts, words)
+            };
+            sorted(files.iter().filter_map(look).collect())
+        })
+    }
+
+    /// The files that people read, with their text.
+    pub(crate) fn readable(&self) -> Vec<(String, Arc<Reading>)> {
         let references = self.list_references().into_iter();
         let references = references.filter_map(|(_, files)| files).flatten();
         let read = |path: String| {
@@ -146,14 +172,7 @@ impl Files {
             Some((path, reading))
         };
         let files = self.list().into_iter().chain(references);
-        let files: Vec<_> = files.filter_map(|file| read(file.path)).collect();
-        search(wanted, |words| {
-            let look = |(path, reading): &(String, Arc<Reading>)| {
-                let texts = reading.passages.iter().map(|passage| &passage.text[..]);
-                mention(path, texts, words)
-            };
-            sorted(files.iter().filter_map(look).collect())
-        })
+        files.filter_map(|file| read(file.path)).collect()
     }
 }
 

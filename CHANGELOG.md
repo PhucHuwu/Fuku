@@ -4,6 +4,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- See the impact of a change before anything is written. Describe the change on the page Traceability, and Fuku proposes the requirements and the words that it is about, such as "24 hours". Then it lists every place that names or says them: requirements, sections, diagrams, wireframes, slides, test cases and files of the project, each with the reason and the sentence. Places that are only related through another requirement are marked. This needs no AI. Choose the places that should change and ask the AI to correct only those, or to write an analysis first.
+
 ## [0.1.12] - 2027-01-02
 
 ### Added

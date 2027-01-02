@@ -8,6 +8,7 @@ import { Shelf, Tabs } from "../shelf";
 import { clearText, isTested, isUntested, kindOfId, looseText, remarksText, staleLinks, subjectName, testsText, tieText, updateText } from "../trace";
 import { Dialog, FileIcon, Icon, Menu, Problem } from "../ui";
 import { Difference } from "./Compare";
+import { Impact } from "./Impact";
 
 export type TracePart = "all" | "untested" | "stale" | "loose" | "weak";
 
@@ -44,6 +45,8 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
   const [problem, setProblem] = useState("");
   const [exported, setExported] = useState("");
   const [again, setAgain] = useState(0);
+  /** The user plans a change, maybe of a certain requirement. */
+  const [planning, setPlanning] = useState<{ about: string | null } | null>(null);
   useEffect(() => {
     let current = true;
     const load = () =>
@@ -71,6 +74,7 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
       setProblem(String(error));
     }
   };
+  if (planning) return <Impact folder={folder} change={change} about={planning.about} onBack={() => setPlanning(null)} onShow={onShow} onAsk={onAsk} />;
   if (!tracing) return <div className="page fit">{problem && <Problem>{problem}</Problem>}</div>;
 
   const { items, loose, tests } = tracing;
@@ -130,6 +134,11 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
           {part === "weak" && weak.length > 0 && (
             <button className="primary" onClick={() => onAsk(clearText(unclear.length > 0 ? unclear : weak))}>
               <Icon name="skill" /> {t("Nhờ AI viết lại")}
+            </button>
+          )}
+          {items.length > 0 && (
+            <button title={t("Viết bạn định đổi gì, Fuku chỉ ra mọi chỗ bị đụng tới trước khi sửa")} onClick={() => setPlanning({ about: null })}>
+              <Icon name="impact" /> {t("Xem ảnh hưởng")}
             </button>
           )}
           {items.length > 0 && (
@@ -219,7 +228,7 @@ export function Trace({ folder, part, onPart, change, onShow, onAsk }: Props) {
             <Nothing text={words || kind ? EMPTY.all : EMPTY[part]} />
           ) : (
             <Shelf key={current} label={t("Yêu cầu")} items={found} keyOf={({ id }) => id} {...ROW}>
-              {(item) => <ItemRow item={item} onShow={onShow} onOpen={() => setOpened(item.id)} />}
+              {(item) => <ItemRow item={item} onShow={onShow} onOpen={() => setOpened(item.id)} onPlan={() => setPlanning({ about: item.id })} />}
             </Shelf>
           )}
         </>
@@ -267,7 +276,7 @@ function Lead({ subject, note, onShow }: { subject: Subject; note: string; onSho
   );
 }
 
-function ItemRow({ item, onShow, onOpen }: { item: Traced; onShow: (subject: Subject) => void; onOpen: () => void }) {
+function ItemRow({ item, onShow, onOpen, onPlan }: { item: Traced; onShow: (subject: Subject) => void; onOpen: () => void; onPlan: () => void }) {
   const { id, document, links, testable } = item;
   const [stale, count] = [staleLinks(item).length, links.filter(({ test }) => test).length];
   return (
@@ -308,6 +317,9 @@ function ItemRow({ item, onShow, onOpen }: { item: Traced; onShow: (subject: Sub
           {t("Không test riêng")}
         </span>
       )}
+      <button className="icon" aria-label={t("Nếu đổi {0}", id)} title={t("Đổi {0} thì đụng tới đâu?", id)} onClick={onPlan}>
+        <Icon name="impact" />
+      </button>
     </div>
   );
 }

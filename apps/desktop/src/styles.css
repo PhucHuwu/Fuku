@@ -1462,6 +1462,7 @@ progress::-webkit-progress-value { background: var(--blue); }
 .links .late, .row > .late { background: var(--amber-pale); }
 .links .whole, .links.few .more { display: none; }
 .row > :is(.tag, .late, .muted):last-child { flex: none; min-width: 112px; justify-content: center; text-align: center; font-size: 12.5px; }
+.row > :is(.tag, .late, .muted):has(+ .icon:last-child) { flex: none; min-width: 112px; justify-content: center; text-align: center; font-size: 12.5px; }
 .row > .late { border-color: transparent; }
 @container (max-width: 760px) {
   .fit .links > button:not(.more) { display: none; }
@@ -1570,6 +1571,13 @@ progress::-webkit-progress-value { background: var(--blue); }
 .retest .unseen { font-size: 13px; }
 .retest .row > input { flex: none; width: 17px; height: 17px; margin: 0 4px 0 8px; }
 .retest .row > :is(.outcome, .tag, .muted) { flex: none; margin: 0 6px; font-size: 13px; }
+.impact > .wanted { flex: none; min-height: 44px; font-size: 15px; }
+.impact .about form { flex: 0 1 210px; min-width: 110px; }
+.impact .about form input { min-height: 32px; padding-block: 4px; font-size: 13px; }
+.impact .hints { gap: 6px; font-size: 13px; }
+.impact .hints .chip { border-style: dashed; max-width: 260px; }
+.impact .row > .where { min-width: 0; width: 130px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.impact .row .open > .glyph { flex: none; color: var(--soft); }
 .run-form .part .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage .page.run-page { gap: 10px; padding-block: 18px 14px; }
 .run-page > .top { align-items: center; gap: 10px; }
@@ -1649,6 +1657,8 @@ progress::-webkit-progress-value { background: var(--blue); }
   .running > .tests, .listing .running > .test { display: none; }
   .listing .running > .tests { display: flex; }
   .run-page > .top p { display: none; }
+  .impact .row > .where { width: auto; max-width: 110px; }
+  .impact .about form { flex: 1 1 100px; min-width: 0; }
   .retest .row > .priority, .retest .row > .outcome > span { display: none; }
 }
 @container (max-width: 560px) {

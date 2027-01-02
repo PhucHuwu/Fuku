@@ -391,6 +391,12 @@ const SCRIPTS = [
     "Đã lập kịch bản cho màn hình Tra cứu lịch.",
   ],
   [
+    "Phân tích ảnh hưởng của thay đổi: Cho hủy lịch",
+    ["use_skill", { name: "change-impact" }],
+    ["impact_of_change", { change: "Cho hủy lịch trước 12 giờ", requirements: ["UC02"], words: ["24 giờ"] }],
+    (found) => (found.includes("wireframe") && found.includes("TC_02") ? "Có 7 chỗ bị đụng tới." : `Thiếu chỗ: ${found}`),
+  ],
+  [
     "Chọn test chạy lại sau khi sửa phần gia hạn",
     ["use_skill", { name: "regression-tests" }],
     ["tests_to_repeat", { since: "Vòng 1", requirements: ["UC03"] }],

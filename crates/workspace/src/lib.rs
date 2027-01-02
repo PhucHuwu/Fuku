@@ -105,6 +105,7 @@ pub use templates::{Template, Templates};
 pub use terms::{Misused, Term};
 pub use trace::{
     Altered, Confirmed, Link, Loose, Subject, Told, Traced, Tracing,
+    impact::{Affected, Ground, Impact, Sort, Tie},
     retest::{Candidate, Cause, Last, Proposal, Reason, Since, Touched, Wanted as WantedTest},
 };
 pub use trash::{Deleted, Kind, Trash};

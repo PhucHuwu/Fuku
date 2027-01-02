@@ -7,7 +7,7 @@ Tools are all that the AI can do in Fuku. They are defined in `crates/workspace/
 | Look at the project | `list_files`, `search`, `read_file`, `read_api`, `read_document`, `read_questions`, `read_contradictions`, `read_test_runs`, `read_feedback` |
 | Write | `write_document`, `add_to_document`, `edit_document`, `comment_document`, `follow_sample` |
 | Work with the user | `ask_user`, `propose_outline`, `show_plan`, `suggest_service` |
-| Check | `check_document`, `check_readiness`, `confirm_sources`, `trace_coverage`, `trace_project`, `confirm_links`, `list_changes`, `save_contradictions` |
+| Check | `check_document`, `check_readiness`, `confirm_sources`, `trace_coverage`, `trace_project`, `confirm_links`, `list_changes`, `impact_of_change`, `save_contradictions` |
 | Design tests | `boundary_values`, `combine_conditions`, `screen_tests`, `api_tests`, `tests_to_repeat`, `create_test_run` |
 | Remember | `save_terms`, `use_skill`, `save_skill` |
 

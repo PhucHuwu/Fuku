@@ -190,6 +190,7 @@ fn main() {
             commands::run,
             commands::start_run,
             commands::retest,
+            commands::impact,
             commands::refresh_run,
             commands::mark_tests,
             commands::change_run,

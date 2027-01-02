@@ -938,6 +938,7 @@ const ACTIONS: Record<string, [string, IconName]> = {
   fits: [t("Xác nhận vẫn đúng:"), "check"],
   changes: [t("Xem thay đổi"), "compare"],
   retest: [t("Tìm test cần chạy lại"), "compare"],
+  impact: [t("Xem ảnh hưởng của thay đổi"), "compare"],
   newrun: [t("Lập test run"), "runs"],
   terms: [t("Lưu thuật ngữ"), "book"],
   skill: [t("Dùng skill"), "skill"],

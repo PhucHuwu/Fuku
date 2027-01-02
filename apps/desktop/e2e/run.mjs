@@ -2942,6 +2942,98 @@ ${more}
     await page.find('//main//*[@class="earlier"][contains(., "Dùng chung giới hạn số sách")]');
   }
 
+  step("see what a change touches before it is written");
+  {
+    const clinic = join(folder, "Phòng khám Hòa Bình");
+    const write = (path, text) => {
+      mkdirSync(dirname(join(clinic, path)), { recursive: true });
+      writeFileSync(join(clinic, path), text);
+    };
+    write("Biên bản họp.txt", "Họp lần 1\n\nKhách chốt hủy trước 24 giờ.\n");
+    write(
+      ".fuku/documents/SRS.docx/0001.md",
+      `# SRS
+
+## Chức năng
+
+### UC01 – Đặt lịch
+
+Chọn ca còn trống.
+
+### UC02 – Hủy lịch
+
+Bệnh nhân hủy lịch trước 24 giờ.
+
+### UC03 – Nhắc lịch
+
+Gửi email trước 24 giờ. Không gửi khi đã hủy theo UC02.
+
+## Phân quyền
+
+Lễ tân và bệnh nhân làm được UC02.
+
+## Màn hình
+
+${"```"}wireframe
+Màn hình: Lịch của tôi
+1 Bảng: Giờ | Bác sĩ
+2 Nút: Hủy trước 24 giờ
+${"```"}
+
+*Hình 1. Lịch của tôi*
+`,
+    );
+    write(
+      ".fuku/documents/Test case.xlsx/0001.md",
+      `# Lịch khám
+
+| Mã | Yêu cầu | Tiêu đề | Các bước | Kết quả mong đợi | Ưu tiên |
+|---|---|---|---|---|---|
+| TC_01 | UC01 | Đặt ca trống | 1. Chọn ca | Có mã lịch | Cao |
+| TC_02 | UC02 | Hủy đúng hạn | 1. Bấm Hủy trước 24 giờ | Lịch đã hủy | Cao |
+| TC_03 | UC03 | Có email nhắc | 1. Chờ | Có email | Cao |
+`,
+    );
+    write(".fuku/documents/Giới thiệu.pptx/0001.md", "# Phòng khám Hòa Bình\n\n## Hủy lịch dễ dàng\n\n- Hủy trước 24 giờ\n");
+    await page.command("open_project", { folder: clinic });
+    await reload();
+    await page.clickOn('//nav//button[contains(., "Traceability")]');
+    await page.find('//main//button[@aria-label="Nếu đổi UC02"]');
+    await picture("impact-trace");
+    await page.clickOn('//main//button[contains(., "Xem ảnh hưởng")]');
+    await page.type('//main//input[@aria-label="Bạn định đổi gì?"]', "Cho hủy lịch trước 12 giờ thay vì 24 giờ");
+    await page.find('//main//button[contains(., "Mọi chỗ có “24 giờ”")]');
+    await picture("impact-suggested");
+    await page.clickOn('//main//button[contains(., "UC02")][contains(., "Hủy lịch")]');
+    await page.clickOn('//main//button[contains(@class, "chip")][contains(., "24 giờ")]');
+    const row = (...texts) => page.find(`//main//li${texts.map((text) => `[contains(., "${text}")]`).join("")}`);
+    await page.find('//main//*[@role="status"][contains(., "8 chỗ trong 3 tài liệu")]');
+    await row("UC02", "Chính yêu cầu này");
+    await fits();
+    await picture("impact");
+    await page.clickOn('//main//*[@role="radio"][contains(., "Test")]');
+    await row("TC_03", "Gián tiếp");
+    await page.clickOn('//main//*[@role="radio"][contains(., "Hình vẽ")]');
+    await row("Hình 1. Lịch của tôi", "Có “24 giờ”");
+    await page.clickOn('//main//li//button[contains(@class, "open")]');
+    await page.find('//aside//*[contains(., "Màn hình")]');
+    await picture("impact-shown");
+    await page.clickOn('//main//*[@role="radio"][contains(., "Slide")]');
+    await page.clickOn('//main//input[@aria-label="Sửa Hủy lịch dễ dàng"]');
+    await page.clickOn('//main//button[contains(., "Nhờ AI sửa 5 chỗ")]');
+    const asked = await page.script("return document.querySelector('textarea').value");
+    assert(asked.includes("- SRS.docx: UC02, UC03, “Phân quyền”, hình “Hình 1. Lịch của tôi” ở mục “Màn hình”") && asked.includes("- Test case.xlsx: TC_02"), asked);
+    assert(!asked.includes("TC_03") && !asked.includes("pptx"), asked);
+
+    // What the user has planned is still there, also for the AI.
+    await page.type(message, "\uE009a\uE000\uE003");
+    await page.clickOn('//nav//button[contains(., "Traceability")]');
+    await page.clickOn('//main//button[contains(., "Xem ảnh hưởng")]');
+    await page.clickOn('//main//button[contains(., "Nhờ AI phân tích")]');
+    await page.clickOn(send);
+    await page.see("Có 7 chỗ bị đụng tới.");
+  }
+
   // On Windows the installed app is tested, which trusts nobody but the makers of Fuku. There, CI runs the installer as an update does.
   if (process.platform !== "win32") {
     step("update from within the app");

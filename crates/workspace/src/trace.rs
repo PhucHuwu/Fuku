@@ -23,6 +23,7 @@ use crate::{
     preface::without_front,
 };
 
+pub(crate) mod impact;
 pub(crate) mod retest;
 
 /// What a part of a document is about.
