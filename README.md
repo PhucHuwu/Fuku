@@ -61,7 +61,7 @@ Then connect an AI, open a project or the sample project, and say what you need.
 You can check where the file comes from:
 
 ```bash
-gh attestation verify Fuku_0.1.10_x64-setup.exe --repo PhucHuwu/Fuku
+gh attestation verify Fuku_0.1.11_x64-setup.exe --repo PhucHuwu/Fuku
 ```
 
 ## Build from source

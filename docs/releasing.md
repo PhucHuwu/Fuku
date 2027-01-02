@@ -25,7 +25,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 The app downloads a new version when the user asks for it, checks its signature, and installs it when the user agrees to start Fuku again. The signature is not the one that Windows or macOS look for: it only proves to Fuku that the package comes from its makers. Each signature also names its version, so that nobody can offer an old version as a new one.
 
-Until there is a key, `pubkey` in `tauri.conf.json` is empty, and the app sends its users to the download page instead. To set it up once:
+The public half of the key is `pubkey` in `tauri.conf.json`. A build without it, such as one of a fork, sends its users to the download page instead. This is how the key was made, and how a fork makes its own:
 
 1. On your own computer, make a pair of keys with a password:
 
