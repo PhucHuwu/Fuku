@@ -204,7 +204,7 @@ impl Project {
     /// What the agent should correct in a document that it has just saved, found by making the PDF or the slides.
     pub fn proofread(&self, name: &str) -> Vec<String> {
         if name.ends_with(SLIDES) {
-            let deck = self.documents.deck(name, None, &self.files, true);
+            let deck = self.deck(name, None, true);
             return deck.map_or(Vec::new(), |deck| deck.remarks());
         }
         if !name.ends_with(PDF) {

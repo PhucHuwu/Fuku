@@ -1,9 +1,10 @@
 //! Lays out slides: what stands where, and how large the letters can be. The preview and the PowerPoint file
 //! follow the same plan, so that the user sees what will be shown.
 
-use std::ops::Range;
+use std::{collections::BTreeMap, ops::Range};
 
 use fuku_diagram::{Diagram, Font};
+use fuku_template::stage::{Board, Mark, Paint, Scene, Stage};
 use pulldown_cmark::{Event, Parser, Tag};
 use serde::Serialize;
 
@@ -95,6 +96,15 @@ const SENTENCE: usize = 220;
 /// Nobody reads more words than this while somebody speaks.
 const MOST_WORDS: usize = 110;
 
+/// Below this, words of a cover cannot be read from the seats.
+const SMALLEST_COVER: f32 = 12.0;
+/// Between a title and what stands below it, when a layout has no place for that.
+const BELOW_TITLE: f32 = 12.0;
+/// Fonts whose width is not known can be as wide as this, compared with Times New Roman.
+const WIDE: f32 = 1.18;
+/// Capitals are wider than other letters.
+const CAPITALS: f32 = 1.3;
+
 /// The letters of a slide, in points.
 #[derive(Clone, Copy, Debug)]
 struct Letters {
@@ -140,20 +150,73 @@ pub struct Deck {
     /// Stands below every slide, such as the name of the company.
     pub footer: String,
     pub numbers: bool,
+    /// Of a slide, in points.
+    pub width: f32,
+    pub height: f32,
+    /// The file of a company that the slides are written into.
+    pub stage: Option<Staged>,
+}
+
+/// What a file of a company says about slides.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Staged {
+    /// Changes with the file and with what the user has chosen for it.
+    pub key: String,
+    pub boards: BTreeMap<Scene, Places>,
+    pub paint: Paint,
+}
+
+/// Where the words of a layout stand, and how they look.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Places {
+    pub title: Mark,
+    pub body: Option<Mark>,
+    pub footer: Option<Mark>,
+    pub number: Option<Mark>,
 }
 
 impl Deck {
-    pub(crate) fn of(text: &str, files: &Files, look: &Look) -> Self {
+    /// `stage` is the file that the slides are written into, if there is one.
+    pub(crate) fn of(text: &str, files: &Files, look: &Look, stage: Option<&Staging>) -> Self {
         let look = look.checked();
         let (color, tint) = shades(&look.slide_color);
-        Self {
-            slides: slides(text, files, &look.slide_font),
+        let own = Plan::own(&look.slide_font);
+        let plan = stage.map_or(own, |staging| Plan::of(&staging.stage));
+        let mut deck = Self {
+            slides: slides(text, files, &plan),
             color,
             tint,
             font: look.slide_font,
             footer: look.header,
             numbers: look.numbers,
+            width: plan.width,
+            height: plan.height,
+            stage: None,
+        };
+        if let Some(Staging { key, stage }) = stage {
+            let board = &stage.boards[&Scene::Content];
+            deck.font = font(board.body.as_ref().unwrap_or(&board.title)).into();
+            if deck.footer.is_empty() {
+                let mut texts = stage.boards.values().map(|board| &board.footer_text);
+                let text = texts.rfind(|text| !text.is_empty());
+                deck.footer = text.cloned().unwrap_or_default();
+            }
+            let places = |board: &Board| Places {
+                title: board.title.clone(),
+                body: board.body.clone(),
+                footer: board.footer.clone(),
+                number: board.number.clone(),
+            };
+            let boards = stage.boards.iter();
+            deck.stage = Some(Staged {
+                key: key.clone(),
+                boards: boards
+                    .map(|(scene, board)| (*scene, places(board)))
+                    .collect(),
+                paint: stage.paint.clone(),
+            });
         }
+        deck
     }
 
     /// What the agent should correct.
@@ -166,6 +229,155 @@ impl Deck {
             told.map(move |told| format!("Slide {number}{title}: {told}."))
         });
         remarks.collect()
+    }
+}
+
+/// A file of a company that has been read.
+#[derive(Clone, Debug)]
+pub struct Staging {
+    pub key: String,
+    pub stage: Stage,
+}
+
+/// Where everything stands on the slides of one kind.
+#[derive(Clone, Debug)]
+struct Room {
+    title: Area,
+    body: Area,
+    /// The letters of the title, from the largest.
+    titles: Vec<f32>,
+    /// The same for the words of covers and chapters.
+    texts: Vec<f32>,
+    /// How much wider the letters of the title are than those of Times New Roman.
+    wider: f32,
+}
+
+/// The size of the slides and the places on them.
+#[derive(Clone, Debug)]
+struct Plan {
+    width: f32,
+    height: f32,
+    /// How much wider the letters are than those of Times New Roman.
+    wider: f32,
+    rooms: BTreeMap<Scene, Room>,
+    /// Whether this is the look of Fuku.
+    own: bool,
+}
+
+/// How much wider the letters of a font are than those of Times New Roman.
+fn wider(font: &str) -> f32 {
+    match font {
+        "Times New Roman" | "Cambria" | "Garamond" => 1.0,
+        "Calibri" | "Calibri Light" | "Carlito" => 1.03,
+        "Arial" | "Helvetica" | "Liberation Sans" | "Segoe UI" | "Tahoma" | "Roboto" => 1.13,
+        "Verdana" => 1.32,
+        _ => WIDE,
+    }
+}
+
+fn font(mark: &Mark) -> &str {
+    mark.font.as_deref().unwrap_or("Arial")
+}
+
+fn area(mark: &Mark) -> Area {
+    Area {
+        left: mark.left,
+        top: mark.top,
+        width: mark.width,
+        height: mark.height,
+    }
+}
+
+/// From the letters that a layout has to smaller ones.
+fn smaller(size: f32, shares: &[f32], least: f32) -> Vec<f32> {
+    let sizes = shares.iter().map(|share| (size * share).round().max(least));
+    let mut sizes: Vec<f32> = sizes.collect();
+    sizes.dedup();
+    sizes
+}
+
+impl Plan {
+    fn own(font: &str) -> Self {
+        let wider = match font {
+            "Arial" => 1.13,
+            "Calibri" => 1.03,
+            _ => 1.0,
+        };
+        let room = |scene: Scene| {
+            let (title, body, titles) = match scene {
+                Scene::Cover | Scene::Chapter => (COVER, BELOW_COVER, COVERS),
+                Scene::Content | Scene::Open => (TITLE, BODY, TITLES),
+            };
+            let room = Room {
+                title,
+                body,
+                titles: titles.into(),
+                texts: vec![20.0, 18.0, 16.0, 14.0],
+                wider,
+            };
+            (scene, room)
+        };
+        Self {
+            width: WIDTH,
+            height: HEIGHT,
+            wider,
+            rooms: Scene::ALL.map(room).into(),
+            own: true,
+        }
+    }
+
+    fn of(stage: &Stage) -> Self {
+        // Nothing stands below the footer, or too close to the edge of a slide.
+        let lowest = |board: &Board| {
+            let edges = [&board.footer, &board.number].into_iter().flatten();
+            let tops = edges.map(|edge| edge.top - 4.0);
+            let below = tops.filter(|top| *top > stage.height * 0.7);
+            below.fold(stage.height - 24.0, f32::min)
+        };
+        let content = &stage.boards[&Scene::Content];
+        let room = |scene: Scene| {
+            let board = &stage.boards[&scene];
+            let title = area(&board.title);
+            let under = title.top + title.height + BELOW_TITLE;
+            let free = Area {
+                top: under,
+                height: (lowest(board) - under).max(40.0),
+                ..title
+            };
+            let body = match (&board.body, scene) {
+                (Some(body), _) => area(body),
+                // Both kinds of slides look the same, so the text goes where it stands on the others.
+                (None, Scene::Open) => match &content.body {
+                    Some(body) if body.top >= title.top + title.height - 1.0 => area(body),
+                    Some(body) => Area {
+                        left: body.left,
+                        width: body.width,
+                        ..free
+                    },
+                    None => free,
+                },
+                (None, _) => free,
+            };
+            let Mark { size, caps, .. } = board.title;
+            let capitals = if caps { CAPITALS } else { 1.0 };
+            let text = board.body.as_ref().map_or(20.0, |body| body.size);
+            let room = Room {
+                title,
+                body,
+                titles: smaller(size, &[1.0, 0.92, 0.85, 0.78, 0.7, 0.62], 16.0),
+                texts: smaller(text, &[1.0, 0.9, 0.8, 0.7, 0.6], SMALLEST_COVER),
+                wider: wider(font(&board.title)) * capitals,
+            };
+            (scene, room)
+        };
+        let body = content.body.as_ref().unwrap_or(&content.title);
+        Self {
+            width: stage.width,
+            height: stage.height,
+            wider: wider(font(body)),
+            rooms: Scene::ALL.map(room).into(),
+            own: false,
+        }
     }
 }
 
@@ -231,6 +443,8 @@ pub enum SlideKind {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Slide {
     pub kind: SlideKind,
+    /// The layout that it has.
+    pub scene: Scene,
     pub title: Option<Part>,
     pub parts: Vec<Part>,
     /// What the speaker says.
@@ -361,17 +575,14 @@ struct Flow {
     scale: f32,
 }
 
-fn slides(text: &str, files: &Files, font: &str) -> Vec<Slide> {
+fn slides(text: &str, files: &Files, plan: &Plan) -> Vec<Slide> {
     let lines: Vec<&str> = text.lines().collect();
     let mut drafts = drafts(&lines, files);
     fill_contents(&mut drafts);
     let ruler = Ruler {
         lines: &lines,
-        wider: match font {
-            "Arial" => 1.13,
-            "Calibri" => 1.03,
-            _ => 1.0,
-        },
+        plan,
+        wider: plan.wider,
     };
     let slides = drafts.iter().zip(1..);
     slides
@@ -591,6 +802,11 @@ fn hides_drawing(block: &Block) -> bool {
 }
 
 impl Draft {
+    /// Whether the slide has one text and nothing else.
+    fn is_text(&self) -> bool {
+        self.cards.is_empty() && matches!(&self.pieces[..], [piece] if piece.sort == Sort::Text)
+    }
+
     /// How many words people have to read, without those of tables and drawings.
     fn words(&self) -> usize {
         fn count(blocks: &[Block]) -> usize {
@@ -663,8 +879,10 @@ pub(crate) fn is_number(text: &str) -> bool {
 }
 
 /// Measures text in the font of the slides, and puts everything in its place.
+#[derive(Clone, Copy)]
 struct Ruler<'a> {
     lines: &'a [&'a str],
+    plan: &'a Plan,
     /// How much wider the letters are than those of Times New Roman.
     wider: f32,
 }
@@ -1114,11 +1332,11 @@ impl Ruler<'_> {
     }
 
     /// The largest letters for a title. Says as well whether it is too long.
-    fn title(&self, title: &Piece, area: Area, sizes: &[f32]) -> (Part, bool) {
+    fn title(&self, title: &Piece, area: Area, sizes: &[f32], balance: bool) -> (Part, bool) {
         let height = |size: f32| self.titled(title, area.width * 0.98, size);
         // Two lines at the largest size would shout.
         let fits = |size: &&f32| {
-            let most = if **size > 30.0 && area.height < 100.0 {
+            let most = if self.plan.own && **size > 30.0 && area.height < 100.0 {
                 **size * LEADING * 1.5
             } else {
                 area.height + 0.5
@@ -1130,7 +1348,7 @@ impl Ruler<'_> {
         let size = found.unwrap_or(smallest);
         let several = height(size) > size * LEADING * 1.5;
         // The titles of other slides all start in the same place.
-        let area = match several && area == COVER {
+        let area = match several && balance {
             true => self.balanced(title, area, size),
             false => area,
         };
@@ -1157,25 +1375,33 @@ impl Ruler<'_> {
             _ => SlideKind::Content,
         };
         let content = kind == SlideKind::Content;
-        let (above, body, sizes) = if content {
-            (TITLE, BODY, TITLES)
-        } else {
-            (COVER, BELOW_COVER, COVERS)
+        let scene = match kind {
+            SlideKind::Cover => Scene::Cover,
+            SlideKind::Chapter => Scene::Chapter,
+            SlideKind::Content if draft.is_text() => Scene::Content,
+            SlideKind::Content => Scene::Open,
         };
+        let room = &self.plan.rooms[&scene];
+        let body = room.body;
         let title = draft.title.as_ref();
-        let titled = title.map(|title| self.title(title, above, &sizes));
+        let titled = title.map(|title| {
+            let ruler = Ruler {
+                wider: room.wider,
+                ..*self
+            };
+            ruler.title(title, room.title, &room.titles, !content && self.plan.own)
+        });
         let (title, long) = titled.map_or((None, false), |(part, long)| (Some(part), long));
         let (flow, small) = if content {
             self.fitted(draft, body)
         } else {
-            let sizes = [20.0, 18.0, 16.0, 14.0];
             let same = |size: f32| letters(size, size, size);
-            let mut flows = sizes.map(|size| self.stack(&draft.pieces, body, same(size), false));
+            let sizes = room.texts.iter();
+            let flows = sizes.map(|&size| self.stack(&draft.pieces, body, same(size), false));
+            let mut flows: Vec<Flow> = flows.collect();
             let at = flows.iter().position(|flow| flow.fits);
-            (
-                std::mem::take(&mut flows[at.unwrap_or(sizes.len() - 1)]),
-                at.is_none(),
-            )
+            let last = flows.len() - 1;
+            (std::mem::take(&mut flows[at.unwrap_or(last)]), at.is_none())
         };
         let mut remarks = draft.remarks.clone();
         let mut remark = |when: bool, told: String| {
@@ -1227,6 +1453,7 @@ impl Ruler<'_> {
         });
         Slide {
             kind,
+            scene,
             title,
             parts: flow.parts,
             notes: notes.collect(),
@@ -1271,7 +1498,12 @@ mod tests {
     fn whole(text: &str) -> Deck {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("a.txt"), "Một\nHai\nBa\n").unwrap();
-        Deck::of(text, &Files::open(folder.path()).unwrap(), &Look::default())
+        Deck::of(
+            text,
+            &Files::open(folder.path()).unwrap(),
+            &Look::default(),
+            None,
+        )
     }
 
     fn deck(text: &str) -> Vec<Slide> {

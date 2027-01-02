@@ -77,8 +77,15 @@ export async function openApp(app, driver, env) {
     }
   };
   const click = async (xpath) => {
-    const found = await find(xpath);
-    await (inPage ? hands("click", xpath) : call("POST", `${found}/click`, {}));
+    for (const end = Date.now() + WAIT; ; await sleep(100)) {
+      const found = await find(xpath);
+      try {
+        return await (inPage ? hands("click", xpath) : call("POST", `${found}/click`, {}));
+      } catch (error) {
+        // The page may be moving at this moment.
+        if (Date.now() > end || !/not interactable|stale element/i.test(String(error))) throw error;
+      }
+    }
   };
   const label = (text) => `//label[contains(normalize-space(.), "${text}")]//*[self::input or self::textarea or self::select]`;
   return {

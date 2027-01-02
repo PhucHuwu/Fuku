@@ -1,7 +1,7 @@
 //! Shows Office files as Word, Excel and PowerPoint would, without these programs.
 
 mod chart;
-mod color;
+pub(crate) mod color;
 pub(crate) mod drawing;
 mod look;
 pub(crate) mod media;

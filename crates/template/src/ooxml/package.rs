@@ -37,7 +37,7 @@ pub struct Relationship {
 }
 
 /// Relationships used implicitly: no id in the content points to them.
-const IMPLICIT: [&str; 21] = [
+const IMPLICIT: [&str; 28] = [
     "styles",
     "stylesWithEffects",
     "settings",
@@ -59,6 +59,13 @@ const IMPLICIT: [&str; 21] = [
     "sheetMetadata",
     "person",
     "threadedComment",
+    "slide",
+    "slideLayout",
+    "slideMaster",
+    "notesSlide",
+    "notesMaster",
+    "presProps",
+    "tableStyles",
 ];
 
 /// Properties that say nothing about the content.
@@ -160,9 +167,13 @@ impl Package {
         }
     }
 
+    /// What the part used goes with it, so that another one can have its name.
     pub fn delete(&mut self, name: &str) {
-        self.entries.retain(|(entry, _)| entry != name);
+        let rels = rels_name(name);
+        self.entries
+            .retain(|(entry, _)| entry != name && *entry != rels);
         self.roots.remove(name);
+        self.roots.remove(&rels);
         let part = format!("/{name}");
         for entry in self
             .dom

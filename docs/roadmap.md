@@ -15,14 +15,13 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 - Checked citations, versions, review comments, traceability, contradictions between sources, baselines, terms, questions to customers, and a check before a document is handed over
 - Test runs, with a test report and bug reports from the results
 - Word files with real comments and tracked changes, for people who review in Word
-- Export into the Word and Excel files of a company, and for import into test and issue trackers
+- Export into the Word, Excel and PowerPoint files of a company, and for import into test and issue trackers
 
 ## Next
 
 - **Trials with real users and real Office programs.** Most checks so far were automatic, with LibreOffice and invented projects
 - Fuku in the Microsoft Store
 - Signed releases for Windows
-- PowerPoint slides in the template of a company
 - Quality checks for each skill, repeated for every new model
 
 ## Later

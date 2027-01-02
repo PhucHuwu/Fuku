@@ -166,6 +166,7 @@ export type SlidePart = Area & {
   heights: number[];
 };
 export type Slide = {
+  scene: Scene;
   kind: "cover" | "chapter" | "content";
   title: SlidePart | null;
   parts: SlidePart[];
@@ -178,8 +179,8 @@ export type Slide = {
 export type FactRole = "title" | "project" | "customer" | "company" | "code" | "projectCode" | "version" | "date" | "status" | "author" | "reviewer" | "approver";
 /** What the user says about a text in the file of a company: it stays, it is something about the document, or their own words. */
 export type WordChoice = "keep" | { role: FactRole } | { text: string };
-export type WordChoices = { texts: Record<string, WordChoice>; start: string | null; contents: boolean | null };
-/** A Word file of a company that documents are written into. */
+export type WordChoices = { texts: Record<string, WordChoice>; start: string | null; contents: boolean | null; layouts?: Partial<Record<Scene, string>> };
+/** A Word, Excel or PowerPoint file of a company that documents are written into. */
 export type WordTemplate = { name: string; choices: WordChoices };
 /** Words behind the text of every page. */
 export type Behind = "none" | "draft" | { text: string };
@@ -234,6 +235,8 @@ export type ShownFront = {
   pdf: string | null;
   /** Those of an Excel file, which has no pages. */
   sheets: ShownSheet[];
+  /** The first slides of a PowerPoint file, the layouts that the file has, and those that are used. */
+  deck: { deck: Deck; pages: Backdrops["pages"]; layouts: { id: string; name: string }[]; chosen: Partial<Record<Scene, string>> } | null;
 };
 export type ShownSheet = {
   name: string;
@@ -467,7 +470,39 @@ export type Sight =
   | { kind: "text" };
 
 /** `color` is that of the cover and of titles, `tint` that of cards. */
-export type Deck = { slides: Slide[]; font: string; color: string; tint: string; footer: string; numbers: boolean };
+export type Deck = {
+  slides: Slide[];
+  font: string;
+  color: string;
+  tint: string;
+  footer: string;
+  numbers: boolean;
+  /** Of a slide, in points. */
+  width: number;
+  height: number;
+  /** What the PowerPoint file of a company says. Nothing for slides in the look of Fuku. */
+  stage: Staged | null;
+};
+/** The layouts that slides are for. An open one has a title above anything else than one text. */
+export type Scene = "cover" | "chapter" | "content" | "open";
+/** A place for words on a layout, in points. */
+export type SlideSpot = Area & {
+  size: number;
+  font: string | null;
+  color: string;
+  bold: boolean;
+  caps: boolean;
+  align: "left" | "center" | "right" | "justify";
+  stands: "top" | "center" | "bottom";
+};
+type Ink = { css: string };
+export type Staged = {
+  key: string;
+  boards: Record<Scene, { title: SlideSpot; body: SlideSpot | null; footer: SlideSpot | null; number: SlideSpot | null }>;
+  paint: { text: Ink; head: Ink; card: Ink; band: Ink; above: Ink; line: Ink };
+};
+/** What stands behind the words of slides. */
+export type Backdrops = { pages: Partial<Record<Scene, WordPage>>; pictures: Record<string, string> };
 
 /** `level` is the depth of a heading or of a group of rows, `mark` a number or bullet in front of the text. */
 export type Passage = { text: string; level: number; mark: string; place: string | null; row: number | null; at: string | null };
@@ -867,7 +902,8 @@ export const api = {
   document: (folder: string, name: string, version: number | null) => invoke<Document>("document", { folder, name, version }),
   slides: (folder: string, name: string, version: number | null, sources: boolean) => invoke<Deck>("slides", { folder, name, version, sources }).then(remarked),
   /** The slides of a text that is not saved yet. */
-  drawSlides: (folder: string, text: string) => invoke<Deck>("draw_slides", { folder, text }).then(remarked),
+  drawSlides: (folder: string, name: string, text: string) => invoke<Deck>("draw_slides", { folder, name, text }).then(remarked),
+  backdrops: (folder: string, name: string) => invoke<Backdrops | null>("backdrops", { folder, name }),
   previewDocument: (folder: string, name: string, version: number | null, sources: boolean) =>
     invoke<Preview>("preview_document", { folder, name, version, sources }).then((found) => ({
       ...found,

@@ -908,7 +908,7 @@ fn tools(
         ),
         tool!(
             "follow_sample",
-            "Give a document the look of a Word or Excel file that the user names as a sample or template (\"trình bày theo mẫu của …\", \"giống file …\"): cover, headers, fonts, headings, tables. Call it before you write the document. The answer tells the structure of the sample and how to write for it",
+            "Give a document the look of a Word, Excel or PowerPoint file that the user names as a sample or template (\"trình bày theo mẫu của …\", \"giống file …\"): cover, headers, fonts, headings, tables, slide masters. Call it before you write the document. The answer tells the structure of the sample and how to write for it",
             |input: Follow, project, report| {
                 let Follow { document, sample } = input;
                 let result = project.follow(&document, &sample);

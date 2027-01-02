@@ -4,6 +4,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- PowerPoint slides in the template of your company. Choose a .pptx or .potx file, and Fuku puts the slides into its layouts, with its logo, fonts, colours, footers and slide numbers. The preview and the slide show look the same. Fuku chooses a layout for the cover, sections, text, and slides with tables or pictures, and you can choose others. You can also ask the AI to make slides look like a presentation of the project.
+
 ### Fixed
 
 - The menu of a document lacked "Edit yourself" and other entries when it was opened while the document was still loading.

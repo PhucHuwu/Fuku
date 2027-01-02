@@ -15,6 +15,7 @@ mod ooxml;
 mod remarks;
 mod segments;
 mod slides;
+pub mod stage;
 mod tags;
 mod template;
 #[cfg(test)]

@@ -794,6 +794,12 @@ export const EN = {
   "Kiểu của Fuku": "Fuku's style",
   "Mỗi mục là một sheet, có bộ lọc và nhóm dòng.": "Each section is a sheet, with filters and grouped rows.",
   "Mẫu Excel của công ty": "The company's Excel template",
+  "Mẫu PowerPoint của công ty": "The company's PowerPoint template",
+  "Màu, font và chân slide lấy từ Cài đặt.": "Colours, font and footer come from Settings.",
+  "Slide bìa": "Cover slide",
+  "Slide mở chương": "Chapter slide",
+  "Slide chữ": "Slide with text",
+  "Slide có bảng, hình, cột": "Slide with a table, picture or columns",
   "Bìa và mẫu Word": "Cover and Word template",
   "Bìa và mẫu trình bày": "Cover and template",
   "Trang bìa, header, footer và bảng theo kiểu chuyên nghiệp của Fuku.": "Cover, header, footer and tables in Fuku's professional style.",
@@ -808,6 +814,13 @@ export const EN = {
     "To make the PDF look like a document that you already have, add its Word file on the left.",
   "Đây là bản xem nhanh vài trang đầu. PDF được dựng đầy đủ sau khi bạn lưu.": "This is a quick look at the first pages. The full PDF is made after you save.",
   "Chỉ thả được file Excel (.xlsx, .xltx) làm mẫu.": "Only Excel files (.xlsx, .xltx) can be dropped as a template.",
+  "Chỉ thả được file PowerPoint (.pptx, .potx) làm mẫu.": "Only PowerPoint files (.pptx, .potx) can be dropped as a template.",
+  "Thêm một bài trình chiếu cũ hoặc file mẫu của công ty. Fuku giữ Slide Master, logo, màu và font, bỏ các slide cũ rồi điền slide của bạn vào.":
+    "Add an old presentation or your company's template. Fuku keeps the Slide Master, logo, colours and fonts, drops the old slides and fills in yours.",
+  "Slide dùng màu, font và chân slide trong Cài đặt > Tài liệu. Chọn file của công ty ở bên trái để có Slide Master, logo và màu của công ty.":
+    "Slides use the colours, font and footer in Settings > Documents. Choose your company's file on the left to get its Slide Master, logo and colours.",
+  "Fuku tự chọn layout hợp với từng loại slide. Đổi ở đây nếu file của công ty có layout hợp hơn.":
+    "Fuku picks a layout for each kind of slide. Change it here if your company's file has a better one.",
   "Chỉ thả được file Word (.docx, .dotx) làm mẫu hoặc ảnh (.png, .jpg) làm logo.":
     "Only Word files (.docx, .dotx) can be dropped as a template, or images (.png, .jpg) as a logo.",
   "Đang mở…": "Opening…",
@@ -851,6 +864,7 @@ export const EN = {
   "Xuất {0}": "Export {0}",
   "Văn bản này có quốc hiệu riêng nên không theo bìa chung của dự án.": "This document has its own national heading, so it does not use the project's cover.",
   "Dùng cho mọi file test case của dự án": "Used for all test case files of the project",
+  "Dùng cho mọi bài trình chiếu của dự án": "Used for all presentations of the project",
   "Dùng cho mọi tài liệu Word của dự án": "Used for all Word documents of the project",
   "Chữ khác": "Other text",
   "Chữ watermark": "Watermark text",
@@ -1426,6 +1440,7 @@ export const EN = {
   "Xuất mã LaTeX": "Export LaTeX source",
   "Bìa, file mẫu của công ty, lịch sử thay đổi, watermark": "Cover, company template, table of changes, watermark",
   "Điền test case vào file kịch bản kiểm thử của công ty": "Fill the test cases into your company's test script file",
+  "Dùng Slide Master, logo, màu và font của công ty": "Use the Slide Master, logo, colours and fonts of your company",
   "Viết lại thành": "Turn into",
   "Làm slide trình bày {0}.pptx từ {1}.": "Make the presentation {0}.pptx from {1}.",
   "Viết lại {0} thành {1}.docx, giữ nguyên nội dung và nguồn.": "Rewrite {0} as {1}.docx, with the same content and sources.",

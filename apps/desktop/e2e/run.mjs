@@ -2418,6 +2418,51 @@ try {
   await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
   await until('return !document.querySelector(".veil")');
 
+  step("put slides into the PowerPoint file of a company");
+  const companySlides = fileURLToPath(new URL("../../../fixtures/slides-company.pptx", import.meta.url));
+  await page.command("add_template", { folder: project, file: companySlides });
+  await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  await page.type('//input[@aria-label="Tìm file"]', "\uE009a\uE000SRS.pptx");
+  await openListed("SRS.pptx");
+  await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+  await item("Mẫu PowerPoint của công ty");
+  const inSight = `//${dialog}//*[@class="sight"]`;
+  await page.find(`${inSight}//*[contains(@class, "screen")][not(@data-staged)]`);
+  await choice("slides-company.pptx");
+  await page.find(`${inSight}//*[contains(@class, "backdrop")]//img`);
+  await page.find(`${inSight}//small[contains(., "Phòng khám Sao Mai")]`);
+  assert.equal(
+    await page.script('return getComputedStyle(document.querySelector("[role=dialog] .spot[data-look=title] h1")).color'),
+    "rgb(255, 255, 255)",
+    "a title has the colour of its layout",
+  );
+  const ofChapters = `//${dialog}//label[contains(., "Slide mở chương")]//select`;
+  await page.clickOn(`${ofChapters}/option[text()="Title Slide"]`);
+  await until('return document.querySelectorAll("[role=dialog] .told select")[1].selectedOptions[0].text === "Title Slide"');
+  await picture("company-slides");
+  await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
+  await until('return !document.querySelector(".veil")');
+  // The document behind the dialog has the same look, and its words stay in their places.
+  await page.find('//main//*[contains(@class, "backdrop")]//img | //aside//*[contains(@class, "backdrop")]//img');
+  const cramped = await page.script(`
+    const spots = [...document.querySelectorAll("aside .spot")];
+    return spots.filter((one) => one.scrollHeight > one.clientHeight + 3 || one.scrollWidth > one.clientWidth + 3).map((one) => one.textContent);
+  `);
+  assert.deepEqual(cramped, []);
+  await picture("company-slides-read");
+  const filledSlides = join(folder, "company.pptx");
+  await page.command("export_document", { folder: project, name: "SRS.pptx", version: null, sources: false, file: filledSlides });
+  assert(readFileSync(filledSlides).includes("ppt/slides/slide4.xml"), "every slide is in the file of the company");
+  if (pictures) writeFileSync(join(pictures, "company.pptx"), readFileSync(filledSlides));
+  await page.command("delete_template", { folder: project, name: "slides-company.pptx" });
+  await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+  await item("Mẫu PowerPoint của công ty");
+  await page.see("không còn trong Fuku");
+  await choice("Kiểu của Fuku");
+  await page.find(`${inSight}//*[contains(@class, "screen")][not(@data-staged)]`);
+  await page.clickOn(`//${dialog}//button[text()="Lưu"]`);
+  await until('return !document.querySelector(".veil")');
+
   step("keep a baseline and see what has changed since");
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await page.clickOn('//*[@role="radio"][starts-with(., "Baseline")]');

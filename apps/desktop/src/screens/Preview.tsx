@@ -592,9 +592,13 @@ function DocumentView({
       act: () => setSending(true),
     }),
     ...item(pdf, { text: t("Xuất mã LaTeX"), icon: "code", act: () => void exportCode() }),
-    ...item(!slides && document && !still, {
-      text: excel ? t("Mẫu Excel của công ty") : pdf ? t("Bìa và mẫu trình bày") : t("Bìa và mẫu Word"),
-      note: excel ? t("Điền test case vào file kịch bản kiểm thử của công ty") : t("Bìa, file mẫu của công ty, lịch sử thay đổi, watermark"),
+    ...item(document && !still, {
+      text: slides ? t("Mẫu PowerPoint của công ty") : excel ? t("Mẫu Excel của công ty") : pdf ? t("Bìa và mẫu trình bày") : t("Bìa và mẫu Word"),
+      note: slides
+        ? t("Dùng Slide Master, logo, màu và font của công ty")
+        : excel
+          ? t("Điền test case vào file kịch bản kiểm thử của công ty")
+          : t("Bìa, file mẫu của công ty, lịch sử thay đổi, watermark"),
       icon: "cover",
       act: () => setCovering(true),
     }),
@@ -980,7 +984,7 @@ function DocumentView({
                       }
                     />
                   ) : slides ? (
-                    deck && <Slides deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
+                    deck && <Slides folder={folder} name={name} deck={deck} paper={paper} onCite={(cited) => onShow({ kind: "file", ...cited, from: shown })} />
                   ) : (
                     <>
                       {unpaged && (

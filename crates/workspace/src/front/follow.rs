@@ -5,13 +5,14 @@ use std::{collections::BTreeMap, fmt::Write as _, fs};
 use fuku_template::{
     casebook::Casebook,
     house::{Chapter, Field, Held, House, Naming, Needs, Role, Shape},
+    stage::{Scene, Stage},
 };
 
 use super::{Fronts, Own, load, store, trimmed};
 use crate::{
     Project, Result,
-    documents::{PDF, SLIDES, check_name},
-    templates::{check, free_name, is_template, is_workbook, opens},
+    documents::{PDF, check_name},
+    templates::{check, free_name, is_deck, is_template, is_workbook, opens, suits},
     title_page::KEYS,
 };
 
@@ -55,18 +56,19 @@ impl Project {
     pub(crate) fn follow(&self, name: &str, sample: &str) -> Result<String> {
         check_name(name)?;
         let sample = sample.trim();
-        if name.ends_with(SLIDES) {
-            return Err("Presentations always have the look of Fuku. Read the sample with read_file and follow its structure and wording, and tell the user that the look stays that of Fuku.".into());
-        }
-        let known = |name: &str| is_template(name) && self.fronts.template(name).is_ok();
+        let known = |file: &str| {
+            is_template(file) && suits(file, name) && self.fronts.template(file).is_ok()
+        };
         let design = if known(sample) && self.files.content(sample).is_err() {
             sample.to_string()
         } else {
             let file = sample.rsplit(['/', '\\']).next().unwrap_or_default();
-            check(file).map_err(|error| format!("{error} Only such files have a look that Fuku can follow. Read this one with read_file, follow its structure, section names and column names, and tell the user that a Word or Excel file of it would give the look, too."))?;
-            if is_workbook(file) != is_workbook(name) {
+            check(file).map_err(|error| format!("{error} Only such files have a look that Fuku can follow. Read this one with read_file, follow its structure, section names and column names, and tell the user that a Word, Excel or PowerPoint file of it would give the look, too."))?;
+            if !suits(file, name) {
                 let kind = if is_workbook(name) {
                     "an Excel"
+                } else if is_deck(name) {
+                    "a PowerPoint"
                 } else {
                     "a Word"
                 };
@@ -101,6 +103,8 @@ impl Project {
         };
         let about = if is_workbook(name) {
             told.workbook(&Casebook::open(&data).map_err(failed)?)
+        } else if is_deck(name) {
+            told.deck(&Stage::open(&data, &choices).map_err(failed)?)
         } else {
             told.word(House::open(&data, &choices).map_err(failed)?)
         };
@@ -261,6 +265,23 @@ impl Told<'_> {
         }
     }
 
+    fn deck(&self, stage: &Stage) -> String {
+        let mut told = String::from(
+            "Fuku writes the slides of this document into that file: its masters, layouts, colours, fonts, logo and footer stay, and its own slides go. Never imitate any of this. Write the slides as the skill for slides says, and Fuku puts them on the layout that suits them.\n",
+        );
+        let board = &stage.boards[&Scene::Open];
+        let _ = writeln!(
+            told,
+            "- Its slides are {} × {} points, and titles have {} × {} of it. Keep titles short.",
+            stage.width, stage.height, board.title.width, board.title.height
+        );
+        for warning in &stage.warnings {
+            let _ = writeln!(told, "- Tell the user about the file: {warning}");
+        }
+        told.push_str("Read the sample with read_file before you write: what it says on which slide, in which order, and how briefly. Follow that when the user wants the same kind of presentation.");
+        told
+    }
+
     fn workbook(&self, book: &Casebook) -> String {
         let needs = book.needs();
         let mut told = format!(
@@ -418,7 +439,7 @@ mod tests {
             (
                 "Slide.pptx",
                 "Mẫu công ty.docx",
-                "always have the look of Fuku",
+                "can only follow a PowerPoint file",
             ),
             ("SRS.pdf", "ghi chú.txt", "Read this one with read_file"),
             ("SRS.pdf", "Không có.docx", "Không có.docx"),

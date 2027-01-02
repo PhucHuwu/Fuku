@@ -1,20 +1,19 @@
 // The slides of a document as they stand in the PowerPoint file: below each other, or one on the whole screen.
 import { t } from "../i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useContext, createContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { api, type Area, type Deck, type Slide, type SlidePart } from "../api";
+import { api, type Area, type Backdrops, type Deck, type SlideSpot, type Slide, type SlidePart, type WordPage } from "../api";
 import { load, save } from "../kept";
 import type { Citation } from "../logic";
 import { Icon, Rich } from "../ui";
+import { family, pt, PX, Thing } from "./Pages";
 
 type Cite = (citation: Citation) => void;
 type Piece = Omit<SlidePart, "look"> & { look: SlidePart["look"] | "title" };
 
-/** Of a slide, in points. */
-const WIDTH = 960;
-/** A length on a slide, whatever size the slide is shown in. */
-const points = (count: number) => `${(count / WIDTH) * 100}cqw`;
+/** A length on a slide, whatever size the slide is shown in. The slide knows how large a point is. */
+const points = (count: number) => `calc(${count} * var(--point))`;
 const at = ({ left, top, width, height }: Area) => ({ left: points(left), top: points(top), width: points(width), height: points(height) });
 
 /** The fonts of the file, or those that are just as wide. */
@@ -24,7 +23,63 @@ const FONTS: Record<string, string> = {
   Calibri: "Calibri, Carlito, sans-serif",
 };
 
-function Spot({ part, onCite }: { part: Piece; onCite: Cite }) {
+/** Those of a company are large and the same for all slides, so they are asked for once. */
+const known = new Map<string, Promise<Backdrops | null>>();
+const Behind = createContext<Backdrops | null>(null);
+
+function useBackdrops(folder: string, name: string, deck: Deck | null): Backdrops | null {
+  const [found, setFound] = useState<Backdrops | null>(null);
+  const key = deck?.stage?.key;
+  useEffect(() => {
+    if (!key) return setFound(null);
+    let current = true;
+    if (!known.has(key)) known.set(key, api.backdrops(folder, name));
+    known.get(key)!.then(
+      (found) => current && setFound(found),
+      (error) => {
+        known.delete(key);
+        console.warn(error);
+      },
+    );
+    return () => void (current = false);
+  }, [folder, name, key]);
+  return found;
+}
+
+/** What the layout of a company has behind the words, as large as the slide. */
+function Backdrop({ page, pictures }: { page: WordPage; pictures: Backdrops["pictures"] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [by, setBy] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => setBy(box.current!.clientWidth / page.width / PX);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, [page.width]);
+  return (
+    <div className="backdrop" ref={box} style={{ background: page.fill ?? "#fff" }} aria-hidden="true">
+      <div className="leaf board" style={{ width: pt(page.width), height: pt(page.height), transform: `scale(${by})` }}>
+        {page.loose.map((thing, index) => (
+          <Thing key={index} thing={thing} look={{ pictures }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** How words look in a place of a layout. */
+const inked = (mark: SlideSpot): CSSProperties => ({
+  color: mark.color,
+  fontFamily: family(mark.font),
+  fontWeight: mark.bold ? 700 : 400,
+  textAlign: mark.align,
+  textTransform: mark.caps ? "uppercase" : undefined,
+});
+const STANDS = { top: "start", center: "center", bottom: "end" };
+const standing = (mark: SlideSpot): CSSProperties => ({ ...inked(mark), display: "grid", alignContent: STANDS[mark.stands] });
+
+function Spot({ part, own, onCite }: { part: Piece; own?: CSSProperties; onCite: Cite }) {
   const box = useRef<HTMLDivElement>(null);
   const { size, loose, lift, look, text, start, drawing, widths, heights } = part;
   // The columns and rows of a table are as large as in the file.
@@ -35,17 +90,23 @@ function Spot({ part, onCite }: { part: Piece; onCite: Cite }) {
   });
   const drawn = { ...drawing, left: drawing.left - part.left, top: drawing.top - part.top };
   const place = Object.fromEntries(Object.entries(at(drawn)).map(([name, length]) => [`--${name}`, length]));
-  const style = { ...at(part), "--size": points(size), "--loose": loose, "--lift": points(lift), ...(look === "drawing" && place) };
+  const style = { ...at(part), "--size": points(size), "--loose": loose, "--lift": points(lift), ...(look === "drawing" && place), ...own };
   return (
-    <div ref={box} className="spot rich" data-look={look} data-start={start ?? "none"} style={style as CSSProperties}>
+    <div ref={box} className="spot rich" data-look={look} data-start={start ?? "none"} data-held={own && ""} style={style as CSSProperties}>
       <Rich text={text} onCite={onCite} />
     </div>
   );
 }
 
-function Face({ deck, slide, number, onCite }: { deck: Deck; slide: Slide; number: number; onCite: Cite }) {
+type FaceProps = { deck: Deck; slide: Slide; number: number; onCite: Cite };
+
+const sized = ({ width, height }: Deck) => ({ "--point": `calc(100cqw / ${width})`, "--ratio": width / height });
+
+function Face(props: FaceProps) {
+  const { deck, slide, number, onCite } = props;
   const content = slide.kind === "content";
-  const style = { "--main": deck.color, "--tint": deck.tint, fontFamily: FONTS[deck.font] };
+  if (deck.stage) return <StagedFace {...props} />;
+  const style = { ...sized(deck), "--main": deck.color, "--tint": deck.tint, fontFamily: FONTS[deck.font] };
   return (
     <div className="screen" data-kind={slide.kind} style={style as CSSProperties}>
       {slide.title && <Spot part={{ ...slide.title, look: "title" }} onCite={onCite} />}
@@ -58,14 +119,70 @@ function Face({ deck, slide, number, onCite }: { deck: Deck; slide: Slide; numbe
   );
 }
 
+/** A slide in the file of a company. */
+function StagedFace({ deck, slide, number, onCite }: FaceProps) {
+  const behind = useContext(Behind);
+  const { boards, paint } = deck.stage!;
+  const board = boards[slide.scene];
+  const page = behind?.pages[slide.scene];
+  const ends = slide.kind === "cover" || slide.kind === "chapter";
+  const style = {
+    ...sized(deck),
+    "--main": paint.head.css,
+    "--tint": paint.card.css,
+    "--band": paint.band.css,
+    "--above": paint.above.css,
+    "--line": paint.line.css,
+    color: paint.text.css,
+    fontFamily: family(deck.font),
+  };
+  const edge = (mark: SlideSpot | null, text: string) =>
+    mark &&
+    text && (
+      <small style={{ ...at(mark), ...standing(mark), fontSize: points(mark.size) }}>
+        <span>{text}</span>
+      </small>
+    );
+  return (
+    <div className="screen" data-kind="content" data-staged="" style={style as CSSProperties}>
+      {page && <Backdrop page={page} pictures={behind.pictures} />}
+      {slide.title && <Spot part={{ ...slide.title, look: "title" }} own={standing(board.title)} onCite={onCite} />}
+      {slide.parts.map((part, index) => {
+        const held = slide.scene !== "open" && board.body;
+        return <Spot key={index} part={part} own={held ? (ends ? standing(held) : { color: held.color }) : undefined} onCite={onCite} />;
+      })}
+      {!ends && edge(board.footer, deck.footer)}
+      {!ends && edge(board.number, deck.numbers ? String(number) : "")}
+    </div>
+  );
+}
+
+/** The slides of a file that the user looks at before choosing it. */
+export function Faces({ deck, behind }: { deck: Deck; behind: Backdrops }) {
+  return (
+    <Behind.Provider value={behind}>
+      <div className="deck">
+        {deck.slides.map((slide, index) => (
+          <section key={index} aria-label={`Slide ${index + 1}`}>
+            <Face deck={deck} slide={slide} number={index + 1} onCite={() => undefined} />
+          </section>
+        ))}
+      </div>
+    </Behind.Provider>
+  );
+}
+
 type Props = {
+  folder: string;
+  name: string;
   deck: Deck;
   paper: RefObject<HTMLDivElement | null>;
   onCite: Cite;
 };
 
-export function Slides({ deck, paper, onCite }: Props) {
+export function Slides({ folder, name, deck, paper, onCite }: Props) {
   const { slides } = deck;
+  const behind = useBackdrops(folder, name, deck);
   /** The slide that is shown on the whole screen, when that begins. */
   const [first, setFirst] = useState<number | null>(null);
   const sections = () => [...paper.current!.querySelectorAll("section")];
@@ -79,36 +196,38 @@ export function Slides({ deck, paper, onCite }: Props) {
     return Math.max(0, seen);
   };
   return (
-    <div className="deck" ref={paper}>
-      {slides.map((slide, index) => (
-        <section key={index} aria-label={`Slide ${index + 1}`}>
-          <Face deck={deck} slide={slide} number={index + 1} onCite={onCite} />
-          <div className="spoken">
-            <b>{index + 1}</b>
-            <div>
-              <Remarks slide={slide} />
-              <Spoken slide={slide} onCite={onCite} />
+    <Behind.Provider value={behind}>
+      <div className="deck" ref={paper}>
+        {slides.map((slide, index) => (
+          <section key={index} aria-label={`Slide ${index + 1}`}>
+            <Face deck={deck} slide={slide} number={index + 1} onCite={onCite} />
+            <div className="spoken">
+              <b>{index + 1}</b>
+              <div>
+                <Remarks slide={slide} />
+                <Spoken slide={slide} onCite={onCite} />
+              </div>
             </div>
-          </div>
-        </section>
-      ))}
-      <div className="pager">
-        <span>{t("{0} slide", slides.length)}</span>
-        <button className="quiet" title={t("Trình chiếu từ slide đang xem")} onClick={() => setFirst(inSight())}>
-          <Icon name="present" /> {t("Trình chiếu")}
-        </button>
+          </section>
+        ))}
+        <div className="pager">
+          <span>{t("{0} slide", slides.length)}</span>
+          <button className="quiet" title={t("Trình chiếu từ slide đang xem")} onClick={() => setFirst(inSight())}>
+            <Icon name="present" /> {t("Trình chiếu")}
+          </button>
+        </div>
+        {first !== null && (
+          <Show
+            deck={deck}
+            first={first}
+            onClose={(last) => {
+              setFirst(null);
+              sections()[last]?.scrollIntoView({ block: "start" });
+            }}
+          />
+        )}
       </div>
-      {first !== null && (
-        <Show
-          deck={deck}
-          first={first}
-          onClose={(last) => {
-            setFirst(null);
-            sections()[last]?.scrollIntoView({ block: "start" });
-          }}
-        />
-      )}
-    </div>
+    </Behind.Provider>
   );
 }
 
@@ -122,15 +241,16 @@ const Remarks = ({ slide }: { slide: Slide }) =>
 const LIVE = "live-slide";
 
 /** The slide that the user is changing, as it will look. `at` is its place, from 0. */
-export function LiveSlide({ folder, text, at }: { folder: string; text: string; at: number }) {
+export function LiveSlide({ folder, name, text, at }: { folder: string; name: string; text: string; at: number }) {
   const [deck, setDeck] = useState<Deck | null>(null);
+  const behind = useBackdrops(folder, name, deck);
   const [open, setOpen] = useState(() => load(LIVE, true));
   useEffect(() => {
     if (!open) return;
     let current = true;
-    api.drawSlides(folder, text).then((deck) => current && setDeck(deck), console.warn);
+    api.drawSlides(folder, name, text).then((deck) => current && setDeck(deck), console.warn);
     return () => void (current = false);
-  }, [folder, text, open]);
+  }, [folder, name, text, open]);
   const number = Math.min(Math.max(at, 0), (deck?.slides.length ?? 0) - 1);
   const slide = open && deck?.slides[number];
   const word = open ? t("Ẩn hình slide") : t("Hiện hình slide");
@@ -140,7 +260,11 @@ export function LiveSlide({ folder, text, at }: { folder: string; text: string; 
   };
   return (
     <section className="live" aria-label={t("Slide đang sửa")}>
-      {open && (!deck || slide) && <div className="wall">{slide && <Face deck={deck!} slide={slide} number={number + 1} onCite={() => undefined} />}</div>}
+      {open && (!deck || slide) && (
+        <div className="wall">
+          <Behind.Provider value={behind}>{slide && <Face deck={deck!} slide={slide} number={number + 1} onCite={() => undefined} />}</Behind.Provider>
+        </div>
+      )}
       {slide && <Remarks slide={slide} />}
       <button className={open ? "icon" : "quiet"} aria-label={word} title={word} aria-expanded={open} onClick={turn}>
         <Icon name={open ? "up" : "down"} /> {!open && word}

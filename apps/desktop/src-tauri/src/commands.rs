@@ -19,9 +19,10 @@ use fuku_workspace::{
     About, Access, Answered, Baseline, Change, Checked, Choice, Citation, Comment, Confirmed,
     Conversation, Deck, Deleted, Diagram, Disputed, Document, Facts, Filled, Found, Front, Handed,
     Heading, Hit, Holds, Kind, Listed, Listing, Matter, Mention, Message, Misused, NewComment,
-    NewFront, Opened, Origin, Outdated, Picked, Places, Point, Posed, Program, Quality, Questions,
-    Reading, Replies, Returned, Review, Settling, Shift, Shown, Sight, Skill, Stage, Template,
-    Term, Testable, Told, Tracing, Verdict, Wanted, Wishes, Written, whole, write_sample,
+    NewFront, Opened, Origin, Outdated, Page, Picked, Places, Point, Posed, Program, Quality,
+    Questions, Reading, Replies, Returned, Review, Scene, Settling, Shift, Shown, Sight, Skill,
+    Stage, Template, Term, Testable, Told, Tracing, Verdict, Wanted, Wishes, Written, whole,
+    write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -728,19 +729,42 @@ pub async fn slides(
     sources: bool,
 ) -> Answer<Deck> {
     let project = desk.project(folder)?;
-    blocking(move || {
-        project
-            .documents
-            .deck(&name, version, &project.files, sources)
-    })
-    .await
+    blocking(move || project.deck(&name, version, sources)).await
 }
 
 /// The slides that a text would become, while the user is still changing it.
 #[tauri::command]
-pub async fn draw_slides(desk: OnDesk<'_>, folder: PathBuf, text: String) -> Answer<Deck> {
+pub async fn draw_slides(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    text: String,
+) -> Answer<Deck> {
     let project = desk.project(folder)?;
-    blocking(move || Ok(project.documents.draw(&text, &project.files))).await
+    blocking(move || Ok(project.draw(&name, &text))).await
+}
+
+#[derive(Serialize)]
+pub struct BackdropsView {
+    pages: BTreeMap<Scene, Page>,
+    pictures: Addresses,
+}
+
+/// What stands behind the words of a document's slides, when they have the look of a company.
+#[tauri::command]
+pub async fn backdrops(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+) -> Answer<Option<BackdropsView>> {
+    let project = desk.project(folder)?;
+    blocking(move || {
+        Ok(project.backdrops(&name).map(|found| BackdropsView {
+            pages: found.pages,
+            pictures: addresses(found.pictures),
+        }))
+    })
+    .await
 }
 
 /// Either the PDF or what has to be corrected before there can be one.

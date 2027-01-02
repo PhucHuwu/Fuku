@@ -1,4 +1,4 @@
-//! Word and Excel files of a company. Documents are written into them.
+//! Word, Excel and PowerPoint files of a company. Documents are written into them.
 
 use std::{
     fs, io, iter,
@@ -8,6 +8,7 @@ use std::{
 use fuku_template::{
     casebook::Casebook,
     house::{Choices, House},
+    stage::Stage,
 };
 use serde::Serialize;
 
@@ -18,8 +19,9 @@ use crate::{
 
 const ENDS: [&str; 4] = [".docx", ".dotx", ".docm", ".dotm"];
 const SHEETS: [&str; 3] = [".xlsx", ".xltx", ".xlsm"];
+const DECKS: [&str; 4] = [".pptx", ".potx", ".pptm", ".potm"];
 
-/// A Word or Excel file of a company.
+/// A Word, Excel or PowerPoint file of a company.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Template {
     /// With its ending.
@@ -36,7 +38,7 @@ pub struct Templates {
 /// Whether a name can be that of a template. It becomes a part of a path.
 pub(crate) fn is_template(name: &str) -> bool {
     let known = |end: &&str| name.to_lowercase().ends_with(*end) && name.len() > end.len();
-    ENDS.iter().chain(&SHEETS).any(known) && !name.contains(not_in_names)
+    ENDS.iter().chain(&SHEETS).chain(&DECKS).any(known) && !name.contains(not_in_names)
 }
 
 pub(crate) fn is_workbook(name: &str) -> bool {
@@ -44,18 +46,31 @@ pub(crate) fn is_workbook(name: &str) -> bool {
     SHEETS.iter().any(|end| name.ends_with(end))
 }
 
+pub(crate) fn is_deck(name: &str) -> bool {
+    let name = name.to_lowercase();
+    DECKS.iter().any(|end| name.ends_with(end))
+}
+
+/// Whether a file shows how a document is to look. PDF files follow those of Word.
+pub(crate) fn suits(template: &str, document: &str) -> bool {
+    let kind = |name: &str| (is_workbook(name), is_deck(name));
+    kind(template) == kind(document)
+}
+
 /// Whether Fuku can write documents into such a file.
 pub(crate) fn check(name: &str) -> Result<()> {
     if is_template(name) {
         return Ok(());
     }
-    Err("File mẫu phải là file Word (.docx, .dotx) hoặc Excel (.xlsx, .xltx).".into())
+    Err("File mẫu phải là file Word (.docx, .dotx), Excel (.xlsx, .xltx) hoặc PowerPoint (.pptx, .potx).".into())
 }
 
 /// Opening it first tells right away when a file is of no use.
 pub(crate) fn opens(name: &str, data: &[u8]) -> Result<()> {
     let opened = if is_workbook(name) {
         Casebook::open(data).map(drop)
+    } else if is_deck(name) {
+        Stage::open(data, &Choices::default()).map(drop)
     } else {
         House::open(data, &Choices::default()).map(drop)
     };

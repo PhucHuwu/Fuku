@@ -39,6 +39,7 @@ use crate::{
         dom::{Dom, Node},
         package::Package,
     },
+    stage::Scene,
 };
 use body::{Content, Tailor};
 use changes::History;
@@ -80,6 +81,9 @@ pub struct Choices {
     pub start: Option<String>,
     /// Whether there is a table of contents. The file decides if nobody else does.
     pub contents: Option<bool>,
+    /// The layouts of a PowerPoint file, by the slides that they are for.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub layouts: BTreeMap<Scene, String>,
     /// For forms that were made for this: only texts in brackets are places, and the content comes at the end.
     #[serde(skip)]
     pub form: bool,

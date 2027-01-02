@@ -1,8 +1,20 @@
-// The cover of a finished file, or the Word or Excel file of a company that it is to look like, and what stands there.
+// The cover of a finished file, or the Word, Excel or PowerPoint file of a company that it is to look like, and what stands there.
 import { t } from "../i18n";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Behind, type ChangeLine, type FactRole, type Front, type NewFront, type ShownFront, type WordChoice, type WordChoices, type WordSpot } from "../api";
+import {
+  api,
+  type Behind,
+  type ChangeLine,
+  type FactRole,
+  type Front,
+  type NewFront,
+  type Scene,
+  type ShownFront,
+  type WordChoice,
+  type WordChoices,
+  type WordSpot,
+} from "../api";
 import { Tabs } from "../shelf";
 import { Bubble, Delete, Dialog, FileIcon, Growing, Icon, Picture, Problem, Spinner, useDropped } from "../ui";
 import { Cells } from "./Cells";
@@ -10,6 +22,7 @@ import { Pages, type Pointed } from "./Pages";
 import { Pdf } from "./Pdf";
 import { wayBack } from "./Returned";
 import { Colours, SLIDE_COLOURS } from "./Settings";
+import { Faces } from "./Slides";
 
 type Props = {
   folder: string;
@@ -51,6 +64,7 @@ const NOTHING: WordChoices = { texts: {}, start: null, contents: null };
 const DRAWN = ["png", "jpg", "jpeg"];
 const WORD = { name: "Word", ends: ["docx", "dotx", "docm", "dotm"] };
 const EXCEL = { name: "Excel", ends: ["xlsx", "xltx", "xlsm"] };
+const POWERPOINT = { name: "PowerPoint", ends: ["pptx", "potx", "pptm", "potm"] };
 const ending = (file: string) => file.split(".").at(-1)!.toLowerCase();
 
 type Kind = {
@@ -71,6 +85,13 @@ const FILES: Record<string, Kind> = {
     designs: [{ id: "", name: t("Kiểu của Fuku"), about: t("Mỗi mục là một sheet, có bộ lọc và nhóm dòng.") }],
     everywhere: t("Dùng cho mọi file test case của dự án"),
   },
+  pptx: {
+    name: "PowerPoint",
+    title: t("Mẫu PowerPoint của công ty"),
+    sample: POWERPOINT,
+    designs: [{ id: "", name: t("Kiểu của Fuku"), about: t("Màu, font và chân slide lấy từ Cài đặt.") }],
+    everywhere: t("Dùng cho mọi bài trình chiếu của dự án"),
+  },
   pdf: {
     name: "PDF",
     title: t("Bìa và mẫu trình bày"),
@@ -79,6 +100,14 @@ const FILES: Record<string, Kind> = {
     everywhere: t("Dùng cho mọi tài liệu PDF của dự án"),
   },
 };
+
+/** What slides are for. Each has a layout in the file of a company. */
+const SCENES: [Scene, string][] = [
+  ["cover", t("Slide bìa")],
+  ["chapter", t("Slide mở chương")],
+  ["content", t("Slide chữ")],
+  ["open", t("Slide có bảng, hình, cột")],
+];
 
 /** A cover in small. `print` is that of documents in LaTeX. */
 function Mini({ design, color }: { design: string; color: string }) {
@@ -126,6 +155,9 @@ function Mini({ design, color }: { design: string; color: string }) {
 export function Cover({ folder, name, onSaved, onClose }: Props) {
   const excel = name.endsWith(".xlsx");
   const pdf = name.endsWith(".pdf");
+  const slides = name.endsWith(".pptx");
+  /** Neither has a cover that Fuku makes, or a place for a logo. */
+  const bare = excel || slides;
   const { title, sample, designs, ...kind } = FILES[ending(name)]!;
   const [front, setFront] = useState<Front | null>(null);
   const [own, setOwn] = useState<NewFront | null>(null);
@@ -188,9 +220,10 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
       setOwn((own) => own && { ...own, chosen: { ...own.chosen, logo } });
     });
   const dropping = useDropped((files) => {
-    const [template, picture] = [sample.ends, excel ? [] : DRAWN].map((ends) => files.find((file) => ends.includes(ending(file))));
+    const [template, picture] = [sample.ends, bare ? [] : DRAWN].map((ends) => files.find((file) => ends.includes(ending(file))));
     if (template) void add(template);
     else if (picture) void draw(picture);
+    else if (slides) setProblem(t("Chỉ thả được file PowerPoint (.pptx, .potx) làm mẫu."));
     else setProblem(excel ? t("Chỉ thả được file Excel (.xlsx, .xltx) làm mẫu.") : t("Chỉ thả được file Word (.docx, .dotx) làm mẫu hoặc ảnh (.png, .jpg) làm logo."));
   });
 
@@ -243,7 +276,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
   /** It has the cover that stands in the text. */
   const printed = pdf && chosen.design === "";
   /** Whether there is anything to say about it. */
-  const covered = printed || chosen.design !== "";
+  const covered = !slides && (printed || chosen.design !== "");
   const roles = company || printed ? ALL.filter((role) => shown?.roles.includes(role)) : ALL;
   const lines = own.changes ?? shown?.history ?? [];
   const changed = JSON.stringify(own) !== before.current;
@@ -279,7 +312,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
           <div className="groups" role="radiogroup" aria-label={t("Bìa")}>
             {designs.map(({ id, name, about }) => (
               <button key={id} className="quiet" role="radio" aria-checked={id === chosen.design} title={about} onClick={() => pick(id)}>
-                {excel ? <FileIcon path=".xlsx" /> : <Mini design={id || (pdf ? "print" : "")} color={(id && chosen.color) || front.color} />}
+                {bare ? <FileIcon path={slides ? ".pptx" : ".xlsx"} /> : <Mini design={id || (pdf ? "print" : "")} color={(id && chosen.color) || front.color} />}
                 <span>{name}</span>
               </button>
             ))}
@@ -295,11 +328,13 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
             ))}
             {front.templates.length === 0 && (
               <p className="muted">
-                {excel
-                  ? t("Thêm một bộ kịch bản kiểm thử cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, sheet tổng hợp, công thức và màu, bỏ test cũ rồi điền test case vào.")
-                  : pdf
-                    ? t("Thêm một file Word cũ hoặc biểu mẫu của công ty. PDF sẽ có bìa, header, footer, kiểu chữ, cách đánh số và kiểu bảng của file đó.")
-                    : t("Thêm một tài liệu cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, header, kiểu chữ và kiểu bảng rồi điền tài liệu vào.")}
+                {slides
+                  ? t("Thêm một bài trình chiếu cũ hoặc file mẫu của công ty. Fuku giữ Slide Master, logo, màu và font, bỏ các slide cũ rồi điền slide của bạn vào.")
+                  : excel
+                    ? t("Thêm một bộ kịch bản kiểm thử cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, sheet tổng hợp, công thức và màu, bỏ test cũ rồi điền test case vào.")
+                    : pdf
+                      ? t("Thêm một file Word cũ hoặc biểu mẫu của công ty. PDF sẽ có bìa, header, footer, kiểu chữ, cách đánh số và kiểu bảng của file đó.")
+                      : t("Thêm một tài liệu cũ hoặc biểu mẫu của công ty. Fuku giữ bìa, header, kiểu chữ và kiểu bảng rồi điền tài liệu vào.")}
               </p>
             )}
           </div>
@@ -360,7 +395,32 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
                   {t("Mỗi mục của tài liệu là một sheet. Chọn file của công ty ở bên trái để có bìa, sheet tổng hợp và cách trình bày của công ty.")}
                 </p>
               )}
-              {!covered && !excel && (
+              {slides && !company && (
+                <p className="muted">
+                  {t("Slide dùng màu, font và chân slide trong Cài đặt > Tài liệu. Chọn file của công ty ở bên trái để có Slide Master, logo và màu của công ty.")}
+                </p>
+              )}
+              {slides && company && shown?.deck && (
+                <>
+                  <p className="muted">{t("Fuku tự chọn layout hợp với từng loại slide. Đổi ở đây nếu file của công ty có layout hợp hơn.")}</p>
+                  {SCENES.map(([scene, name]) => (
+                    <label key={scene} className="field">
+                      <span>{name}</span>
+                      <select
+                        value={shown.deck!.chosen[scene] ?? ""}
+                        onChange={(event) => change({ choices: { ...choices, layouts: { ...choices.layouts, [scene]: event.target.value } } })}
+                      >
+                        {shown.deck!.layouts.map(({ id, name }) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </>
+              )}
+              {!covered && !bare && (
                 <p className="muted">{t("Tài liệu bắt đầu ngay bằng tên và nội dung. Chọn một bìa ở bên trái để có trang bìa, bảng lịch sử thay đổi và logo.")}</p>
               )}
               {printed && <p className="muted">{t("Muốn PDF trông giống một tài liệu có sẵn, hãy thêm file Word của tài liệu đó ở bên trái.")}</p>}
@@ -386,7 +446,7 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
                   <Colours label={t("Màu của bìa")} all={SLIDE_COLOURS} value={chosen.color || front.color} free="#7c5cff" onPick={(color) => dress({ color })} />
                 </div>
               )}
-              {company && shown && (
+              {company && !slides && shown && (
                 <>
                   <label className="field">
                     <span>{t("Nội dung bắt đầu từ")}</span>
@@ -405,13 +465,15 @@ export function Cover({ folder, name, onSaved, onClose }: Props) {
                   </label>
                 </>
               )}
-              {!excel && <Watermark behind={chosen.behind} onChange={(behind) => dress({ behind })} />}
+              {!bare && <Watermark behind={chosen.behind} onChange={(behind) => dress({ behind })} />}
             </div>
           )}
           {rewrites && <p className="muted">{t("Thông tin này cũng ghi trong tài liệu. Khi lưu, Fuku sửa cả chỗ đó và tạo phiên bản mới.")}</p>}
         </div>
         <section className="sight" aria-label={t("Xem trước")}>
-          {shown && excel ? (
+          {shown?.deck ? (
+            <Faces deck={shown.deck.deck} behind={{ pages: shown.deck.pages, pictures: shown.pictures }} />
+          ) : shown && excel ? (
             <Cells sheets={shown.sheets} />
           ) : made ? (
             <Pdf source={pages} />

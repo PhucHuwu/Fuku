@@ -68,10 +68,12 @@ pub use conversation::{
 };
 pub use documents::{Citation, Document, Documents, Listed, Origin, Stage, Standing, Version};
 pub use files::{Files, Found, whole};
-pub use front::{Behind, Chosen, Front, NewFront, Preview, Shown, Words, Written};
+pub use front::{
+    Backdrops, Behind, Chosen, Front, NewFront, Preview, Shown, StagedFront, Words, Written,
+};
 pub use fuku_diagram::Diagram;
 pub use fuku_latex::{Latex, Problem};
-pub use fuku_template::view::Paper;
+pub use fuku_template::{house::Page, stage::Scene, view::Paper};
 pub use handover::{Handed, Holds, Kinds, Process, Program, Wishes};
 pub use mind::{Memory, Mind, Part, Portion};
 pub use open::{Facts, Point};
@@ -92,7 +94,9 @@ pub use sample::write_sample;
 pub use search::Mention;
 pub use sight::Sight;
 pub use skills::{Loaded, Skill, Skills, id_of, read_bundle, unzip};
-pub use slides::{Area, Deck, Part as SlidePart, PartLook, Slide, SlideKind};
+pub use slides::{
+    Area, Deck, Part as SlidePart, PartLook, Places as SlidePlaces, Slide, SlideKind, Staged,
+};
 pub use sources::{Now, Outdated, Source};
 pub use templates::{Template, Templates};
 pub use terms::{Misused, Term};

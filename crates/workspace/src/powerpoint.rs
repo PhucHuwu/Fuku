@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use fuku_diagram::Diagram;
+use fuku_template::stage::{Board, Ink, Mark, NewSlide, NotesMaster, Scene, Stage};
 
 use crate::{
     Files, Look, Result,
@@ -12,7 +13,7 @@ use crate::{
     packed::packed,
     slides::{
         AFTER, AFTER_ITEM, Area, BELOW_COVER, BODY, CELL, CODE, COVER, Deck, HEIGHT, INDENT, INSET,
-        Part, PartLook, Slide, SlideKind, TITLE, WIDTH, heading, words,
+        Part, PartLook, Slide, SlideKind, Staging, TITLE, WIDTH, heading, words,
     },
     word::escape,
 };
@@ -29,8 +30,13 @@ const FIRST_MASTER: usize = 2_147_483_648;
 const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 const SPACES: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
 const RELATION: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/// Lines of text stand as close as Fuku has measured them.
+const STEADY: &str =
+    r#"<a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="0"/></a:spcBef>"#;
 /// Every tree of shapes starts with it.
 const GROUP: &str = r#"<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>"#;
+/// Words in a placeholder stand as the layout says.
+const INHERITED: &str = "<a:bodyPr><a:normAutofit/></a:bodyPr><a:lstStyle/>";
 const MAPPED: &str = "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>";
 /// Where the footer and the number of a slide stand.
 const FOOTER: Area = Area {
@@ -46,16 +52,38 @@ const NUMBER_PLACE: Area = Area {
     height: 20.0,
 };
 
-pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
-    let deck = Deck::of(text, files, look);
+/// `staging` is the file of a company that takes the slides in. Without one, they have the look of Fuku.
+pub fn write(text: &str, files: &Files, look: &Look, staging: Option<&Staging>) -> Result<Vec<u8>> {
+    let deck = Deck::of(text, files, look, staging);
+    let writer = Writer::new(&deck, staging.map(|staging| &staging.stage), files);
+    let slides = deck.slides.iter().zip(1..);
+    let slides: Vec<NewSlide> = slides
+        .map(|(slide, number)| writer.slide(slide, number))
+        .collect();
+    let Some(Staging { stage, .. }) = staging else {
+        return own(&deck, slides);
+    };
+    let notes = NotesMaster {
+        xml: &notes_master(),
+        theme: &theme(&deck),
+    };
+    // The file can call the same things by other names, so this says itself what it means.
+    let sections = sections(&deck).replace("<p:ext ", &format!("<p:ext {SPACES} "));
+    stage
+        .write(&slides, &sections, Some(notes))
+        .map_err(|error| format!("Không tạo được file PowerPoint: {error}"))
+}
+
+/// A file with Fuku's own masters and layouts.
+fn own(deck: &Deck, slides: Vec<NewSlide>) -> Result<Vec<u8>> {
     let mut file = File::default();
-    for (slide, number) in deck.slides.iter().zip(1..) {
-        file.slide(slide, number, &deck, files);
+    let count = slides.len();
+    for (slide, number) in slides.into_iter().zip(1..) {
+        file.slide(slide, number);
     }
-    file.add("ppt/presentation.xml", presentation(&deck));
+    file.add("ppt/presentation.xml", presentation(deck));
     file.relate("ppt/_rels/presentation.xml.rels", &{
-        let slides = 1..=deck.slides.len();
-        let slides = slides
+        let slides = (1..=count)
             .map(|number| relation(number + 2, "slide", &format!("slides/slide{number}.xml")));
         let mut all = vec![
             relation(1, "slideMaster", "slideMasters/slideMaster1.xml"),
@@ -68,7 +96,7 @@ pub fn write(text: &str, files: &Files, look: &Look) -> Result<Vec<u8>> {
         "_rels/.rels",
         &[relation(1, "officeDocument", "ppt/presentation.xml")],
     );
-    file.masters(&deck);
+    file.masters(deck);
     file.add("[Content_Types].xml", file.kinds());
     packed(&file.parts).map_err(|error| format!("Không tạo được file PowerPoint: {error}"))
 }
@@ -102,7 +130,6 @@ fn placeholder(id: usize, name: &str, kind: &str, own: &str, frame: &str, text: 
 struct File {
     parts: Vec<(String, Vec<u8>)>,
     pictures: usize,
-    notes: Vec<usize>,
 }
 
 impl File {
@@ -154,187 +181,34 @@ impl File {
         xml
     }
 
-    fn slide(&mut self, slide: &Slide, number: usize, deck: &Deck, files: &Files) {
-        let mut sheet = Sheet {
-            next: 2,
-            ..Sheet::default()
-        };
-        // One text on its own belongs to the layout, so that it follows when the user picks another one.
-        let alone = matches!(&slide.parts[..], [part] if part.look == PartLook::Text);
-        let layout = match slide.kind {
-            SlideKind::Cover => 1,
-            SlideKind::Chapter => 2,
-            SlideKind::Content if alone => 3,
-            SlideKind::Content => 4,
-        };
-        let content = slide.kind == SlideKind::Content;
-        if let Some(title) = &slide.title {
-            let kind = match slide.kind {
-                SlideKind::Cover => r#"type="ctrTitle""#,
-                _ => r#"type="title""#,
-            };
-            let text = Text::new(title.size).blocks(&title.blocks);
-            let own = match title.area == if content { TITLE } else { COVER } {
-                true => String::new(),
-                false => place(title.area),
-            };
-            sheet.placeholder("Tiêu đề", kind, &own, &text);
+    fn slide(&mut self, slide: NewSlide, number: usize) {
+        let layout = slide.scene as usize + 1;
+        let layout = format!("../slideLayouts/slideLayout{layout}.xml");
+        let mut relations = vec![relation(1, "slideLayout", &layout)];
+        for (kind, data) in slide.pictures {
+            self.pictures += 1;
+            let name = format!("image{}.{kind}", self.pictures);
+            self.add(format!("ppt/media/{name}"), data);
+            let place = format!("../media/{name}");
+            relations.push(relation(relations.len() + 1, "image", &place));
         }
-        for part in &slide.parts {
-            let own = match part.area == if content { BODY } else { BELOW_COVER } {
-                true => String::new(),
-                false => place(part.area),
-            };
-            let text = || Text::of(part).blocks(&part.blocks);
-            match (slide.kind, part.look) {
-                (SlideKind::Cover, _) => {
-                    sheet.placeholder("Phụ đề", r#"type="subTitle" idx="1""#, "", &text());
-                }
-                (SlideKind::Chapter, _) => {
-                    sheet.placeholder("Nội dung", r#"type="body" idx="1""#, "", &text());
-                }
-                _ if alone => sheet.placeholder("Nội dung", r#"idx="1""#, &own, &text()),
-                (_, PartLook::Text) => sheet.text(part, &text()),
-                (_, PartLook::Card | PartLook::Number) => sheet.card(part),
-                (_, PartLook::Table) => sheet.table(part),
-                (_, PartLook::Drawing) => self.drawing(&mut sheet, part, files),
-            }
+        if let Some(notes) = slide.notes {
+            let place = format!("../notesSlides/notesSlide{number}.xml");
+            relations.push(relation(relations.len() + 1, "notesSlide", &place));
+            self.add(format!("ppt/notesSlides/notesSlide{number}.xml"), notes);
+            self.relate(
+                &format!("ppt/notesSlides/_rels/notesSlide{number}.xml.rels"),
+                &[
+                    relation(1, "notesMaster", "../notesMasters/notesMaster1.xml"),
+                    relation(2, "slide", &format!("../slides/slide{number}.xml")),
+                ],
+            );
         }
-        if content {
-            if !deck.footer.is_empty() {
-                let text = Text::new(0.0).line(&deck.footer);
-                sheet.placeholder(
-                    "Chân trang",
-                    r#"type="ftr" sz="quarter" idx="11""#,
-                    "",
-                    &text,
-                );
-            }
-            if deck.numbers {
-                let text = format!(
-                    r#"<a:p><a:fld id="{{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}}" type="slidenum"><a:rPr lang="vi-VN"/><a:t>{number}</a:t></a:fld></a:p>"#
-                );
-                sheet.placeholder(
-                    "Số slide",
-                    r#"type="sldNum" sz="quarter" idx="12""#,
-                    "",
-                    &text,
-                );
-            }
-        }
-        let mut relations = vec![relation(
-            1,
-            "slideLayout",
-            &format!("../slideLayouts/slideLayout{layout}.xml"),
-        )];
-        for (index, picture) in sheet.pictures.iter().enumerate() {
-            relations.push(relation(index + 2, "image", &format!("../media/{picture}")));
-        }
-        if self.notes(slide, number) {
-            relations.push(relation(
-                sheet.pictures.len() + 2,
-                "notesSlide",
-                &format!("../notesSlides/notesSlide{number}.xml"),
-            ));
-        }
-        self.add(
-            format!("ppt/slides/slide{number}.xml"),
-            format!(
-                "{HEAD}<p:sld {SPACES}><p:cSld><p:spTree>{GROUP}{}</p:spTree></p:cSld>{MAPPED}</p:sld>",
-                sheet.xml
-            ),
-        );
+        self.add(format!("ppt/slides/slide{number}.xml"), slide.xml);
         self.relate(
             &format!("ppt/slides/_rels/slide{number}.xml.rels"),
             &relations,
         );
-    }
-
-    /// What the speaker says, and what the slide relies on. Returns whether there is anything.
-    fn notes(&mut self, slide: &Slide, number: usize) -> bool {
-        let mut text = Text::new(0.0);
-        text = text.blocks(&slide.said);
-        if !slide.cited.is_empty() {
-            text = text.line(&format!("Nguồn: {}", slide.cited.join("; ")));
-        }
-        if text.xml.is_empty() {
-            return false;
-        }
-        self.notes.push(number);
-        let mut sheet = Sheet {
-            next: 3,
-            ..Sheet::default()
-        };
-        sheet.placeholder("Ghi chú", r#"type="body" idx="1""#, "", &text);
-        self.add(
-            format!("ppt/notesSlides/notesSlide{number}.xml"),
-            format!(
-                r#"{HEAD}<p:notes {SPACES}><p:cSld><p:spTree>{GROUP}<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>{}</p:spTree></p:cSld>{MAPPED}</p:notes>"#,
-                sheet.xml
-            ),
-        );
-        self.relate(
-            &format!("ppt/notesSlides/_rels/notesSlide{number}.xml.rels"),
-            &[
-                relation(1, "notesMaster", "../notesMasters/notesMaster1.xml"),
-                relation(2, "slide", &format!("../slides/slide{number}.xml")),
-            ],
-        );
-        true
-    }
-
-    /// A drawing with its caption. What cannot be drawn stays text.
-    fn drawing(&mut self, sheet: &mut Sheet, part: &Part, files: &Files) {
-        let found = part.blocks.iter().find_map(|block| match block {
-            Block::Diagram((kind, text)) => {
-                let diagram = Diagram::parse(kind, text).ok()?;
-                let data = diagram.draw().png(SHARPNESS).ok()?;
-                Some(("png", data, diagram.describe()))
-            }
-            Block::Picture { path, text } => {
-                let (kind, data) = files.picture(path).ok()?;
-                Some((kind, data, text.clone()))
-            }
-            _ => None,
-        });
-        let Some((kind, data, words)) = found else {
-            return;
-        };
-        self.pictures += 1;
-        let name = format!("image{}.{kind}", self.pictures);
-        self.add(format!("ppt/media/{name}"), data);
-        sheet.pictures.push(name);
-        let (id, relation) = (sheet.id(), sheet.pictures.len() + 1);
-        let _ = write!(
-            sheet.xml,
-            r#"<p:pic><p:nvPicPr><p:cNvPr id="{id}" name="Hình {id}" descr="{}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId{relation}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#,
-            escape(&words),
-            place(part.drawing)
-        );
-        let after: Vec<Block> = part
-            .blocks
-            .iter()
-            .filter(|block| matches!(block, Block::Paragraph(_)))
-            .cloned()
-            .collect();
-        if !after.is_empty() {
-            let gap = part.size * AFTER / 2.0;
-            let top = part.drawing.top + part.drawing.height + gap;
-            let area = Area {
-                top,
-                height: part.area.top + part.area.height - top,
-                ..part.area
-            };
-            let mut text = Text::new(part.size);
-            text.middle = true;
-            sheet.text(
-                &Part {
-                    area,
-                    ..part.clone()
-                },
-                &text.blocks(&after),
-            );
-        }
     }
 
     fn masters(&mut self, deck: &Deck) {
@@ -372,13 +246,264 @@ impl File {
     }
 }
 
+/// The colours of what stands on slides, as fillings.
+struct Tones {
+    /// Empty where the file says it itself.
+    text: String,
+    head: String,
+    card: String,
+    band: String,
+    above: String,
+    line: String,
+    /// Whether the file can say something about lines and sides that would move the text.
+    steady: bool,
+}
+
+impl Tones {
+    fn of(stage: Option<&Stage>) -> Self {
+        let Some(stage) = stage else {
+            return Self {
+                text: String::new(),
+                head: color("tx2"),
+                card: color("bg2"),
+                band: color("tx2"),
+                above: color("bg1"),
+                line: r#"<a:solidFill><a:srgbClr val="D4D4D8"/></a:solidFill>"#.into(),
+                steady: false,
+            };
+        };
+        let fill = |ink: &Ink| format!("<a:solidFill>{}</a:solidFill>", ink.xml);
+        let paint = &stage.paint;
+        Self {
+            text: fill(&paint.text),
+            head: fill(&paint.head),
+            card: fill(&paint.card),
+            band: fill(&paint.band),
+            above: fill(&paint.above),
+            line: fill(&paint.line),
+            steady: true,
+        }
+    }
+}
+
+/// Writes slides for the look of Fuku or for that of a company.
+struct Writer<'a> {
+    deck: &'a Deck,
+    stage: Option<&'a Stage>,
+    files: &'a Files,
+    tones: Tones,
+}
+
+impl<'a> Writer<'a> {
+    fn new(deck: &'a Deck, stage: Option<&'a Stage>, files: &'a Files) -> Self {
+        Self {
+            deck,
+            stage,
+            files,
+            tones: Tones::of(stage),
+        }
+    }
+
+    fn sheet(&self, next: usize) -> Sheet<'_> {
+        Sheet {
+            xml: String::new(),
+            next,
+            pictures: Vec::new(),
+            tones: &self.tones,
+        }
+    }
+
+    fn board(&self, scene: Scene) -> Option<&Board> {
+        self.stage.map(|stage| &stage.boards[&scene])
+    }
+
+    fn title(&self, sheet: &mut Sheet, slide: &Slide, title: &Part) {
+        let text = |size: f32| Text::new(size, &self.tones).blocks(&title.blocks);
+        let (kind, own, text) = match self.board(slide.scene) {
+            Some(board) => {
+                // Letters that are as large as in the layout follow it.
+                let same = (board.title.size - title.size).abs() < 0.1;
+                let size = if same { 0.0 } else { title.size };
+                (&board.title.name[..], String::new(), text(size))
+            }
+            None => {
+                let (kind, usual) = match slide.kind {
+                    SlideKind::Cover => (r#"type="ctrTitle""#, COVER),
+                    SlideKind::Chapter => (r#"type="title""#, COVER),
+                    SlideKind::Content => (r#"type="title""#, TITLE),
+                };
+                let own = (title.area != usual).then(|| place(title.area));
+                (kind, own.unwrap_or_default(), text(title.size))
+            }
+        };
+        sheet.placeholder("Tiêu đề", kind, &own, &text);
+    }
+
+    /// Text that belongs to the layout, so that it follows when the user picks another one.
+    fn body(&self, sheet: &mut Sheet, slide: &Slide, part: &Part) {
+        let text = Text::of(part, &self.tones);
+        let (name, kind, usual) = match slide.scene {
+            Scene::Cover => ("Phụ đề", r#"type="subTitle" idx="1""#, BELOW_COVER),
+            Scene::Chapter => ("Nội dung", r#"type="body" idx="1""#, BELOW_COVER),
+            _ => ("Nội dung", r#"idx="1""#, BODY),
+        };
+        match self.board(slide.scene) {
+            Some(board) => match &board.body {
+                Some(body) => {
+                    let steady = slide.kind == SlideKind::Content;
+                    let text = Text { steady, ..text }.blocks(&part.blocks);
+                    let frame = match steady {
+                        true => {
+                            r#"<a:bodyPr numCol="1" anchor="t"><a:normAutofit/></a:bodyPr><a:lstStyle/>"#
+                        }
+                        false => INHERITED,
+                    };
+                    sheet.held(name, &body.name, "", frame, &text);
+                }
+                None => sheet.text(part, &text.colored(&self.tones.text).blocks(&part.blocks)),
+            },
+            None => {
+                let moved = part.area != usual && slide.kind == SlideKind::Content;
+                let own = if moved {
+                    place(part.area)
+                } else {
+                    String::new()
+                };
+                sheet.placeholder(name, kind, &own, &text.blocks(&part.blocks));
+            }
+        }
+    }
+
+    /// The footer and the number of a slide, where the layout has them.
+    fn edges(&self, sheet: &mut Sheet, slide: &Slide, number: usize) {
+        let (footer, count) = match self.board(slide.scene) {
+            Some(board) => {
+                let name = |mark: &Option<Mark>| mark.as_ref().map(|mark| mark.name.clone());
+                (name(&board.footer), name(&board.number))
+            }
+            None => (
+                Some(r#"type="ftr" sz="quarter" idx="11""#.to_string()),
+                Some(r#"type="sldNum" sz="quarter" idx="12""#.to_string()),
+            ),
+        };
+        if let Some(kind) = footer.filter(|_| !self.deck.footer.is_empty()) {
+            let text = Text::new(0.0, &self.tones).line(&self.deck.footer);
+            sheet.placeholder("Chân trang", &kind, "", &text);
+        }
+        if let Some(kind) = count.filter(|_| self.deck.numbers) {
+            let text = format!(
+                r#"<a:p><a:fld id="{{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}}" type="slidenum"><a:rPr lang="vi-VN"/><a:t>{number}</a:t></a:fld></a:p>"#
+            );
+            sheet.placeholder("Số slide", &kind, "", &text);
+        }
+    }
+
+    fn slide(&self, slide: &Slide, number: usize) -> NewSlide {
+        let mut sheet = self.sheet(2);
+        if let Some(title) = &slide.title {
+            self.title(&mut sheet, slide, title);
+        }
+        for part in &slide.parts {
+            match part.look {
+                _ if slide.scene != Scene::Open => self.body(&mut sheet, slide, part),
+                PartLook::Text => {
+                    let text = Text::of(part, &self.tones).colored(&self.tones.text);
+                    sheet.text(part, &text.blocks(&part.blocks));
+                }
+                PartLook::Card | PartLook::Number => sheet.card(part),
+                PartLook::Table => sheet.table(part),
+                PartLook::Drawing => self.drawing(&mut sheet, part),
+            }
+        }
+        if slide.kind == SlideKind::Content {
+            self.edges(&mut sheet, slide, number);
+        }
+        NewSlide {
+            scene: slide.scene,
+            xml: format!(
+                "{HEAD}<p:sld {SPACES}><p:cSld><p:spTree>{GROUP}{}</p:spTree></p:cSld>{MAPPED}</p:sld>",
+                sheet.xml
+            ),
+            pictures: sheet.pictures,
+            notes: self.notes(slide),
+        }
+    }
+
+    /// What the speaker says, and what the slide relies on.
+    fn notes(&self, slide: &Slide) -> Option<String> {
+        let mut text = Text::new(0.0, &self.tones).blocks(&slide.said);
+        if !slide.cited.is_empty() {
+            text = text.line(&format!("Nguồn: {}", slide.cited.join("; ")));
+        }
+        if text.xml.is_empty() {
+            return None;
+        }
+        let mut sheet = self.sheet(3);
+        sheet.placeholder("Ghi chú", r#"type="body" idx="1""#, "", &text);
+        Some(format!(
+            r#"{HEAD}<p:notes {SPACES}><p:cSld><p:spTree>{GROUP}<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>{}</p:spTree></p:cSld>{MAPPED}</p:notes>"#,
+            sheet.xml
+        ))
+    }
+
+    /// A drawing with its caption. What cannot be drawn stays text.
+    fn drawing(&self, sheet: &mut Sheet, part: &Part) {
+        let found = part.blocks.iter().find_map(|block| match block {
+            Block::Diagram((kind, text)) => {
+                let diagram = Diagram::parse(kind, text).ok()?;
+                let data = diagram.draw().png(SHARPNESS).ok()?;
+                Some(("png", data, diagram.describe()))
+            }
+            Block::Picture { path, text } => {
+                let (kind, data) = self.files.picture(path).ok()?;
+                Some((kind, data, text.clone()))
+            }
+            _ => None,
+        });
+        let Some((kind, data, words)) = found else {
+            return;
+        };
+        sheet.pictures.push((kind.into(), data));
+        let (id, relation) = (sheet.id(), sheet.pictures.len() + 1);
+        let _ = write!(
+            sheet.xml,
+            r#"<p:pic><p:nvPicPr><p:cNvPr id="{id}" name="Hình {id}" descr="{}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId{relation}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#,
+            escape(&words),
+            place(part.drawing)
+        );
+        let after: Vec<Block> = part
+            .blocks
+            .iter()
+            .filter(|block| matches!(block, Block::Paragraph(_)))
+            .cloned()
+            .collect();
+        if !after.is_empty() {
+            let gap = part.size * AFTER / 2.0;
+            let top = part.drawing.top + part.drawing.height + gap;
+            let area = Area {
+                top,
+                height: part.area.top + part.area.height - top,
+                ..part.area
+            };
+            let mut text = Text::new(part.size, &self.tones).colored(&self.tones.text);
+            text.middle = true;
+            sheet.text(
+                &Part {
+                    area,
+                    ..part.clone()
+                },
+                &text.blocks(&after),
+            );
+        }
+    }
+}
+
 /// The shapes of one slide.
-#[derive(Default)]
-struct Sheet {
+struct Sheet<'a> {
     xml: String,
     next: usize,
-    /// Names of the files.
-    pictures: Vec<String>,
+    pictures: Vec<(String, Vec<u8>)>,
+    tones: &'a Tones,
 }
 
 /// How far a text stands away from the edges of its shape, and how much further from the upper one.
@@ -389,15 +514,19 @@ fn frame(inset: f32, lift: f32) -> String {
     )
 }
 
-impl Sheet {
+impl Sheet<'_> {
     fn id(&mut self) -> usize {
         self.next += 1;
         self.next - 1
     }
 
     fn placeholder(&mut self, name: &str, kind: &str, own: &str, text: &impl AsText) {
+        self.held(name, kind, own, INHERITED, text);
+    }
+
+    /// A placeholder that says something about its room.
+    fn held(&mut self, name: &str, kind: &str, own: &str, frame: &str, text: &impl AsText) {
         let id = self.id();
-        let frame = "<a:bodyPr><a:normAutofit/></a:bodyPr><a:lstStyle/>";
         self.xml.push_str(&placeholder(
             id,
             &format!("{name} {id}"),
@@ -433,9 +562,10 @@ impl Sheet {
         let round = (ROUND / least * 100_000.0).min(50_000.0) as usize;
         let look = format!(
             r#"<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val {round}"/></a:avLst></a:prstGeom>{}<a:ln><a:noFill/></a:ln>"#,
-            color("bg2")
+            self.tones.card
         );
-        let text = Text::of(part).blocks(&part.blocks);
+        let text = Text::of(part, self.tones).colored(&self.tones.text);
+        let text = text.blocks(&part.blocks);
         // The shape itself keeps its text out of the corners.
         let corner = round as f32 / 100_000.0 * least * 0.292_89;
         let frame = frame(INSET - corner, part.lift);
@@ -472,8 +602,8 @@ impl Sheet {
             };
             let whole = matches!(row, Row::Title(_) | Row::Group(..)) && count > 1;
             let fill = match row {
-                Row::Title(_) | Row::Head(_) => color("tx2"),
-                Row::Group(..) => color("bg2"),
+                Row::Title(_) | Row::Head(_) => self.tones.band.clone(),
+                Row::Group(..) => self.tones.card.clone(),
                 Row::Cells(_) => "<a:noFill/>".into(),
             };
             let further = match emu(level as f32 * part.size) {
@@ -481,16 +611,18 @@ impl Sheet {
                 left => format!(r#"<a:pPr marL="{left}" indent="0"/>"#),
             };
             for cell in 0..count {
-                let mut text = Text::new(part.size);
+                let color = match row.on_top() {
+                    true => &self.tones.above,
+                    false => &self.tones.text,
+                };
+                let mut text = Text::new(part.size, self.tones).colored(color);
                 text.bold = !matches!(row, Row::Cells(_));
-                text.color = if row.on_top() { "bg1" } else { "" };
                 let empty = Vec::new();
                 let text = text.paragraph(words.get(cell).unwrap_or(&empty), &further);
                 let line = if row.on_top() {
                     none("lnB")
                 } else {
-                    r#"<a:lnB w="9525"><a:solidFill><a:srgbClr val="D4D4D8"/></a:solidFill></a:lnB>"#
-                        .into()
+                    format!(r#"<a:lnB w="9525">{}</a:lnB>"#, self.tones.line)
                 };
                 // The cells below a name that goes over all columns are there, but nobody sees them.
                 let span = match cell {
@@ -531,7 +663,7 @@ impl AsText for String {
     }
 }
 
-impl AsText for Text {
+impl AsText for Text<'_> {
     fn xml(&self) -> &str {
         if self.xml.is_empty() {
             r#"<a:p><a:endParaRPr lang="vi-VN"/></a:p>"#
@@ -542,32 +674,53 @@ impl AsText for Text {
 }
 
 /// Paragraphs of a shape.
-#[derive(Default)]
-struct Text {
+struct Text<'a> {
     xml: String,
     /// Of the letters in points, or 0 to take what the layout says.
     size: f32,
     /// How much more room than usual is between paragraphs.
     loose: f32,
     bold: bool,
-    /// Of the theme. Empty for that of the layout.
-    color: &'static str,
+    /// A filling. Empty for that of the layout.
+    color: &'a str,
     middle: bool,
+    /// Whether lines and sides are said here, whatever the layout says.
+    steady: bool,
+    tones: &'a Tones,
 }
 
-impl Text {
-    fn new(size: f32) -> Self {
+/// In hundredths of a point.
+fn hundredths(size: f32) -> i64 {
+    (size * 100.0).round() as i64
+}
+
+impl<'a> Text<'a> {
+    fn new(size: f32, tones: &'a Tones) -> Self {
         Self {
+            xml: String::new(),
             size,
             loose: 1.0,
-            ..Self::default()
+            bold: false,
+            color: "",
+            middle: false,
+            steady: false,
+            tones,
         }
     }
 
-    fn of(part: &Part) -> Self {
+    fn of(part: &Part, tones: &'a Tones) -> Self {
         Self {
             loose: part.loose,
-            ..Self::new(part.size)
+            ..Self::new(part.size, tones)
+        }
+    }
+
+    /// For text that is in no place of a layout.
+    fn colored(self, color: &'a str) -> Self {
+        Self {
+            color,
+            steady: self.tones.steady,
+            ..self
         }
     }
 
@@ -589,23 +742,27 @@ impl Text {
         self
     }
 
-    /// In hundredths of a point.
-    fn hundredths(size: f32) -> i64 {
-        (size * 100.0).round() as i64
-    }
-
     fn write(&mut self, blocks: &[Block], depth: usize) {
         let step = if self.size > 0.0 { self.size } else { 12.0 } * INDENT;
         let gap = self.size * self.loose;
+        let lines = match self.steady {
+            true => STEADY,
+            false => "",
+        };
         let after = |share: f32| {
-            let points = Self::hundredths(gap * share);
-            format!(r#"<a:spcAft><a:spcPts val="{points}"/></a:spcAft>"#)
+            let points = hundredths(gap * share);
+            format!(r#"{lines}<a:spcAft><a:spcPts val="{points}"/></a:spcAft>"#)
+        };
+        let side = match (self.middle, self.steady) {
+            (true, _) => r#" algn="ctr""#,
+            (false, true) => r#" algn="l""#,
+            (false, false) => "",
         };
         let left = emu(step * depth as f32);
         for block in blocks {
             let plain_text = format!(
                 r#"<a:pPr marL="{left}" indent="0"{}>{}<a:buNone/></a:pPr>"#,
-                if self.middle { r#" algn="ctr""# } else { "" },
+                side,
                 after(AFTER)
             );
             match block {
@@ -613,7 +770,7 @@ impl Text {
                 Block::Heading(level, spans) => {
                     let size = heading(*level, &plain(spans), self.size);
                     let before = (self.bold, self.color);
-                    (self.bold, self.color) = (true, "tx2");
+                    (self.bold, self.color) = (true, &self.tones.head);
                     self.push(spans, &plain_text, size);
                     (self.bold, self.color) = before;
                 }
@@ -651,12 +808,12 @@ impl Text {
                         {
                             from = number + 1;
                         }
-                        let colored = match self.color {
-                            "" => r#"<a:buClr><a:schemeClr val="tx2"/></a:buClr>"#,
-                            _ => "",
+                        let colored = match self.color == self.tones.text {
+                            true => self.tones.head.replace("solidFill", "buClr"),
+                            false => String::new(),
                         };
                         let properties = format!(
-                            r#"<a:pPr marL="{left}" indent="-{}" lvl="{}">{}{colored}{mark}</a:pPr>"#,
+                            r#"<a:pPr marL="{left}" indent="-{}" lvl="{}"{side}>{}{colored}{mark}</a:pPr>"#,
                             emu(step),
                             depth.min(8),
                             after(AFTER_ITEM)
@@ -695,7 +852,7 @@ impl Text {
     fn push(&mut self, spans: &[Span], properties: &str, size: f32) {
         let _ = write!(self.xml, "<a:p>{properties}");
         let sized = if size > 0.0 {
-            format!(r#" sz="{}""#, Self::hundredths(size))
+            format!(r#" sz="{}""#, hundredths(size))
         } else {
             String::new()
         };
@@ -710,10 +867,7 @@ impl Text {
                     marks.push_str(mark);
                 }
             }
-            let mut look = match self.color {
-                "" => String::new(),
-                name => color(name),
-            };
+            let mut look = self.color.to_string();
             if span.code {
                 look.push_str(r#"<a:latin typeface="Consolas"/><a:cs typeface="Consolas"/>"#);
             }
@@ -731,17 +885,8 @@ impl Text {
     }
 }
 
-/// The list of the slides, in sections that start with every chapter.
-fn presentation(deck: &Deck) -> String {
-    let slides: String = (0..deck.slides.len())
-        .map(|index| {
-            format!(
-                r#"<p:sldId id="{}" r:id="rId{}"/>"#,
-                FIRST_SLIDE + index,
-                index + 3
-            )
-        })
-        .collect();
+/// Sections that start with every chapter. Nothing if there is only one.
+fn sections(deck: &Deck) -> String {
     let mut sections: Vec<(String, Vec<usize>)> = Vec::new();
     for (index, slide) in deck.slides.iter().enumerate() {
         let title = slide.title.as_ref().map(|title| words(&title.blocks));
@@ -755,7 +900,7 @@ fn presentation(deck: &Deck) -> String {
     }
     let mut more = String::new();
     if sections.len() > 1 {
-        more.push_str(r#"<p:extLst><p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}"><p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">"#);
+        more.push_str(r#"<p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}"><p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">"#);
         for (index, (name, slides)) in sections.iter().enumerate() {
             let slides: String = slides
                 .iter()
@@ -767,8 +912,27 @@ fn presentation(deck: &Deck) -> String {
                 escape(name)
             );
         }
-        more.push_str("</p14:sectionLst></p:ext></p:extLst>");
+        more.push_str("</p14:sectionLst></p:ext>");
     }
+    more
+}
+
+/// The list of the slides, in sections that start with every chapter.
+fn presentation(deck: &Deck) -> String {
+    let slides: String = (0..deck.slides.len())
+        .map(|index| {
+            format!(
+                r#"<p:sldId id="{}" r:id="rId{}"/>"#,
+                FIRST_SLIDE + index,
+                index + 3
+            )
+        })
+        .collect();
+    let sections = sections(deck);
+    let more = match sections.is_empty() {
+        true => sections,
+        false => format!("<p:extLst>{sections}</p:extLst>"),
+    };
     let slides = if slides.is_empty() {
         slides
     } else {
@@ -784,7 +948,7 @@ fn presentation(deck: &Deck) -> String {
 
 /// How the text of a kind of shape looks, for as many levels as PowerPoint knows.
 fn levels(size: f32, name: &str, bold: bool) -> String {
-    let size = Text::hundredths(size);
+    let size = hundredths(size);
     let bold = if bold { r#" b="1""# } else { "" };
     let level = |level: usize| {
         format!(
@@ -805,7 +969,7 @@ fn first_level(size: f32, name: &str, bold: bool, align: &str) -> String {
     let bold = if bold { r#" b="1""# } else { "" };
     format!(
         r#"<a:lstStyle><a:lvl1pPr marL="0" indent="0" algn="{align}"><a:buNone/><a:defRPr sz="{}"{bold}>{}</a:defRPr></a:lvl1pPr></a:lstStyle>"#,
-        Text::hundredths(size),
+        hundredths(size),
         color(name)
     )
 }
@@ -1048,7 +1212,7 @@ mod tests {
     fn opened(text: &str, look: &Look) -> (BTreeMap<String, String>, BTreeSet<String>) {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("a.txt"), "Một\nHai\nBa\n").unwrap();
-        let data = write(text, &Files::open(folder.path()).unwrap(), look).unwrap();
+        let data = write(text, &Files::open(folder.path()).unwrap(), look, None).unwrap();
         let mut zip = zip::ZipArchive::new(Cursor::new(data)).unwrap();
         let names: BTreeSet<String> = zip.file_names().map(|name| name.unwrap().into()).collect();
         let mut parts = BTreeMap::new();

@@ -19,6 +19,10 @@ impl Color {
         Self { rgb, alpha: 1.0 }
     }
 
+    pub fn parts(self) -> [f32; 3] {
+        self.rgb
+    }
+
     /// From six hexadecimal digits. Files can have two more in front of them, for the opacity.
     pub fn read(hex: &str) -> Option<Self> {
         let digits = hex.trim().trim_start_matches('#');

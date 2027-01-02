@@ -104,6 +104,7 @@ fn main() {
             commands::view_document,
             commands::slides,
             commands::draw_slides,
+            commands::backdrops,
             commands::restore_document,
             commands::delete_document,
             commands::save_document,

@@ -216,7 +216,7 @@ export function Editor({ folder, name, start, onSave, onCancel }: Props) {
         <Tools state={state} kind={kind} run={run} />
       </div>
       {problem && <Problem onClose={() => setProblem("")}>{problem}</Problem>}
-      {kind === "slides" && <LiveSlide folder={folder} text={known.text} at={partAt(state, kind)} />}
+      {kind === "slides" && <LiveSlide folder={folder} name={name} text={known.text} at={partAt(state, kind)} />}
       {kind === "excel" ? (
         <div className="workbook">
           <div className="grid body" ref={box} />

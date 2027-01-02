@@ -509,12 +509,16 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .deck > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; scroll-margin-top: 14px; }
 .deck > .pager { align-self: center; }
 /* Letters have to be as wide as in the file, or lines break elsewhere. */
-.screen { position: relative; aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden; text-rendering: geometricPrecision; color-scheme: light; color: #1f2937; background: #ffffff; box-shadow: 0 1px 3px #0000001f, 0 4px 18px #00000012; }
+.screen { position: relative; aspect-ratio: var(--ratio); container-type: inline-size; overflow: hidden; text-rendering: geometricPrecision; color-scheme: light; color: #1f2937; background: #ffffff; box-shadow: 0 1px 3px #0000001f, 0 4px 18px #00000012; }
 .screen:not([data-kind="content"]) { color: #ffffff; background: var(--main); }
 .screen:not([data-kind="content"])::before, .screen:not([data-kind="content"])::after { content: ""; position: absolute; left: 72.917cqw; top: 26.042cqw; width: 39.583cqw; aspect-ratio: 1; border-radius: 50%; background: #ffffff12; }
 .screen:not([data-kind="content"])::after { left: 86.458cqw; top: 6.25cqw; width: 22.917cqw; }
 .screen > small { position: absolute; left: 5cqw; top: 52.29cqw; width: 62.5cqw; height: 2.083cqw; font-size: 1.25cqw; line-height: 2.083cqw; color: #6b7280; white-space: nowrap; }
-.screen > small:last-child { left: auto; right: 5cqw; width: 8.333cqw; text-align: right; }
+/* The look of a company comes from its PowerPoint file. */
+.screen[data-staged] > small { z-index: 1; line-height: 1.2; white-space: normal; }
+.backdrop { position: absolute; inset: 0; overflow: hidden; }
+.backdrop > .leaf { transform-origin: 0 0; }
+.screen:not([data-staged]) > small:last-child { left: auto; right: 5cqw; width: 8.333cqw; text-align: right; }
 .spot { position: absolute; z-index: 1; font-size: var(--size); line-height: 1.2; }
 .spot.rich > * + * { margin-top: calc(var(--size) * var(--loose) * 0.5); }
 .spot.rich :is(ul, ol) { padding-left: calc(var(--size) * 1.2); }
@@ -524,21 +528,23 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .spot.rich ul > li::before { content: "•"; position: absolute; left: calc(var(--size) * -1.2); color: var(--main); }
 .spot.rich ul ul > li::before { content: "–"; }
 .spot.rich ol > li::marker { color: var(--main); }
-.screen:not([data-kind="content"]) .spot.rich :is(li::before, li::marker) { color: inherit; }
+.screen:not([data-kind="content"]) .spot.rich li::before, .screen:not([data-kind="content"]) .spot.rich li::marker { color: inherit; }
 .spot.rich :is(h1, h2, h3, h4, h5) { font-size: 1em; line-height: 1.2; letter-spacing: 0; font-weight: 700; color: var(--main); }
 .screen:not([data-kind="content"]) .spot.rich :is(h1, h2) { color: inherit; }
+.spot.rich[data-held] :is(ul, ol) > li::before, .spot.rich[data-held] :is(ul, ol) > li::marker { color: inherit; }
+.spot.rich[data-held][data-look="title"] :is(h1, h2) { color: inherit; font-weight: inherit; }
 .screen:not([data-kind="content"]) [data-look="title"] { display: grid; align-content: end; }
 .spot.rich h3 { font-size: 1.2em; }
 .spot[data-look="number"] > h3:first-child { font-size: 2.4em; }
-.spot:is([data-look="card"], [data-look="number"]) { padding: calc(1.667cqw + var(--lift)) 1.667cqw 1.667cqw; border-radius: 1.042cqw; background: var(--tint); }
+.spot:is([data-look="card"], [data-look="number"]) { padding: calc(16 * var(--point) + var(--lift)) calc(16 * var(--point)) calc(16 * var(--point)); border-radius: calc(10 * var(--point)); background: var(--tint); }
 .spot.rich :is(strong, b) { font-weight: 700; }
 .spot.rich :is(code, pre) { padding: 0; margin-bottom: 0; background: none; font-size: 1em; font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; }
 .spot.rich pre { font-size: 0.8em; white-space: pre-wrap; }
 .spot.rich .scroll { height: 100%; overflow: visible; }
 .spot.rich table { table-layout: fixed; }
-.spot.rich :is(td, th) { min-width: 0; padding: 0.521cqw 0.833cqw; border: 0; border-bottom: 1px solid #d4d4d8; background: none; vertical-align: middle; }
-.spot.rich th { border: 0; color: #ffffff; background: var(--main); font-weight: 700; }
-.spot.rich [data-row] th { background: var(--main); font-weight: 700; }
+.spot.rich :is(td, th) { min-width: 0; padding: calc(5 * var(--point)) calc(8 * var(--point)); border: 0; border-bottom: 1px solid var(--line, #d4d4d8); background: none; vertical-align: middle; }
+.spot.rich th { border: 0; color: var(--above, #ffffff); background: var(--band, var(--main)); font-weight: 700; }
+.spot.rich [data-row] th { background: var(--band, var(--main)); font-weight: 700; }
 .spot.rich [data-level] td { background: var(--tint); font-weight: 700; }
 .spot.rich [data-level] td > div { padding-left: calc(var(--level) * 1.1em); text-indent: 0; }
 .spot[data-look="drawing"] > :is(.diagram, p:has(> img)) { position: absolute; left: var(--left); top: var(--top); width: var(--width); height: var(--height); min-height: 0; margin: 0; }
@@ -563,7 +569,7 @@ tr.edited > :first-child { box-shadow: inset 2px 0 var(--green); }
 .showing[open] { display: flex; flex-direction: column; }
 .showing::backdrop { background: #000000; }
 .wall { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; cursor: default; }
-.wall .screen { width: min(100cqw, 177.778cqh); box-shadow: none; }
+.wall .screen { width: min(100cqw, 100cqh * var(--ratio)); box-shadow: none; }
 .wall .spot :is(.cite, .over), .spot .fold { display: none; }
 .wall .picture { cursor: default; pointer-events: none; }
 .speaker { flex: none; max-height: 30vh; overflow: auto; padding: 14px 24px 52px; border-top: 1px solid #333333; font-size: 18px; line-height: 1.5; }
@@ -1883,6 +1889,7 @@ pre.peek { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; white-space
 .logbook > .quiet { flex: none; align-self: flex-start; }
 .sight { min-width: 0; overflow: auto; padding: 16px 12px; border-radius: calc(11px * var(--round)); background: light-dark(#e8e9ec, #17181a); }
 .sight > .loading { justify-content: center; height: 100%; }
+.sight > .deck { width: 100%; max-width: 760px; gap: 14px; padding: 0; }
 .sight > .paged { margin: 0; padding: 0; }
 .sight:has(> .cells) { padding: 0; overflow: hidden; }
 .cells { height: 100%; display: flex; flex-direction: column; }

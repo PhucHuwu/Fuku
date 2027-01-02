@@ -10,7 +10,7 @@ output: Slide trình bày.pptx
 
 # Make slides
 
-Result: one `.pptx` file, for example `Trình duyệt SRS.pptx`. You write Markdown, and Fuku lays out the slides, chooses text sizes and draws pictures. Text and tables can still be edited in PowerPoint. The user chooses colours and font in the settings, so do not mention them on slides.
+Result: one `.pptx` file, for example `Trình duyệt SRS.pptx`. You write Markdown, and Fuku lays out the slides, chooses text sizes and draws pictures. Text and tables can still be edited in PowerPoint. The user chooses colours and font in the settings, or the PowerPoint file of the company, so do not mention them on slides. If the slides should look like a presentation of the project ("theo mẫu của …"), call follow_sample before you write.
 
 ## Before writing
 1. Read the source documents. Figures, IDs and names on slides must match the SRS, test report, minutes… that they come from.

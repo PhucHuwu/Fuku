@@ -892,7 +892,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let files = crate::Files::open(folder.path()).unwrap();
         let text = "# Báo cáo\n\nCho Ban giám đốc\n\n## Việc\n\n- Một\n- Hai\n\n| Mã | Tên |\n|---|---|\n| UC01 | Mượn sách |\n\n> Nhắc hạn trả\n";
-        let data = crate::powerpoint::write(text, &files, &crate::Look::default()).unwrap();
+        let data = crate::powerpoint::write(text, &files, &crate::Look::default(), None).unwrap();
         let reading = read("Họp.PPTX", &data).unwrap();
         let passages: Vec<(&str, &str, bool)> = reading
             .passages

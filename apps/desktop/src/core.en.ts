@@ -192,7 +192,13 @@ export const CORE: Record<string, string> = {
   "Đây không phải file Excel.": "This is not an Excel file.",
   'Nội dung bắt đầu bằng "{0}" quá dài: mỗi ô Excel chỉ chứa được 32.767 ký tự.':
     'The content that starts with "{0}" is too long: an Excel cell holds at most 32,767 characters.',
-  "File mẫu phải là file Word (.docx, .dotx) hoặc Excel (.xlsx, .xltx).": "A template must be a Word (.docx, .dotx) or Excel (.xlsx, .xltx) file.",
+  "File mẫu phải là file Word (.docx, .dotx), Excel (.xlsx, .xltx) hoặc PowerPoint (.pptx, .potx).":
+    "A template must be a Word (.docx, .dotx), Excel (.xlsx, .xltx) or PowerPoint (.pptx, .potx) file.",
+  "File này không có layout nào có ô tiêu đề nên chưa dùng làm mẫu được. Hãy thêm ô tiêu đề vào Slide Master trong PowerPoint rồi thử lại.":
+    "No layout of this file has a title placeholder, so it cannot be a template yet. Add a title to the Slide Master in PowerPoint, then try again.",
+  'Layout "{0}" không cho biết ô tiêu đề nằm ở đâu.': 'The layout "{0}" does not say where its title stands.',
+  "Nền hoặc hình trang trí nằm trên từng slide mẫu chứ không nằm trong Slide Master nên không được giữ. Trong PowerPoint, hãy đưa chúng vào layout (View > Slide Master) rồi thêm lại file.":
+    "Backgrounds or decorations stand on the sample slides themselves, not in the Slide Master, so they are not kept. In PowerPoint, move them into a layout (View > Slide Master) and add the file again.",
   "Không xóa được file mẫu: {0}": "The template could not be deleted: {0}",
   "Không lưu được file mẫu: {0}": "The template could not be saved: {0}",
   'File mẫu "{0}" không còn trong Fuku. Hãy chọn mẫu khác ở menu của tài liệu.':

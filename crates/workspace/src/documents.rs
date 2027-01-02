@@ -20,7 +20,7 @@ use crate::{
     latex::{self, Printer},
     markdown::{self, Figures},
     powerpoint,
-    slides::Deck,
+    slides::{Deck, Staging},
     sources::{self, Now, Outdated, Source},
     trace::Known,
     word::{self, Look},
@@ -948,21 +948,23 @@ impl Documents {
     }
 
     /// The slides of a document as the reader sees them.
-    pub fn deck(
+    pub(crate) fn deck(
         &self,
         name: &str,
         version: Option<u32>,
         files: &Files,
         sources: bool,
+        staging: Option<&Staging>,
     ) -> Result<Deck> {
         let document = self.load(name, version)?;
         let bare = document.bare().filter(|_| !sources);
-        Ok(self.draw(bare.as_deref().unwrap_or(&document.text), files))
+        let text = bare.as_deref().unwrap_or(&document.text);
+        Ok(self.draw(text, files, staging))
     }
 
     /// The slides of a text that nobody has saved yet.
-    pub fn draw(&self, text: &str, files: &Files) -> Deck {
-        Deck::of(text, files, &self.look())
+    pub(crate) fn draw(&self, text: &str, files: &Files, staging: Option<&Staging>) -> Deck {
+        Deck::of(text, files, &self.look(), staging)
     }
 
     /// The finished Word, Excel or PowerPoint file. Sources mean nothing to readers who do not have the files of the
@@ -999,7 +1001,7 @@ impl Documents {
         if name.ends_with(".xlsx") {
             excel::write(text, files)
         } else if name.ends_with(SLIDES) {
-            powerpoint::write(text, files, &self.look())
+            powerpoint::write(text, files, &self.look(), None)
         } else {
             word::write(text, files, &self.look())
         }
@@ -1274,18 +1276,25 @@ mod tests {
             .unwrap();
         let count = |version| {
             documents
-                .deck(name, version, &files, true)
+                .deck(name, version, &files, true, None)
                 .unwrap()
                 .slides
                 .len()
         };
         assert_eq!((count(Some(1)), count(None)), (2, 2));
         assert_eq!(
-            documents.deck(name, None, &files, true).unwrap().remarks(),
+            documents
+                .deck(name, None, &files, true, None)
+                .unwrap()
+                .remarks(),
             ["Slide 2 \"Trống\": chỉ có tiêu đề, chưa có nội dung."]
         );
         // What somebody is typing can be seen as well, and is no version yet.
-        let typed = documents.draw("# Kickoff\n\n## Một\n\n- Ý\n\n## Hai\n\n- Ý\n", &files);
+        let typed = documents.draw(
+            "# Kickoff\n\n## Một\n\n- Ý\n\n## Hai\n\n- Ý\n",
+            &files,
+            None,
+        );
         assert_eq!(typed.slides.len(), 3);
         assert_eq!(documents.load(name, None).unwrap().latest, 2);
         let file = |sources| {

@@ -3,6 +3,7 @@
 
 mod follow;
 mod print;
+mod staged;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -31,12 +32,13 @@ use crate::{
     excel, latex,
     markdown::without_sources,
     preface::{Opening, opening},
-    templates::{Template, Templates, is_template, is_workbook},
+    templates::{Template, Templates, is_deck, is_template, is_workbook, suits},
     trace::Altered,
     word::{self, Trace},
 };
 
 pub use print::Preview;
+pub use staged::{Backdrops, StagedFront};
 
 /// In the project, and beside the versions of a document.
 pub(crate) const FRONT: &str = "front.json";
@@ -95,6 +97,8 @@ struct Common {
     sheets: Option<Chosen>,
     /// And for PDF files.
     prints: Option<Chosen>,
+    /// And for PowerPoint files.
+    decks: Option<Chosen>,
     values: BTreeMap<Role, String>,
 }
 
@@ -167,6 +171,8 @@ pub struct Shown {
     pub behind: Option<Words>,
     /// Those of an Excel file, which has no pages.
     pub sheets: Vec<SheetShown>,
+    /// What is known about a PowerPoint file and its slides.
+    pub deck: Option<StagedFront>,
     /// The whole file, when it is a PDF in Fuku's own look.
     #[serde(skip)]
     pub pdf: Option<Vec<u8>>,
@@ -190,6 +196,8 @@ pub(crate) struct Fronts {
     author: Mutex<String>,
     /// Looks of Word files for documents in LaTeX.
     dresses: Dresses,
+    /// PowerPoint files that have been read.
+    stages: staged::Stages,
 }
 
 /// A version of a document with everything that is known about it.
@@ -394,6 +402,7 @@ impl Fronts {
             library: OnceLock::new(),
             author: Mutex::default(),
             dresses: Dresses::default(),
+            stages: staged::Stages::default(),
         }
     }
 
@@ -491,6 +500,8 @@ impl Common {
             &self.sheets
         } else if name.ends_with(PDF) {
             &self.prints
+        } else if is_deck(name) {
+            &self.decks
         } else {
             &self.chosen
         }
@@ -501,6 +512,8 @@ impl Common {
             &mut self.sheets
         } else if name.ends_with(PDF) {
             &mut self.prints
+        } else if is_deck(name) {
+            &mut self.decks
         } else {
             &mut self.chosen
         };
@@ -688,7 +701,7 @@ impl Project {
             paper: known.paper,
             templates: {
                 let mut all = self.fronts.templates();
-                all.retain(|template| is_workbook(&template.name) == known.is_workbook());
+                all.retain(|template| suits(&template.name, name));
                 all
             },
             color: self.documents.look().slide_color,
@@ -766,6 +779,9 @@ impl Project {
         if known.is_workbook() {
             return self.show_workbook(&known, &new.chosen);
         }
+        if is_deck(name) {
+            return self.show_deck(&known, new);
+        }
         let choices = Some(new.choices.clone());
         if name.ends_with(PDF) && new.chosen.design.is_empty() {
             return self.show_print(&known, &new.chosen);
@@ -836,6 +852,9 @@ impl Project {
         }
         if name.ends_with(PDF) {
             return self.export_pdf(name, version, sources);
+        }
+        if is_deck(name) {
+            return self.export_deck(name, version, sources);
         }
         if !name.ends_with(".docx") {
             return self.documents.export(name, version, &self.files, sources);
@@ -1077,7 +1096,7 @@ impl Project {
         Ok((cover.form()?, choices))
     }
 
-    /// Word and Excel files of companies, for this project and all others.
+    /// Word, Excel and PowerPoint files of companies, for this project and all others.
     pub fn add_template(&self, file: &std::path::Path) -> Result<Template> {
         let place = self.fronts.places().next().unwrap_or(&self.fronts.own);
         let name = place.add(file)?;
