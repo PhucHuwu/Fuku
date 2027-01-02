@@ -1239,7 +1239,7 @@ try {
   await none("nav details");
   await more(branch);
   await item("Chọn nhiều");
-  await page.clickOn(`//nav//label[@title="${payment}"]`);
+  await clickInMiddle(`//nav//label[@title="${payment}"]`);
   await page.find('//*[@role="toolbar"][contains(., "Đã chọn 2")]');
   await picture("many");
   const many = (name) => page.clickOn(`//*[@role="toolbar"]//button[@aria-label="${name}"]`);
@@ -1269,7 +1269,7 @@ try {
   await page.find(send);
   await more(branch);
   await item("Chọn nhiều");
-  await page.clickOn(`//nav//label[@title="${payment}"]`);
+  await clickInMiddle(`//nav//label[@title="${payment}"]`);
   await many("Xóa các cuộc đã chọn");
   await page.see("Đã xóa 2 cuộc trò chuyện");
   await page.see("Bạn cần tài liệu gì cho Đặt lịch khám?");
@@ -2480,6 +2480,126 @@ try {
   await page.command("export_skill", { id: own.id, file: skill });
   for (const file of [all, talkFile, skill]) assert.equal(readFileSync(file).subarray(0, 2).toString(), "PK");
   assert.deepEqual((await page.command("add_files", { from: skill, folder: null })).titles, [own.title]);
+
+  step("run the tests, and write the reports");
+  {
+    await page.clickOn('//nav//button[contains(., "Test run")]');
+    await page.see("Chưa có test run nào");
+    await picture("runs-none");
+    await page.clickOn('//main//button[contains(., "Tạo test run")]');
+    const runForm = '//*[@role="dialog"]';
+    await page.type(`${runForm}//label[contains(., "Tên")]//input`, "\uE009a\uE000\uE003");
+    await page.type(`${runForm}//label[contains(., "Tên")]//input`, "Đợt 1");
+    await page.type(`${runForm}//label[contains(., "Bản được test")]//input`, "1.2.0");
+    await page.type(`${runForm}//label[contains(., "Người test")]//input`, "Lan");
+    const book = `${runForm}//label[contains(., "Test case.xlsx")]//input`;
+    // With one document, all of it is chosen already.
+    if (!(await page.script(`return document.evaluate(${JSON.stringify(book)}, document, null, 9).singleNodeValue.checked`))) await page.clickOn(book);
+    await picture("run-form");
+    await page.clickOn(`${runForm}//button[contains(., "Bắt đầu với")]`);
+    const counted = (text) => page.find(`//main//*[@class="progress"]//*[@role="status"][contains(., "${text}")]`);
+    await page.find('//main//h1[text()="Đợt 1"]');
+    await fits();
+    await picture("run");
+    const keys = (key) => page.script(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true }))`);
+    const marking = (name) => page.clickOn(`//main//*[@class="marking"]//button[contains(., "${name}")]`);
+    const place = (text) => page.find(`//main//*[@class="marking"]/span[normalize-space(.)="${text}"]`);
+    const total = Number(await page.script('return document.querySelector("main .marking > span").innerText.split("/")[1]'));
+    await place(`1/${total}`);
+    await marking("Pass");
+    await counted("1 Pass");
+    await place(`2/${total}`);
+    await keys("f");
+    await page.type("//main//textarea", "Vẫn đặt được ca đã có người");
+    await page.script(`
+    const canvas = document.createElement("canvas");
+    canvas.width = 640; canvas.height = 360;
+    const pen = canvas.getContext("2d");
+    pen.fillStyle = "#fde3e1"; pen.fillRect(0, 0, 640, 360);
+    pen.fillStyle = "#8c1d18"; pen.font = "40px sans-serif"; pen.fillText("Đặt lịch thành công", 130, 190);
+    const bytes = Uint8Array.from(atob(canvas.toDataURL("image/png").split(",")[1]), (one) => one.charCodeAt(0));
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([bytes], "image.png", { type: "image/png" }));
+    document.querySelector("main textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  `);
+    await page.shown("main .evidence img");
+    await page.script(`
+    const severity = document.querySelector('main select[aria-label="Mức nghiêm trọng"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(severity, "high");
+    severity.dispatchEvent(new Event("change", { bubbles: true }));
+  `);
+    // What was typed waits while the user looks at another test.
+    await page.clickOn('//main//button[@aria-label="Test trước"]');
+    await place(`1/${total}`);
+    await page.clickOn('//main//button[@aria-label="Test sau"]');
+    await page.shown("main .evidence img");
+    assert.equal(await page.script('return document.querySelector("main textarea").value'), "Vẫn đặt được ca đã có người");
+    await picture("run-failed");
+    await page.click("Lưu, sang test sau");
+    await counted("1 Fail");
+    await place(`3/${total}`);
+    await keys("b");
+    await page.type("//main//textarea", "Chưa có dữ liệu lịch cũ");
+    await page.clickOn('//main//form//button[contains(@class, "primary")]');
+    await counted("1 Blocked");
+    await page.clickOn('//main//button[@aria-label="Test trước"]');
+    if (total > 3) await page.clickOn('//main//button[@aria-label="Test trước"]');
+    await keys("ArrowLeft");
+    await until(
+      'return document.querySelector("main .marking > span").innerText.startsWith("1/") || document.querySelector("main .marking > span").innerText.startsWith("2/")',
+    );
+    await picture("run-marked");
+    const listed = '//main//button[contains(., "Danh sách")]';
+    // Without room for both, the list takes the place of the test.
+    if (await page.script('return Boolean(document.querySelector("main .to-list").offsetParent)')) {
+      await page.clickOn(listed);
+      await picture("run-list");
+    }
+    await page.clickOn('//main//section[@aria-label="Test case"]//button[contains(., "TC_DL_002")]');
+    await page.find('//main//*[@class="said"]//*[text()="BUG-01"]');
+    await picture("run-bug");
+    await page.clickOn('//main//button[contains(., "Viết report")]');
+    await page.find('//aside//strong[contains(., "Test report Đợt 1.docx")]');
+    await inPages(`${LINE}[contains(., "1 lỗi mức cao")]`);
+    await picture("run-report");
+    await page.clickOn('//main//button[@aria-label="Tùy chọn cho Đợt 1"]');
+    await item("Viết bug report");
+    await page.find('//aside//strong[contains(., "Bug report Đợt 1.docx")]');
+    await inPages(`${LINE}[contains(., "BUG-01 –")]`);
+    await picture("run-bugs");
+    for (const name of ["Test report Đợt 1.docx", "Bug report Đợt 1.docx"]) {
+      const file = join(folder, name);
+      await page.command("export_document", { folder: project, name, version: null, sources: false, file });
+      assert.equal(readFileSync(file).subarray(0, 2).toString(), "PK");
+      if (pictures) writeFileSync(join(pictures, name), readFileSync(file));
+    }
+    const [{ id: firstRun }] = await page.command("runs", { folder: project });
+    const results = join(folder, "Đợt 1.xlsx");
+    await page.command("export_run", { folder: project, id: firstRun, file: results });
+    if (pictures) writeFileSync(join(pictures, "Đợt 1.xlsx"), readFileSync(results));
+    await page.clickOn('//aside//button[@aria-label="Đóng xem trước"]');
+    await page.clickOn('//main//button[contains(., "Kết thúc")]');
+    await page.find('//main//button[contains(., "Mở lại")]');
+    await page.clickOn('//main//button[@aria-label="Tùy chọn cho Đợt 1"]');
+    await item("Chạy lại một phần");
+    await picture("run-again");
+    await page.clickOn(`${runForm}//button[contains(., "Bắt đầu với")]`);
+    await page.find('//main//h1[text()="Đợt 1 – chạy lại"]');
+    await page.find('//main//*[@class="earlier"][contains(., "BUG-01")]');
+    await picture("run-before");
+    await page.clickOn('//main//button[@aria-label="Các test run"]');
+    await page.find('//main//button[contains(@class, "open")][contains(., "Đợt 1 – chạy lại")]');
+    await fits();
+    await picture("runs");
+    await page.clickOn('//main//button[@aria-label="Tùy chọn cho Đợt 1 – chạy lại"]');
+    await item("Xóa");
+    await page.find('//*[@class="toast"][contains(., "Đã xóa test run")]');
+    await page.clickOn('//*[@class="toast"]//button[contains(., "Hoàn tác")]');
+    await page.find('//main//button[contains(@class, "open")][contains(., "Đợt 1 – chạy lại")]');
+    await page.click("Cuộc trò chuyện mới");
+    await page.click("Xem tài liệu");
+  }
+
   step("show everything in English");
   // Those are the keys of the translations.
   const lines = readFileSync(new URL("../src/en.ts", import.meta.url), "utf8").matchAll(/^  ("(?:[^"\\]|\\.)*"):/gm);
@@ -2517,7 +2637,7 @@ try {
     await translated(`settings ${name}`);
   }
   await page.click("Back");
-  for (const name of ["Documents", "Skills", "Marketplace", "Q&A", "Contradictions", "Traceability", "Project conventions"]) {
+  for (const name of ["Documents", "Skills", "Marketplace", "Q&A", "Contradictions", "Test run", "Traceability", "Project conventions"]) {
     await page.clickOn(`//nav//button[contains(., "${name}")]`);
     await pause();
     await translated(name);

@@ -576,6 +576,13 @@ struct ListChanges {
 struct ReadQuestions {}
 
 #[derive(Deserialize, JsonSchema)]
+struct ReadTestRuns {
+    /// The name of a run, to see the result of every test. Empty for a list of all runs
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct ReadContradictions {}
 
 #[derive(Deserialize, JsonSchema)]
@@ -878,6 +885,15 @@ fn tools(
                 let result = project.describe_conflicts();
                 tell(&report, "conflicts", "", true);
                 Ok(result)
+            }
+        ),
+        tool!(
+            "read_test_runs",
+            "See the test runs of the user and what came out: which test cases passed or failed, what happened instead, bugs with their severity, and what was not tested. Use it for a test report, a bug report or any question about test results",
+            |input: ReadTestRuns, project, report| {
+                let result = project.describe_runs(&input.name);
+                tell(&report, "runs", &input.name, result.is_ok());
+                result
             }
         ),
         tool!(

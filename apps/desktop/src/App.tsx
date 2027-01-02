@@ -41,6 +41,7 @@ import { Sidebar, type Page } from "./screens/Sidebar";
 import { SettingsScreen, type Tab } from "./screens/Settings";
 import { Skills, type Part } from "./screens/Skills";
 import { Conflicts } from "./screens/Conflicts";
+import { Runs } from "./screens/Runs";
 import { Questions } from "./screens/Questions";
 import { Trace, type TracePart } from "./screens/Trace";
 import { applySettings, askWhere, callUser, changeSettings, isProfessional, loadSettings, setProfessional, type Act } from "./settings";
@@ -54,7 +55,7 @@ const MOMENT = 2000;
 /** Something newer than this version of Fuku is looked for when the start is over, and then from time to time. */
 const [SOON, LATER] = [3000, 60 * 60 * 1000];
 /** Pages that have room for a document next to them. */
-const BESIDE: Page[] = ["chat", "library", "questions", "conflicts", "trace"];
+const BESIDE: Page[] = ["chat", "library", "questions", "conflicts", "runs", "trace"];
 const NOTHING: Overview = { conversations: [], documents: [], answering: null };
 
 export function App() {
@@ -68,6 +69,8 @@ export function App() {
   const [before, setBefore] = useState<Page>("projects");
   /** What is chosen among the skills and prompts. */
   const [part, setPart] = useState<Part>("all");
+  /** The test run that is open, in its project. */
+  const [run, setRun] = useState<{ folder: string; id: string } | null>(null);
   const [tracePart, setTracePart] = useState<TracePart>("all");
   /** What the shop is to open with. */
   const [offered, setOffered] = useState<Offered | null>(null);
@@ -556,7 +559,7 @@ export function App() {
     await refresh();
     const [kind, name] = back[0]!;
     if (kind === "document") show({ kind, name, version: null });
-    else if (ids.length === 1) enterChat(name);
+    else if (kind === "conversation" && ids.length === 1) enterChat(name);
   };
   goThere.current = (place) => (place.folder === folder ? enterChat(place.conversation) : void enter(place.folder, true, place.conversation));
   escape.current = () => {
@@ -798,6 +801,20 @@ export function App() {
                     onAsk={(text, skill) => write(null, text, skill)}
                     onUndo={offerUndo}
                   />
+                ) : page === "runs" ? (
+                  <Runs
+                    key={folder}
+                    folder={folder}
+                    change={overview.documents}
+                    opened={run?.folder === folder ? run.id : null}
+                    onOpen={(id) => setRun(id ? { folder, id } : null)}
+                    onShow={(name, text) => {
+                      show({ kind: "document", name, version: null, ...(text && { point: { place: "", text } }) });
+                      void reload();
+                    }}
+                    onAsk={(text, skill) => write(null, text, skill)}
+                    onUndo={offerUndo}
+                  />
                 ) : page === "trace" ? (
                   <Trace
                     key={folder}
@@ -822,6 +839,10 @@ export function App() {
                     onForget={() => setUndo(null)}
                     onCreate={setCreating}
                     onChat={enterChat}
+                    onRun={(id) => {
+                      setRun({ folder, id });
+                      setPage("runs");
+                    }}
                     onAsk={(text) => write(null, text, null)}
                     onReplaced={replaced}
                     onUndo={offerUndo}

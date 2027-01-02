@@ -9,19 +9,20 @@ import { loadSettings } from "../settings";
 import { keyed } from "../system";
 import { Icon, Logo, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
 
-export type Page = "chat" | "library" | "questions" | "conflicts" | "trace" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
+export type Page = "chat" | "library" | "questions" | "conflicts" | "runs" | "trace" | "instructions" | "skills" | "market" | "projects" | "connection" | "settings";
 
 const ICONS: Record<MovablePage, IconName> = {
   library: "document",
   questions: "question",
   conflicts: "conflict",
+  runs: "runs",
   trace: "trace",
   instructions: "notes",
   skills: "skill",
   market: "market",
 };
 /** Pages about a project. */
-const WITHIN: MovablePage[] = ["library", "questions", "conflicts", "trace", "instructions"];
+const WITHIN: MovablePage[] = ["library", "questions", "conflicts", "runs", "trace", "instructions"];
 
 type Props = {
   project: string | null;

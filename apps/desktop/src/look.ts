@@ -77,6 +77,7 @@ export const PAGES = {
   library: t("Tài liệu"),
   questions: "Q&A",
   conflicts: t("Mâu thuẫn"),
+  runs: "Test run",
   trace: "Traceability",
   instructions: t("Quy ước dự án"),
   skills: t("Skill"),

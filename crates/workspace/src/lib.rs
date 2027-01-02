@@ -37,6 +37,7 @@ mod reading;
 mod replace;
 mod returned;
 mod revert;
+mod runs;
 mod sample;
 mod screen_tests;
 mod search;
@@ -81,6 +82,10 @@ pub use reading::{Passage, Reading, ReadingError};
 pub use replace::{Picked, Place, Places, Wanted};
 pub use returned::{Filled, Reply, Returned};
 pub use revert::Change;
+pub use runs::{
+    About, Choice, Counts, Instruction, Listing, Mark, Opened, Outcome, Pick, Run, Severity, Test,
+    Testable, Wording,
+};
 pub use sample::write_sample;
 pub use search::Mention;
 pub use sight::Sight;
@@ -96,6 +101,7 @@ pub use word::{Look, Margins};
 use front::Fronts;
 use latex::Printer;
 use packed::packed;
+use runs::Runs;
 
 /// Folder inside the project where Fuku keeps its own files.
 const OWN: &str = ".fuku";
@@ -114,6 +120,7 @@ pub struct Project {
     /// What versions of documents say about their ids.
     seen: Arc<trace::Seen>,
     fronts: Arc<Fronts>,
+    runs: Arc<Runs>,
 }
 
 impl Project {
@@ -135,6 +142,7 @@ impl Project {
             conversations: Arc::new(Conversations::new(own.join("conversations"))),
             trash: Arc::new(Trash::open(own.join("trash"))),
             seen: Arc::default(),
+            runs: Arc::new(Runs::new(&own)),
             fronts: Arc::new(Fronts::new(own)),
             files: Arc::new(files),
         }))
@@ -149,6 +157,7 @@ impl Project {
             trash: Arc::clone(&self.trash),
             seen: Arc::clone(&self.seen),
             fronts: Arc::clone(&self.fronts),
+            runs: Arc::clone(&self.runs),
         })
     }
 
@@ -176,12 +185,13 @@ impl Project {
         self.conversations.delete(id, &self.trash)
     }
 
-    /// Takes something out of the trash. Returns the name of the document or the id of the conversation.
+    /// Takes something out of the trash. Returns the name of the document or the id of anything else.
     pub fn bring_back(&self, id: &str) -> Result<(Kind, String)> {
         let deleted = self.trash.find(id)?;
         let name = match deleted.kind {
             Kind::Document => self.documents.bring_back(&deleted, &self.trash),
             Kind::Conversation => self.conversations.bring_back(&deleted, &self.trash),
+            Kind::Run => self.runs.bring_back(&deleted, &self.trash),
         };
         Ok((deleted.kind, name?))
     }
@@ -288,6 +298,7 @@ mod tests {
                     let document = project.documents.load(&name, None).unwrap();
                     assert_eq!((&document.text[..], document.latest), ("hai", 2));
                 }
+                Kind::Run => panic!("there was no run"),
                 Kind::Conversation => {
                     let found = project.conversations.load(&name).unwrap();
                     assert_eq!(found.title, "Viết SRS");

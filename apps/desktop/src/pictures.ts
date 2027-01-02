@@ -22,12 +22,12 @@ export async function keepPicture(folder: string, picture: File): Promise<string
 }
 
 /** The same kinds as in `pictures.rs`. */
-const KINDS = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+export const KINDS = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 
 /** Lets the user choose pictures. They come into the project if they are not in it yet. Returns their paths there. */
-export async function choosePictures(folder: string): Promise<string[]> {
+export async function choosePictures(folder: string, take = api.attach): Promise<string[]> {
   const files = await open({ multiple: true, title: t("Chọn ảnh"), defaultPath: folder, filters: [{ name: t("Ảnh"), extensions: KINDS }] });
   const paths: string[] = [];
-  for (const file of files ?? []) paths.push(await api.attach(folder, file));
+  for (const file of files ?? []) paths.push(await take(folder, file));
   return paths;
 }

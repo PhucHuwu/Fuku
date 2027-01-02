@@ -39,6 +39,7 @@ const PAGES: [Page, IconName, string, boolean][] = [
   ["library", "document", t("Tài liệu"), true],
   ["questions", "question", "Q&A", true],
   ["conflicts", "conflict", t("Mâu thuẫn"), true],
+  ["runs", "runs", "Test run", true],
   ["trace", "trace", "Traceability", true],
   ["instructions", "notes", t("Quy ước dự án"), true],
   ["skills", "skill", t("Skill"), false],

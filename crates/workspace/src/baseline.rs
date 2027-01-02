@@ -252,6 +252,7 @@ impl Project {
             conversations: crate::Conversations::new(own.join("conversations")).into(),
             trash: crate::Trash::open(own.join("trash")).into(),
             seen: crate::trace::Seen::default().into(),
+            runs: crate::Runs::new(&own).into(),
             fronts: self.fronts.at(own).into(),
         }))
     }

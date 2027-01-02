@@ -932,6 +932,17 @@ export const CORE: Record<string, string> = {
   "Trọn bộ skill vận hành của Anthropic.": "All operations skills by Anthropic.",
   "Skill design và user research của Anthropic.": "Design and user research skills by Anthropic.",
   "Skill chăm sóc khách hàng của Anthropic.": "Customer support skills by Anthropic.",
+  "Hãy đặt tên cho test run.": "Please give the test run a name.",
+  "Không tìm thấy test run.": "The test run was not found.",
+  "Test run này bị hỏng.": "This test run is damaged.",
+  "Không lưu được test run: {0}": "The test run could not be saved: {0}",
+  "Hãy chọn ít nhất một test case.": "Please choose at least one test case.",
+  "Một test run có nhiều nhất {0} test case.": "A test run has at most {0} test cases.",
+  "Test run này đã kết thúc. Hãy mở lại để sửa kết quả.": "This test run is finished. Reopen it to change results.",
+  "Mỗi test có nhiều nhất {0} ảnh.": "A test has at most {0} pictures.",
+  "Không tìm thấy test case này trong test run.": "This test case was not found in the test run.",
+  "Test run này chưa có kết quả nào để viết report.": "This test run has no results to report yet.",
+  "Test run này chưa có test case nào fail.": "No test case has failed in this test run.",
 };
 
 /** What the core makes of corrections in a file, such as `change “a” to “b”`. */

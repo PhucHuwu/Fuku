@@ -143,6 +143,10 @@ button.chip { padding-right: 9px; background: var(--raised); }
 .badge { width: 27px; height: 27px; flex: none; display: grid; place-items: center; border-radius: calc(8px * var(--round)); background: var(--strong); color: var(--on-strong); font-size: 13px; font-weight: 650; }
 .link { width: 100%; justify-content: flex-start; gap: 10px; border-color: transparent; background: none; text-align: left; padding: 4px 9px; min-height: var(--row); min-width: 0; font-size: 13.5px; font-weight: 450; }
 .link > .glyph { color: var(--soft); }
+/* A low window leaves the room to the conversations. */
+@media (max-height: 740px) {
+  .sidebar > .link { min-height: 27px; padding-block: 2px; }
+}
 .link > span:not(.spinner, .dot) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .link small { color: var(--soft); font-size: 12.5px; }
 .link .unsent { color: var(--blue); font-weight: 450; }
@@ -1463,6 +1467,139 @@ progress::-webkit-progress-value { background: var(--blue); }
 .full .sides strong { white-space: normal; }
 .full .sides q { display: block; }
 .full > .decided { white-space: normal; }
+
+/* Test runs */
+.row.run .open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 20px; }
+.row.run .open > span { min-width: 0; display: grid; gap: 3px; }
+.row.run .result { gap: 6px; }
+.row.run > .tag { flex: none; margin: 0 4px; }
+.dense .row.run > .tag { display: none; }
+.share { display: flex; gap: 2px; width: 100%; height: 7px; border-radius: 4px; overflow: hidden; }
+.share i { flex: 1 0 0; min-width: 3px; background: var(--chosen); }
+.share .is-passed { background: var(--green); }
+.share .is-failed { background: var(--red); }
+.share .is-blocked { background: light-dark(#d99a1c, #e0ad4a); }
+.share .is-skipped { background: var(--soft); }
+.question:has(> .run-form) { width: min(600px, 100%); }
+.run-form .beside { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.run-form fieldset > * + * { margin-top: 6px; }
+.run-form legend { padding: 0; font-weight: 550; }
+.run-form .part { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; font-weight: 400; }
+.run-form .part input { flex: none; width: 16px; height: 16px; margin: 0; }
+.run-form .part .muted { margin-left: auto; font-variant-numeric: tabular-nums; }
+.run-form .part strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-form .tree { max-height: 32vh; overflow: auto; padding: 4px 12px; border: 1px solid var(--line); border-radius: calc(10px * var(--round)); }
+.run-form .inner { padding-left: 26px; }
+.run-form .tree .file { width: 20px; height: 20px; }
+
+.stage .page.run-page { gap: 10px; padding-block: 18px 14px; }
+.run-page > .top { align-items: center; gap: 10px; }
+.run-page > .top h1 { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-page > .top > div:first-of-type { flex: 1; min-width: 0; }
+.run-page > .progress { display: flex; align-items: center; gap: 14px; font-size: 13.5px; }
+.progress > .share { flex: 0 1 260px; min-width: 60px; }
+.to-list { display: none; margin-left: auto; }
+.fit > .running { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 16px; }
+.running > section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.running .scrolling { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.tests { gap: 8px; }
+.tests > .filters { flex-wrap: nowrap; gap: 8px; }
+.tests > .filters > input { min-width: 0; flex: 1 1 0; }
+.tests > .filters > select { flex: 0 1 auto; min-width: 0; max-width: 140px; }
+.tests [role="group"] > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; min-height: 32px; padding-left: 8px; background: var(--paper); }
+.tests header strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 550; color: var(--soft); }
+.tests header .icon { min-height: 28px; height: 28px; width: 28px; }
+.tests [role="group"] > .quiet { width: 100%; min-height: 34px; justify-content: flex-start; gap: 9px; padding: 4px 8px; text-align: left; color: var(--ink); font-weight: 400; }
+.tests .quiet > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.tests .quiet small { margin-right: 6px; color: var(--soft); }
+.tests [aria-current="true"] { background: var(--chosen); }
+.outcome { flex: none; display: inline-flex; align-items: center; gap: 5px; font-weight: 550; }
+.outcome > .glyph { width: 15px; height: 15px; }
+.outcome > i { width: 11px; height: 11px; margin: 2px; border: 1.5px solid currentColor; border-radius: 50%; opacity: 0.5; }
+.outcome.is-passed { color: var(--green); }
+.outcome.is-failed { color: var(--red); }
+.outcome.is-blocked { color: light-dark(#8a5a00, #e0ad4a); }
+.outcome.is-skipped, .outcome.is-open { color: var(--soft); }
+.test { border: 1px solid var(--line); border-radius: calc(13px * var(--round)); overflow: hidden; }
+.test > .scrolling { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; padding: 16px 18px; user-select: text; }
+.test .scrolling > header { display: grid; gap: 3px; }
+.test h2 { font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+.test header p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 13px; }
+.test header .quiet { min-height: 24px; margin-left: -6px; padding: 0 6px; font-size: 13px; }
+.test table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; line-height: 1.45; }
+.test :is(th, td) { padding: 7px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.test th { font-size: 12.5px; font-weight: 550; color: var(--soft); white-space: normal; }
+.test :is(th, td):first-child { width: 30px; padding-left: 2px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.test th.data { width: 23%; }
+.test tr.failed { background: var(--red-pale); }
+.test .before > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.before > strong { font-size: 12.5px; font-weight: 550; color: var(--soft); }
+.earlier { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px; border-radius: calc(9px * var(--round)); background: var(--fill); font-size: 13.5px; }
+.test > footer { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-height: 65%; padding: 10px 12px; overflow: auto; border-top: 1px solid var(--line); background: var(--frame); }
+.marking { display: flex; align-items: center; gap: 4px; }
+.marking > .muted { min-width: 44px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.marking > .marks { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.marking .marks > button { min-height: 34px; padding: 4px 13px; }
+.marks > .is-passed .glyph { color: var(--green); }
+.marks > .is-failed .glyph { color: var(--red); }
+.marks > .is-passed[aria-pressed="true"] { border-color: var(--green); background: var(--green-pale); }
+.marks > .is-failed[aria-pressed="true"] { border-color: var(--red); background: var(--red-pale); }
+.marks > .is-blocked[aria-pressed="true"] { border-color: transparent; background: var(--amber-pale); }
+.marks > .is-skipped[aria-pressed="true"] { background: var(--chosen); }
+.said { display: grid; gap: 7px; font-size: 13.5px; }
+.said > p:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.said .actions { margin-left: auto; display: flex; gap: 2px; }
+.said .actions .quiet { min-height: 26px; padding: 0 8px; }
+.said > .actual { white-space: pre-wrap; overflow-wrap: anywhere; }
+.telling { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.telling textarea { resize: none; max-height: 130px; }
+.telling .more-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.telling .more-facts > :is(select, button) { width: auto; min-height: 32px; padding-block: 3px; }
+.telling .actions { margin-left: auto; display: flex; gap: 6px; }
+.evidence { display: flex; flex-wrap: wrap; gap: 8px; }
+.evidence > span { position: relative; }
+.evidence > span > .quiet { width: 84px; height: 56px; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: calc(8px * var(--round)); }
+.evidence > span img { width: 100%; height: 100%; object-fit: cover; }
+.evidence > span > .icon { position: absolute; top: -7px; right: -7px; width: 22px; min-height: 22px; height: 22px; padding: 3px; border: 1px solid var(--line); border-radius: 50%; background: var(--raised); }
+.question:has(> .evidence-large) { width: min(1000px, 100%); }
+.evidence-large { max-height: 72vh; overflow: auto; }
+.evidence-large img { display: block; max-width: 100%; margin: 0 auto; }
+@container (max-width: 760px) {
+  .to-list { display: inline-flex; }
+  .fit > .running { grid-template-columns: minmax(0, 1fr); }
+  .running > .tests, .listing .running > .test { display: none; }
+  .listing .running > .tests { display: flex; }
+  .run-page > .top p { display: none; }
+}
+@container (max-width: 560px) {
+  .run-page > .top .actions > button:not(.icon) { padding-inline: 9px; }
+  .run-page > .top .actions > button:not(.icon) > span { display: none; }
+  .run-page > .progress { flex-wrap: wrap; gap: 6px 10px; }
+  .progress > .share { flex-basis: 100%; }
+  .progress > [role="status"] { flex: 1 1 0; min-width: 0; }
+  .marking .marks .glyph { display: none; }
+  .marking .marks { gap: 4px; }
+  .marking .marks > button { padding-inline: 9px; font-size: 13px; }
+  .test > .scrolling { padding: 12px; }
+  /* Each step is a card, as there is no room for columns. */
+  .test thead { display: none; }
+  .test :is(table, tbody) { display: block; }
+  .test tr { display: grid; grid-template-columns: 24px minmax(0, 1fr); padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .test td { padding: 1px 4px; border: 0; }
+  .test td:first-child { width: auto; }
+  .test td:empty { display: none; }
+  .test td:nth-child(n + 3) { grid-column: 2; }
+  .test td[data-name]::before { content: attr(data-name) ": "; color: var(--soft); font-size: 12.5px; }
+}
+
+@container (max-width: 400px) {
+  .fit.run-page > .top .actions > button > .glyph { display: block; }
+  .marking { gap: 2px; }
+  .marking > .icon { width: 28px; padding: 4px; }
+  .marking > .muted { min-width: 34px; }
+  .marking .marks { flex-wrap: nowrap; }
+  .marking .marks > button { padding-inline: 7px; }
+}
 
 /* What came back in a file */
 .question:has(> .returned, > .bring-file) { width: min(680px, 100%); }

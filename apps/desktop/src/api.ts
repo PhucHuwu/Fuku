@@ -604,6 +604,31 @@ export type Conflict = {
   spots: ({ document: boolean; range: [number, number] | null; place: string } | null)[];
 };
 
+export type Mark = "passed" | "failed" | "blocked" | "skipped";
+export type Severity = "critical" | "high" | "medium" | "low";
+/** What came out when a test was run. Fuku gives the id of the bug and the time. */
+export type Outcome = { mark: Mark; actual: string; step: number | null; severity: Severity | null; pictures: string[]; bug: string; time: number };
+/** What a test case says. */
+export type Wording = {
+  id: string;
+  group: string[];
+  title: string;
+  about: string;
+  before: string;
+  steps: { action: string; data: string; expected: string }[];
+  priority: string;
+};
+export type Test = Wording & { document: string; outcome: Outcome | null; earlier: Outcome | null };
+export type AboutRun = { name: string; build: string; place: string; tester: string };
+type RunFacts = AboutRun & { id: string; started: number; finished: number | null; repeats: string | null };
+export type RunCounts = { all: number } & Record<Mark, number>;
+export type RunListing = RunFacts & { counts: RunCounts; changed: number };
+/** `stale` has the places of tests without a result that read differently in their document now. */
+export type Run = RunFacts & { tests: Test[]; stale: number[] };
+export type Testable = { document: string; version: number; tests: Wording[] };
+/** Where the tests of a new run come from: documents, or another run. */
+export type RunChoice = { documents: { document: string; version: number; at: number[] }[] } | { again: [string, number[]] };
+
 export type Matter =
   | "question"
   | "comment"
@@ -704,7 +729,7 @@ export type Holds = { tests: number; criteria: number; kinds: { name: string; co
 /** A file for another program: its first rows, or how its text starts. */
 export type Handed = { size: number; ending: string; counts: string; rows: string[][]; text: string; remarks: string[] };
 
-export type Deleted = { id: string; kind: "document" | "conversation"; name: string; deleted: number };
+export type Deleted = { id: string; kind: "document" | "conversation" | "run"; name: string; deleted: number };
 
 export type About = { name: string; role: string; organisation: string; wishes: string };
 
@@ -909,6 +934,23 @@ export const api = {
       all.map((one) => ({ ...one, spots: one.spots.map((spot) => spot && { ...spot, place: core(spot.place) }) })),
     ),
   settleConflicts: (folder: string, settled: Pick<Conflict, "id" | "stand" | "decision">[]) => invoke<void>("settle_conflicts", { folder, settled }),
+  /** Documents with test cases. */
+  testable: (folder: string) => invoke<Testable[]>("testable", { folder }),
+  runs: (folder: string) => invoke<RunListing[]>("runs", { folder }),
+  run: (folder: string, id: string) => invoke<Run>("run", { folder, id }),
+  /** Returns the id. */
+  startRun: (folder: string, about: AboutRun, choice: RunChoice) => invoke<string>("start_run", { folder, about, choice }),
+  refreshRun: (folder: string, id: string) => invoke<Run>("refresh_run", { folder, id }),
+  markTests: (folder: string, id: string, places: number[], outcome: Outcome | null) => invoke<Run>("mark_tests", { folder, id, places, outcome }),
+  changeRun: (folder: string, id: string, { name, build, place, tester }: AboutRun, finished: boolean) =>
+    invoke<void>("change_run", { folder, id, about: { name, build, place, tester }, finished }),
+  /** Returns the id to bring it back with. */
+  deleteRun: (folder: string, id: string) => invoke<string>("delete_run", { folder, id }),
+  /** Returns the path of the copy. */
+  takeEvidence: (folder: string, file: string) => invoke<string>("take_evidence", { folder, file }),
+  /** Writes the report or the bugs of a run. Returns the name of the document. */
+  reportRun: (folder: string, id: string, bugs: boolean) => invoke<string>("report_run", { folder, id, bugs }),
+  exportRun: (folder: string, id: string, file: string) => invoke<void>("export_run", { folder, id, file }),
   exportQuestions: (folder: string, posed: Posed[], file: string) => invoke<void>("export_questions", { folder, posed, file }),
   readReplies: (folder: string, file: string) => invoke<Replies>("read_replies", { folder, file }),
   documents: (folder: string) => invoke<Listed[]>("documents", { folder }),
@@ -923,7 +965,7 @@ export const api = {
   followSources: (folder: string, name: string) => invoke<number>("follow_sources", { folder, name }),
   trash: (folder: string) =>
     invoke<Deleted[]>("trash", { folder }).then((all) => all.map((one) => (one.kind === "conversation" ? { ...one, name: titled(one.name) } : one))),
-  /** Returns the name of the document or the id of the conversation. */
+  /** Returns the name of the document or the id of anything else. */
   bringBack: (folder: string, id: string) => invoke<[Deleted["kind"], string]>("bring_back", { folder, id }),
   deleteForGood: (folder: string, id: string) => invoke<void>("delete_for_good", { folder, id }),
   emptyTrash: (folder: string) => invoke<void>("empty_trash", { folder }),

@@ -1,4 +1,4 @@
-//! Deleted documents and conversations. They can be brought back for some weeks.
+//! Deleted documents, conversations and test runs. They can be brought back for some weeks.
 
 use std::{cmp::Reverse, fs, path::PathBuf};
 
@@ -19,6 +19,7 @@ pub struct Trash {
 pub enum Kind {
     Document,
     Conversation,
+    Run,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

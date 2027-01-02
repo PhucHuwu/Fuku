@@ -30,6 +30,7 @@ type Props = {
   /** Lets the user order a document. */
   onCreate: (basis: Basis) => void;
   onChat: (id: string) => void;
+  onRun: (id: string) => void;
   /** Writes a message to the AI, which the user can still change. */
   onAsk: (text: string) => void;
   /** Words were replaced in documents, which had these versions before. */
@@ -38,7 +39,7 @@ type Props = {
   onUndo: (text: string, act: () => Promise<unknown>) => void;
 };
 
-export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onCreate, onChat, onAsk, onReplaced, onUndo }: Props) {
+export function Library({ folder, documents, shown, onShow, onChange, onDelete, onForget, onCreate, onChat, onRun, onAsk, onReplaced, onUndo }: Props) {
   const [files, setFiles] = useState<Found[] | null>(null);
   const [references, setReferences] = useState<Reference[]>([]);
   /** The folder for reference whose files are shown. */
@@ -188,6 +189,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
       await onChange();
       setTrash(await api.trash(folder));
       if (kind === "document") onShow({ kind, name, version: null });
+      else if (kind === "run") onRun(name);
       else onChat(name);
     });
   const forget = (work: Promise<void>) =>
@@ -474,7 +476,7 @@ export function Library({ folder, documents, shown, onShow, onChange, onDelete, 
             {(one) => (
               <div className="row">
                 <span className="gone" title={one.name}>
-                  {one.kind === "document" ? <FileIcon path={one.name} /> : <Icon name="talk" />}
+                  {one.kind === "document" ? <FileIcon path={one.name} /> : <Icon name={one.kind === "run" ? "runs" : "talk"} />}
                   <span>
                     {one.name}
                     <small className="muted">{t("Xóa {0}", when(one.deleted))}</small>

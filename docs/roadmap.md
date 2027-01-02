@@ -12,7 +12,8 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 - Documents in Word, Excel, PowerPoint and PDF, with 16 kinds of diagrams
 - Skills for BAs and testers, and a marketplace with more skills, MCP services and plugins
 - An app for Windows and macOS, in Vietnamese and English
-- Checked citations, versions, review comments, traceability, contradictions between sources, baselines, terms, and questions to customers
+- Checked citations, versions, review comments, traceability, contradictions between sources, baselines, terms, questions to customers, and a check before a document is handed over
+- Test runs, with a test report and bug reports from the results
 - Export into the Word and Excel files of a company, and for import into test and issue trackers
 
 ## Next
@@ -62,7 +63,6 @@ Nobody has promised these, and their order says nothing. An issue in which you t
 
 ### More for testers
 
-- **Test runs.** Go through the test cases one by one, mark them as passed or failed, attach screenshots, and get the test report and bug reports from it
 - **Which tests to repeat.** After a change, propose the smallest set of test cases that covers it, with the reason for each
 - **Test scripts.** Turn test cases into Playwright files for the team of automation testers. Fuku writes them and does not run them
 

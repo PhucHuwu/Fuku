@@ -15,12 +15,12 @@ use base64::prelude::{BASE64_STANDARD, Engine as _};
 use fuku_engine::{ChatGpt, ClaudeState, Limit, LocalServer, Model, ModelLimits, local_servers};
 use fuku_extensions::{Added, Client, Item, ServiceError};
 use fuku_workspace::{
-    Access, Answered, Baseline, Change, Checked, Citation, Comment, Confirmed, Conversation, Deck,
-    Deleted, Diagram, Disputed, Document, Facts, Filled, Found, Front, Handed, Heading, Hit, Holds,
-    Kind, Listed, Matter, Mention, Message, Misused, NewComment, NewFront, Origin, Outdated,
-    Picked, Places, Point, Posed, Program, Quality, Questions, Reading, Replies, Returned,
-    Settling, Shift, Shown, Sight, Skill, Stage, Template, Term, Told, Tracing, Verdict, Wanted,
-    Wishes, Written, whole, write_sample,
+    About, Access, Answered, Baseline, Change, Checked, Choice, Citation, Comment, Confirmed,
+    Conversation, Deck, Deleted, Diagram, Disputed, Document, Facts, Filled, Found, Front, Handed,
+    Heading, Hit, Holds, Kind, Listed, Listing, Matter, Mention, Message, Misused, NewComment,
+    NewFront, Opened, Origin, Outdated, Picked, Places, Point, Posed, Program, Quality, Questions,
+    Reading, Replies, Returned, Settling, Shift, Shown, Sight, Skill, Stage, Template, Term,
+    Testable, Told, Tracing, Verdict, Wanted, Wishes, Written, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -885,6 +885,108 @@ pub fn forget_answer(desk: OnDesk, folder: PathBuf, answer: Answered) -> Answer 
 pub async fn conflicts(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Disputed>> {
     let project = desk.project(folder)?;
     blocking(move || Ok(project.conflicts())).await
+}
+
+/// Documents with test cases to run.
+#[tauri::command]
+pub async fn testable(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Testable>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.testable())).await
+}
+
+#[tauri::command]
+pub async fn runs(desk: OnDesk<'_>, folder: PathBuf) -> Answer<Vec<Listing>> {
+    let project = desk.project(folder)?;
+    blocking(move || Ok(project.runs())).await
+}
+
+#[tauri::command]
+pub async fn run(desk: OnDesk<'_>, folder: PathBuf, id: String) -> Answer<Opened> {
+    let project = desk.project(folder)?;
+    blocking(move || project.run(&id)).await
+}
+
+/// Returns the id of the new run.
+#[tauri::command]
+pub async fn start_run(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    about: About,
+    choice: Choice,
+) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || project.start_run(about, &choice)).await
+}
+
+/// Takes the new texts of tests that were not run yet.
+#[tauri::command]
+pub async fn refresh_run(desk: OnDesk<'_>, folder: PathBuf, id: String) -> Answer<Opened> {
+    let project = desk.project(folder)?;
+    blocking(move || project.refresh_run(&id)).await
+}
+
+#[tauri::command]
+pub async fn mark_tests(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    id: String,
+    places: Vec<usize>,
+    outcome: Option<fuku_workspace::Outcome>,
+) -> Answer<Opened> {
+    let project = desk.project(folder)?;
+    blocking(move || project.mark_tests(&id, &places, outcome.as_ref())).await
+}
+
+#[tauri::command]
+pub async fn change_run(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    id: String,
+    about: About,
+    finished: bool,
+) -> Answer {
+    let project = desk.project(folder)?;
+    blocking(move || project.change_run(&id, about, finished)).await
+}
+
+/// Returns the id to bring it back with.
+#[tauri::command]
+pub async fn delete_run(desk: OnDesk<'_>, folder: PathBuf, id: String) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || project.delete_run(&id)).await
+}
+
+/// Copies a picture that shows what came out. Returns its path in the project.
+#[tauri::command]
+pub async fn take_evidence(desk: OnDesk<'_>, folder: PathBuf, file: PathBuf) -> Answer<String> {
+    let project = desk.project(folder)?;
+    blocking(move || project.take_evidence(&file)).await
+}
+
+/// Writes the report of a run, or its bugs, as a document. Returns its name.
+#[tauri::command]
+pub async fn report_run(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    id: String,
+    bugs: bool,
+) -> Answer<String> {
+    let project = desk.project(folder)?;
+    desk.take_documents()?;
+    blocking(move || {
+        if bugs {
+            project.report_bugs(&id)
+        } else {
+            project.report_run(&id)
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn export_run(desk: OnDesk<'_>, folder: PathBuf, id: String, file: PathBuf) -> Answer {
+    let project = desk.project(folder)?;
+    blocking(move || write(&file, &project.export_run(&id)?)).await
 }
 
 #[tauri::command]

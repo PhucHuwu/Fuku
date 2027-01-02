@@ -162,6 +162,7 @@ pub(crate) fn reach(tool: &str, project: &Project, input: &Value) -> Reach {
         | "read_feedback"
         | "read_questions"
         | "read_contradictions"
+        | "read_test_runs"
         | "read_document"
         | "check_document"
         | "check_readiness"
