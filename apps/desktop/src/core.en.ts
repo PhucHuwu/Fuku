@@ -353,6 +353,7 @@ export const CORE: Record<string, string> = {
   "Không khôi phục được: {0}": "Could not restore: {0}",
   "Không tạo được dự án mẫu: {0}": "The sample project could not be created: {0}",
   "Không ghi được vào thư mục này: {0}": "This folder cannot be written to: {0}",
+  "Chỉ tài liệu Word mới có comment và tracked changes.": "Only Word documents have comments and tracked changes.",
   "Không tạo được file zip: {0}": "The .zip file could not be made: {0}",
   "Quy ước dài quá {0} chữ. Hãy để phần dài trong một file của dự án.": "The conventions have more than {0} characters. Put the long part into a file of the project.",
   "Không lưu được quy ước: {0}": "The conventions could not be saved: {0}",

@@ -19,8 +19,8 @@ use fuku_workspace::{
     Conversation, Deck, Deleted, Diagram, Disputed, Document, Facts, Filled, Found, Front, Handed,
     Heading, Hit, Holds, Kind, Listed, Listing, Matter, Mention, Message, Misused, NewComment,
     NewFront, Opened, Origin, Outdated, Picked, Places, Point, Posed, Program, Quality, Questions,
-    Reading, Replies, Returned, Settling, Shift, Shown, Sight, Skill, Stage, Template, Term,
-    Testable, Told, Tracing, Verdict, Wanted, Wishes, Written, whole, write_sample,
+    Reading, Replies, Returned, Review, Settling, Shift, Shown, Sight, Skill, Stage, Template,
+    Term, Testable, Told, Tracing, Verdict, Wanted, Wishes, Written, whole, write_sample,
 };
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
@@ -1308,6 +1308,28 @@ pub async fn export_document(
 ) -> Answer {
     let project = desk.project(folder)?;
     blocking(move || write(&file, &project.export(&name, version, sources)?)).await
+}
+
+/// The same with comments and tracked changes, for people who review it in Word.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn export_review(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    name: String,
+    version: Option<u32>,
+    sources: bool,
+    since: Option<u32>,
+    comments: bool,
+    file: PathBuf,
+) -> Answer {
+    let project = desk.project(folder)?;
+    let review = Review { since, comments };
+    blocking(move || {
+        let found = project.export_review(&name, version, sources, review)?;
+        write(&file, &found.data)
+    })
+    .await
 }
 
 /// What the Word file of a document has besides its text.

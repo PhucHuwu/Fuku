@@ -214,6 +214,7 @@ fn remarks(notes: Vec<Note>, letters: &Letters) -> Vec<Remark> {
         let marked = letters.inside(&note.areas);
         let beside = note.place.filter(|_| marked.is_empty());
         Some(Remark {
+            answers: Vec::new(),
             spot: Some(Spot::Words {
                 paragraph: beside.map_or(String::new(), |place| letters.beside(place)),
                 marked,

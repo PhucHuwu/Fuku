@@ -1373,6 +1373,13 @@ progress::-webkit-progress-value { background: var(--blue); }
 .question .part { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; cursor: pointer; }
 .question .part input { flex: none; width: 16px; height: 16px; margin: 0; }
 .question .part .muted { margin-left: auto; }
+.question .parts { display: grid; gap: 8px; }
+.question .parts li { display: grid; justify-items: start; gap: 0; padding: 0; border: 1px solid var(--line); border-radius: calc(11px * var(--round)); }
+.question .parts li:has(:checked) { border-color: var(--blue); background: var(--blue-pale); }
+.question .parts .part { width: 100%; }
+.question .parts .part > span { display: grid; flex: 1; line-height: 1.35; }
+.question .parts .part .muted { margin: 0; font-size: 12.5px; }
+.question .parts select { width: auto; max-width: calc(100% - 50px); margin: 0 12px 11px 38px; }
 .question:has(> .readers) { width: min(600px, 100%); }
 .readers { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
 .readers li { display: flex; border: 1px solid var(--line); border-radius: calc(11px * var(--round)); }

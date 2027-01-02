@@ -24,7 +24,7 @@ mod xlsx;
 
 pub use check::{CheckResult, Kept, Success, check_labels};
 pub use compile::{FieldInfo, FieldType};
-pub use docx::{house, mark};
+pub use docx::{house, mark, review};
 pub use format::{read_outline, render};
 pub use labels::{
     BlockLabel, ContentLabel, FieldLabel, Issue, Labels, Level, RemoveLabel, RepeatLabel,

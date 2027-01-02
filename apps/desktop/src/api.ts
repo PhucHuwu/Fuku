@@ -975,6 +975,9 @@ export const api = {
   saveDiagram: (kind: string, text: string, file: string) => invoke<void>("save_diagram", { kind, text, file }),
   exportDocument: (folder: string, name: string, version: number | null, sources: boolean, file: string) =>
     invoke<void>("export_document", { folder, name, version, sources, file }),
+  /** A Word file with the comments, and with what is different from an older version. */
+  exportReview: (folder: string, name: string, version: number | null, sources: boolean, since: number | null, comments: boolean, file: string) =>
+    invoke<void>("export_review", { folder, name, version, sources, since, comments, file }),
   front: (folder: string, name: string) => invoke<Front>("front", { folder, name }),
   showFront: (folder: string, name: string, front: NewFront) =>
     invoke<ShownFront>("show_front", { folder, name, front }).then((shown) => ({ ...shown, warnings: shown.warnings.map(core) })),

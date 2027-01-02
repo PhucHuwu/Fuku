@@ -436,6 +436,21 @@ export const EN = {
   "Những điều không thuộc nhóm nào.": "Anything that fits nowhere else.",
   "Khi hai nguồn mâu thuẫn, ưu tiên biên bản họp mới nhất và nêu rõ chỗ khác nhau.":
     "When two sources disagree, go by the latest meeting minutes and point out the difference.",
+  // screens/ForReview.tsx
+  "Xuất {0} để review": "Export {0} for a review",
+  "Người nhận trả lời comment, nhận hay bỏ từng chỗ sửa ngay trong Word. Chỗ họ sửa thêm cũng được đánh dấu.":
+    "The readers answer comments, and accept or reject each change in Word itself. What they change is marked as well.",
+  "{0} nhận xét đang nằm cạnh tài liệu": "{0} comments beside the document",
+  "Tài liệu chưa có nhận xét nào": "The document has no comments yet",
+  "Chữ thêm, bỏ và sửa so với bản người nhận đã xem": "Text that was added, removed or changed since the version that the readers know",
+  "Tài liệu mới có một bản": "The document has only one version",
+  "Bản người nhận đã xem": "Version that the readers know",
+  "Trong Word, nhận xét và chỗ sửa của bạn đứng tên {0}.": "In Word, your comments and changes are signed {0}.",
+  "Word sẽ ghi tên Fuku. Muốn đứng tên bạn, hãy điền tên trong Cài đặt, mục Về bạn.":
+    "Word will show the name Fuku. To sign with yours, enter it in the settings, under About you.",
+  "Xuất Word": "Export Word",
+  "Word để review": "Word for a review",
+  "Có comment và tracked changes. Nhận lại bằng Nhập góp ý từ file": "With comments and tracked changes. Bring it back with Get feedback from a file",
   // screens/AskReview.tsx
   "Khách hàng": "Customer",
   "Đúng nhu cầu chưa, có cam kết nào khó giữ": "Is this what we need, are there promises that are hard to keep",

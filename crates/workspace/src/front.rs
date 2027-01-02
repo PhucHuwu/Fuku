@@ -416,7 +416,7 @@ impl Fronts {
         *author = name.trim().into();
     }
 
-    fn author(&self) -> String {
+    pub(crate) fn author(&self) -> String {
         let author = self.author.lock().unwrap_or_else(PoisonError::into_inner);
         author.clone()
     }

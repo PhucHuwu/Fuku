@@ -600,14 +600,15 @@ impl Project {
         let own =
             |reader: &Reader, remark: &Remark, old: &[Piece], new: &[Piece], pairs: &[Pair]| {
                 let (quote, words) = place(reader, remark, old, new, pairs);
-                noted(quote, &words, &remark.by, remark.text.clone())
+                noted(quote, &words, &remark.by, remark.told())
             };
-        let remarks = remarks(data)?;
+        let mut remarks = remarks(data)?;
+        let answers = self.answers(name, &mut remarks.comments);
         if data.starts_with(b"%PDF") {
             let comments = remarks.comments.iter();
             let comments = comments.map(|one| own(&reader, one, &[], &[], &[]));
             return Ok(Returned {
-                comments: comments.collect(),
+                comments: answers.into_iter().chain(comments).collect(),
                 ..Returned::default()
             });
         }
@@ -621,7 +622,7 @@ impl Project {
         let comparable = matches!(&outline, Ok(outline) if name.ends_with(kind(outline.kind)));
         let version = if comparable {
             Some(self.made_from(name, &new, covered)?)
-        } else if remarks.comments.is_empty() {
+        } else if remarks.comments.is_empty() && answers.is_empty() {
             return Err(match outline {
                 Err(error) => error.to_string(),
                 Ok(_) => format!(
@@ -678,7 +679,7 @@ impl Project {
             somebody: remarks.saved_by.unwrap_or_else(|| SOMEBODY.into()),
             found: Returned {
                 version,
-                comments: comments.collect(),
+                comments: answers.into_iter().chain(comments).collect(),
                 ..Returned::default()
             },
             reader,
@@ -702,6 +703,36 @@ impl Project {
             found.comments.push(noted(quote, &row, &somebody, text));
         }
         Ok(found)
+    }
+
+    /// Takes out the comments that the document has already, because it was sent with them. What others have answered to
+    /// them comes back.
+    pub(crate) fn answers(&self, name: &str, remarks: &mut Vec<Remark>) -> Vec<Comment> {
+        let known = self.documents.comments(name);
+        let own = self.signature();
+        let mut answers = Vec::new();
+        remarks.retain(|remark| {
+            let text = letters(&remark.text);
+            let same = |one: &&Comment| {
+                one.by.as_ref().unwrap_or(&own) == &remark.by
+                    && (letters(&one.text) == text
+                        || letters(&format!("{}{}", one.quote, one.text)) == text)
+            };
+            let Some(known) = known.iter().find(same) else {
+                return true;
+            };
+            if let Some((by, _)) = remark.answers.first() {
+                let mut told = Remark {
+                    text: String::new(),
+                    ..remark.clone()
+                };
+                told.answers[0].0.clear();
+                let text = format!("Trả lời “{}”: {}", short(&known.text), told.told());
+                answers.push(noted(Some(known.quote.clone()), "", by, text));
+            }
+            false
+        });
+        answers
     }
 
     /// The version that has the most in common with a file. The newest one of several. `covered` says that names,
@@ -1223,12 +1254,13 @@ mod tests {
                 row: texts(row),
             });
             let remark = Remark {
+                answers: Vec::new(),
                 spot,
                 by: "Lan".into(),
                 text: "?".into(),
             };
             let (quote, words) = super::place(&reader, &remark, &[], &[], &[]);
-            let note = noted(quote, &words, &remark.by, remark.text);
+            let note = noted(quote, &words, &remark.by, remark.told());
             (note.quote, note.text)
         };
         let paragraph = "Hủy trước 24 giờ, đổi lịch 24 giờ.";

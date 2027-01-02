@@ -127,6 +127,7 @@ fn main() {
             commands::confirm_links,
             commands::export_tracing,
             commands::export_document,
+            commands::export_review,
             commands::front,
             commands::show_front,
             commands::save_front,

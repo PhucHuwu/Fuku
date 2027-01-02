@@ -44,7 +44,7 @@ flowchart TB
 | `crates/extensions` | The marketplace: what is installed and switched on for which project, and the MCP client for services |
 | `crates/diagram` | Lays out and draws diagrams from a few lines of text |
 | `crates/latex` | Checks the LaTeX that the agent writes and makes PDF files from it |
-| `crates/template` | Shows Word, Excel and PowerPoint files, exports into those of a company, and turns sample files into templates |
+| `crates/template` | Shows Word, Excel and PowerPoint files, exports into those of a company, puts comments and tracked changes into Word files, and turns sample files into templates |
 | `crates/labelling` | Lets an agent label a sample file until its template works. Only used by the command line program so far |
 | `crates/capture` | Takes a picture of Fuku's own window, for questions about a region of the screen |
 | `skills` | Skills that come with Fuku, one folder each |

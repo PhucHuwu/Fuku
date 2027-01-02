@@ -8,6 +8,7 @@ mod normalize;
 mod order;
 pub mod read;
 pub mod render;
+pub mod review;
 mod styles;
 pub(crate) mod text;
 pub mod viewer;

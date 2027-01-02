@@ -29,6 +29,7 @@ import { Note, WithNotes } from "../strip";
 import { copy, copyRich, Dialog, FileIcon, Icon, Menu, NameInput, Problem, Rich, selected, SheetTabs, Spinner, useContextMenu, type Item } from "../ui";
 import { edits, moveUnfinished, placeOf } from "../unfinished";
 import { AskReview, REVIEW } from "./AskReview";
+import { ForReview, type Review } from "./ForReview";
 import { ChartLook, TableChart } from "./Charting";
 import { Cover } from "./Cover";
 import { HandOver } from "./HandOver";
@@ -202,6 +203,7 @@ function DocumentView({
   const [problem, setProblem] = useState("");
   const [exported, setExported] = useState("");
   const [handing, setHanding] = useState(false);
+  const [sending, setSending] = useState(false);
   /** The user looks after the cover of the Word file. */
   const [covering, setCovering] = useState(false);
   const [again, setAgain] = useState(0);
@@ -401,12 +403,13 @@ function DocumentView({
     }
   };
   /** `latest` is the number of the version that has just been made. */
-  const exportIt = (sources: boolean, latest = document?.latest ?? 1) =>
+  const exportIt = (sources: boolean, latest = document?.latest ?? 1, review?: Review) =>
     attempt(async () => {
       const called = exportName(loadSettings().exportName, name, version ?? latest, fileName(folder));
       const file = await askWhere(called, KINDS[end]!);
       if (!file) return;
-      await api.exportDocument(folder, name, version, sources, file);
+      if (review) await api.exportReview(folder, name, version, sources, review.since, review.comments, file);
+      else await api.exportDocument(folder, name, version, sources, file);
       setExported(file);
       if (loadSettings().openAfter) await api.openFile(file);
     });
@@ -582,6 +585,12 @@ function DocumentView({
     }),
     // Customers do not have the files of the project.
     { text: withSources ? t("Xuất không kèm nguồn") : t("Xuất kèm nguồn"), icon: "export", act: () => void exportIt(!withSources) },
+    ...item(word && document && !still, {
+      text: t("Word để review"),
+      note: t("Có comment và tracked changes. Nhận lại bằng Nhập góp ý từ file"),
+      icon: "review",
+      act: () => setSending(true),
+    }),
     ...item(pdf, { text: t("Xuất mã LaTeX"), icon: "code", act: () => void exportCode() }),
     ...item(!slides && document && !still, {
       text: excel ? t("Mẫu Excel của công ty") : pdf ? t("Bìa và mẫu trình bày") : t("Bìa và mẫu Word"),
@@ -718,6 +727,18 @@ function DocumentView({
               void send(text, { skill: REVIEW });
             }}
             onClose={() => setReviewing(false)}
+          />
+        )}
+        {sending && document && (
+          <ForReview
+            folder={folder}
+            document={document}
+            comments={comments.length}
+            onExport={(review) => {
+              setSending(false);
+              void exportIt(withSources, document.latest, review);
+            }}
+            onClose={() => setSending(false)}
           />
         )}
         {covering && (

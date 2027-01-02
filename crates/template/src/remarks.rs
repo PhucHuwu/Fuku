@@ -36,6 +36,24 @@ pub struct Remark {
     pub spot: Option<Spot>,
     pub by: String,
     pub text: String,
+    /// Who answered, and what.
+    pub answers: Vec<(String, String)>,
+}
+
+impl Remark {
+    /// The comment and its answers in one text.
+    pub fn told(&self) -> String {
+        let mut text = self.text.clone();
+        for (by, answer) in &self.answers {
+            text.push('\n');
+            if !by.is_empty() {
+                text.push_str(by);
+                text.push_str(": ");
+            }
+            text.push_str(answer);
+        }
+        text.trim().into()
+    }
 }
 
 /// A paragraph, or a row with all of its cells, that was changed while Word kept track. All texts of either side are
@@ -137,6 +155,7 @@ fn row_of(dom: &Dom, paragraph: Node) -> Vec<String> {
 struct Note {
     by: String,
     text: String,
+    answers: Vec<(String, String)>,
     /// What the answers name.
     id: String,
     parent: Option<String>,
@@ -150,17 +169,11 @@ fn threads(notes: Vec<Note>) -> Vec<Note> {
         let place = note.parent.as_ref();
         let first = place.and_then(|parent| all.iter().position(|one| one.id == *parent));
         match first {
-            Some(first) => {
-                let answer = match &note.by[..] {
-                    "" => format!("\n{}", note.text),
-                    by => format!("\n{by}: {}", note.text),
-                };
-                all[first].text.push_str(&answer);
-            }
+            Some(first) => all[first].answers.push((note.by, note.text)),
             None => all.push(note),
         }
     }
-    all.retain(|note| !note.settled && !note.text.is_empty());
+    all.retain(|note| !note.settled && !(note.text.is_empty() && note.answers.is_empty()));
     all
 }
 
@@ -198,6 +211,7 @@ fn notes(package: &mut Package, main: &str) -> Result<HashMap<String, Note>> {
         let (parent, settled) = more.get(&id).cloned().unwrap_or_default();
         numbers.insert(id.clone(), number);
         notes.push(Note {
+            answers: Vec::new(),
             by: dom
                 .attr(comment, "author")
                 .unwrap_or_default()
@@ -245,6 +259,7 @@ fn document(package: &mut Package, main: &str, root: Node) -> Result<Remarks> {
                     row: row_of(dom, paragraph),
                 });
                 remarks.comments.push(Remark {
+                    answers: note.answers,
                     spot,
                     by: note.by,
                     text: note.text,
@@ -273,6 +288,7 @@ fn document(package: &mut Package, main: &str, root: Node) -> Result<Remarks> {
     remarks
         .comments
         .extend(others.into_iter().map(|(_, note)| Remark {
+            answers: note.answers,
             spot: None,
             by: note.by,
             text: note.text,
@@ -299,9 +315,17 @@ fn tracked(dom: &Dom, root: Node) -> Vec<Tracked> {
         let before: Vec<String> = read(When::Before);
         let blank = before.iter().all(String::is_empty);
         let inside = dom.descend(one, |name| DETACHED.contains(&name));
-        let change = inside.into_iter().find(|&one| {
+        // The newest one counts, as the file may have been sent with changes in it.
+        let changes_inside = inside.into_iter().filter(|&one| {
             let name = dom.name(one);
             ADDED.contains(&name) || REMOVED.contains(&name)
+        });
+        let change = changes_inside.reduce(|newest, one| {
+            if dom.attr(one, "date") > dom.attr(newest, "date") {
+                one
+            } else {
+                newest
+            }
         });
         if let Some(change) = change {
             let after = read(When::After);
@@ -372,6 +396,7 @@ fn workbook(package: &mut Package, main: &str, root: Node) -> Result<Remarks> {
                 let text = dom.child(one, "text").map(|text| dom.text(text));
                 if let Some(at) = place(attr("ref")) {
                     found.entry(at).or_default().push(Note {
+                        answers: Vec::new(),
                         by: people.get(attr("personId")).cloned().unwrap_or_default(),
                         text: text.unwrap_or_default().trim().into(),
                         id: attr("id").into(),
@@ -412,6 +437,7 @@ fn workbook(package: &mut Package, main: &str, root: Node) -> Result<Remarks> {
                     .and_then(|rest| rest.strip_prefix(':'));
                 let text = named.filter(|_| !by.is_empty()).unwrap_or(text).trim();
                 found.entry(at).or_default().push(Note {
+                    answers: Vec::new(),
                     by,
                     text: text.into(),
                     id: String::new(),
@@ -423,6 +449,7 @@ fn workbook(package: &mut Package, main: &str, root: Node) -> Result<Remarks> {
         for ((row, column), notes) in found {
             let threads = threads(notes).into_iter();
             remarks.comments.extend(threads.map(|note| Remark {
+                answers: note.answers,
                 spot: Some(Spot::Cell {
                     sheet: sheet.clone(),
                     row,
@@ -510,6 +537,32 @@ mod tests {
         )
     }
 
+    /// With the answers in the text.
+    fn told(comments: Vec<Remark>) -> Vec<Remark> {
+        let told = comments.into_iter().map(|one| Remark {
+            text: one.told(),
+            answers: Vec::new(),
+            ..one
+        });
+        told.collect()
+    }
+
+    #[test]
+    fn the_newest_change_tells_who_it_was() {
+        let change = |by: &str, at: &str, text: &str| {
+            let change = added(by, text);
+            change.replace("w:author", &format!(r#"w:date="{at}" w:author"#))
+        };
+        let body = format!(
+            "<w:p>{}{}{}</w:p>",
+            change("Lan", "2027-01-01T08:00:00Z", "một "),
+            change("Minh", "2027-01-03T08:00:00Z", "hai "),
+            change("Lan", "2027-01-01T08:00:00Z", "ba"),
+        );
+        let found = read_remarks(&word(&body, "", "")).unwrap();
+        assert_eq!(found.changes[0].by, "Minh");
+    }
+
     fn texts(all: &[&str]) -> Vec<String> {
         all.iter().map(|text| text.to_string()).collect()
     }
@@ -554,13 +607,14 @@ mod tests {
             })
         };
         let remark = |spot, by: &str, text: &str| Remark {
+            answers: Vec::new(),
             spot,
             by: by.into(),
             text: text.into(),
         };
         let paragraph = "Hủy trước 24 giờ làm việc.";
         assert_eq!(
-            found.comments,
+            told(found.comments),
             [
                 remark(
                     words("24 giờ làm việc", paragraph, &[]),
@@ -670,6 +724,7 @@ mod tests {
             ),
         ]);
         let remark = |sheet: &str, row, column, by: &str, text: &str| Remark {
+            answers: Vec::new(),
             spot: Some(Spot::Cell {
                 sheet: sheet.into(),
                 row,
@@ -680,7 +735,7 @@ mod tests {
         };
         let found = read_remarks(&data).unwrap();
         assert_eq!(
-            found.comments,
+            told(found.comments),
             [
                 remark("Đăng nhập", 11, 27, "Lan", "Sai số"),
                 remark("Hủy", 2, 2, "Minh", "Thiếu bước\nĐã thêm"),

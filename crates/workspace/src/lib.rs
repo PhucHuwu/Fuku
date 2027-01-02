@@ -37,6 +37,7 @@ mod reading;
 mod replace;
 mod returned;
 mod revert;
+mod review;
 mod runs;
 mod sample;
 mod screen_tests;
@@ -82,6 +83,7 @@ pub use reading::{Passage, Reading, ReadingError};
 pub use replace::{Picked, Place, Places, Wanted};
 pub use returned::{Filled, Reply, Returned};
 pub use revert::Change;
+pub use review::Review;
 pub use runs::{
     About, Choice, Counts, Instruction, Listing, Mark, Opened, Outcome, Pick, Run, Severity, Test,
     Testable, Wording,

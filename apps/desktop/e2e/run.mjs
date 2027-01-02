@@ -1953,6 +1953,27 @@ try {
   await note("comments");
   await page.see("2 nhận xét của người góp ý");
 
+  // The same as a Word file with comments and tracked changes, which says nothing new when it comes back.
+  await page.clickOn('//aside//button[@aria-label="Cách xuất khác"]');
+  await item("Word để review");
+  await page.see("2 nhận xét đang nằm cạnh tài liệu");
+  await page.find('//*[@role="dialog"]//select[@aria-label="Bản người nhận đã xem"]/option[2]');
+  await fits();
+  await picture("for-review");
+  await page.click("Hủy");
+  const reviewed = join(folder, "Nhắc lịch (review).docx");
+  const sent = { folder: project, name: "Nhắc lịch.docx", version: null, sources: false, file: reviewed };
+  await page.command("export_review", { ...sent, since: 1, comments: true });
+  if (pictures) writeFileSync(join(pictures, "Nhắc lịch (review).docx"), readFileSync(reviewed));
+  await page.clickOn('//aside//button[@aria-label="Thêm việc với tài liệu"]');
+  await item("Nhập góp ý từ file");
+  await page.see("hoặc kéo file Word, Excel, PDF vào đây");
+  // It listens a moment later than it shows.
+  await new Promise((done) => setTimeout(done, 500));
+  await drop(reviewed);
+  await page.see("nội dung không khác bản đã gửi");
+  await page.click("Đóng");
+
   step("bring documents to other programs");
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
   await openListed("Test case.xlsx");
