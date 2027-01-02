@@ -164,6 +164,7 @@ pub(crate) fn reach(tool: &str, project: &Project, input: &Value) -> Reach {
         | "read_questions"
         | "read_contradictions"
         | "read_test_runs"
+        | "tests_to_repeat"
         | "read_document"
         | "check_document"
         | "check_readiness"
@@ -208,6 +209,7 @@ pub(crate) fn about(tool: &str, input: &Value) -> (String, String) {
         "confirm_links" => ("fits", all("links", "id")),
         "save_terms" => ("terms", all("terms", "name")),
         "save_skill" => ("learn", text(input, "title").into()),
+        "create_test_run" => ("newrun", text(input, "run").into()),
         other => (other, String::new()),
     };
     (action.into(), target)
@@ -299,6 +301,9 @@ mod tests {
         assert_eq!(outcome("read_api", json!({}), None), all);
         assert_eq!(outcome("screen_tests", json!({}), None), all);
         assert_eq!(outcome("api_tests", json!({}), None), all);
+        assert_eq!(outcome("tests_to_repeat", json!({}), None), all);
+        let kept = ["refused", "asked", "done", "done"];
+        assert_eq!(outcome("create_test_run", json!({}), None), kept);
         let writes = ["refused", "done", "done", "done"];
         let table = json!({ "document": "b.xlsx" });
         assert_eq!(outcome("screen_tests", table, None), writes);

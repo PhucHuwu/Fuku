@@ -86,6 +86,8 @@ export type Props = {
   onEngine: () => void;
   /** Goes to the page with the places that disagree. */
   onConflicts: () => void;
+  /** Opens a test run that the agent has prepared. */
+  onRun: (name: string) => void;
   /** Opens the list where models are turned on and off. */
   onModels: () => void;
   onUsage: () => void;
@@ -316,6 +318,7 @@ export function Chat(props: Props) {
                 onQuote={(quote) => onDraft((draft) => ({ ...draft, quote }))}
                 onKeep={onKeep}
                 onConflicts={props.onConflicts}
+                onRun={props.onRun}
                 onConnect={props.onConnect}
               />
             )
@@ -507,9 +510,11 @@ type MessagesProps = Pick<Props, "onShow" | "onKeep"> & {
   onQuote: (text: string) => void;
   onConnect: (offered: Offered) => void;
   onConflicts: () => void;
+  /** Opens a test run that the agent has prepared. */
+  onRun: (name: string) => void;
 };
 
-function Messages({ view, onConnect, onConflicts, onShow, onAgain, onAnswer, onApprove, onDecide, onRevert, onFork, onQuote, onKeep }: MessagesProps) {
+function Messages({ view, onConnect, onConflicts, onRun, onShow, onAgain, onAnswer, onApprove, onDecide, onRevert, onFork, onQuote, onKeep }: MessagesProps) {
   const { entries } = view.conversation;
   const all = blocks(entries);
   const last = all.at(-1);
@@ -580,7 +585,7 @@ function Messages({ view, onConnect, onConflicts, onShow, onAgain, onAnswer, onA
         if (block.kind !== "user") {
           return (
             <Fragment key={index}>
-              <Message block={block} onShow={onShow} onConflicts={onConflicts} />
+              <Message block={block} onShow={onShow} onConflicts={onConflicts} onRun={onRun} />
               {block.spent && <Took spent={block.spent} />}
             </Fragment>
           );
@@ -863,12 +868,17 @@ function Answer({ text, spent, busy, onShow, onQuote, onKeep, onRepair, onFork, 
   );
 }
 
-type MessageProps = { block: Exclude<Block, { kind: "user" | "question" | "offer" | "plan" | "agent" }>; onShow: (shown: Shown) => void; onConflicts: () => void };
+type MessageProps = {
+  block: Exclude<Block, { kind: "user" | "question" | "offer" | "plan" | "agent" }>;
+  onShow: (shown: Shown) => void;
+  onConflicts: () => void;
+  onRun: (name: string) => void;
+};
 
-function Message({ block, onShow, onConflicts }: MessageProps) {
+function Message({ block, onShow, onConflicts, onRun }: MessageProps) {
   switch (block.kind) {
     case "tools":
-      return <Tools tools={block.tools} onShow={onShow} onConflicts={onConflicts} />;
+      return <Tools tools={block.tools} onShow={onShow} onConflicts={onConflicts} onRun={onRun} />;
     case "summary":
       return (
         <details className="summary">
@@ -927,6 +937,8 @@ const ACTIONS: Record<string, [string, IconName]> = {
   confirm: [t("Xác nhận nguồn của"), "check"],
   fits: [t("Xác nhận vẫn đúng:"), "check"],
   changes: [t("Xem thay đổi"), "compare"],
+  retest: [t("Tìm test cần chạy lại"), "compare"],
+  newrun: [t("Lập test run"), "runs"],
   terms: [t("Lưu thuật ngữ"), "book"],
   skill: [t("Dùng skill"), "skill"],
   learn: [t("Lưu skill"), "skill"],
@@ -935,7 +947,8 @@ const ACTIONS: Record<string, [string, IconName]> = {
 };
 
 /** What the agent did, in one line that opens, and the documents that came out of it. */
-function Tools({ tools, onShow, onConflicts }: { tools: ToolEntry[] } & Pick<MessageProps, "onShow" | "onConflicts">) {
+function Tools({ tools, onShow, onConflicts, onRun }: { tools: ToolEntry[] } & Omit<MessageProps, "block">) {
+  const runs = tools.filter(({ action, ok }) => ok && action === "newrun");
   const conflicts = tools.filter(({ action, ok }) => ok && action === "conflict").reduce((sum, { target }) => sum + Number(target), 0);
   return (
     <div className="work">
@@ -991,6 +1004,18 @@ function Tools({ tools, onShow, onConflicts }: { tools: ToolEntry[] } & Pick<Mes
           <span className="look">{t("Xem")}</span>
         </button>
       )}
+      {runs.map(({ target }) => (
+        <button key={target} className="made" onClick={() => onRun(target)}>
+          <span className="file">
+            <Icon name="runs" />
+          </span>
+          <span>
+            <strong>{target}</strong>
+            <span className="muted">{t("Test run đã sẵn sàng")}</span>
+          </span>
+          <span className="look">{t("Bắt đầu")}</span>
+        </button>
+      ))}
     </div>
   );
 }

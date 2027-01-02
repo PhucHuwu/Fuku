@@ -1561,6 +1561,16 @@ progress::-webkit-progress-value { background: var(--blue); }
 .run-form .inner { padding-left: 26px; }
 .run-form .tree .file { width: 20px; height: 20px; }
 
+.retest > .top { align-items: center; gap: 10px; }
+.retest > .top > div:first-of-type { flex: 1; min-width: 0; }
+.compare-with > label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin: 0; font-weight: 400; }
+.compare-with select { min-width: 0; max-width: 300px; }
+.retest .notice { justify-content: flex-start; margin: 0; }
+.retest .notice > span { flex: 1; min-width: 0; }
+.retest .unseen { font-size: 13px; }
+.retest .row > input { flex: none; width: 17px; height: 17px; margin: 0 4px 0 8px; }
+.retest .row > :is(.outcome, .tag, .muted) { flex: none; margin: 0 6px; font-size: 13px; }
+.run-form .part .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage .page.run-page { gap: 10px; padding-block: 18px 14px; }
 .run-page > .top { align-items: center; gap: 10px; }
 .run-page > .top h1 { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1639,6 +1649,7 @@ progress::-webkit-progress-value { background: var(--blue); }
   .running > .tests, .listing .running > .test { display: none; }
   .listing .running > .tests { display: flex; }
   .run-page > .top p { display: none; }
+  .retest .row > .priority, .retest .row > .outcome > span { display: none; }
 }
 @container (max-width: 560px) {
   .run-page > .top .actions > button:not(.icon) { padding-inline: 9px; }

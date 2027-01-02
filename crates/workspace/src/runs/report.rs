@@ -9,6 +9,7 @@ use super::{Counts, Mark, Outcome, Run, Severity, Test, told};
 use crate::{
     Project, Result,
     excel::{Sheet, write_sheets},
+    trace::retest::Reason,
 };
 
 /// With fewer groups, the table says as much as a picture.
@@ -195,6 +196,10 @@ fn facts(run: &Run) -> Vec<(&'static str, String)> {
     [
         ("Test run", about.name.clone()),
         ("Chạy lại từ", run.repeats.clone().unwrap_or_default()),
+        (
+            "Chọn theo thay đổi từ",
+            run.since.clone().unwrap_or_default(),
+        ),
         ("Bản được test", about.build.clone()),
         ("Môi trường", about.place.clone()),
         ("Người test", about.tester.clone()),
@@ -391,27 +396,41 @@ fn unfinished(run: &Run) -> String {
     text
 }
 
+/// Whether tests were chosen because of a change.
+fn has_reasons(run: &Run) -> bool {
+    run.tests.iter().any(|test| !test.why.is_empty())
+}
+
+fn why(test: &Test) -> String {
+    let why: Vec<String> = test.why.iter().map(Reason::told).collect();
+    why.join("; ")
+}
+
 fn details(run: &Run) -> String {
     let mut text = String::new();
-    head(
-        &mut text,
-        &["Test case", "Tiêu đề", "Kết quả", "Lỗi", "Ngày chạy"],
-    );
+    let mut names = vec!["Test case", "Tiêu đề", "Kết quả", "Lỗi", "Ngày chạy"];
+    let reasons = has_reasons(run);
+    if reasons {
+        names.insert(2, "Lý do chạy lại");
+    }
+    head(&mut text, &names);
     for test in &run.tests {
         let outcome = test.outcome.as_ref();
-        row(
-            &mut text,
-            &[
-                cell(&test.wording.id),
-                cell(&test.wording.title),
-                outcome.map_or("Chưa chạy", |one| one.mark.name()).into(),
-                outcome
-                    .map(|one| one.bug.clone())
-                    .filter(|bug| !bug.is_empty())
-                    .unwrap_or_else(|| "–".into()),
-                outcome.map_or_else(|| "–".into(), |one| day(one.time)),
-            ],
-        );
+        let mut cells = vec![
+            cell(&test.wording.id),
+            cell(&test.wording.title),
+            outcome.map_or("Chưa chạy", |one| one.mark.name()).into(),
+            outcome
+                .map(|one| one.bug.clone())
+                .filter(|bug| !bug.is_empty())
+                .unwrap_or_else(|| "–".into()),
+            outcome.map_or_else(|| "–".into(), |one| day(one.time)),
+        ];
+        if reasons {
+            let why = cell(&why(test));
+            cells.insert(2, if why.is_empty() { "–".into() } else { why });
+        }
+        row(&mut text, &cells);
     }
     text
 }
@@ -591,6 +610,10 @@ fn workbook(run: &Run) -> Vec<Sheet> {
         "Người test",
         "Ngày chạy",
     ])];
+    let reasons = has_reasons(run);
+    if reasons {
+        results[0].push("Lý do chạy lại".into());
+    }
     for test in &run.tests {
         let wording = &test.wording;
         let outcome = test.outcome.as_ref();
@@ -613,6 +636,10 @@ fn workbook(run: &Run) -> Vec<Sheet> {
             tester,
             &outcome.map_or(String::new(), |one| day(one.time)),
         ]));
+        if reasons {
+            let row = results.last_mut().expect("it was just added");
+            row.push(why(test));
+        }
     }
     let sheet = |name: &str, rows| Sheet {
         name: name.into(),
@@ -663,6 +690,9 @@ pub(super) fn for_agent(run: &Run) -> String {
             }
             if let Some(earlier) = &test.earlier {
                 let _ = write!(text, "; before: {}", earlier.mark.name());
+            }
+            if !test.why.is_empty() {
+                let _ = write!(text, "; chosen because: {}", why(test));
             }
             text.push('\n');
         }

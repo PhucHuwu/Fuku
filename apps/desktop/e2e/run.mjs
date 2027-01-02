@@ -2832,6 +2832,116 @@ try {
     return bottom > frame.top && top < frame.bottom;`);
   await picture("api-cited");
 
+  step("choose the tests to run again after a change");
+  {
+    const library = join(folder, "Thư viện phường");
+    const write = (path, text) => {
+      mkdirSync(dirname(join(library, path)), { recursive: true });
+      writeFileSync(join(library, path), text);
+    };
+    const useCases = (fee, more = "") => `# SRS thư viện
+
+## Chức năng
+
+### UC01 – Mượn sách
+
+Bạn đọc mượn tối đa số sách theo BR01.
+
+### UC02 – Trả sách
+
+Trả muộn thì phạt ${fee} đồng mỗi ngày.
+
+### UC03 – Gia hạn
+
+Gia hạn một lần, vẫn tính vào số sách theo BR01.
+${more}
+## Quy tắc
+
+| Mã | Quy tắc |
+|---|---|
+| BR01 | Mỗi người mượn tối đa 5 quyển |
+| BR02 | Giữ lịch sử mượn 2 năm |
+`;
+    write(".fuku/documents/SRS thư viện.docx/0001.md", useCases("1.000"));
+    const row = (id, about, title, action, expected, priority) => `| ${id} | ${about} | ${title} | ${action} | ${expected} | ${priority} |`;
+    const head = "| Mã | Yêu cầu | Tiêu đề | Các bước | Kết quả mong đợi | Ưu tiên |\n|---|---|---|---|---|---|";
+    write(
+      ".fuku/documents/Test thư viện.xlsx/0001.md",
+      [
+        `# Mượn sách\n\n${head}`,
+        row("TC_MS_01", "UC01", "Mượn một quyển", "1. Quét thẻ<br>2. Quét sách", "Phiếu mượn được ghi", "Cao"),
+        row("TC_MS_02", "UC01", "Mượn quyển thứ sáu", "1. Quét quyển thứ sáu", "Báo quá số sách được mượn", "Cao"),
+        row("TC_MS_03", "UC01", "Thẻ hết hạn", "1. Quét thẻ hết hạn", "Báo thẻ hết hạn", "Trung bình"),
+        `\n# Trả sách\n\n${head}`,
+        row("TC_TS_01", "UC02", "Trả đúng hạn", "1. Quét sách", "Không có tiền phạt", "Cao"),
+        row("TC_TS_02", "UC02", "Trả muộn 3 ngày", "1. Quét sách trả muộn 3 ngày", "Phạt 3.000 đồng", "Cao"),
+        `\n# Gia hạn\n\n${head}`,
+        row("TC_GH_01", "UC03", "Gia hạn lần đầu", "1. Bấm Gia hạn", "Hạn trả lùi 14 ngày", "Cao"),
+        row("TC_GH_02", "UC03", "Gia hạn lần hai", "1. Bấm Gia hạn lần nữa", "Báo chỉ gia hạn một lần", "Thấp"),
+        "",
+      ].join("\n"),
+    );
+    await page.command("open_project", { folder: library });
+    const about = { name: "Vòng 1", build: "1.0", place: "Chrome", tester: "Lan" };
+    const tests = { document: "Test thư viện.xlsx", version: 1, at: [0, 1, 2, 3, 4, 5, 6] };
+    const first = await page.command("start_run", { folder: library, about, choice: { documents: [tests] } });
+    const outcome = (mark, actual = "") => ({ mark, actual, step: null, severity: null, pictures: [], bug: "", time: 0 });
+    await page.command("mark_tests", { folder: library, id: first, places: [0, 1, 3, 4, 5, 6], outcome: outcome("passed") });
+    await page.command("mark_tests", { folder: library, id: first, places: [2], outcome: outcome("failed", "Vẫn mượn được") });
+    // Versions are told apart by seconds.
+    await new Promise((done) => setTimeout(done, 1500));
+    write(".fuku/documents/SRS thư viện.docx/0002.md", useCases("2.000", "\n### UC04 – Đặt trước\n\nBạn đọc đặt trước sách đang được mượn.\n"));
+    await reload();
+    await page.clickOn('//nav//button[contains(., "Test run")]');
+    await page.clickOn('//main//button[contains(., "Chọn test chạy lại")]');
+    const told = (text) => page.find(`//main//*[@role="status"][contains(., "${text}")]`);
+    const test = (id, reason) => page.find(`//main//li[contains(., "${id}")][contains(., "${reason}")]`);
+    await told("3 trên 7 test · 2 yêu cầu đã đổi · 1 chưa có test");
+    await test("TC_MS_03", "Fail ở Vòng 1 (BUG-01)");
+    await test("TC_TS_02", "UC02 đã đổi");
+    await page.see("2 test viết theo yêu cầu cũ");
+    await fits();
+    await picture("retest");
+    await page.clickOn('//main//button[contains(., "Yêu cầu bị ảnh hưởng")]');
+    await page.type(`//${dialog}//input[@aria-label="Tìm mã"]`, "BR01");
+    await page.clickOn(`//${dialog}//label[contains(., "BR01")]//input`);
+    await picture("retest-naming");
+    await page.clickOn(`//${dialog}//button[contains(., "Chọn 1 yêu cầu")]`);
+    // No test names the rule, so that all tests around it are needed.
+    await told("7 trên 7 test");
+    const search = '//main//input[@aria-label="Tìm test case"]';
+    await page.type(search, "gia han");
+    await test("TC_GH_01", "UC03 dựa vào BR01");
+    await page.type(search, "\uE009a\uE000\uE003");
+    await page.clickOn('//main//button[@aria-label="Bỏ BR01"]');
+    await told("3 trên 7 test");
+    await page.clickOn('//main//*[@role="radio"][contains(., "Vì sao")]');
+    await test("UC04", "Chưa có test");
+    await picture("retest-why");
+    await page.clickOn('//main//li[contains(., "UC02")]//button[contains(@class, "open")]');
+    await page.find(`//${dialog}//*[contains(., "2.000")]`);
+    await picture("retest-change");
+    await page.clickOn(`//${dialog}//button[text()="Đóng"]`);
+    await page.clickOn('//main//*[@role="radio"][contains(., "Cần chạy")]');
+    await page.clickOn('//main//input[@aria-label="Chạy TC_TS_01"]');
+    await told("2 trên 7 test");
+    await page.clickOn('//main//button[contains(., "Tạo test run")]');
+    await page.see("chọn theo thay đổi từ “Vòng 1”");
+    await picture("retest-form");
+    await page.clickOn(`//${dialog}//button[contains(., "Bắt đầu với 2 test case")]`);
+    await page.find('//main//*[@class="earlier"][contains(., "Chạy lại vì:")][contains(., "Fail ở Vòng 1")]');
+    await picture("retest-run");
+
+    await page.clickOn('//nav//button[contains(., "Cuộc trò chuyện mới")]');
+    await page.type(message, "Chọn test chạy lại sau khi sửa phần gia hạn");
+    await page.clickOn(send);
+    await page.see("Đã lập test run có 2 test");
+    await picture("retest-chat");
+    await page.clickOn('//main//button[@class="made"][contains(., "Kiểm tra gia hạn")]');
+    await page.find('//main//h1[text()="Kiểm tra gia hạn"]');
+    await page.find('//main//*[@class="earlier"][contains(., "Dùng chung giới hạn số sách")]');
+  }
+
   // On Windows the installed app is tested, which trusts nobody but the makers of Fuku. There, CI runs the installer as an update does.
   if (process.platform !== "win32") {
     step("update from within the app");

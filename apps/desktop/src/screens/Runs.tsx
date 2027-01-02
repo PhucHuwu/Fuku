@@ -1,12 +1,13 @@
 // Test runs of a project: which there are, and how a new one begins.
 import { LOCALE, t } from "../i18n";
 import { useEffect, useMemo, useState } from "react";
-import { api, type AboutRun, type Mark, type Run as OpenRun, type RunChoice, type RunListing, type Testable } from "../api";
+import { api, type AboutRun, type Mark, type Run as OpenRun, type RunChoice, type RunListing, type Since, type Testable } from "../api";
 import { fileName, when } from "../logic";
 import { ALL_MARKS, countsOf, grouped, keyOf, MARKS, openIn, picked, placesOf, prioritiesOf, told } from "../runs";
 import { askWhere, loadSettings } from "../settings";
 import { Shelf } from "../shelf";
 import { Dialog, FileIcon, Icon, Menu, Problem, Spinner } from "../ui";
+import { Retest, startedRetest } from "./Retest";
 import { Run, Share } from "./Run";
 
 type Props = {
@@ -23,8 +24,8 @@ type Props = {
   onUndo: (text: string, act: () => unknown) => void;
 };
 
-/** A new run, or one that changes: what is said about it. `again` is the run whose tests are run once more. */
-export type Form = { change: RunListing | OpenRun } | { again: OpenRun } | "new";
+/** A new run, or one that changes: what is said about it. `again` is the run whose tests are run once more, `changes` are tests that were chosen because of a change. */
+export type Form = { change: RunListing | OpenRun } | { again: OpenRun } | { changes: RunChoice; count: number; since: string } | "new";
 
 const ROW = { width: 5000, height: 76, dense: 62 };
 
@@ -32,6 +33,8 @@ export function Runs({ folder, change, opened, onOpen, onShow, onAsk, onUndo }: 
   const [all, setAll] = useState<RunListing[] | null>(null);
   const [testable, setTestable] = useState<Testable[]>([]);
   const [form, setForm] = useState<Form | null>(null);
+  /** The user chooses tests because of a change, maybe since something that they have named. */
+  const [choosing, setChoosing] = useState<{ from: Since | null } | null>(null);
   const [problem, setProblem] = useState("");
   const [exported, setExported] = useState("");
   const [again, setAgain] = useState(0);
@@ -78,6 +81,18 @@ export function Runs({ folder, change, opened, onOpen, onShow, onAsk, onUndo }: 
     ...(counts.failed > 0 ? [{ text: t("Viết bug report"), icon: "warning" as const, act: () => void report(one.id, true) }] : []),
     { text: t("Xuất kết quả ra Excel"), icon: "export" as const, act: () => void save(one) },
     { text: t("Chạy lại một phần"), icon: "retry" as const, act: () => void attempt(async () => setForm({ again: await api.run(folder, one.id) })) },
+    ...(testable.length > 0
+      ? [
+          {
+            text: t("Chọn test theo thay đổi từ lần này"),
+            icon: "compare" as const,
+            act: () => {
+              onOpen(null);
+              setChoosing({ from: { run: one.id } });
+            },
+          },
+        ]
+      : []),
     { text: t("Sửa thông tin"), icon: "edit" as const, act: () => setForm({ change: one }) },
     { text: t("Xóa"), icon: "trash" as const, act: () => void remove(one) },
   ];
@@ -90,7 +105,10 @@ export function Runs({ folder, change, opened, onOpen, onShow, onAsk, onUndo }: 
       onDone={(id) => {
         setForm(null);
         reload();
-        if (id) onOpen(id);
+        if (!id) return;
+        if (choosing) startedRetest(folder);
+        setChoosing(null);
+        onOpen(id);
       }}
       onClose={() => setForm(null)}
     />
@@ -127,6 +145,14 @@ export function Runs({ folder, change, opened, onOpen, onShow, onAsk, onUndo }: 
       </>
     );
   }
+  if (all && choosing) {
+    return (
+      <>
+        <Retest folder={folder} change={change} runs={all} from={choosing.from} onBack={() => setChoosing(null)} onStart={setForm} onShow={onShow} onAsk={onAsk} />
+        {dialog}
+      </>
+    );
+  }
   if (!all) return <div className="page fit">{problem && <Problem>{problem}</Problem>}</div>;
   return (
     <div className="page fit">
@@ -137,6 +163,9 @@ export function Runs({ folder, change, opened, onOpen, onShow, onAsk, onUndo }: 
         </div>
         {testable.length > 0 && (
           <div className="actions">
+            <button title={t("Khi yêu cầu, code hoặc lỗi đã đổi: Fuku đề xuất bộ test nhỏ nhất, kèm lý do")} onClick={() => setChoosing({ from: null })}>
+              <Icon name="compare" /> {t("Chọn test chạy lại")}
+            </button>
             <button className="primary" onClick={() => setForm("new")}>
               <Icon name="attach" /> {t("Tạo test run")}
             </button>
@@ -200,11 +229,12 @@ type FormProps = {
 function RunForm({ folder, form, testable, earlier, onDone, onClose }: FormProps) {
   const changed = form !== "new" && "change" in form ? form.change : null;
   const repeated = form !== "new" && "again" in form ? form.again : null;
+  const affected = form !== "new" && "changes" in form ? form : null;
   const last = changed ?? repeated ?? earlier[0];
   const [about, setAbout] = useState<AboutRun>(() => ({
-    name: changed?.name ?? (repeated ? t("{0} – chạy lại", repeated.name) : t("Test run {0}", new Date().toLocaleDateString(LOCALE))),
+    name: changed?.name ?? (repeated ? t("{0} – chạy lại", repeated.name) : t(affected ? "Chạy lại {0}" : "Test run {0}", new Date().toLocaleDateString(LOCALE))),
     // A test is mostly run once more because there is a new build.
-    build: repeated ? "" : (last?.build ?? ""),
+    build: repeated || affected ? "" : (last?.build ?? ""),
     place: last?.place ?? "",
     tester: last?.tester ?? "",
   }));
@@ -219,7 +249,9 @@ function RunForm({ folder, form, testable, earlier, onDone, onClose }: FormProps
   const places = repeated ? placesOf(repeated.tests, marks) : [];
   const { choice, count }: { choice: RunChoice; count: number } = repeated
     ? { choice: { again: [repeated.id, places] }, count: places.length }
-    : picked(testable, chosen, priority);
+    : affected
+      ? { choice: affected.changes, count: affected.count }
+      : picked(testable, chosen, priority);
   const save = async () => {
     setBusy(true);
     try {
@@ -269,6 +301,7 @@ function RunForm({ folder, form, testable, earlier, onDone, onClose }: FormProps
           {field("place", t("Môi trường"), t("Ví dụ: Chrome, staging"))}
           {field("tester", t("Người test"), "")}
         </div>
+        {affected?.since && <p className="muted">{t("Các test được chọn theo thay đổi từ “{0}”. Lý do đi kèm từng test.", affected.since)}</p>}
         {counts && (
           <fieldset>
             <legend>{t("Chạy lại các test case")}</legend>

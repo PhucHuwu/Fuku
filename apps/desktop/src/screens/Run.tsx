@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Mark, type Outcome, type Run as OpenRun, type RunCounts, type Severity, type Test } from "../api";
 import { fileName, when } from "../logic";
 import { choosePictures, keepPicture, KINDS } from "../pictures";
+import { reasonsText } from "../retest";
 import { ALL_MARKS, blank, countsOf, fitting, grouped, MARKS, nextOpen, openIn, SEVERITIES, told, type Filter } from "../runs";
 import { Dialog, Icon, Menu, Picture, Problem, Spinner, useDropped, type Item } from "../ui";
 
@@ -331,7 +332,7 @@ function Result({ outcome, bare }: { outcome: Outcome | null; bare?: boolean }) 
 }
 
 function Case({ test, failed, onShow }: { test: Test; failed: number | null; onShow: Props["onShow"] }) {
-  const { id, title, group, priority, about, before, steps, earlier, document } = test;
+  const { id, title, group, priority, about, before, steps, earlier, document, why } = test;
   const data = steps.some((step) => step.data);
   return (
     <>
@@ -349,6 +350,11 @@ function Case({ test, failed, onShow }: { test: Test; failed: number | null; onS
       {earlier && (
         <p className="earlier">
           {t("Lần trước:")} <Result outcome={earlier} /> {earlier.bug && <span className="tag">{earlier.bug}</span>} <span>{earlier.actual}</span>
+        </p>
+      )}
+      {why.length > 0 && (
+        <p className="earlier">
+          <strong>{t("Chạy lại vì:")}</strong> <span>{reasonsText(why)}</span>
         </p>
       )}
       {before && (

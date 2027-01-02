@@ -8,7 +8,7 @@ Tools are all that the AI can do in Fuku. They are defined in `crates/workspace/
 | Write | `write_document`, `add_to_document`, `edit_document`, `comment_document`, `follow_sample` |
 | Work with the user | `ask_user`, `propose_outline`, `show_plan`, `suggest_service` |
 | Check | `check_document`, `check_readiness`, `confirm_sources`, `trace_coverage`, `trace_project`, `confirm_links`, `list_changes`, `save_contradictions` |
-| Design tests | `boundary_values`, `combine_conditions`, `screen_tests`, `api_tests` |
+| Design tests | `boundary_values`, `combine_conditions`, `screen_tests`, `api_tests`, `tests_to_repeat`, `create_test_run` |
 | Remember | `save_terms`, `use_skill`, `save_skill` |
 
 What a connected MCP server offers is added with names that begin with `service_`. The agent only sees the abilities that the user allows.

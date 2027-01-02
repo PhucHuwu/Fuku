@@ -391,6 +391,23 @@ const SCRIPTS = [
     "Đã lập kịch bản cho màn hình Tra cứu lịch.",
   ],
   [
+    "Chọn test chạy lại sau khi sửa phần gia hạn",
+    ["use_skill", { name: "regression-tests" }],
+    ["tests_to_repeat", { since: "Vòng 1", requirements: ["UC03"] }],
+    [
+      "create_test_run",
+      {
+        run: "Kiểm tra gia hạn",
+        since: "Vòng 1",
+        tests: [
+          { document: "Test thư viện.xlsx", id: "TC_GH_01", reason: "Code gia hạn vừa sửa" },
+          { document: "Test thư viện.xlsx", id: "TC_MS_02", reason: "Dùng chung giới hạn số sách" },
+        ],
+      },
+    ],
+    (found) => (found.includes("is ready") ? "Đã lập test run có 2 test cho phần gia hạn." : `Không lập được: ${found}`),
+  ],
+  [
     "Lập API test cho thư viện",
     ["use_skill", { name: "api-tests" }],
     ["read_api", { path: "API/library-openapi.yaml" }],

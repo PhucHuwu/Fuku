@@ -943,6 +943,18 @@ pub async fn run(desk: OnDesk<'_>, folder: PathBuf, id: String) -> Answer<Opened
     blocking(move || project.run(&id)).await
 }
 
+/// Which tests to run again after a change.
+#[tauri::command]
+pub async fn retest(
+    desk: OnDesk<'_>,
+    folder: PathBuf,
+    since: Option<fuku_workspace::Since>,
+    named: Vec<String>,
+) -> Answer<fuku_workspace::Proposal> {
+    let project = desk.project(folder)?;
+    blocking(move || project.retest(since.as_ref(), &named)).await
+}
+
 /// Returns the id of the new run.
 #[tauri::command]
 pub async fn start_run(

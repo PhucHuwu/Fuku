@@ -18,7 +18,7 @@ use crate::{
     screen_tests::{self, Screen},
     terms::Term,
     test_data::{self, Choice, Cover, Factor, Field, Table},
-    trace::Confirmed,
+    trace::{Confirmed, retest::Wanted},
 };
 
 /// Files named in the first message. The agent can list the rest itself.
@@ -584,6 +584,26 @@ struct ReadTestRuns {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct TestsToRepeat {
+    /// Name of a test run or a baseline to compare with. Empty for the last test run, or else the newest baseline
+    #[serde(default)]
+    since: String,
+    /// IDs of requirements that are affected although their text is the same, for example because their code was changed
+    #[serde(default)]
+    requirements: Vec<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct CreateTestRun {
+    /// Name of the new run, in the language of the user
+    run: String,
+    /// The test run or baseline whose changes the tests were chosen for, if there is one
+    #[serde(default)]
+    since: String,
+    tests: Vec<Wanted>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct ReadContradictions {}
 
 #[derive(Deserialize, JsonSchema)]
@@ -929,6 +949,25 @@ fn tools(
             |input: ReadTestRuns, project, report| {
                 let result = project.describe_runs(&input.name);
                 tell(&report, "runs", &input.name, result.is_ok());
+                result
+            }
+        ),
+        tool!(
+            "tests_to_repeat",
+            "Find the test cases to run again after a change, each with its reason: tests of requirements that have changed since a test run or a baseline, tests that are new or read differently, tests that failed, and as few as possible for requirements that build on what has changed. Also tells what has changed and has no test",
+            |input: TestsToRepeat, project, report| {
+                let result = project.describe_retest(&input.since, &input.requirements);
+                tell(&report, "retest", "", result.is_ok());
+                result
+            }
+        ),
+        tool!(
+            "create_test_run",
+            "Prepare a test run with certain test cases, so that the user can go through them on the page \"Test run\". Use it only when the user has asked for a run or has agreed to the tests. It does not run or mark anything",
+            |input: CreateTestRun, project, report| {
+                let result = project.prepare_run(&input.run, &input.since, &input.tests);
+                let name = input.run.split_whitespace().collect::<Vec<_>>().join(" ");
+                tell(&report, "newrun", &name, result.is_ok());
                 result
             }
         ),

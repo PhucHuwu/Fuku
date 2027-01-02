@@ -80,6 +80,7 @@ const NEXT: Record<string, Next[]> = {
   "change-impact": [
     { title: t("Cập nhật tài liệu bị ảnh hưởng"), skill: null, text: t("Cập nhật các tài liệu bị ảnh hưởng theo kết quả phân tích vừa rồi. Kể lại những chỗ đã sửa.") },
     { title: t("Viết thêm test case"), skill: "test-cases", text: t("Viết thêm test case cho phần thay đổi vừa phân tích") },
+    { title: t("Chọn test chạy lại"), skill: "regression-tests", text: t("Chọn test cần chạy lại sau thay đổi vừa phân tích") },
   ],
   "solution-design": [
     { title: t("Viết test case"), skill: "test-cases", text: t("Viết test case cho các API và màn hình trong {}") },
@@ -124,7 +125,7 @@ const NEXT: Record<string, Next[]> = {
     { title: t("Bản 5 phút"), skill: "slides", text: t("Rút {} còn tối đa 4 slide cho buổi họp 5 phút, lưu thành file mới") },
   ],
   "bug-report": [
-    { title: t("Chọn test case chạy lại"), skill: null, text: t("Chọn những test case cần chạy lại sau khi sửa lỗi vừa ghi, xếp theo mức ưu tiên và nêu lý do ngắn.") },
+    { title: t("Chọn test chạy lại"), skill: "regression-tests", text: t("Chọn test cần chạy lại sau khi sửa các lỗi vừa ghi") },
     { title: t("Viết test case cho lỗi này"), skill: "test-cases", text: t("Viết test case để lỗi vừa ghi không lặp lại") },
   ],
   "user-guide": [

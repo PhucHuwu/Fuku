@@ -12,6 +12,7 @@ const one = (id: string, mark: Mark | null = null, more: Partial<Test> = {}): Te
   priority: "Cao",
   document: "Test case.xlsx",
   outcome: mark && blank(mark),
+  why: [],
   earlier: null,
   ...more,
 });

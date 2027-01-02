@@ -912,6 +912,13 @@ export function App() {
                     answering={overview.answering}
                     onEngine={() => setPage("connection")}
                     onConflicts={() => goTo("conflicts")}
+                    onRun={(name) =>
+                      void attempt(async () => {
+                        const found = (await api.runs(folder)).find((run) => run.name === name);
+                        setRun(found ? { folder, id: found.id } : null);
+                        goTo("runs");
+                      })
+                    }
                     onModels={() => openSettings("models")}
                     onUsage={() => openSettings("usage")}
                     onDraft={setDraft}

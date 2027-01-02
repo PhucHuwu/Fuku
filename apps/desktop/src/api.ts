@@ -736,16 +736,53 @@ export type Wording = {
   steps: { action: string; data: string; expected: string }[];
   priority: string;
 };
-export type Test = Wording & { document: string; outcome: Outcome | null; earlier: Outcome | null };
+/** Why a test is chosen, or why not. `id` is the requirement, or the run for a result. */
+export type Reason = {
+  cause: "failed" | "blocked" | "open" | "new" | "reworded" | "named" | "changed" | "added" | "related" | "covered" | "gone" | "judged";
+  id: string;
+  other: string;
+};
+export type Test = Wording & { document: string; outcome: Outcome | null; earlier: Outcome | null; why: Reason[] };
 export type AboutRun = { name: string; build: string; place: string; tester: string };
 type RunFacts = AboutRun & { id: string; started: number; finished: number | null; repeats: string | null };
 export type RunCounts = { all: number } & Record<Mark, number>;
 export type RunListing = RunFacts & { counts: RunCounts; changed: number };
 /** `stale` has the places of tests without a result that read differently in their document now. */
-export type Run = RunFacts & { tests: Test[]; stale: number[] };
+export type Run = RunFacts & { since: string | null; tests: Test[]; stale: number[] };
 export type Testable = { document: string; version: number; tests: Wording[] };
 /** Where the tests of a new run come from: documents, or another run. */
-export type RunChoice = { documents: { document: string; version: number; at: number[] }[] } | { again: [string, number[]] };
+export type RunChoice =
+  | { documents: RunPick[] }
+  /** The same because of what has changed since a run or a baseline, by its name. */
+  | { changes: [string, RunPick[]] }
+  | { again: [string, number[]] };
+export type RunPick = { document: string; version: number; at: number[]; why?: Reason[][] };
+/** What tests are chosen for: what has changed since a run or a baseline, by its id. */
+export type Since = { run: string } | { baseline: string };
+/** A test, and whether it should be run again. `late` has the requirements that have changed since it was written. */
+export type Candidate = Pick<Wording, "id" | "title" | "group" | "priority"> & {
+  document: string;
+  version: number;
+  at: number;
+  chosen: boolean;
+  why: Reason[];
+  late: string[];
+  last: { run: string; mark: Mark; time: number } | null;
+};
+/** A requirement that has changed, that the user has named, or that builds on those in `through`. */
+export type Touched = Subject &
+  Pick<Altered, "before" | "now"> & { fate: Shift["fate"]; named: boolean; through: string[]; /** How many name it. */ tests: number; testable: boolean };
+export type Proposal = {
+  /** The name of what it is compared with. */
+  since: string;
+  tests: Candidate[];
+  touched: Touched[];
+  /** Changed, but without an id. */
+  chapters: Subject[];
+  /** Files with requirements, which cannot be compared. */
+  files: string[];
+  requirements: Subject[];
+};
 
 export type Matter =
   | "question"
@@ -1061,6 +1098,7 @@ export const api = {
   run: (folder: string, id: string) => invoke<Run>("run", { folder, id }),
   /** Returns the id. */
   startRun: (folder: string, about: AboutRun, choice: RunChoice) => invoke<string>("start_run", { folder, about, choice }),
+  retest: (folder: string, since: Since | null, named: string[]) => invoke<Proposal>("retest", { folder, since, named }),
   refreshRun: (folder: string, id: string) => invoke<Run>("refresh_run", { folder, id }),
   markTests: (folder: string, id: string, places: number[], outcome: Outcome | null) => invoke<Run>("mark_tests", { folder, id, places, outcome }),
   changeRun: (folder: string, id: string, { name, build, place, tester }: AboutRun, finished: boolean) =>

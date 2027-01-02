@@ -31,6 +31,7 @@ fn all() -> Choice {
         document: "Test case.xlsx".into(),
         version: 1,
         at: vec![0, 1, 2, 3],
+        why: Vec::new(),
     }])
 }
 

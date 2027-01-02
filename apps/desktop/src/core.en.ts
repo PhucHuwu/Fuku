@@ -407,6 +407,7 @@ export const CORE: Record<string, string> = {
   "Chưa đọc được loại file này. Fuku đọc được Word (.docx), Excel, PowerPoint (.pptx), PDF, ảnh PNG hoặc JPG và mọi file chữ.":
     "Fuku cannot read this type of file yet. It reads Word (.docx), Excel, PowerPoint (.pptx), PDF, PNG or JPG pictures and all text files.",
   "File không có chữ nào.": "The file has no text.",
+  "Không tài liệu nào mô tả {0}.": "No document describes {0}.",
   "File đã đổi từ lúc mở. Hãy mở lại.": "The file has changed since it was opened. Please open it again.",
   "File Postman này bị hỏng nên không đọc được. Hãy xuất lại từ Postman.": "This Postman file is broken and cannot be read. Please export it from Postman again.",
   "File PDF này là ảnh chụp nên không có chữ để đọc. Hãy dùng bản PDF xuất từ Word, hoặc chuyển ảnh thành chữ trước.":
@@ -770,6 +771,10 @@ export const CORE: Record<string, string> = {
     "Makes a test plan: scope, strategy, environment, schedule, risks, entry and exit criteria.",
   "Lập test plan cho": "Make a test plan for",
   "Viết test report": "Write a test report",
+  "Chọn test chạy lại": "Choose tests to rerun",
+  "Chọn bộ test case nhỏ nhất cần chạy lại sau khi yêu cầu, mã nguồn hoặc lỗi thay đổi, kèm lý do cho từng test, rồi lập sẵn test run.":
+    "Chooses the smallest set of test cases to run again after a change of requirements, code or bugs, with a reason for each, and prepares the test run.",
+  "Chọn test cần chạy lại sau khi": "Choose the tests to rerun after",
   "Tổng hợp kết quả chạy test và danh sách lỗi thành báo cáo có kết luận.": "Turns test results and the list of bugs into a report with a conclusion.",
   "Viết test report từ": "Write a test report from",
   "Đối chiếu yêu cầu với test case, chỉ ra yêu cầu chưa có test, test viết theo yêu cầu cũ và test không thuộc yêu cầu nào.":

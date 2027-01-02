@@ -17,6 +17,7 @@ use crate::{
     conversation::now,
     files::whole,
     markdown::parse,
+    trace::retest::Reason,
 };
 
 mod report;
@@ -101,6 +102,9 @@ pub struct Test {
     /// What came out in the run that this one repeats.
     #[serde(default)]
     pub earlier: Option<Outcome>,
+    /// Why it was chosen because of a change.
+    #[serde(default)]
+    pub why: Vec<Reason>,
 }
 
 /// What the user says about a run.
@@ -130,6 +134,9 @@ pub struct Run {
     /// The name of the run that this one repeats.
     #[serde(default)]
     pub repeats: Option<String>,
+    /// The name of the run or the baseline whose changes the tests were chosen for.
+    #[serde(default)]
+    pub since: Option<String>,
     pub tests: Vec<Test>,
 }
 
@@ -179,6 +186,9 @@ pub struct Pick {
     pub document: String,
     pub version: u32,
     pub at: Vec<usize>,
+    /// Why each of them was chosen, if there is a reason.
+    #[serde(default)]
+    pub why: Vec<Vec<Reason>>,
 }
 
 /// Where the tests of a new run come from.
@@ -186,6 +196,8 @@ pub struct Pick {
 #[serde(rename_all = "lowercase")]
 pub enum Choice {
     Documents(Vec<Pick>),
+    /// The same because of what has changed since a run or a baseline, by its name.
+    Changes(String, Vec<Pick>),
     /// Some tests of another run once more, by their places.
     Again(String, Vec<usize>),
 }
@@ -212,7 +224,7 @@ impl Counts {
         counts
     }
 
-    fn open(self) -> usize {
+    pub(crate) fn open(self) -> usize {
         self.all - self.passed - self.failed - self.blocked - self.skipped
     }
 }
@@ -239,8 +251,17 @@ impl From<Case> for Wording {
 }
 
 impl Wording {
+    /// What tells it from other tests of its document.
+    pub(crate) fn key(&self) -> String {
+        if self.id.is_empty() {
+            format!("{}\n{}", self.group.join("\n"), self.title)
+        } else {
+            self.id.clone()
+        }
+    }
+
     /// Whether another text is about the same test.
-    fn same(&self, other: &Self) -> bool {
+    pub(crate) fn same(&self, other: &Self) -> bool {
         if self.id.is_empty() && other.id.is_empty() {
             self.title == other.title && self.group == other.group
         } else {
@@ -326,7 +347,7 @@ impl Runs {
     }
 
     /// Newest first.
-    fn all(&self) -> Vec<Run> {
+    pub(crate) fn all(&self) -> Vec<Run> {
         let entries = fs::read_dir(&self.folder).into_iter().flatten().flatten();
         let read = |entry: fs::DirEntry| self.load(entry.path().file_stem()?.to_str()?).ok();
         let mut all: Vec<Run> = entries.filter_map(read).collect();
@@ -347,7 +368,7 @@ impl Runs {
 }
 
 impl Project {
-    fn wordings(&self, document: &str, version: Option<u32>) -> Result<Vec<Wording>> {
+    pub(crate) fn wordings(&self, document: &str, version: Option<u32>) -> Result<Vec<Wording>> {
         let document = self.documents.load(document, version)?;
         if document.latex() {
             return Ok(Vec::new());
@@ -427,16 +448,25 @@ impl Project {
             wording,
             outcome: None,
             earlier: None,
+            why: Vec::new(),
         };
-        let mut repeats = None;
+        let (mut repeats, mut since) = (None, None);
         let mut tests = Vec::new();
         match choice {
-            Choice::Documents(picks) => {
+            Choice::Documents(picks) | Choice::Changes(_, picks) => {
+                if let Choice::Changes(name, _) = choice {
+                    since = Some(name.clone()).filter(|name| !name.is_empty());
+                }
                 for pick in picks {
                     let all = self.wordings(&pick.document, Some(pick.version))?;
                     let chosen = all.into_iter().enumerate();
-                    let chosen = chosen.filter(|(at, _)| pick.at.contains(at));
-                    tests.extend(chosen.map(|(_, one)| fresh(&pick.document, one)));
+                    tests.extend(chosen.filter_map(|(at, one)| {
+                        let place = pick.at.iter().position(|picked| *picked == at)?;
+                        Some(Test {
+                            why: pick.why.get(place).cloned().unwrap_or_default(),
+                            ..fresh(&pick.document, one)
+                        })
+                    }));
                 }
             }
             Choice::Again(id, places) => {
@@ -466,6 +496,7 @@ impl Project {
             started: now(),
             finished: None,
             repeats,
+            since,
             tests,
         };
         // What was corrected since then is what has to be tested now.

@@ -103,7 +103,10 @@ pub use slides::{
 pub use sources::{Now, Outdated, Source};
 pub use templates::{Template, Templates};
 pub use terms::{Misused, Term};
-pub use trace::{Altered, Confirmed, Link, Loose, Subject, Told, Traced, Tracing};
+pub use trace::{
+    Altered, Confirmed, Link, Loose, Subject, Told, Traced, Tracing,
+    retest::{Candidate, Cause, Last, Proposal, Reason, Since, Touched, Wanted as WantedTest},
+};
 pub use trash::{Deleted, Kind, Trash};
 pub use word::{Look, Margins};
 

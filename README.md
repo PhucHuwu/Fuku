@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/3363e256-b8fe-431c-b881-ed796b5cf3ce
 
 ## Why not just a chatbot?
 
-- **Skills made for the job.** 26 skills for BA and test documents say what to read, what to ask and how to check the result. Add your own, or let Fuku learn one from a sample document.
+- **Skills made for the job.** 27 skills for BA and test documents say what to read, what to ask and how to check the result. Add your own, or let Fuku learn one from a sample document.
 - **Sources you can check.** What comes from your project names the file and the line, and Fuku verifies it. It also notices when a cited source has changed.
 - **Exact work is done by code.** Tracing requirements to tests, boundary values, decision tables, ids and 16 kinds of diagrams are calculated and drawn, not guessed.
 - **Real files.** Word, Excel, PowerPoint and PDF, also in the template of your company. Test cases and stories can be exported for Azure DevOps, Jira, TestRail, Xray and Zephyr, and wireframes become a prototype that customers can click through.
