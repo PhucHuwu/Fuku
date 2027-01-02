@@ -900,8 +900,14 @@ function List({ items, onClose }: { items: Item[] | null; onClose: () => void })
   const many = items !== null && items.length > MANY;
   // Groups stand side by side when the window is too low for all of them.
   useLayoutEffect(() => {
-    const menu = list.current?.parentElement;
-    setWide(!many && Boolean(menu && menu.scrollHeight > menu.clientHeight));
+    const groups = list.current;
+    const menu = groups?.parentElement;
+    if (!groups || !menu) return;
+    // How high they are below each other, also when they stand side by side already.
+    groups.classList.remove("wide");
+    const low = !many && menu.scrollHeight > menu.clientHeight;
+    groups.classList.toggle("wide", low);
+    setWide(low);
   }, [items, many]);
   useEffect(() => {
     if (many) field.current?.focus();
@@ -975,6 +981,8 @@ export function Menu({ label, title = label, className = "icon", items, children
     setOpen(null);
     focusOn(button.current);
   };
+  // A document may still be loading when its menu is opened. What can be done with it then joins the list.
+  const now = Array.isArray(items) ? items : open?.items;
   return (
     <>
       <button ref={button} className={className} aria-label={label} title={title} aria-haspopup="menu" aria-expanded={Boolean(open)} onClick={show}>
@@ -982,7 +990,7 @@ export function Menu({ label, title = label, className = "icon", items, children
       </button>
       {open && (
         <Popup key={String(open.items === null)} label={label} role="menu" className="menu" place={open.place} onClose={close}>
-          <List items={open.items} onClose={close} />
+          <List items={now ?? null} onClose={close} />
         </Popup>
       )}
     </>

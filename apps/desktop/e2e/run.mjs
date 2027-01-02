@@ -783,9 +783,18 @@ try {
   assert.equal(await typed(), "Còn phần thanh toán thì sao?");
   await page.find('//nav//button[contains(., "Cuộc trò chuyện mới")]//small[text()="Nháp"]');
   await page.clickOn('//nav//button[contains(., "Tài liệu")]');
+  // Opens its menu as soon as it is there, before the document has been loaded. What can be done joins the list later.
+  await page.script(`const look = new MutationObserver(() => {
+    const top = document.querySelector("aside header");
+    const menu = top?.querySelector('[aria-label="Thêm việc với tài liệu"]');
+    if (!menu || top.querySelector("strong")?.textContent !== "Hướng dẫn.docx") return;
+    look.disconnect();
+    menu.click();
+    window.early = ![...document.querySelectorAll('[role="menuitem"]')].some((one) => one.textContent.includes("Tự sửa"));
+  }); look.observe(document.body, { childList: true, subtree: true, characterData: true });`);
   await show("Hướng dẫn.docx");
-  await page.clickOn(document);
   await item("Tự sửa");
+  assert.equal(await page.script("return window.early"), true);
   await page.find(editor);
   await page.press("Ghi chú chưa lưu. ");
   await page.clickOn(unsent);

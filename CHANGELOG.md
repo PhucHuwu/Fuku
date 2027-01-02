@@ -4,6 +4,10 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+
+- The menu of a document lacked "Edit yourself" and other entries when it was opened while the document was still loading.
+
 ## [0.1.11] - 2027-01-02
 
 ### Added
