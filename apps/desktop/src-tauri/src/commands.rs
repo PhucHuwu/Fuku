@@ -9,6 +9,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    time::Duration,
 };
 
 use base64::prelude::{BASE64_STANDARD, Engine as _};
@@ -33,7 +34,7 @@ use crate::{
     journal,
     notice::{self, Place},
     preferences::{self, Preferences, Taken},
-    release::{self, Release},
+    release::{self, Release, Renewal},
 };
 
 type Answer<T = ()> = Result<T, String>;
@@ -1820,7 +1821,29 @@ pub fn about_app(app: AppHandle, desk: OnDesk) -> AboutApp {
 #[tauri::command]
 pub async fn newer_version(app: AppHandle, desk: OnDesk<'_>) -> Answer<Option<Release>> {
     let language = Preferences::load(&desk.data).language;
-    release::newer(&app.package_info().version, language).await
+    release::newer(&app, language).await
+}
+
+/// Fetches the newer version, while the user goes on working.
+#[tauri::command]
+pub async fn fetch_update(app: AppHandle, renewal: State<'_, Renewal>) -> Answer {
+    renewal.fetch(&app).await
+}
+
+/// Installs what `fetch_update` has brought, and starts Fuku again.
+#[tauri::command]
+pub async fn install_update(app: AppHandle, desk: OnDesk<'_>) -> Answer {
+    // The engines belong to the files that are about to be replaced.
+    desk.cancel();
+    desk.forget();
+    let own = app.clone();
+    blocking(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        own.state::<Renewal>().install()
+    })
+    .await?;
+    app.request_restart();
+    Ok(())
 }
 
 #[tauri::command]

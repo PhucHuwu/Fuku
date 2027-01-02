@@ -40,6 +40,11 @@ export const CORE: Record<string, string> = {
   "Dòng đầu trang dài quá {0} chữ.": "The header has more than {0} characters.",
   "Không xóa được: {0}": "Could not delete: {0}",
   "Không hỏi được GitHub. Hãy kiểm tra mạng rồi thử lại.": "GitHub could not be reached. Check your connection and try again.",
+  "Không tải được bản mới. Hãy kiểm tra mạng rồi thử lại, hoặc tải từ trang tải.":
+    "The new version could not be downloaded. Check your connection and try again, or use the download page.",
+  "Bạn đang dùng bản mới nhất.": "You have the newest version.",
+  "Chưa tải xong bản mới.": "The new version has not been downloaded yet.",
+  "Không cài được bản mới. Hãy tải từ trang tải rồi tự cài.": "The new version could not be installed. Get it from the download page and install it yourself.",
   "GitHub đang từ chối. Hãy thử lại sau một giờ.": "GitHub is refusing requests. Try again in an hour.",
   "Không chụp được màn hình. Hãy thử lại.": "The screen could not be captured. Please try again.",
   // The engines

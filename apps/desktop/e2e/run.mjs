@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { openApp } from "./driver.mjs";
 import { KEY, startFakeModel } from "./fake-model.mjs";
 import { NEWER, startFakeService, TOKEN } from "./fake-service.mjs";
+import { makePackage, PUBLIC_KEY } from "./package.mjs";
 
 const [app, driver, pictures] = process.argv.slice(2);
 const folder = mkdtempSync(join(tmpdir(), "Fuku thử nghiệm "));
@@ -18,7 +19,16 @@ const LATEST = /\*\*(.+?)\.?\*\*/.exec(readFileSync(new URL("../src-tauri/news.m
 const model = await startFakeModel(pictures ? 400 : 100);
 const service = await startFakeService();
 const profile = join(folder, "web view");
-const own = { FUKU_DATA: data, FUKU_RELEASES: service.releases, XDG_DATA_HOME: profile, WEBVIEW2_USER_DATA_FOLDER: profile };
+/** What an update replaces on Linux. On a Mac it is the app itself. */
+const program = join(folder, "program");
+const own = {
+  FUKU_DATA: data,
+  FUKU_RELEASES: service.releases,
+  FUKU_UPDATE_KEY: PUBLIC_KEY,
+  FUKU_PROGRAM: program,
+  XDG_DATA_HOME: profile,
+  WEBVIEW2_USER_DATA_FOLDER: profile,
+};
 const env = { ...process.env, ...own, TAURI_WEBVIEW_AUTOMATION: "true" };
 const page = await openApp(resolve(app), driver, env);
 const size = process.env.WINDOW?.split("x").map(Number);
@@ -2694,6 +2704,47 @@ try {
   assert.deepEqual(missed, [], "everything is in English");
   await page.clickOn('//main//button[text()="Tiếng Việt"]');
   await until('return document.documentElement.lang === "vi" && Boolean(document.querySelector("nav button"))');
+
+  // On Windows the installed app is tested, which trusts nobody but the makers of Fuku. There, CI runs the installer as an update does.
+  if (process.platform !== "win32") {
+    step("update from within the app");
+    const mac = process.platform === "darwin";
+    const replaced = mac ? resolve(app) : program;
+    if (!mac) writeFileSync(program, "the version before");
+    service.newer.content = makePackage(folder);
+    const wanted = readFileSync(mac ? join(folder, "Fuku.app", "Contents", "MacOS", "Fuku") : "/bin/true");
+    const isNew = () => readFileSync(replaced).equals(wanted);
+    // An older version that somebody offers as a new one.
+    service.newer.signedFor = "0.0.1";
+    await page.clickOn('//nav//button[@aria-label="Cài đặt"]');
+    await tab("Về Fuku");
+    await page.click(`Xem bản ${NEWER}`);
+    await page.clickOn('//*[@role="dialog"]//button[normalize-space(.)="Cập nhật"]');
+    await page.see("Chưa cập nhật được.");
+    await picture("update-refused");
+    service.newer.signedFor = NEWER;
+    await page.clickOn('//*[@role="dialog"]//button[normalize-space(.)="Thử lại"]');
+    await page.see("Đã tải xong. Fuku sẽ đóng lại");
+    await picture("update-ready");
+    await page.clickOn('//*[@role="dialog"]//button[normalize-space(.)="Để sau"]');
+    await page.click("Quay lại");
+    await page.find('//nav//button[contains(., "Mở lại để cập nhật")]');
+    await picture("update-waits");
+    assert(!isNew(), "nothing is installed yet");
+    await page.clickOn('//nav//button[contains(., "Mở lại để cập nhật")]');
+    // The app is gone before it can answer.
+    await page.clickOn('//*[@role="dialog"]//button[contains(., "Mở lại để cập nhật")]').catch(() => undefined);
+    for (let tries = 0; !isNew(); tries++) {
+      assert(tries < 100, "the newer version takes the place of the old one");
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    // On a Mac, what starts is the newer version, which does nothing here.
+    const starts = () => readFileSync(join(data, "log", "fuku.jsonl"), "utf8").split(" starts on ").length - 1;
+    for (let tries = 0; !mac && starts() < 2; tries++) {
+      assert(tries < 100, "Fuku starts again");
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  }
   console.log("Documents were written in a conversation.");
 } catch (error) {
   await page.screenshot(join(pictures ?? ".", "failure.png")).catch(() => undefined);

@@ -10,6 +10,7 @@ What changed for users in each version. The format follows [Keep a Changelog](ht
 - Check before handing over: one page for each document with everything that is still open, such as questions, comments, contradictions, changed sources, placeholders, wrong IDs, empty cells, requirements without tests and unclear wording. Each entry leads to its place. Ask the AI to fix it, or accept it. The check itself needs no AI.
 - Test runs: choose test cases, go through them one by one, and mark each as Pass, Fail, Blocked or Skip, with a click or a key. A failure gets its actual result, severity, step and screenshots, and a bug ID. Fuku writes the test report and the bug report from the results without AI, and exports them to Excel. Run only what failed once more, and see which bugs are gone.
 - Word files for a review: with the comments beside a document as real Word comments, and with what has changed since an older version as tracked changes. The readers answer, accept and reject in Word itself. When the file comes back, Fuku takes over only what is new, with the answers to your comments. This also works with the template of a company.
+- Updates from within the app. When there is a new version, Fuku downloads it while you go on working, checks that it comes from its makers, and installs it when you choose "Restart to update". This works from the first version that has been built with a key for updates; until then, Fuku opens the download page.
 
 ### Changed
 

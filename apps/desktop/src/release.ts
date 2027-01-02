@@ -6,6 +6,9 @@ import { isNewer } from "./logic";
 /** How long an answer of GitHub holds while the app is open. */
 const HOLDS = 3 * 60 * 60 * 1000;
 
+/** How much of the newer version is there, or what has become of it. Nothing before the user asks for it. */
+export type Renewal = number | "ready" | "failed" | null;
+
 /** The last answer of GitHub, the version that the user does not want to hear of, and the one that they have been told about. */
 type Asked = { time: number; found: Release | null; skipped: string | null; told: string | null };
 const ASKED = "release";

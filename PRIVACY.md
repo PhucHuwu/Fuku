@@ -10,6 +10,7 @@ This program will not transfer any information to other networked systems unless
 | You connect or choose an AI, or open its settings | What is needed to sign in, to list the models and to show how much of the plan is used | That AI service. OpenCode, which comes with the app, also downloads its public list of models |
 | You add something from the marketplace | A download request | GitHub |
 | Fuku starts, every few hours while it is open, or when you look for a new version | A request for the newest release, with the version of Fuku that asks | GitHub |
+| You let Fuku update itself | A download request, with the version of Fuku that asks | GitHub |
 | You switch on a service such as Jira or Microsoft Learn | What the AI looks up there | That service |
 | You let Fuku install Claude Code | A download request | Anthropic |
 | The installer for Windows finds no Microsoft Edge WebView2 | A download request | Microsoft |

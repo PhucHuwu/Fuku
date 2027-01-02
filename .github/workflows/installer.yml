@@ -137,6 +137,18 @@ jobs:
       - name: Write documents with the installed app
         working-directory: apps/desktop
         run: npm run test:e2e -- $env:LOCALAPPDATA/Fuku/Fuku.exe $env:EDGEWEBDRIVER/msedgedriver.exe pictures
+      # The test above cannot do this, as the app only trusts packages that the makers of Fuku have signed.
+      - name: Install over it, as an update does
+        run: |
+          $setup = (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
+          Remove-Item $env:LOCALAPPDATA/Fuku/LICENSE.txt
+          $started = Start-Process $setup -ArgumentList "/P /UPDATE /R /ARGS" -PassThru
+          if (-not $started.WaitForExit(180000)) { throw "The installer does not end." }
+          if (-not (Test-Path $env:LOCALAPPDATA/Fuku/LICENSE.txt)) { throw "Nothing has been installed." }
+          foreach ($try in 1..30) { Start-Sleep 1; $app = Get-Process Fuku -ErrorAction SilentlyContinue; if ($app) { break } }
+          if (-not $app) { throw "Fuku does not start again." }
+          $app | Stop-Process
+          Start-Sleep 3
       # What the test above cannot see: the pages of the installer, and the icons in the title bar and on the taskbar. For people to look at.
       - name: Take pictures of the installer and the window
         continue-on-error: true
@@ -237,11 +249,18 @@ jobs:
           # Only what comes with macOS may be missing in the app.
           if otool -L "$app/Contents/MacOS/Fuku" | tail -n +2 | grep -vE '^\s+(/usr/lib|/System/Library)/'; then echo "Something else has to be installed."; exit 1; fi
           for program in opencode/opencode tectonic/tectonic; do "$app/Contents/Resources/engines/$program" --version; done
+      # Updates from within the app replace the whole app.
+      - name: Pack for updates
+        if: inputs.release
+        run: |
+          COPYFILE_DISABLE=1 tar -czf "installer/Fuku_$(jq -r .version apps/desktop/package.json)_mac-${{ matrix.chip }}.app.tar.gz" -C /Applications Fuku.app
+          mkdir unpacked && tar -xzf installer/*.app.tar.gz -C unpacked
+          codesign --verify --deep --strict unpacked/Fuku.app
       - name: Upload installer
         uses: actions/upload-artifact@v7
         with:
           name: fuku-mac-${{ matrix.chip }}
-          path: installer/*.dmg
+          path: installer/*
           retention-days: 30
       - name: Start the installed app
         run: |

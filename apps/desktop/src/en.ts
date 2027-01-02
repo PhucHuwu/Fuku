@@ -1592,6 +1592,19 @@ export const EN = {
   "Xem chi tiết trên trang tải.": "See the details on the download page.",
   "Bạn đang dùng bản {0}. Tải file cài đặt rồi mở lên, không cần gỡ bản cũ. Dự án, tài liệu và cài đặt vẫn còn nguyên.":
     "You are using version {0}. Download the installer and open it. You do not need to remove the old version. Your projects, documents and settings stay as they are.",
+  "Đã tải xong. Fuku sẽ đóng lại, cài bản mới rồi tự mở lên.": "The download is complete. Fuku closes, installs the new version and opens again.",
+  "Chưa cập nhật được. Hãy thử lại, hoặc tải file cài đặt từ trang tải.": "The update did not work. Try again, or get the installer from the download page.",
+  "Bạn đang dùng bản {0}. Fuku tự tải và cài bản mới. Dự án, tài liệu và cài đặt vẫn còn nguyên.":
+    "You are using version {0}. Fuku downloads and installs the new one by itself. Your projects, documents and settings stay as they are.",
+  "Đang tải Fuku {0}": "Downloading Fuku {0}",
+  "Đang tải, {0}%. Bạn cứ làm việc tiếp, tải xong Fuku sẽ báo.": "{0}% downloaded. You can go on working, Fuku will tell you when it is done.",
+  "Mở lại để cập nhật": "Restart to update",
+  "Mở trang tải": "Open the download page",
+  "Cập nhật": "Update",
+  "Cập nhật Fuku?": "Update Fuku?",
+  "Đã tải xong bản mới của Fuku": "The new version of Fuku is ready",
+  "AI đang làm dở. Cập nhật thì phần đang viết sẽ dừng lại, phần đã lưu vẫn còn.":
+    "The AI is still working. Updating stops what it is writing; what has been saved stays.",
   "Bỏ qua bản này": "Skip this version",
   "Tải bản mới": "Download the new version",
   // screens/Replace.tsx

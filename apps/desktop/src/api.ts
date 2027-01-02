@@ -99,7 +99,8 @@ export type Mention = {
 /** What is running here. `news` tells in Markdown what this version has brought. */
 export type AboutApp = { version: string; news: string; system: string; web_view: string; data: string };
 /** A version of Fuku, and what it has brought. */
-export type Release = { version: string; news: string };
+/** `direct`: Fuku can fetch and install it by itself. */
+export type Release = { version: string; news: string; direct?: boolean };
 /** Where a notification leads. */
 export type Place = { folder: string; conversation: string };
 
@@ -1043,6 +1044,13 @@ export const api = {
   aboutApp: () => invoke<AboutApp>("about_app"),
   /** Asks GitHub whether there is a version that is newer than this one. */
   newerVersion: () => invoke<Release | null>("newer_version"),
+  /** Fetches the newer version. Nothing is installed yet. */
+  fetchUpdate: () => invoke<void>("fetch_update"),
+  /** Installs it and starts Fuku again. */
+  installUpdate: () => invoke<void>("install_update"),
+  /** How many bytes of the newer version are there. */
+  onUpdate: (handle: (loaded: { done: number; total: number | null }) => void) =>
+    listen<{ done: number; total: number | null }>("renewal", ({ payload }) => handle(payload)),
   /** Makes a small made-up project, and returns its folder. */
   sampleProject: () => invoke<string>("sample_project"),
   /** Shows a notification of the system. */

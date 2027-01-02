@@ -17,9 +17,27 @@ For maintainers.
    If a job fails for a reason outside of Fuku, choose **Re-run failed jobs**. What has been built already is kept.
 6. Read the draft under **Releases** and press **Publish release**. Nobody can see it before that.
 
-The app tells users about the new version when it starts, or within a few hours while it is open. It ignores drafts and pre-releases.
+The app tells users about the new version when it starts, or within a few hours while it is open. It ignores drafts and pre-releases. With a [key for updates](#updates-from-within-the-app), it can also install it.
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version can change how things work, but projects written by older versions must always open.
+
+## Updates from within the app
+
+The app downloads a new version when the user asks for it, checks its signature, and installs it when the user agrees to start Fuku again. The signature is not the one that Windows or macOS look for: it only proves to Fuku that the package comes from its makers. Each signature also names its version, so that nobody can offer an old version as a new one.
+
+Until there is a key, `pubkey` in `tauri.conf.json` is empty, and the app sends its users to the download page instead. To set it up once:
+
+1. On your own computer, make a pair of keys with a password:
+
+   ```bash
+   npx @tauri-apps/cli signer generate -w fuku-update.key
+   ```
+
+2. At GitHub, under **Settings → Secrets and variables → Actions**, add the content of `fuku-update.key` as the secret `TAURI_SIGNING_PRIVATE_KEY`, and the password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Put the content of `fuku-update.key.pub` into `plugins.updater.pubkey` in `apps/desktop/src-tauri/tauri.conf.json`, and commit it. This half is public.
+4. Keep the private key and the password in a safe place, such as a password manager. **Whoever loses them cannot update the apps that are out there**, and whoever gets them can make packages that these apps install.
+
+The release workflow then signs the packages with `apps/desktop/updates.mjs`, checks them with the public key, and adds `latest.json`. Versions up to 0.1.10 cannot update themselves. Their users have to install the next version by hand once.
 
 ## Code signing
 

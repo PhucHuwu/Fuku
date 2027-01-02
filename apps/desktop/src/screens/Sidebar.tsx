@@ -5,6 +5,7 @@ import { ago } from "../logic";
 import { Brand } from "../brands";
 import { PAGES, type MovablePage } from "../look";
 import { NEW } from "../place";
+import type { Renewal } from "../release";
 import { loadSettings } from "../settings";
 import { keyed } from "../system";
 import { Icon, Logo, Menu, NameInput, Spinner, useContextMenu, type IconName, type Item } from "../ui";
@@ -37,6 +38,8 @@ type Props = {
   connection: [string, string | null] | null;
   /** A version of Fuku that the user can get. */
   newer: Release | null;
+  /** How far the update to it is. */
+  renewal: Renewal;
   onNewer: () => void;
   onPage: (page: Page) => void;
   onSearch: () => void;
@@ -52,7 +55,7 @@ type Props = {
 };
 
 export function Sidebar(props: Props) {
-  const { project, page, chat, overview, drafted, connection, newer, onNewer, onPage, onSearch, onNew, onArchive, onDelete, onHide } = props;
+  const { project, page, chat, overview, drafted, connection, newer, renewal, onNewer, onPage, onSearch, onNew, onArchive, onDelete, onHide } = props;
   /** The conversations with which the user wants to do something at once. */
   const [ticked, setTicked] = useState<string[] | null>(null);
   useEffect(() => setTicked(null), [project]);
@@ -180,7 +183,10 @@ export function Sidebar(props: Props) {
       {newer && (
         <button className="link newer" onClick={onNewer}>
           <Icon name="download" />
-          <span>{t("Có Fuku {0}", newer.version)}</span>
+          <span>
+            {typeof renewal === "number" ? t("Đang tải Fuku {0}", newer.version) : renewal === "ready" ? t("Mở lại để cập nhật") : t("Có Fuku {0}", newer.version)}
+          </span>
+          {typeof renewal === "number" && <small>{Math.round(renewal * 100)}%</small>}
         </button>
       )}
       <div className="foot">

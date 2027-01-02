@@ -68,13 +68,24 @@ jobs:
           subject-path: |
             files/*-setup.exe
             files/*.dmg
+            files/*.app.tar.gz
+      - name: Install the program that signs
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      # Here and not where Fuku is built, so that nothing else gets to see the key.
+      - name: Sign for updates from within the app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: node apps/desktop/updates.mjs "$TAG" files && rm -f files/*.sig
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           SIGNED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
         run: |
-          (cd files && sha256sum ./*-setup.exe ./*.dmg | sed 's| \./| |' > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (cd files && sha256sum ./*-setup.exe ./*.dmg ./*.app.tar.gz | sed 's| \./| |' > SHA256SUMS.txt && cat SHA256SUMS.txt)
           # The app shows the first part to those who can update.
           cat apps/desktop/src-tauri/news.md .github/release/notes.md > notes.md
           if [ "$SIGNED" = true ]; then cat .github/release/signed.md >> notes.md; else cat .github/release/unsigned.md >> notes.md; fi

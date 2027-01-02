@@ -21,7 +21,7 @@ A business analyst or tester who has never used an AI tool installs Fuku without
 
 - **Trials with real users and real Office programs.** Most checks so far were automatic, with LibreOffice and invented projects
 - Fuku in the Microsoft Store
-- Signed releases for Windows, and updates from within the app
+- Signed releases for Windows
 - PowerPoint slides in the template of a company
 - Quality checks for each skill, repeated for every new model
 

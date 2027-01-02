@@ -24,7 +24,7 @@ import { accountName, answersInOrder, fileName, isLetter, isSameAccount, keysOf,
 import type { Next } from "./next";
 import { HALF, isDraft, keepUnread, loadLayout, loadPlace, NEW, saveLayout, savePlace, withinStage } from "./place";
 import { blanksOf, type Prompt } from "./prompts";
-import { findNewer, skip, tell, wasTold, wasUpdated } from "./release";
+import { findNewer, type Renewal, skip, tell, wasTold, wasUpdated } from "./release";
 import { Asks, Chat, EMPTY, type Draft, type Waiting } from "./screens/Chat";
 import { ConnectionScreen } from "./screens/Connection";
 import { Find, Finding, type Wanted, type Where } from "./screens/Find";
@@ -117,6 +117,9 @@ export function App() {
   const [announced, setAnnounced] = useState<Release | null>(null);
   /** The version whose news the user is reading. */
   const [reading, setReading] = useState<Release | null>(null);
+  const isReading = useRef(false);
+  isReading.current = reading !== null;
+  const [renewal, setRenewal] = useState<Renewal>(null);
   const [waiting, showWaiting] = useState<Waiting[]>([]);
   /** The same, for what happens before the next drawing. */
   const queue = useRef<Waiting[]>([]);
@@ -355,6 +358,12 @@ export function App() {
     return () => removeEventListener("keydown", press);
   }, []);
 
+  // Not before the first percent, as an update may have ended by then.
+  useEffect(() => {
+    const stop = api.onUpdate(({ done, total }) => setRenewal((now) => (typeof now === "number" && total ? done / total : now)));
+    return () => void stop.then((stop) => stop());
+  }, []);
+
   // What the AI has not finished would be lost.
   const answering = useRef(false);
   answering.current = Boolean(overview.answering);
@@ -508,6 +517,31 @@ export function App() {
       for (const [name, version] of changed) await api.restoreDocument(folder!, name, version);
     });
     void reload();
+  };
+  const fetchUpdate = async (release: Release) => {
+    // The sidebar tells how far it is, also when the user had skipped this version.
+    setNewer(release);
+    setRenewal(0);
+    await attempt(async () => {
+      await api.fetchUpdate().catch((error) => {
+        setRenewal("failed");
+        // The news say so themselves.
+        if (!isReading.current) throw error;
+      });
+      setRenewal((now) => (now === "failed" ? now : "ready"));
+      if (!isReading.current) setUndo({ text: t("Đã tải xong bản mới của Fuku"), label: t("Mở lại để cập nhật"), act: installUpdate });
+    });
+  };
+  const installUpdate = async () => {
+    const question = t("AI đang làm dở. Cập nhật thì phần đang viết sẽ dừng lại, phần đã lưu vẫn còn.");
+    const words = { title: t("Cập nhật Fuku?"), kind: "warning", okLabel: t("Cập nhật"), cancelLabel: t("Để AI làm tiếp") } as const;
+    if (answering.current && !(await ask(question, words))) return;
+    await attempt(async () => {
+      await api.installUpdate().catch((error) => {
+        setRenewal("failed");
+        throw error;
+      });
+    });
   };
   const showNews = (release: Release) => {
     // Whoever reads about the announced version needs no message any more.
@@ -671,7 +705,8 @@ export function App() {
               drafted={new Set(Object.keys(drafts).filter((id) => isDraft(drafts[id])))}
               unread={new Set(unread)}
               connection={active ? [accountName(active, services), modelName(active)] : null}
-              newer={loadSettings().updates ? newer : null}
+              newer={loadSettings().updates || renewal !== null ? newer : null}
+              renewal={renewal}
               onNewer={() => showNews(newer!)}
               onPage={goTo}
               onSearch={() => setSearching("")}
@@ -987,6 +1022,12 @@ export function App() {
             <News
               release={reading}
               own={about.version}
+              renewal={renewal}
+              onFetch={() => void fetchUpdate(reading)}
+              onInstall={() => {
+                setReading(null);
+                void installUpdate();
+              }}
               onGet={() => {
                 setReading(null);
                 void attempt(() => api.openOwnPage("releases"));

@@ -660,6 +660,7 @@ input.name { flex: 1; min-width: 0; min-height: 32px; padding: 4px 9px; }
 .newer { flex: none; margin-bottom: 4px; }
 .newer, .newer:hover:not(:disabled) { background: var(--blue-pale); }
 .newer, .newer > .glyph { color: var(--blue); }
+.newer > small { margin-left: auto; color: inherit; }
 .sidebar .foot { display: flex; align-items: center; gap: 4px; }
 .foot .icon[aria-current] { background: var(--chosen); color: var(--ink); }
 
@@ -1312,6 +1313,7 @@ progress::-webkit-progress-value { background: var(--blue); }
 .news ul { display: block; }
 .news li { display: list-item; }
 .news li strong { white-space: normal; }
+.renewal { display: grid; gap: 8px; }
 
 /* A prompt that is written or filled in */
 .question:has(> .fields) { width: min(540px, 100%); }

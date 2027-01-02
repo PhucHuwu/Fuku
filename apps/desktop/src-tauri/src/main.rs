@@ -31,6 +31,8 @@ fn open_debug_port(config: &mut tauri::Config) {
 fn main() {
     let mut context = tauri::generate_context!();
     open_debug_port(context.config_mut());
+    #[cfg(any(debug_assertions, feature = "webdriver"))]
+    release::trust_test(context.config_mut());
     let builder = tauri::Builder::default();
     #[cfg(all(target_os = "macos", feature = "webdriver"))]
     let builder = builder.plugin(tauri_plugin_webdriver::init());
@@ -42,6 +44,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // Tests use a folder of their own.
             let data = match std::env::var_os("FUKU_DATA") {
@@ -54,6 +57,7 @@ fn main() {
                 engines = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../engines").into();
             }
             app.manage(std::sync::Arc::new(desk::Desk::new(data.clone(), engines)));
+            app.manage(release::Renewal::default());
             notice::listen(app.handle())?;
             window::open(app, &data)?;
             Ok(())
@@ -213,6 +217,8 @@ fn main() {
             commands::save_table,
             commands::about_app,
             commands::newer_version,
+            commands::fetch_update,
+            commands::install_update,
             commands::notify,
             commands::open_folder,
             commands::set_developer,
